@@ -1,0 +1,19 @@
+import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import type { Db } from './db.js';
+import { servicesRoutes } from './routes/services.js';
+
+export function createApp(db: Db): Hono {
+  const app = new Hono();
+  app.get('/health', (c) => c.json({ ok: true }));
+  app.route('/services', servicesRoutes(db));
+  app.notFound((c) => c.json({ error: 'not found' }, 404));
+  app.onError((err, c) => {
+    if (err instanceof HTTPException) {
+      return c.json({ error: err.message }, err.status);
+    }
+    console.error(err);
+    return c.json({ error: 'internal error' }, 500);
+  });
+  return app;
+}
