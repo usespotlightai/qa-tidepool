@@ -121,4 +121,21 @@ describe('DELETE /services/:id', () => {
   it('returns 404 for an unknown id', async () => {
     expect((await send('DELETE', '/services/999')).status).toBe(404);
   });
+
+  it('returns 409 when incidents reference the service', async () => {
+    const s = await create();
+    const inc = await send('POST', '/incidents', { service_id: s.id, title: 'down', severity: 'SEV2' });
+    expect(inc.status).toBe(201);
+    const res = await send('DELETE', `/services/${s.id}`);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'service has incidents' });
+    expect((await send('GET', `/services/${s.id}`)).status).toBe(200);
+  });
+
+  it('still deletes a service without incidents when another has incidents', async () => {
+    const a = await create('a', 't1');
+    const b = await create('b', 't2');
+    await send('POST', '/incidents', { service_id: a.id, title: 'down', severity: 'SEV2' });
+    expect((await send('DELETE', `/services/${b.id}`)).status).toBe(204);
+  });
 });

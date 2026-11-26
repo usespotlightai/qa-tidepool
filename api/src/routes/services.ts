@@ -70,6 +70,8 @@ export function servicesRoutes(db: Db): Hono {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
     if (!existing) return c.json({ error: 'not found' }, 404);
+    const referenced = db.prepare('SELECT 1 FROM incidents WHERE service_id = ? LIMIT 1').get(existing.id);
+    if (referenced) return c.json({ error: 'service has incidents' }, 409);
     db.prepare('DELETE FROM services WHERE id = ?').run(existing.id);
     return c.body(null, 204);
   });
