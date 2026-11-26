@@ -6,6 +6,7 @@ import type { Incident, Service, TimelineEntry } from '../api/types';
 import { AsyncView } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge } from '../components/Badges';
 import { formatTime } from '../format';
+import { availableActions, type TransitionAction } from '../transitions';
 import { useAsync } from '../useAsync';
 
 type Loaded =
@@ -81,13 +82,46 @@ interface DetailProps {
   backTo: string;
 }
 
-function IncidentDetail({ id, incident, service, initialTimeline, backTo }: DetailProps) {
+function IncidentDetail({ id, incident: initialIncident, service, initialTimeline, backTo }: DetailProps) {
   const api = useApi();
+  const [incident, setIncident] = useState(initialIncident);
   const [timeline, setTimeline] = useState(initialTimeline);
+  const [pending, setPending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [body, setBody] = useState('');
   const [author, setAuthor] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // The API does not yet write a status_change entry on transitions (follow-up API task);
+  // we refetch anyway so the entry shows up once it does.
+  async function refetchTimeline() {
+    setTimeline(await api.listTimeline(id));
+  }
+
+  async function run(action: TransitionAction) {
+    setPending(true);
+    setActionError(null);
+    try {
+      const updated = await (action === 'acknowledge' ? api.acknowledgeIncident(id) : api.resolveIncident(id));
+      setIncident(updated);
+      try {
+        await refetchTimeline();
+      } catch {
+        setActionError('Status updated, but the timeline could not be refreshed');
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+      try {
+        setIncident(await api.getIncident(id));
+        await refetchTimeline();
+      } catch {
+        // keep the original error shown
+      }
+    } finally {
+      setPending(false);
+    }
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -140,7 +174,14 @@ function IncidentDetail({ id, incident, service, initialTimeline, backTo }: Deta
           </>
         )}
       </dl>
-      <div data-testid="incident-actions">{/* TODO(web 4/4): acknowledge / resolve buttons go here */}</div>
+      <div data-testid="incident-actions">
+        {availableActions(incident.status, incident.severity).map((action) => (
+          <button key={action} type="button" disabled={pending} onClick={() => void run(action)}>
+            {action === 'acknowledge' ? 'Acknowledge' : 'Resolve'}
+          </button>
+        ))}
+        {actionError && <p role="alert">{actionError}</p>}
+      </div>
 
       <h2>Timeline</h2>
       {timeline.length === 0 ? (
