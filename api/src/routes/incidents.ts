@@ -29,6 +29,8 @@ const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   status: statusSchema.optional(),
   severity: severitySchema.optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
 });
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
@@ -77,7 +79,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', zValidator('query', listQuerySchema, onInvalid), (c) => {
-    const { service_id, status, severity } = c.req.valid('query');
+    const { service_id, status, severity, limit, offset } = c.req.valid('query');
     const clauses: string[] = [];
     const params: Array<string | number> = [];
     if (service_id !== undefined) {
@@ -93,9 +95,15 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       params.push(severity);
     }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const { n } = db.prepare(`SELECT COUNT(*) AS n FROM incidents ${where}`).get(...params) as {
+      n: number;
+    };
     const rows = db
-      .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC`)
-      .all(...params);
+      .prepare(
+        `SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+      )
+      .all(...params, limit, offset);
+    c.header('X-Total-Count', String(n));
     return c.json(rows);
   });
 

@@ -115,6 +115,52 @@ describe('GET /incidents', () => {
     expect((await list()).map((i) => i.id)).toEqual([a.id, c.id, b.id]);
   });
 
+  describe('pagination', () => {
+    const seed = (n: number) => {
+      const stmt = db.prepare(
+        "INSERT INTO incidents (service_id, title, severity, status, created_at) VALUES (?, 't', 'SEV2', 'triggered', ?)",
+      );
+      for (let i = 0; i < n; i++) stmt.run(serviceId, new Date(Date.UTC(2030, 0, 1, 0, 0, i)).toISOString());
+    };
+
+    it('returns at most 50 by default, with the total in X-Total-Count', async () => {
+      seed(60);
+      const res = await send('GET', '/incidents');
+      expect(((await res.json()) as unknown[]).length).toBe(50);
+      expect(res.headers.get('X-Total-Count')).toBe('60');
+    });
+
+    it('slices in order without overlap', async () => {
+      seed(5);
+      const all = (await list()).map((i) => i.id);
+      const p1 = (await list('?limit=2&offset=0')).map((i) => i.id);
+      const p2 = (await list('?limit=2&offset=2')).map((i) => i.id);
+      const p3 = (await list('?limit=2&offset=4')).map((i) => i.id);
+      expect([...p1, ...p2, ...p3]).toEqual(all);
+    });
+
+    it('combines with filters and counts the filtered total', async () => {
+      await create({ severity: 'SEV1' });
+      const b = await create({ severity: 'SEV1' });
+      await create({ severity: 'SEV3' });
+      const res = await send('GET', '/incidents?severity=SEV1&limit=1');
+      expect(((await res.json()) as IncidentRow[]).map((i) => i.id)).toEqual([b.id]);
+      expect(res.headers.get('X-Total-Count')).toBe('2');
+    });
+
+    it('returns [] for an offset past the end', async () => {
+      seed(3);
+      expect(await list('?offset=10')).toEqual([]);
+    });
+
+    it('accepts limit=200 and rejects out-of-range values with 400', async () => {
+      expect((await send('GET', '/incidents?limit=200')).status).toBe(200);
+      for (const q of ['limit=0', 'limit=201', 'limit=abc', 'offset=-1', 'offset=1.5']) {
+        expect((await send('GET', `/incidents?${q}`)).status).toBe(400);
+      }
+    });
+  });
+
   it('filters by service_id, status and severity', async () => {
     const other = (await (
       await send('POST', '/services', { name: 'search', owner_team: 'disco' })
