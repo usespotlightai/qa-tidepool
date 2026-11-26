@@ -3,16 +3,18 @@ import { HTTPException } from 'hono/http-exception';
 import type { Db } from './db.js';
 import { incidentsRoutes } from './routes/incidents.js';
 import { timelineRoutes } from './routes/timeline.js';
+import { oncallRoutes } from './routes/oncall.js';
 import { servicesRoutes } from './routes/services.js';
 import { metricsRoutes } from './routes/metrics.js';
 
-export function createApp(db: Db): Hono {
+export function createApp(db: Db, opts: { now?: () => Date } = {}): Hono {
   const app = new Hono();
   app.get('/health', (c) => c.json({ ok: true }));
   app.route('/services', servicesRoutes(db));
   app.route('/incidents', incidentsRoutes(db));
   app.route('/incidents', timelineRoutes(db));
   app.route('/metrics', metricsRoutes(db));
+  app.route('/oncall', oncallRoutes(db, opts.now ?? (() => new Date())));
   app.notFound((c) => c.json({ error: 'not found' }, 404));
   app.onError((err, c) => {
     if (err instanceof HTTPException) {

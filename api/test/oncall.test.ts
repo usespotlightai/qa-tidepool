@@ -1,0 +1,129 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb } from '../src/db.js';
+import { currentOnCall } from '../src/domain/oncall.js';
+
+const rot = { people: ['a', 'b', 'c'], rotation_start: '2026-01-05' };
+const at = (s: string) => new Date(s);
+
+describe('currentOnCall', () => {
+  it('first week is person 0', () => {
+    expect(currentOnCall(rot, at('2026-01-05T00:00:00Z'))).toEqual({
+      person: 'a',
+      week_start: '2026-01-05',
+      week_end: '2026-01-12',
+    });
+  });
+  it('switches exactly on the boundary', () => {
+    expect(currentOnCall(rot, at('2026-01-11T23:59:59.999Z'))?.person).toBe('a');
+    expect(currentOnCall(rot, at('2026-01-12T00:00:00Z'))?.person).toBe('b');
+  });
+  it('wraps around', () => {
+    expect(currentOnCall(rot, at('2026-01-26T12:00:00Z'))?.person).toBe('a');
+    expect(currentOnCall(rot, at('2026-02-03T00:00:00Z'))?.person).toBe('b');
+  });
+  it('handles a single person', () => {
+    expect(currentOnCall({ ...rot, people: ['x'] }, at('2026-06-01T00:00:00Z'))?.person).toBe('x');
+  });
+  it('returns null before start', () => {
+    expect(currentOnCall(rot, at('2026-01-04T23:59:59Z'))).toBeNull();
+  });
+  it('crosses month and year ends', () => {
+    const r = { people: ['a', 'b'], rotation_start: '2026-12-28' };
+    expect(currentOnCall(r, at('2027-01-02T00:00:00Z'))).toEqual({
+      person: 'a',
+      week_start: '2026-12-28',
+      week_end: '2027-01-04',
+    });
+    expect(currentOnCall(r, at('2027-01-04T00:00:00Z'))?.person).toBe('b');
+  });
+});
+
+let app: Hono;
+let clock: Date;
+
+beforeEach(() => {
+  clock = at('2026-01-06T10:00:00Z');
+  app = createApp(openDb(':memory:'), { now: () => clock });
+});
+
+const send = (method: string, path: string, body?: unknown, raw?: string) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+  });
+
+const setRotation = (team: string, people: string[], rotation_start = '2026-01-05') =>
+  send('POST', `/oncall/${team}/rotation`, { people, rotation_start });
+
+describe('oncall endpoints', () => {
+  it('sets a rotation and reads the current on-call', async () => {
+    const res = await setRotation('pay', ['a', ' b ']);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      team: 'pay',
+      people: ['a', 'b'],
+      rotation_start: '2026-01-05',
+    });
+    const got = await send('GET', '/oncall/pay');
+    expect(got.status).toBe(200);
+    expect(await got.json()).toEqual({
+      team: 'pay',
+      person: 'a',
+      week_start: '2026-01-05',
+      week_end: '2026-01-12',
+    });
+  });
+
+  it('follows the clock', async () => {
+    await setRotation('pay', ['a', 'b']);
+    clock = at('2026-01-13T00:00:00Z');
+    expect(((await (await send('GET', '/oncall/pay')).json()) as { person: string }).person).toBe('b');
+  });
+
+  it('replaces an existing rotation', async () => {
+    await setRotation('pay', ['a', 'b']);
+    await setRotation('pay', ['z']);
+    const body = (await (await send('GET', '/oncall/pay')).json()) as { person: string };
+    expect(body.person).toBe('z');
+    clock = at('2026-01-13T00:00:00Z');
+    expect(((await (await send('GET', '/oncall/pay')).json()) as { person: string }).person).toBe('z');
+  });
+
+  it('isolates teams', async () => {
+    await setRotation('pay', ['a']);
+    await setRotation('web', ['w']);
+    expect(((await (await send('GET', '/oncall/web')).json()) as { person: string }).person).toBe('w');
+  });
+
+  it('404s without a rotation', async () => {
+    expect((await send('GET', '/oncall/none')).status).toBe(404);
+  });
+
+  it('404s before the rotation starts', async () => {
+    await setRotation('pay', ['a'], '2026-02-02');
+    expect((await send('GET', '/oncall/pay')).status).toBe(404);
+  });
+
+  it.each([
+    ['empty people', { people: [], rotation_start: '2026-01-05' }],
+    ['missing people', { rotation_start: '2026-01-05' }],
+    ['blank name', { people: ['a', '  '], rotation_start: '2026-01-05' }],
+    ['bad date format', { people: ['a'], rotation_start: '01/05/2026' }],
+    ['impossible date', { people: ['a'], rotation_start: '2026-02-30' }],
+  ])('400s on %s', async (_n, body) => {
+    expect((await send('POST', '/oncall/pay/rotation', body)).status).toBe(400);
+  });
+
+  it('400s on a non-JSON body', async () => {
+    expect((await send('POST', '/oncall/pay/rotation', undefined, 'nope')).status).toBe(400);
+  });
+
+  it('keeps the old rotation after an invalid replace', async () => {
+    await setRotation('pay', ['a']);
+    await setRotation('pay', []);
+    expect(((await (await send('GET', '/oncall/pay')).json()) as { person: string }).person).toBe('a');
+  });
+});
