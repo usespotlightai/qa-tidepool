@@ -55,5 +55,15 @@ export function openDb(path: string): Db {
       created_at TEXT NOT NULL
     )
   `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS oncall_rotations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      team TEXT NOT NULL,
+      person TEXT NOT NULL,
+      position INTEGER NOT NULL,
+      rotation_start TEXT NOT NULL,
+      UNIQUE (team, position)
+    )
+  `);
   return db;
 }
