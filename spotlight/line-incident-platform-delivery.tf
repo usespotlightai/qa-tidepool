@@ -54,7 +54,7 @@ resource "spotlight_line" "incident-platform_delivery" {
         "When the task duplicates an open task, the note names that task.",
         "The note does not plan the change.",
       ]
-      sample        = 0.2
+      sample        = 1
       min_agreement = 0.6
     }
   }
@@ -84,7 +84,7 @@ resource "spotlight_line" "incident-platform_delivery" {
         "The plan does not reopen what the request wants.",
         "A decision that is not the agent's to make went to a person.",
       ]
-      sample        = 0.2
+      sample        = 1
       min_agreement = 0.6
     }
   }
@@ -115,7 +115,7 @@ resource "spotlight_line" "incident-platform_delivery" {
         "The note says what changed, what was tested, and what the spec did not anticipate.",
         "A wrong spec went back to Spec, not into a different change.",
       ]
-      sample        = 0.2
+      sample        = 1
       min_agreement = 0.6
     }
   }
@@ -145,7 +145,7 @@ resource "spotlight_line" "incident-platform_delivery" {
         "A fault in the code went back to Implementation, and a fault in the plan to Spec.",
         "A sound change got a pull request and went to done.",
       ]
-      sample        = 0.2
+      sample        = 1
       min_agreement = 0.6
     }
   }
