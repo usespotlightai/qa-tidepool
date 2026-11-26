@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import type { Db, ServiceRow } from '../db.js';
+import { statusSchema } from '../domain/types.js';
 
 const createSchema = z.object({
   name: z.string().trim().min(1),
@@ -13,6 +14,11 @@ const patchSchema = createSchema
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
+
+const incidentsQuerySchema = z.object({ status: statusSchema.optional() });
+
+const INCIDENT_COLUMNS =
+  'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee';
 
 type Hook = Parameters<typeof zValidator>[2];
 
@@ -49,6 +55,21 @@ export function servicesRoutes(db: Db): Hono {
     const parsed = idSchema.safeParse(c.req.param());
     const row = parsed.success ? find(parsed.data.id) : undefined;
     return row ? c.json(row) : c.json({ error: 'not found' }, 404);
+  });
+
+  app.get('/:id/incidents', zValidator('query', incidentsQuerySchema, onInvalid), (c) => {
+    const parsed = idSchema.safeParse(c.req.param());
+    const existing = parsed.success ? find(parsed.data.id) : undefined;
+    if (!existing) return c.json({ error: 'not found' }, 404);
+    const { status } = c.req.valid('query');
+    const where = status === undefined ? 'service_id = ?' : 'service_id = ? AND status = ?';
+    const params = status === undefined ? [existing.id] : [existing.id, status];
+    const rows = db
+      .prepare(
+        `SELECT ${INCIDENT_COLUMNS} FROM incidents WHERE ${where} ORDER BY created_at DESC, id DESC`,
+      )
+      .all(...params);
+    return c.json(rows);
   });
 
   app.patch('/:id', zValidator('json', patchSchema, onInvalid), (c) => {

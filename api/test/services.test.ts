@@ -139,3 +139,46 @@ describe('DELETE /services/:id', () => {
     expect((await send('DELETE', `/services/${b.id}`)).status).toBe(204);
   });
 });
+
+describe('GET /services/:id/incidents', () => {
+  const addIncident = (service_id: number, title: string) =>
+    send('POST', '/incidents', { service_id, title, severity: 'SEV2' });
+
+  it('lists only that service\'s incidents, newest first', async () => {
+    const a = await create('a');
+    const b = await create('b');
+    await addIncident(a.id, 'first');
+    await addIncident(b.id, 'other');
+    await addIncident(a.id, 'second');
+    const res = await send('GET', `/services/${a.id}/incidents`);
+    expect(res.status).toBe(200);
+    const rows = (await res.json()) as Array<{ title: string; service_id: number }>;
+    expect(rows.map((r) => r.title)).toEqual(['second', 'first']);
+    expect(rows.every((r) => r.service_id === a.id)).toBe(true);
+  });
+
+  it('returns [] for a service without incidents', async () => {
+    const a = await create();
+    const res = await send('GET', `/services/${a.id}/incidents`);
+    expect(await res.json()).toEqual([]);
+  });
+
+  it('filters by status', async () => {
+    const a = await create();
+    await addIncident(a.id, 'one');
+    await addIncident(a.id, 'two');
+    await send('POST', '/incidents/1/acknowledge');
+    const res = await send('GET', `/services/${a.id}/incidents?status=acknowledged`);
+    const rows = (await res.json()) as Array<{ id: number }>;
+    expect(rows.map((r) => r.id)).toEqual([1]);
+  });
+
+  it('returns 400 for an invalid status', async () => {
+    const a = await create();
+    expect((await send('GET', `/services/${a.id}/incidents?status=bogus`)).status).toBe(400);
+  });
+
+  it.each(['999', 'abc'])('returns 404 for unknown service %s', async (id) => {
+    expect((await send('GET', `/services/${id}/incidents`)).status).toBe(404);
+  });
+});
