@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
-import type { Db, ServiceRow } from '../db.js';
+import type { Db, ServiceRow, ServiceWithOpenIncidents } from '../db.js';
 
 const createSchema = z.object({
   name: z.string().trim().min(1),
@@ -40,7 +40,15 @@ export function servicesRoutes(db: Db): Hono {
   });
 
   app.get('/', (c) => {
-    const rows = db.prepare('SELECT id, name, owner_team FROM services ORDER BY id').all();
+    const rows = db
+      .prepare(
+        `SELECT s.id, s.name, s.owner_team, COUNT(i.id) AS open_incidents
+         FROM services s
+         LEFT JOIN incidents i ON i.service_id = s.id AND i.status != 'resolved'
+         GROUP BY s.id
+         ORDER BY s.id`,
+      )
+      .all() as ServiceWithOpenIncidents[];
     return c.json(rows);
   });
 

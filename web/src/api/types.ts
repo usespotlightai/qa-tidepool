@@ -7,6 +7,10 @@ export interface Service {
   owner_team: string;
 }
 
+export interface ServiceSummary extends Service {
+  open_incidents: number;
+}
+
 export interface Incident {
   id: number;
   service_id: number;

@@ -63,7 +63,60 @@ describe('GET /services', () => {
     const a = await create('a', 't1');
     const b = await create('b', 't2');
     const res = await send('GET', '/services');
-    expect(await res.json()).toEqual([a, b]);
+    expect(await res.json()).toEqual([
+      { ...a, open_incidents: 0 },
+      { ...b, open_incidents: 0 },
+    ]);
+  });
+});
+
+describe('GET /services open_incidents', () => {
+  const addIncident = async (
+    service_id: number,
+    action?: 'acknowledge' | 'resolve',
+  ): Promise<void> => {
+    const res = await send('POST', '/incidents', { service_id, title: 't', severity: 'SEV3' });
+    expect(res.status).toBe(201);
+    if (action) {
+      const { id } = (await res.json()) as { id: number };
+      const steps = action === 'resolve' ? ['acknowledge', 'resolve'] : ['acknowledge'];
+      for (const step of steps) {
+        expect((await send('POST', `/incidents/${id}/${step}`)).status).toBe(200);
+      }
+    }
+  };
+  const counts = async (): Promise<number[]> =>
+    ((await (await send('GET', '/services')).json()) as { open_incidents: number }[]).map(
+      (s) => s.open_incidents,
+    );
+
+  it('is 0 for a service with no incidents', async () => {
+    await create();
+    expect(await counts()).toEqual([0]);
+  });
+
+  it('counts only incidents that are not resolved', async () => {
+    const s = await create();
+    await addIncident(s.id);
+    await addIncident(s.id, 'acknowledge');
+    await addIncident(s.id, 'resolve');
+    expect(await counts()).toEqual([2]);
+  });
+
+  it('is 0 when every incident is resolved', async () => {
+    const s = await create();
+    await addIncident(s.id, 'resolve');
+    await addIncident(s.id, 'resolve');
+    expect(await counts()).toEqual([0]);
+  });
+
+  it('keeps counts per service, ordered by id', async () => {
+    const a = await create('a', 't1');
+    const b = await create('b', 't2');
+    await addIncident(b.id);
+    await addIncident(b.id);
+    await addIncident(a.id);
+    expect(await counts()).toEqual([1, 2]);
   });
 });
 

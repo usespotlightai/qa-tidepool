@@ -1,4 +1,4 @@
-import type { Incident, IncidentStatus, Service, Severity, TimelineEntry } from './types';
+import type { Incident, IncidentStatus, ServiceSummary, Severity, TimelineEntry } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -22,7 +22,7 @@ export interface NoteInput {
 }
 
 export interface ApiClient {
-  listServices(): Promise<Service[]>;
+  listServices(): Promise<ServiceSummary[]>;
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number): Promise<Incident>;
@@ -59,7 +59,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
   }
 
   return {
-    listServices: () => request<Service[]>('/services'),
+    listServices: () => request<ServiceSummary[]>('/services'),
     listIncidents: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {

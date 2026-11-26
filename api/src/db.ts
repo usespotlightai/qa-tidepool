@@ -9,6 +9,8 @@ export type ServiceRow = {
   owner_team: string;
 };
 
+export type ServiceWithOpenIncidents = ServiceRow & { open_incidents: number };
+
 export type IncidentRow = {
   id: number;
   service_id: number;
