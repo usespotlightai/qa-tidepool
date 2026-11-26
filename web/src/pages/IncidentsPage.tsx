@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import type { IncidentFilters } from '../api/client';
 import type { IncidentStatus, Severity } from '../api/types';
@@ -27,6 +27,7 @@ function parseServiceId(value: string | null): number | undefined {
 export function IncidentsPage() {
   const api = useApi();
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const status = parseStatus(params.get('status'));
   const severity = parseSeverity(params.get('severity'));
   const serviceId = parseServiceId(params.get('service_id'));
@@ -107,7 +108,7 @@ export function IncidentsPage() {
                 <tr key={i.id}>
                   <td>{i.id}</td>
                   <td>
-                    <Link to={`/incidents/${i.id}`}>{i.title}</Link>
+                    <Link to={`/incidents/${i.id}`} state={{ from: location.search }}>{i.title}</Link>
                   </td>
                   <td>
                     <SeverityBadge severity={i.severity} />
