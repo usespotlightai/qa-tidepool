@@ -12,8 +12,8 @@ export class ApiError extends Error {
 
 export interface IncidentFilters {
   service_id?: number;
-  status?: IncidentStatus;
-  severity?: Severity;
+  status?: IncidentStatus | '';
+  severity?: Severity | '';
 }
 
 export interface NoteInput {
