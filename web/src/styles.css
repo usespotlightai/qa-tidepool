@@ -14,3 +14,8 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd
 .sev-SEV3 { background: #fbf0b4; }
 .status-resolved { background: #cdeccd; }
 [role='alert'] { color: #a11; }
+.timeline { list-style: none; padding: 0; }
+.timeline-entry { padding: 0.5rem 0.75rem; border-left: 3px solid #ccc; margin-bottom: 0.5rem; }
+.timeline-status_change { border-left-color: #12304a; background: #eef4fa; font-style: italic; }
+.timeline-meta { font-size: 0.8rem; color: #555; }
+.note-form { display: flex; flex-direction: column; gap: 0.5rem; max-width: 32rem; }

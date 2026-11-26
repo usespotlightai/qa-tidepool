@@ -1,0 +1,178 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { useApi } from '../api/ApiContext';
+import { ApiError } from '../api/client';
+import type { Incident, Service, TimelineEntry } from '../api/types';
+import { AsyncView } from '../components/AsyncView';
+import { SeverityBadge, StatusBadge } from '../components/Badges';
+import { formatTime } from '../format';
+import { useAsync } from '../useAsync';
+
+type Loaded =
+  | { kind: 'not-found' }
+  | { kind: 'ok'; incident: Incident; service: Service | undefined; timeline: TimelineEntry[] };
+
+function parseId(value: string | undefined): number | undefined {
+  if (value === undefined || !/^[1-9]\d*$/.test(value)) return undefined;
+  return Number(value);
+}
+
+function backTarget(state: unknown): string {
+  if (typeof state === 'object' && state !== null && 'from' in state && typeof state.from === 'string') {
+    return `/incidents${state.from}`;
+  }
+  return '/incidents';
+}
+
+function NotFound({ backTo }: { backTo: string }) {
+  return (
+    <section>
+      <h1>Incident not found</h1>
+      <Link to={backTo}>Back to incidents</Link>
+    </section>
+  );
+}
+
+export function IncidentDetailPage() {
+  const api = useApi();
+  const { id: rawId } = useParams();
+  const id = parseId(rawId);
+  const backTo = backTarget(useLocation().state);
+
+  const loaded = useAsync<Loaded>(async () => {
+    if (id === undefined) return { kind: 'not-found' };
+    const [incident, services, timeline] = await Promise.all([
+      api.getIncident(id).catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+      }),
+      api.listServices(),
+      api.listTimeline(id),
+    ]);
+    if (incident === null) return { kind: 'not-found' };
+    return { kind: 'ok', incident, service: services.find((s) => s.id === incident.service_id), timeline };
+  }, [api, id]);
+
+  return (
+    <AsyncView state={loaded} isEmpty={() => false} emptyText="">
+      {(data) =>
+        data.kind === 'not-found' || id === undefined ? (
+          <NotFound backTo={backTo} />
+        ) : (
+          <IncidentDetail
+            key={id}
+            id={id}
+            incident={data.incident}
+            service={data.service}
+            initialTimeline={data.timeline}
+            backTo={backTo}
+          />
+        )
+      }
+    </AsyncView>
+  );
+}
+
+interface DetailProps {
+  id: number;
+  incident: Incident;
+  service: Service | undefined;
+  initialTimeline: TimelineEntry[];
+  backTo: string;
+}
+
+function IncidentDetail({ id, incident, service, initialTimeline, backTo }: DetailProps) {
+  const api = useApi();
+  const [timeline, setTimeline] = useState(initialTimeline);
+  const [body, setBody] = useState('');
+  const [author, setAuthor] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = body.trim();
+    if (trimmed === '') {
+      setFormError('Note cannot be empty');
+      return;
+    }
+    const trimmedAuthor = author.trim();
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      const entry = await api.addNote(id, trimmedAuthor ? { body: trimmed, author: trimmedAuthor } : { body: trimmed });
+      setTimeline((prev) => [...prev, entry]);
+      setBody('');
+      setAuthor('');
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <section>
+      <p>
+        <Link to={backTo}>Back to incidents</Link>
+      </p>
+      <h1>{incident.title}</h1>
+      <p>
+        <SeverityBadge severity={incident.severity} /> <StatusBadge status={incident.status} />
+      </p>
+      <p>
+        Service: {service ? `${service.name} (${service.owner_team})` : `Service #${incident.service_id}`}
+      </p>
+      <p>Assignee: {incident.assignee ?? 'Unassigned'}</p>
+      <dl>
+        <dt>Created</dt>
+        <dd>{formatTime(incident.created_at)}</dd>
+        {incident.acknowledged_at && (
+          <>
+            <dt>Acknowledged</dt>
+            <dd>{formatTime(incident.acknowledged_at)}</dd>
+          </>
+        )}
+        {incident.resolved_at && (
+          <>
+            <dt>Resolved</dt>
+            <dd>{formatTime(incident.resolved_at)}</dd>
+          </>
+        )}
+      </dl>
+      <div data-testid="incident-actions">{/* TODO(web 4/4): acknowledge / resolve buttons go here */}</div>
+
+      <h2>Timeline</h2>
+      {timeline.length === 0 ? (
+        <p>No timeline entries yet.</p>
+      ) : (
+        <ol className="timeline">
+          {timeline.map((t) => (
+            <li key={t.id} data-kind={t.kind} className={`timeline-entry timeline-${t.kind}`}>
+              <div className="timeline-meta">
+                {formatTime(t.created_at)} · {t.author ?? 'system'}
+                {t.kind === 'status_change' && <span className="badge"> Status change</span>}
+              </div>
+              <div>{t.body}</div>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <form className="note-form" noValidate onSubmit={onSubmit}>
+        <label>
+          Note
+          <textarea required value={body} onChange={(e) => setBody(e.target.value)} />
+        </label>
+        <label>
+          Author (optional)
+          <input value={author} onChange={(e) => setAuthor(e.target.value)} />
+        </label>
+        {formError && <p role="alert">{formError}</p>}
+        <button type="submit" disabled={submitting}>
+          Add note
+        </button>
+      </form>
+    </section>
+  );
+}

@@ -1,0 +1,190 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../api/ApiContext';
+import { ApiError, type ApiClient } from '../api/client';
+import type { TimelineEntry } from '../api/types';
+import { makeFakeClient, makeIncident, makeService } from '../test-utils';
+import { IncidentDetailPage } from './IncidentDetailPage';
+
+function entry(overrides: Partial<TimelineEntry> = {}): TimelineEntry {
+  return {
+    id: 1,
+    incident_id: 1,
+    kind: 'note',
+    body: 'a note',
+    author: 'sam',
+    created_at: '2026-01-01T10:05:00.000Z',
+    ...overrides,
+  };
+}
+
+function setup(overrides: Partial<ApiClient> = {}, route: string | { pathname: string; state: unknown } = '/incidents/1') {
+  const client = makeFakeClient({
+    getIncident: vi.fn().mockResolvedValue(makeIncident()),
+    listServices: vi.fn().mockResolvedValue([makeService()]),
+    listTimeline: vi.fn().mockResolvedValue([]),
+    ...overrides,
+  });
+  render(
+    <ApiProvider client={client}>
+      <MemoryRouter initialEntries={[route]}>
+        <Routes>
+          <Route path="/incidents/:id" element={<IncidentDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </ApiProvider>,
+  );
+  return client;
+}
+
+describe('IncidentDetailPage', () => {
+  it('shows loading first', () => {
+    setup({ getIncident: vi.fn().mockReturnValue(new Promise(() => {})) });
+    expect(screen.getByRole('status')).toHaveTextContent('Loading');
+  });
+
+  it('renders incident fields and omits null timestamps', async () => {
+    setup();
+    expect(await screen.findByRole('heading', { name: 'Something broke' })).toBeInTheDocument();
+    expect(screen.getByText('SEV2')).toBeInTheDocument();
+    expect(screen.getByText('triggered')).toBeInTheDocument();
+    expect(screen.getByText('Service: api (platform)')).toBeInTheDocument();
+    expect(screen.getByText('Assignee: Unassigned')).toBeInTheDocument();
+    expect(screen.getByText('Created')).toBeInTheDocument();
+    expect(screen.queryByText('Acknowledged')).not.toBeInTheDocument();
+    expect(screen.queryByText('Resolved')).not.toBeInTheDocument();
+  });
+
+  it('shows assignee and all timestamps when present', async () => {
+    setup({
+      getIncident: vi.fn().mockResolvedValue(
+        makeIncident({
+          status: 'resolved',
+          assignee: 'kim',
+          acknowledged_at: '2026-01-01T10:10:00.000Z',
+          resolved_at: '2026-01-01T11:00:00.000Z',
+        }),
+      ),
+    });
+    expect(await screen.findByText('Assignee: kim')).toBeInTheDocument();
+    expect(screen.getByText('Acknowledged')).toBeInTheDocument();
+    expect(screen.getByText('Resolved')).toBeInTheDocument();
+  });
+
+  it('falls back when the service is unknown', async () => {
+    setup({ listServices: vi.fn().mockResolvedValue([]) });
+    expect(await screen.findByText('Service: Service #1')).toBeInTheDocument();
+  });
+
+  it('renders timeline in API order and distinguishes kinds', async () => {
+    setup({
+      listTimeline: vi.fn().mockResolvedValue([
+        entry({ id: 1, body: 'first', author: null, kind: 'status_change' }),
+        entry({ id: 2, body: 'second' }),
+      ]),
+    });
+    const items = await screen.findAllByRole('listitem');
+    const [first, second] = items;
+    if (!first || !second) throw new Error('expected two entries');
+    expect(items).toHaveLength(2);
+    expect(first).toHaveTextContent('first');
+    expect(first).toHaveAttribute('data-kind', 'status_change');
+    expect(first).toHaveTextContent('system');
+    expect(within(first).getByText(/Status change/)).toBeInTheDocument();
+    expect(second).toHaveTextContent('second');
+    expect(second).toHaveAttribute('data-kind', 'note');
+    expect(second).toHaveTextContent('sam');
+    expect(within(second).queryByText(/Status change/)).not.toBeInTheDocument();
+  });
+
+  it('shows the empty timeline state', async () => {
+    setup();
+    expect(await screen.findByText('No timeline entries yet.')).toBeInTheDocument();
+  });
+
+  it('adds a note, appends it and clears the form', async () => {
+    const addNote = vi.fn().mockResolvedValue(entry({ id: 9, body: 'hello', author: 'ann' }));
+    const client = setup({ addNote });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Note'), '  hello  ');
+    await user.type(screen.getByLabelText('Author (optional)'), ' ann ');
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(await screen.findByRole('listitem')).toHaveTextContent('hello');
+    expect(addNote).toHaveBeenCalledWith(1, { body: 'hello', author: 'ann' });
+    expect(screen.getByLabelText('Note')).toHaveValue('');
+    expect(screen.getByLabelText('Author (optional)')).toHaveValue('');
+    expect(client.getIncident).toHaveBeenCalledTimes(1);
+    expect(client.listTimeline).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits author when blank and disables the button while submitting', async () => {
+    let resolve: (e: TimelineEntry) => void = () => {};
+    const addNote = vi.fn().mockReturnValue(new Promise<TimelineEntry>((r) => (resolve = r)));
+    setup({ addNote });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Note'), 'x');
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(screen.getByRole('button', { name: 'Add note' })).toBeDisabled();
+    expect(addNote).toHaveBeenCalledWith(1, { body: 'x' });
+    resolve(entry({ body: 'x' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add note' })).toBeEnabled());
+  });
+
+  it('blocks a blank note client-side', async () => {
+    const addNote = vi.fn();
+    setup({ addNote });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Note'), '   ');
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Note cannot be empty');
+    expect(addNote).not.toHaveBeenCalled();
+  });
+
+  it('shows the API error and keeps the text on failure', async () => {
+    setup({ addNote: vi.fn().mockRejectedValue(new ApiError(400, 'body too long')) });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Note'), 'keep me');
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('body too long');
+    expect(screen.getByLabelText('Note')).toHaveValue('keep me');
+    expect(screen.getByRole('button', { name: 'Add note' })).toBeEnabled();
+  });
+
+  it('shows not-found on API 404', async () => {
+    setup({ getIncident: vi.fn().mockRejectedValue(new ApiError(404, 'Incident not found')) });
+    expect(await screen.findByRole('heading', { name: 'Incident not found' })).toBeInTheDocument();
+  });
+
+  it('shows not-found for a non-numeric id without calling the API', async () => {
+    const client = setup({}, '/incidents/abc');
+    expect(await screen.findByRole('heading', { name: 'Incident not found' })).toBeInTheDocument();
+    expect(client.getIncident).not.toHaveBeenCalled();
+    expect(client.listServices).not.toHaveBeenCalled();
+    expect(client.listTimeline).not.toHaveBeenCalled();
+  });
+
+  it('shows a generic error', async () => {
+    setup({ getIncident: vi.fn().mockRejectedValue(new Error('boom')) });
+    expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+  });
+
+  it('treats a 404 from the timeline as a generic error', async () => {
+    setup({ listTimeline: vi.fn().mockRejectedValue(new ApiError(404, 'gone')) });
+    expect(await screen.findByRole('alert')).toHaveTextContent('gone');
+  });
+
+  it('preserves the previous filter in the back link', async () => {
+    setup({}, { pathname: '/incidents/1', state: { from: '?status=resolved' } });
+    expect(await screen.findByRole('link', { name: 'Back to incidents' })).toHaveAttribute(
+      'href',
+      '/incidents?status=resolved',
+    );
+  });
+
+  it('falls back to the plain list in the back link', async () => {
+    setup();
+    expect(await screen.findByRole('link', { name: 'Back to incidents' })).toHaveAttribute('href', '/incidents');
+  });
+});
