@@ -1,0 +1,6 @@
+{
+  "name": "tidepool",
+  "private": true,
+  "workspaces": ["api", "web"],
+  "scripts": { "test": "npm test --workspaces --if-present" }
+}
