@@ -1,11 +1,11 @@
-import { Hono, type Context } from "hono";
-import { z } from "zod";
-import { zValidator } from "@hono/zod-validator";
-import type { Db, IncidentRow } from "../db.js";
-import { nextStatus, type TransitionAction } from "../domain/transitions.js";
-import { currentOnCall } from "../domain/oncall.js";
-import { loadRotation } from "./oncall.js";
-import { severitySchema, statusSchema } from "../domain/types.js";
+import { Hono, type Context } from 'hono';
+import { z } from 'zod';
+import { zValidator } from '@hono/zod-validator';
+import type { Db, IncidentRow } from '../db.js';
+import { currentOnCall } from '../domain/oncall.js';
+import { nextStatus, type TransitionAction } from '../domain/transitions.js';
+import { severitySchema, statusSchema } from '../domain/types.js';
+import { loadRotation } from './oncall.js';
 
 const createSchema = z.object({
   service_id: z.number().int().positive(),
@@ -23,9 +23,7 @@ const patchSchema = z
     assignee: z.string().trim().min(1).nullable(),
   })
   .partial()
-  .refine((v) => Object.keys(v).length > 0, {
-    message: "at least one field required",
-  });
+  .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
 const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
@@ -39,34 +37,29 @@ type Hook = Parameters<typeof zValidator>[2];
 
 const onInvalid: Hook = (result, c) => {
   if (!result.success) {
-    return c.json(
-      { error: "invalid request", issues: result.error.issues },
-      400,
-    );
+    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
   }
   return undefined;
 };
 
 const COLUMNS =
-  "id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee";
+  'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee';
 
-export function incidentsRoutes(
-  db: Db,
-  now: () => Date = () => new Date(),
-): Hono {
+export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hono {
   const app = new Hono();
 
   const find = (id: number): IncidentRow | undefined =>
     db.prepare(`SELECT ${COLUMNS} FROM incidents WHERE id = ?`).get(id) as
-      IncidentRow | undefined;
+      | IncidentRow
+      | undefined;
 
-  app.post("/", zValidator("json", createSchema, onInvalid), (c) => {
-    const { service_id, title, severity, assignee } = c.req.valid("json");
+  app.post('/', zValidator('json', createSchema, onInvalid), (c) => {
+    const { service_id, title, severity, assignee } = c.req.valid('json');
     const service = db
-      .prepare("SELECT id, owner_team FROM services WHERE id = ?")
+      .prepare('SELECT id, owner_team FROM services WHERE id = ?')
       .get(service_id) as { id: number; owner_team: string } | undefined;
     // The id is in the body, not the URL, so an unknown service is a 400, not a 404.
-    if (!service) return c.json({ error: "unknown service_id" }, 400);
+    if (!service) return c.json({ error: 'unknown service_id' }, 400);
     const at = now();
     // No rotation, or one that has not started yet, leaves the assignee null.
     let assigned = assignee ?? null;
@@ -83,46 +76,42 @@ export function incidentsRoutes(
     return c.json(find(Number(info.lastInsertRowid)), 201);
   });
 
-  app.get("/", zValidator("query", listQuerySchema, onInvalid), (c) => {
-    const { service_id, status, severity } = c.req.valid("query");
+  app.get('/', zValidator('query', listQuerySchema, onInvalid), (c) => {
+    const { service_id, status, severity } = c.req.valid('query');
     const clauses: string[] = [];
     const params: Array<string | number> = [];
     if (service_id !== undefined) {
-      clauses.push("service_id = ?");
+      clauses.push('service_id = ?');
       params.push(service_id);
     }
     if (status !== undefined) {
-      clauses.push("status = ?");
+      clauses.push('status = ?');
       params.push(status);
     }
     if (severity !== undefined) {
-      clauses.push("severity = ?");
+      clauses.push('severity = ?');
       params.push(severity);
     }
-    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = db
-      .prepare(
-        `SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC`,
-      )
+      .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC`)
       .all(...params);
     return c.json(rows);
   });
 
   // A non-numeric id never matches an incident, so it is a plain 404.
-  app.get("/:id", (c) => {
+  app.get('/:id', (c) => {
     const parsed = idSchema.safeParse(c.req.param());
     const row = parsed.success ? find(parsed.data.id) : undefined;
-    return row ? c.json(row) : c.json({ error: "not found" }, 404);
+    return row ? c.json(row) : c.json({ error: 'not found' }, 404);
   });
 
-  app.patch("/:id", zValidator("json", patchSchema, onInvalid), (c) => {
+  app.patch('/:id', zValidator('json', patchSchema, onInvalid), (c) => {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
-    if (!existing) return c.json({ error: "not found" }, 404);
-    const body = c.req.valid("json");
-    db.prepare(
-      "UPDATE incidents SET title = ?, severity = ?, assignee = ? WHERE id = ?",
-    ).run(
+    if (!existing) return c.json({ error: 'not found' }, 404);
+    const body = c.req.valid('json');
+    db.prepare('UPDATE incidents SET title = ?, severity = ?, assignee = ? WHERE id = ?').run(
       body.title ?? existing.title,
       body.severity ?? existing.severity,
       body.assignee === undefined ? existing.assignee : body.assignee,
@@ -134,18 +123,21 @@ export function incidentsRoutes(
   const transition = (action: TransitionAction) => (c: Context) => {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
-    if (!existing) return c.json({ error: "not found" }, 404);
+    if (!existing) return c.json({ error: 'not found' }, 404);
     const result = nextStatus(existing.status, existing.severity, action);
     if (!result.ok) return c.json({ error: result.reason }, 409);
-    const column = action === "acknowledge" ? "acknowledged_at" : "resolved_at";
-    db.prepare(
-      `UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`,
-    ).run(result.next, new Date().toISOString(), existing.id, existing.status);
+    const column = action === 'acknowledge' ? 'acknowledged_at' : 'resolved_at';
+    db.prepare(`UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`).run(
+      result.next,
+      new Date().toISOString(),
+      existing.id,
+      existing.status,
+    );
     return c.json(find(existing.id));
   };
 
-  app.post("/:id/acknowledge", transition("acknowledge"));
-  app.post("/:id/resolve", transition("resolve"));
+  app.post('/:id/acknowledge', transition('acknowledge'));
+  app.post('/:id/resolve', transition('resolve'));
 
   return app;
 }
