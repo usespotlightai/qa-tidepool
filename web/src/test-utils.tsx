@@ -1,0 +1,56 @@
+import { render } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { vi } from 'vitest';
+import { ApiProvider } from './api/ApiContext';
+import type { ApiClient } from './api/client';
+import type { Incident, Service } from './api/types';
+
+export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
+  const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
+  return {
+    listServices: notImplemented(),
+    listIncidents: notImplemented(),
+    getIncident: notImplemented(),
+    acknowledgeIncident: notImplemented(),
+    resolveIncident: notImplemented(),
+    listTimeline: notImplemented(),
+    addNote: notImplemented(),
+    ...overrides,
+  };
+}
+
+export function makeService(overrides: Partial<Service> = {}): Service {
+  return { id: 1, name: 'api', owner_team: 'platform', ...overrides };
+}
+
+export function makeIncident(overrides: Partial<Incident> = {}): Incident {
+  return {
+    id: 1,
+    service_id: 1,
+    title: 'Something broke',
+    severity: 'SEV2',
+    status: 'triggered',
+    created_at: '2026-01-01T10:00:00.000Z',
+    acknowledged_at: null,
+    resolved_at: null,
+    assignee: null,
+    ...overrides,
+  };
+}
+
+export function LocationDisplay() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname + location.search}</div>;
+}
+
+export function renderWithProviders(ui: ReactNode, { route = '/', client }: { route?: string; client: ApiClient }) {
+  return render(
+    <ApiProvider client={client}>
+      <MemoryRouter initialEntries={[route]}>
+        {ui}
+        <LocationDisplay />
+      </MemoryRouter>
+    </ApiProvider>,
+  );
+}
