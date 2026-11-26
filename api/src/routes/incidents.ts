@@ -138,7 +138,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
         db,
         existing.id,
         'status_change',
-        `Status changed from ${existing.status} to ${result.next}`,
+        `${result.next.charAt(0).toUpperCase()}${result.next.slice(1)} (was ${existing.status})`,
       );
       return true;
     })();
