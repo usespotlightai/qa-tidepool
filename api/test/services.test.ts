@@ -1,0 +1,124 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb } from '../src/db.js';
+
+type Service = { id: number; name: string; owner_team: string };
+
+let app: Hono;
+
+beforeEach(() => {
+  app = createApp(openDb(':memory:'));
+});
+
+const send = (method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+const create = async (name = 'checkout', owner_team = 'payments'): Promise<Service> => {
+  const res = await send('POST', '/services', { name, owner_team });
+  return (await res.json()) as Service;
+};
+
+describe('POST /services', () => {
+  it('creates a service', async () => {
+    const res = await send('POST', '/services', { name: ' checkout ', owner_team: 'payments' });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: 1, name: 'checkout', owner_team: 'payments' });
+  });
+
+  it.each([
+    ['missing name', { owner_team: 'a' }],
+    ['empty name', { name: '', owner_team: 'a' }],
+    ['whitespace name', { name: '   ', owner_team: 'a' }],
+    ['missing owner_team', { name: 'a' }],
+    ['empty owner_team', { name: 'a', owner_team: '' }],
+    ['whitespace owner_team', { name: 'a', owner_team: ' ' }],
+  ])('returns 400 for %s', async (_label, body) => {
+    const res = await send('POST', '/services', body);
+    expect(res.status).toBe(400);
+  });
+
+  it('returns 400 for a non-JSON body', async () => {
+    const res = await app.request('/services', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: 'not json',
+    });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /services', () => {
+  it('returns an empty list', async () => {
+    const res = await send('GET', '/services');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+  });
+
+  it('lists services ordered by id', async () => {
+    const a = await create('a', 't1');
+    const b = await create('b', 't2');
+    const res = await send('GET', '/services');
+    expect(await res.json()).toEqual([a, b]);
+  });
+});
+
+describe('GET /services/:id', () => {
+  it('returns the service', async () => {
+    const s = await create();
+    const res = await send('GET', `/services/${s.id}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(s);
+  });
+
+  it('returns 404 for an unknown id', async () => {
+    expect((await send('GET', '/services/999')).status).toBe(404);
+  });
+
+  it('returns 404 for a non-numeric id', async () => {
+    expect((await send('GET', '/services/abc')).status).toBe(404);
+  });
+});
+
+describe('PATCH /services/:id', () => {
+  it('updates one field and leaves the other', async () => {
+    const s = await create();
+    const res = await send('PATCH', `/services/${s.id}`, { owner_team: 'infra' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ...s, owner_team: 'infra' });
+    expect(await (await send('GET', `/services/${s.id}`)).json()).toEqual({
+      ...s,
+      owner_team: 'infra',
+    });
+  });
+
+  it('returns 404 for an unknown id', async () => {
+    expect((await send('PATCH', '/services/999', { name: 'x' })).status).toBe(404);
+  });
+
+  it.each([
+    ['empty object', {}],
+    ['empty name', { name: '' }],
+    ['empty owner_team', { owner_team: '  ' }],
+  ])('returns 400 for %s', async (_label, body) => {
+    const s = await create();
+    expect((await send('PATCH', `/services/${s.id}`, body)).status).toBe(400);
+  });
+});
+
+describe('DELETE /services/:id', () => {
+  it('deletes the service', async () => {
+    const s = await create();
+    const res = await send('DELETE', `/services/${s.id}`);
+    expect(res.status).toBe(204);
+    expect((await send('GET', `/services/${s.id}`)).status).toBe(404);
+  });
+
+  it('returns 404 for an unknown id', async () => {
+    expect((await send('DELETE', '/services/999')).status).toBe(404);
+  });
+});
