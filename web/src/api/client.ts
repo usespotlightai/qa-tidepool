@@ -1,0 +1,82 @@
+import type { Incident, IncidentStatus, Service, Severity, TimelineEntry } from './types';
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export interface IncidentFilters {
+  service_id?: number;
+  status?: IncidentStatus;
+  severity?: Severity;
+}
+
+export interface NoteInput {
+  body: string;
+  author?: string;
+}
+
+export interface ApiClient {
+  listServices(): Promise<Service[]>;
+  listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
+  getIncident(id: number): Promise<Incident>;
+  acknowledgeIncident(id: number): Promise<Incident>;
+  resolveIncident(id: number): Promise<Incident>;
+  listTimeline(id: number): Promise<TimelineEntry[]>;
+  addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
+}
+
+export interface ClientOptions {
+  fetch?: typeof fetch;
+  baseUrl?: string;
+}
+
+async function errorMessage(res: Response): Promise<string> {
+  try {
+    const data: unknown = await res.json();
+    if (typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string') {
+      return data.error;
+    }
+  } catch {
+    // body was not JSON; fall through
+  }
+  return res.statusText || `Request failed with status ${res.status}`;
+}
+
+export function createApiClient(options: ClientOptions = {}): ApiClient {
+  const baseUrl = options.baseUrl ?? '/api';
+  const doFetch = options.fetch ?? ((...args) => globalThis.fetch(...args));
+
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await doFetch(`${baseUrl}${path}`, init);
+    if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+    return (await res.json()) as T;
+  }
+
+  return {
+    listServices: () => request<Service[]>('/services'),
+    listIncidents: (filters = {}) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined && value !== '') params.set(key, String(value));
+      }
+      const qs = params.toString();
+      return request<Incident[]>(qs ? `/incidents?${qs}` : '/incidents');
+    },
+    getIncident: (id) => request<Incident>(`/incidents/${id}`),
+    acknowledgeIncident: (id) => request<Incident>(`/incidents/${id}/acknowledge`, { method: 'POST' }),
+    resolveIncident: (id) => request<Incident>(`/incidents/${id}/resolve`, { method: 'POST' }),
+    listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
+    addNote: (id, input) =>
+      request<TimelineEntry>(`/incidents/${id}/timeline`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
+  };
+}

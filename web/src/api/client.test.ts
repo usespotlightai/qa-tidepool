@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError, createApiClient } from './client';
+
+function stub(status: number, body: unknown) {
+  return vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
+}
+
+describe('api client', () => {
+  it('lists services and parses JSON', async () => {
+    const services = [{ id: 1, name: 'api', owner_team: 'core' }];
+    const f = stub(200, services);
+    const client = createApiClient({ fetch: f });
+    expect(await client.listServices()).toEqual(services);
+    expect(f).toHaveBeenCalledWith('/api/services', undefined);
+  });
+
+  it('honours a custom base URL', async () => {
+    const f = stub(200, []);
+    await createApiClient({ fetch: f, baseUrl: 'http://x/y' }).listServices();
+    expect(f.mock.calls[0]?.[0]).toBe('http://x/y/services');
+  });
+
+  it('builds the incident query string and omits empty filters', async () => {
+    const f = stub(200, []);
+    const client = createApiClient({ fetch: f });
+    await client.listIncidents({ service_id: 2, status: 'triggered', severity: 'SEV1' });
+    await client.listIncidents({ status: undefined, severity: '' as never });
+    await client.listIncidents();
+    expect(f.mock.calls[0]?.[0]).toBe('/api/incidents?service_id=2&status=triggered&severity=SEV1');
+    expect(f.mock.calls[1]?.[0]).toBe('/api/incidents');
+    expect(f.mock.calls[2]?.[0]).toBe('/api/incidents');
+  });
+
+  it('gets an incident', async () => {
+    const f = stub(200, { id: 5 });
+    await createApiClient({ fetch: f }).getIncident(5);
+    expect(f.mock.calls[0]?.[0]).toBe('/api/incidents/5');
+  });
+
+  it('acknowledges and resolves with POST', async () => {
+    const f = stub(200, { id: 5 });
+    const client = createApiClient({ fetch: f });
+    await client.acknowledgeIncident(5);
+    await client.resolveIncident(5);
+    expect(f.mock.calls[0]).toEqual(['/api/incidents/5/acknowledge', { method: 'POST' }]);
+    expect(f.mock.calls[1]).toEqual(['/api/incidents/5/resolve', { method: 'POST' }]);
+  });
+
+  it('lists the timeline', async () => {
+    const f = stub(200, []);
+    await createApiClient({ fetch: f }).listTimeline(5);
+    expect(f.mock.calls[0]?.[0]).toBe('/api/incidents/5/timeline');
+  });
+
+  it('adds a note with a JSON body', async () => {
+    const f = stub(201, { id: 1 });
+    await createApiClient({ fetch: f }).addNote(5, { body: 'hi', author: 'sam' });
+    const [url, init] = f.mock.calls[0] ?? [];
+    expect(url).toBe('/api/incidents/5/timeline');
+    expect(init?.method).toBe('POST');
+    expect(init?.headers).toEqual({ 'content-type': 'application/json' });
+    expect(JSON.parse(String(init?.body))).toEqual({ body: 'hi', author: 'sam' });
+  });
+
+  it.each([404, 409, 400])('throws ApiError with the API message for %i', async (status) => {
+    const client = createApiClient({ fetch: stub(status, { error: 'nope' }) });
+    const err = await client.getIncident(1).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status, message: 'nope' });
+  });
+
+  it('falls back to a generic message when the error body is not JSON', async () => {
+    const f = vi.fn<typeof fetch>(async () => new Response('boom', { status: 500 }));
+    const err = await createApiClient({ fetch: f }).listServices().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 500 });
+  });
+});
