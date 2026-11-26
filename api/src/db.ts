@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import type { IncidentStatus, Severity } from './domain/types.js';
 
 export type Db = Database.Database;
 
@@ -6,6 +7,18 @@ export type ServiceRow = {
   id: number;
   name: string;
   owner_team: string;
+};
+
+export type IncidentRow = {
+  id: number;
+  service_id: number;
+  title: string;
+  severity: Severity;
+  status: IncidentStatus;
+  created_at: string;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
+  assignee: string | null;
 };
 
 export function openDb(path: string): Db {
@@ -16,6 +29,20 @@ export function openDb(path: string): Db {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       owner_team TEXT NOT NULL
+    )
+  `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS incidents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      service_id INTEGER NOT NULL REFERENCES services(id),
+      title TEXT NOT NULL,
+      severity TEXT NOT NULL CHECK (severity IN ('SEV1', 'SEV2', 'SEV3', 'SEV4')),
+      status TEXT NOT NULL DEFAULT 'triggered'
+        CHECK (status IN ('triggered', 'acknowledged', 'resolved')),
+      created_at TEXT NOT NULL,
+      acknowledged_at TEXT,
+      resolved_at TEXT,
+      assignee TEXT
     )
   `);
   return db;
