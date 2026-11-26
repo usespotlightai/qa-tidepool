@@ -6,6 +6,7 @@ provider "registry.terraform.io/usespotlightai/spotlight" {
   constraints = "0.1.0-rc.4"
   hashes = [
     "h1:Drixmzkj3O7c4DoDvzBM+G/nxdC70iUING2LFH82/6c=",
+    "h1:fg4IlM16r9TzePoi52lEV3KVrtba5QQ+d1EMEa/tnDg=",
     "zh:1df1eb47163b51a916a77b1e61d0407db072866b67942ab2c296b038a12386b5",
     "zh:322c12b5f410acb4619d742324234a84480c7f2ca85f64879a74c7705882b21c",
     "zh:3cbcd5643519bb5befc15e2f586ebd46e4055bc177196580982d47729dd001f1",
