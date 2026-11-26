@@ -1,7 +1,8 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import type { Db, IncidentRow } from '../db.js';
+import { nextStatus, type TransitionAction } from '../domain/transitions.js';
 import { severitySchema, statusSchema } from '../domain/types.js';
 
 const createSchema = z.object({
@@ -107,6 +108,25 @@ export function incidentsRoutes(db: Db): Hono {
     );
     return c.json(find(existing.id));
   });
+
+  const transition = (action: TransitionAction) => (c: Context) => {
+    const parsed = idSchema.safeParse(c.req.param());
+    const existing = parsed.success ? find(parsed.data.id) : undefined;
+    if (!existing) return c.json({ error: 'not found' }, 404);
+    const result = nextStatus(existing.status, existing.severity, action);
+    if (!result.ok) return c.json({ error: result.reason }, 409);
+    const column = action === 'acknowledge' ? 'acknowledged_at' : 'resolved_at';
+    db.prepare(`UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`).run(
+      result.next,
+      new Date().toISOString(),
+      existing.id,
+      existing.status,
+    );
+    return c.json(find(existing.id));
+  };
+
+  app.post('/:id/acknowledge', transition('acknowledge'));
+  app.post('/:id/resolve', transition('resolve'));
 
   return app;
 }
