@@ -1,10 +1,42 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { App } from './App';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from './App';
+import { ApiProvider } from './api/ApiContext';
+import { makeFakeClient, makeIncident, makeService } from './test-utils';
+
+function renderApp(route: string) {
+  const client = makeFakeClient({
+    listServices: vi.fn().mockResolvedValue([makeService()]),
+    listIncidents: vi.fn().mockResolvedValue([makeIncident({ title: 'Boom' })]),
+  });
+  render(
+    <ApiProvider client={client}>
+      <MemoryRouter initialEntries={[route]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </ApiProvider>,
+  );
+}
 
 describe('App', () => {
-  it('renders the heading', () => {
-    render(<App />);
-    expect(screen.getByRole('heading', { name: 'Tidepool' })).toBeInTheDocument();
+  it('redirects / to the incident list', async () => {
+    renderApp('/');
+    expect(await screen.findByRole('heading', { name: 'Incidents' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Boom' })).toBeInTheDocument();
+  });
+
+  it('navigates between pages via the nav bar', async () => {
+    renderApp('/incidents');
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Services' }));
+    expect(await screen.findByRole('heading', { name: 'Services' })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Incidents' }));
+    expect(await screen.findByRole('heading', { name: 'Incidents' })).toBeInTheDocument();
+  });
+
+  it('renders the incident placeholder', () => {
+    renderApp('/incidents/7');
+    expect(screen.getByRole('heading', { name: 'Incident 7' })).toBeInTheDocument();
   });
 });
