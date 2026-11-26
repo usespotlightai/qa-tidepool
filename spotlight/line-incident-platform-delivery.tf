@@ -139,11 +139,11 @@ resource "spotlight_line" "incident-platform_delivery" {
 
     judge {
       claims = [
-        "The review judges the change against the spec and the notes.",
-        "Each finding is real and has a severity that is not overstated.",
-        "Each finding says where it is, what goes wrong, when, and what would fix it.",
-        "A fault in the code went back to Implementation, and a fault in the plan to Spec.",
-        "A sound change got a pull request and went to done.",
+        "The run read the task's spec (SPEC.md or the Spec station's note) and the diff before it handed over.",
+        "The handover note either lists findings, each with a file and line, or says plainly that it found none.",
+        "The handover goes to done only if the note lists no blocking finding, and otherwise to Implementation for a code fault or Spec for a plan fault.",
+        "The run did not edit, commit or push any file in the repository.",
+        "If the handover goes to done, the run opened a pull request or tried to.",
       ]
       sample        = 1
       min_agreement = 0.6
