@@ -1,0 +1,77 @@
+name: Spotlight
+
+on:
+  pull_request:
+    paths: ["spotlight/**", ".github/workflows/spotlight.yml"]
+  push:
+    branches: ["main"]
+    paths: ["spotlight/**", ".github/workflows/spotlight.yml"]
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  SPOTLIGHT_URL: ${{ vars.SPOTLIGHT_URL }}
+
+jobs:
+  plan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    env:
+      SPOTLIGHT_OIDC_TRUST: ${{ vars.SPOTLIGHT_PLAN_TRUST }}
+    defaults:
+      run:
+        working-directory: spotlight
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Download spotlight
+        working-directory: ${{ runner.temp }}
+        run: |
+          base=https://github.com/usespotlightai/spotlight/releases/download/canary
+          curl -fsSL -o spotlight "$base/spotlight-linux-amd64"
+          curl -fsSL -o spotlight.sha256 "$base/spotlight-linux-amd64.sha256"
+          echo "$(cut -d' ' -f1 spotlight.sha256)  spotlight" | sha256sum -c -
+          chmod +x spotlight
+      - name: Sign in to the state
+        run: |
+          token=$("$RUNNER_TEMP/spotlight" token)
+          echo "::add-mask::$token"
+          echo "TF_HTTP_PASSWORD=$token" >> "$GITHUB_ENV"
+      - run: terraform fmt -check -recursive
+      - run: terraform init -input=false
+      - run: terraform validate
+      - run: terraform plan -input=false -lock=false
+
+  apply:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    concurrency: spotlight-apply
+    env:
+      SPOTLIGHT_OIDC_TRUST: ${{ vars.SPOTLIGHT_APPLY_TRUST }}
+    defaults:
+      run:
+        working-directory: spotlight
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Download spotlight
+        working-directory: ${{ runner.temp }}
+        run: |
+          base=https://github.com/usespotlightai/spotlight/releases/download/canary
+          curl -fsSL -o spotlight "$base/spotlight-linux-amd64"
+          curl -fsSL -o spotlight.sha256 "$base/spotlight-linux-amd64.sha256"
+          echo "$(cut -d' ' -f1 spotlight.sha256)  spotlight" | sha256sum -c -
+          chmod +x spotlight
+      - name: Sign in to the state
+        run: |
+          token=$("$RUNNER_TEMP/spotlight" token)
+          echo "::add-mask::$token"
+          echo "TF_HTTP_PASSWORD=$token" >> "$GITHUB_ENV"
+      - run: terraform init -input=false
+      - run: terraform apply -input=false -auto-approve
