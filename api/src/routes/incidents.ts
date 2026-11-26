@@ -1,0 +1,112 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { zValidator } from '@hono/zod-validator';
+import type { Db, IncidentRow } from '../db.js';
+import { severitySchema, statusSchema } from '../domain/types.js';
+
+const createSchema = z.object({
+  service_id: z.number().int().positive(),
+  title: z.string().trim().min(1),
+  severity: severitySchema,
+  assignee: z.string().trim().min(1).optional(),
+});
+
+// Strict: status, timestamps and id are rejected as unrecognized keys (400).
+// Transitions belong to their own endpoints.
+const patchSchema = z
+  .strictObject({
+    title: z.string().trim().min(1),
+    severity: severitySchema,
+    assignee: z.string().trim().min(1).nullable(),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
+
+const listQuerySchema = z.object({
+  service_id: z.coerce.number().int().positive().optional(),
+  status: statusSchema.optional(),
+  severity: severitySchema.optional(),
+});
+
+const idSchema = z.object({ id: z.coerce.number().int().positive() });
+
+type Hook = Parameters<typeof zValidator>[2];
+
+const onInvalid: Hook = (result, c) => {
+  if (!result.success) {
+    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
+  }
+  return undefined;
+};
+
+const COLUMNS =
+  'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee';
+
+export function incidentsRoutes(db: Db): Hono {
+  const app = new Hono();
+
+  const find = (id: number): IncidentRow | undefined =>
+    db.prepare(`SELECT ${COLUMNS} FROM incidents WHERE id = ?`).get(id) as
+      | IncidentRow
+      | undefined;
+
+  app.post('/', zValidator('json', createSchema, onInvalid), (c) => {
+    const { service_id, title, severity, assignee } = c.req.valid('json');
+    const service = db.prepare('SELECT id FROM services WHERE id = ?').get(service_id);
+    // The id is in the body, not the URL, so an unknown service is a 400, not a 404.
+    if (!service) return c.json({ error: 'unknown service_id' }, 400);
+    const info = db
+      .prepare(
+        `INSERT INTO incidents (service_id, title, severity, status, created_at, assignee)
+         VALUES (?, ?, ?, 'triggered', ?, ?)`,
+      )
+      .run(service_id, title, severity, new Date().toISOString(), assignee ?? null);
+    return c.json(find(Number(info.lastInsertRowid)), 201);
+  });
+
+  app.get('/', zValidator('query', listQuerySchema, onInvalid), (c) => {
+    const { service_id, status, severity } = c.req.valid('query');
+    const clauses: string[] = [];
+    const params: Array<string | number> = [];
+    if (service_id !== undefined) {
+      clauses.push('service_id = ?');
+      params.push(service_id);
+    }
+    if (status !== undefined) {
+      clauses.push('status = ?');
+      params.push(status);
+    }
+    if (severity !== undefined) {
+      clauses.push('severity = ?');
+      params.push(severity);
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const rows = db
+      .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC`)
+      .all(...params);
+    return c.json(rows);
+  });
+
+  // A non-numeric id never matches an incident, so it is a plain 404.
+  app.get('/:id', (c) => {
+    const parsed = idSchema.safeParse(c.req.param());
+    const row = parsed.success ? find(parsed.data.id) : undefined;
+    return row ? c.json(row) : c.json({ error: 'not found' }, 404);
+  });
+
+  app.patch('/:id', zValidator('json', patchSchema, onInvalid), (c) => {
+    const parsed = idSchema.safeParse(c.req.param());
+    const existing = parsed.success ? find(parsed.data.id) : undefined;
+    if (!existing) return c.json({ error: 'not found' }, 404);
+    const body = c.req.valid('json');
+    db.prepare('UPDATE incidents SET title = ?, severity = ?, assignee = ? WHERE id = ?').run(
+      body.title ?? existing.title,
+      body.severity ?? existing.severity,
+      body.assignee === undefined ? existing.assignee : body.assignee,
+      existing.id,
+    );
+    return c.json(find(existing.id));
+  });
+
+  return app;
+}
