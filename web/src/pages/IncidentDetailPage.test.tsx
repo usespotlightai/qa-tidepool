@@ -187,4 +187,68 @@ describe('IncidentDetailPage', () => {
     setup();
     expect(await screen.findByRole('link', { name: 'Back to incidents' })).toHaveAttribute('href', '/incidents');
   });
+
+  describe('transition buttons', () => {
+    const btn = (n: string) => screen.queryByRole('button', { name: n });
+
+    it.each([
+      ['triggered SEV1', { status: 'triggered', severity: 'SEV1' }, true, false],
+      ['triggered SEV4', { status: 'triggered', severity: 'SEV4' }, true, true],
+      ['acknowledged', { status: 'acknowledged' }, false, true],
+      ['resolved', { status: 'resolved' }, false, false],
+    ] as const)('visibility: %s', async (_n, inc, ack, res) => {
+      setup({ getIncident: vi.fn().mockResolvedValue(makeIncident(inc)) });
+      await screen.findByRole('heading', { name: 'Something broke' });
+      expect(Boolean(btn('Acknowledge'))).toBe(ack);
+      expect(Boolean(btn('Resolve'))).toBe(res);
+    });
+
+    it('acknowledges: disables while pending, updates status, refetches timeline', async () => {
+      let done: (i: ReturnType<typeof makeIncident>) => void = () => {};
+      const acknowledgeIncident = vi.fn().mockReturnValue(new Promise((r) => (done = r)));
+      const client = setup({ acknowledgeIncident });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Acknowledge' }));
+      expect(acknowledgeIncident).toHaveBeenCalledWith(1);
+      expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeDisabled();
+      done(makeIncident({ status: 'acknowledged', acknowledged_at: '2026-01-01T10:10:00.000Z' }));
+      expect(await screen.findByText('acknowledged')).toBeInTheDocument();
+      expect(btn('Acknowledge')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Resolve' })).toBeEnabled();
+      expect(client.listTimeline).toHaveBeenCalledTimes(2);
+    });
+
+    it('resolves an acknowledged incident', async () => {
+      let done: (i: ReturnType<typeof makeIncident>) => void = () => {};
+      const resolveIncident = vi.fn().mockReturnValue(new Promise((r) => (done = r)));
+      const client = setup({
+        getIncident: vi.fn().mockResolvedValue(makeIncident({ status: 'acknowledged' })),
+        resolveIncident,
+      });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Resolve' }));
+      expect(resolveIncident).toHaveBeenCalledWith(1);
+      expect(screen.getByRole('button', { name: 'Resolve' })).toBeDisabled();
+      done(makeIncident({ status: 'resolved', resolved_at: '2026-01-01T11:00:00.000Z' }));
+      expect(await screen.findByText('resolved')).toBeInTheDocument();
+      expect(btn('Resolve')).not.toBeInTheDocument();
+      expect(client.listTimeline).toHaveBeenCalledTimes(2);
+    });
+
+    it('on 409 shows the message, refetches and reflects the true status', async () => {
+      const getIncident = vi
+        .fn()
+        .mockResolvedValueOnce(makeIncident())
+        .mockResolvedValue(makeIncident({ status: 'acknowledged' }));
+      const acknowledgeIncident = vi.fn().mockRejectedValue(new ApiError(409, 'incident already acknowledged'));
+      const client = setup({ getIncident, acknowledgeIncident });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Acknowledge' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('incident already acknowledged');
+      await waitFor(() => expect(btn('Acknowledge')).not.toBeInTheDocument());
+      expect(getIncident).toHaveBeenCalledTimes(2);
+      expect(client.listTimeline).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('button', { name: 'Resolve' })).toBeEnabled();
+    });
+  });
 });
