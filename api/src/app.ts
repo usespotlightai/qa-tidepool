@@ -6,11 +6,13 @@ import { timelineRoutes } from './routes/timeline.js';
 import { oncallRoutes } from './routes/oncall.js';
 import { servicesRoutes } from './routes/services.js';
 import { metricsRoutes } from './routes/metrics.js';
+import { versionRoutes } from './routes/version.js';
 
 export function createApp(db: Db, opts: { now?: () => Date } = {}): Hono {
   const app = new Hono();
   const now = opts.now ?? (() => new Date());
   app.get('/health', (c) => c.json({ ok: true }));
+  app.route('/version', versionRoutes());
   app.route('/services', servicesRoutes(db));
   app.route('/incidents', incidentsRoutes(db, now));
   app.route('/incidents', timelineRoutes(db));
