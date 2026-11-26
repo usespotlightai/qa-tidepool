@@ -10,6 +10,8 @@ function renderApp(route: string) {
   const client = makeFakeClient({
     listServices: vi.fn().mockResolvedValue([makeService()]),
     listIncidents: vi.fn().mockResolvedValue([makeIncident({ title: 'Boom' })]),
+    getIncident: vi.fn().mockResolvedValue(makeIncident({ id: 7, title: 'Boom' })),
+    listTimeline: vi.fn().mockResolvedValue([]),
   });
   render(
     <ApiProvider client={client}>
@@ -35,8 +37,8 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Incidents' })).toBeInTheDocument();
   });
 
-  it('renders the incident placeholder', () => {
+  it('renders the incident detail page', async () => {
     renderApp('/incidents/7');
-    expect(screen.getByRole('heading', { name: 'Incident 7' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Boom' })).toBeInTheDocument();
   });
 });

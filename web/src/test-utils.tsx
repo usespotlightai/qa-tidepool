@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
@@ -44,7 +44,7 @@ export function LocationDisplay() {
   return <div data-testid="location">{location.pathname + location.search}</div>;
 }
 
-export function renderWithProviders(ui: ReactNode, { route = '/', client }: { route?: string; client: ApiClient }) {
+export function renderWithProviders(ui: ReactNode, { route = '/', client }: { route?: InitialEntry; client: ApiClient }) {
   return render(
     <ApiProvider client={client}>
       <MemoryRouter initialEntries={[route]}>
