@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+import type { ServiceMetrics } from '../src/domain/metrics.js';
+
+let app: Hono;
+let db: Db;
+let a: number;
+let b: number;
+
+const addService = (name: string): number =>
+  Number(
+    db.prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)').run(name, 'team')
+      .lastInsertRowid,
+  );
+
+const addIncident = (
+  serviceId: number,
+  created: string,
+  ack: string | null = null,
+  res: string | null = null,
+): void => {
+  db.prepare(
+    `INSERT INTO incidents (service_id, title, severity, status, created_at, acknowledged_at, resolved_at)
+     VALUES (?, 't', 'SEV2', 'triggered', ?, ?, ?)`,
+  ).run(serviceId, created, ack, res);
+};
+
+const get = async (query = ''): Promise<Response> => app.request(`/metrics${query}`);
+const metrics = async (query = ''): Promise<ServiceMetrics[]> => {
+  const res = await get(query);
+  expect(res.status).toBe(200);
+  return (await res.json()) as ServiceMetrics[];
+};
+
+beforeEach(() => {
+  db = openDb(':memory:');
+  app = createApp(db);
+  a = addService('alpha');
+  b = addService('beta');
+});
+
+describe('GET /metrics', () => {
+  it('computes MTTA and MTTR, excluding missing timestamps from means', async () => {
+    addIncident(a, '2026-03-01T00:00:00.000Z', '2026-03-01T00:01:00.000Z', '2026-03-01T01:00:00.000Z');
+    addIncident(a, '2026-03-02T00:00:00.000Z', '2026-03-02T00:03:00.000Z', '2026-03-02T03:00:00.000Z');
+    addIncident(a, '2026-03-03T00:00:00.000Z');
+    const [first] = await metrics('?from=2026-03-01T00:00:00Z&to=2026-03-31T00:00:00Z');
+    expect(first).toEqual({
+      service_id: a,
+      service_name: 'alpha',
+      incident_count: 3,
+      mtta_seconds: 120,
+      mttr_seconds: 7200,
+    });
+  });
+
+  it('returns nulls for unacknowledged incidents and includes services with none', async () => {
+    addIncident(a, '2026-03-01T00:00:00.000Z');
+    const res = await metrics('?from=2026-03-01T00:00:00Z&to=2026-03-31T00:00:00Z');
+    expect(res).toEqual([
+      { service_id: a, service_name: 'alpha', incident_count: 1, mtta_seconds: null, mttr_seconds: null },
+      { service_id: b, service_name: 'beta', incident_count: 0, mtta_seconds: null, mttr_seconds: null },
+    ]);
+  });
+
+  it('filters by window, inclusive at both bounds', async () => {
+    addIncident(a, '2026-03-01T00:00:00.000Z');
+    addIncident(a, '2026-03-10T00:00:00.000Z');
+    addIncident(a, '2026-03-20T00:00:00.000Z');
+    addIncident(a, '2026-04-20T00:00:00.000Z');
+    const res = await metrics('?from=2026-03-01T00:00:00.000Z&to=2026-03-20T00:00:00.000Z');
+    expect(res[0]?.incident_count).toBe(3);
+  });
+
+  it('normalises offset bounds to UTC', async () => {
+    addIncident(a, '2026-03-01T00:30:00.000Z');
+    // 01:00+02:00 is 23:00Z the previous day; window 23:00Z..01:00Z contains 00:30Z
+    const res = await metrics('?from=2026-03-01T01:00:00%2B02:00&to=2026-03-01T01:00:00Z');
+    expect(res[0]?.incident_count).toBe(1);
+    const none = await metrics('?from=2026-03-01T01:00:00%2B00:00&to=2026-03-01T03:00:00%2B02:00');
+    expect(none[0]?.incident_count).toBe(0);
+  });
+
+  it('defaults to the last 30 days', async () => {
+    const ago = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString();
+    addIncident(a, ago(29));
+    addIncident(a, ago(31));
+    expect((await metrics())[0]?.incident_count).toBe(1);
+  });
+
+  it('filters by service_id and returns [] for an unknown one', async () => {
+    addIncident(a, new Date().toISOString());
+    const one = await metrics(`?service_id=${b}`);
+    expect(one).toHaveLength(1);
+    expect(one[0]?.service_name).toBe('beta');
+    expect(await metrics('?service_id=999')).toEqual([]);
+  });
+
+  it.each([
+    ['invalid from', '?from=nope'],
+    ['invalid to', '?to=2026-13-45'],
+    ['from after to', '?from=2026-03-02T00:00:00Z&to=2026-03-01T00:00:00Z'],
+    ['non-numeric service_id', '?service_id=abc'],
+  ])('returns 400 for %s', async (_name, query) => {
+    const res = await get(query);
+    expect(res.status).toBe(400);
+  });
+});
