@@ -45,5 +45,15 @@ export function openDb(path: string): Db {
       assignee TEXT
     )
   `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS incident_timeline (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      incident_id INTEGER NOT NULL REFERENCES incidents(id),
+      kind TEXT NOT NULL CHECK (kind IN ('note', 'status_change')),
+      body TEXT NOT NULL,
+      author TEXT,
+      created_at TEXT NOT NULL
+    )
+  `);
   return db;
 }
