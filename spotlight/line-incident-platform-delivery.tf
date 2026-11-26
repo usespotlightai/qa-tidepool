@@ -148,6 +148,11 @@ resource "spotlight_line" "incident-platform_delivery" {
       sample        = 1
       min_agreement = 0.6
     }
+
+    search {
+      ceiling    = 30
+      iterations = 1
+    }
   }
 
   station {
