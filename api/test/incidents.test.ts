@@ -197,3 +197,77 @@ describe('PATCH /incidents/:id', () => {
     expect((await send('PATCH', '/incidents/999', { title: 'x' })).status).toBe(404);
   });
 });
+
+const get = async (id: number): Promise<IncidentRow> =>
+  (await (await send('GET', `/incidents/${id}`)).json()) as IncidentRow;
+
+const post = async (id: number, action: 'acknowledge' | 'resolve') => {
+  const res = await send('POST', `/incidents/${id}/${action}`);
+  return { res, body: (await res.json()) as IncidentRow & { error?: string } };
+};
+
+describe('incident transitions', () => {
+  it('acknowledges a triggered incident', async () => {
+    const inc = await create();
+    const { res, body } = await post(inc.id, 'acknowledge');
+    expect(res.status).toBe(200);
+    expect(body.status).toBe('acknowledged');
+    expect(new Date(body.acknowledged_at as string).toISOString()).toBe(body.acknowledged_at);
+    expect(body.resolved_at).toBeNull();
+    expect(await get(inc.id)).toEqual(body);
+  });
+
+  it('resolves an acknowledged incident and keeps acknowledged_at', async () => {
+    const inc = await create();
+    const acked = (await post(inc.id, 'acknowledge')).body;
+    const { res, body } = await post(inc.id, 'resolve');
+    expect(res.status).toBe(200);
+    expect(body.status).toBe('resolved');
+    expect(body.acknowledged_at).toBe(acked.acknowledged_at);
+    expect(new Date(body.resolved_at as string).toISOString()).toBe(body.resolved_at);
+    expect(await get(inc.id)).toEqual(body);
+  });
+
+  it('lets a SEV4 incident resolve straight from triggered', async () => {
+    const inc = await create({ severity: 'SEV4' });
+    const { res, body } = await post(inc.id, 'resolve');
+    expect(res.status).toBe(200);
+    expect(body.status).toBe('resolved');
+    expect(body.acknowledged_at).toBeNull();
+    expect(body.resolved_at).not.toBeNull();
+  });
+
+  it.each(['SEV1', 'SEV2', 'SEV3'])('rejects resolving a triggered %s with 409', async (sev) => {
+    const inc = await create({ severity: sev });
+    const { res, body } = await post(inc.id, 'resolve');
+    expect(res.status).toBe(409);
+    expect(typeof body.error).toBe('string');
+    expect(await get(inc.id)).toEqual(inc);
+  });
+
+  it('rejects acknowledging an acknowledged incident with 409', async () => {
+    const inc = await create();
+    const acked = (await post(inc.id, 'acknowledge')).body;
+    const { res, body } = await post(inc.id, 'acknowledge');
+    expect(res.status).toBe(409);
+    expect(typeof body.error).toBe('string');
+    expect(await get(inc.id)).toEqual(acked);
+  });
+
+  it.each(['SEV2', 'SEV4'])('rejects any transition on a resolved %s with 409', async (sev) => {
+    const inc = await create({ severity: sev });
+    if (sev !== 'SEV4') await post(inc.id, 'acknowledge');
+    const resolved = (await post(inc.id, 'resolve')).body;
+    for (const action of ['acknowledge', 'resolve'] as const) {
+      const { res, body } = await post(inc.id, action);
+      expect(res.status).toBe(409);
+      expect(typeof body.error).toBe('string');
+    }
+    expect(await get(inc.id)).toEqual(resolved);
+  });
+
+  it.each(['acknowledge', 'resolve'] as const)('returns 404 for unknown ids on %s', async (action) => {
+    expect((await send('POST', `/incidents/999/${action}`)).status).toBe(404);
+    expect((await send('POST', `/incidents/abc/${action}`)).status).toBe(404);
+  });
+});
