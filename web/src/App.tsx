@@ -1,6 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './Layout';
-import { IncidentPlaceholder } from './pages/IncidentPlaceholder';
+import { IncidentDetailPage } from './pages/IncidentDetailPage';
 import { IncidentsPage } from './pages/IncidentsPage';
 import { ServicesPage } from './pages/ServicesPage';
 
@@ -10,7 +10,7 @@ export function AppRoutes() {
       <Route element={<Layout />}>
         <Route path="/" element={<Navigate to="/incidents" replace />} />
         <Route path="/incidents" element={<IncidentsPage />} />
-        <Route path="/incidents/:id" element={<IncidentPlaceholder />} />
+        <Route path="/incidents/:id" element={<IncidentDetailPage />} />
         <Route path="/services" element={<ServicesPage />} />
       </Route>
     </Routes>
