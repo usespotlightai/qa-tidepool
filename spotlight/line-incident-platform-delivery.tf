@@ -50,12 +50,17 @@ resource "spotlight_line" "incident-platform_delivery" {
         "The note names what the request leaves open or takes for granted.",
         "The run changed no file.",
         "The task went to Spec or Implementation only when a plan could be written against it.",
-        "The task went to a person when the request was ambiguous, contradictory, already done or a duplicate of an open task.",
-        "When the task duplicates an open task, the note names that task.",
+        "The note says whether the request is clear enough to plan, and the handover matches: Spec or Implementation if it is, a person if it is not.",
+        "The note says whether the task duplicates an open task, and names that task if it does.",
         "The note does not plan the change.",
       ]
       sample        = 1
       min_agreement = 0.6
+    }
+
+    search {
+      ceiling    = 30
+      iterations = 1
     }
   }
 
