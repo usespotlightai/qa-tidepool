@@ -24,7 +24,7 @@ describe('api client', () => {
     const f = stub(200, []);
     const client = createApiClient({ fetch: f });
     await client.listIncidents({ service_id: 2, status: 'triggered', severity: 'SEV1' });
-    await client.listIncidents({ status: undefined, severity: '' as never });
+    await client.listIncidents({ status: undefined, severity: '' });
     await client.listIncidents();
     expect(f.mock.calls[0]?.[0]).toBe('/api/incidents?service_id=2&status=triggered&severity=SEV1');
     expect(f.mock.calls[1]?.[0]).toBe('/api/incidents');
