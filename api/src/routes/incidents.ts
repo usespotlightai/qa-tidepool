@@ -2,8 +2,10 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import type { Db, IncidentRow } from '../db.js';
+import { currentOnCall } from '../domain/oncall.js';
 import { nextStatus, type TransitionAction } from '../domain/transitions.js';
 import { severitySchema, statusSchema } from '../domain/types.js';
+import { loadRotation } from './oncall.js';
 
 const createSchema = z.object({
   service_id: z.number().int().positive(),
@@ -43,7 +45,7 @@ const onInvalid: Hook = (result, c) => {
 const COLUMNS =
   'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee';
 
-export function incidentsRoutes(db: Db): Hono {
+export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hono {
   const app = new Hono();
 
   const find = (id: number): IncidentRow | undefined =>
@@ -53,15 +55,24 @@ export function incidentsRoutes(db: Db): Hono {
 
   app.post('/', zValidator('json', createSchema, onInvalid), (c) => {
     const { service_id, title, severity, assignee } = c.req.valid('json');
-    const service = db.prepare('SELECT id FROM services WHERE id = ?').get(service_id);
+    const service = db
+      .prepare('SELECT id, owner_team FROM services WHERE id = ?')
+      .get(service_id) as { id: number; owner_team: string } | undefined;
     // The id is in the body, not the URL, so an unknown service is a 400, not a 404.
     if (!service) return c.json({ error: 'unknown service_id' }, 400);
+    const at = now();
+    // No rotation, or one that has not started yet, leaves the assignee null.
+    let assigned = assignee ?? null;
+    if (assignee === undefined) {
+      const rotation = loadRotation(db, service.owner_team);
+      assigned = (rotation && currentOnCall(rotation, at)?.person) || null;
+    }
     const info = db
       .prepare(
         `INSERT INTO incidents (service_id, title, severity, status, created_at, assignee)
          VALUES (?, ?, ?, 'triggered', ?, ?)`,
       )
-      .run(service_id, title, severity, new Date().toISOString(), assignee ?? null);
+      .run(service_id, title, severity, at.toISOString(), assigned);
     return c.json(find(Number(info.lastInsertRowid)), 201);
   });
 
