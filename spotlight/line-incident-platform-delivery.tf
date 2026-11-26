@@ -180,6 +180,11 @@ resource "spotlight_line" "incident-platform_delivery" {
   }
 
   reaction {
+    happening = "github.pull_request.conflicted"
+    to        = "implementation"
+  }
+
+  reaction {
     happening = "github.pull_request.changes-requested"
     to        = "code-review"
   }

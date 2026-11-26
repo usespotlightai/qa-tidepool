@@ -127,9 +127,10 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const result = nextStatus(existing.status, existing.severity, action);
     if (!result.ok) return c.json({ error: result.reason }, 409);
     const column = action === 'acknowledge' ? 'acknowledged_at' : 'resolved_at';
+    const changedAt = now().toISOString();
     db.prepare(`UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`).run(
       result.next,
-      new Date().toISOString(),
+      changedAt,
       existing.id,
       existing.status,
     );
