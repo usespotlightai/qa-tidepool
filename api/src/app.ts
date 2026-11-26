@@ -9,12 +9,13 @@ import { metricsRoutes } from './routes/metrics.js';
 
 export function createApp(db: Db, opts: { now?: () => Date } = {}): Hono {
   const app = new Hono();
+  const now = opts.now ?? (() => new Date());
   app.get('/health', (c) => c.json({ ok: true }));
   app.route('/services', servicesRoutes(db));
-  app.route('/incidents', incidentsRoutes(db));
+  app.route('/incidents', incidentsRoutes(db, now));
   app.route('/incidents', timelineRoutes(db));
   app.route('/metrics', metricsRoutes(db));
-  app.route('/oncall', oncallRoutes(db, opts.now ?? (() => new Date())));
+  app.route('/oncall', oncallRoutes(db, now));
   app.notFound((c) => c.json({ error: 'not found' }, 404));
   app.onError((err, c) => {
     if (err instanceof HTTPException) {
