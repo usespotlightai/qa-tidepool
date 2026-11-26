@@ -35,7 +35,7 @@ describe('transition timeline entries', () => {
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({
       kind: 'status_change',
-      body: 'Status changed from triggered to acknowledged',
+      body: 'Acknowledged (was triggered)',
       author: null,
     });
   });
@@ -45,9 +45,10 @@ describe('transition timeline entries', () => {
     await send('POST', `/incidents/${id}/acknowledge`);
     await send('POST', `/incidents/${id}/resolve`);
     const list = listTimeline(db, id);
+    expect(list.map((e) => e.kind)).toEqual(['status_change', 'status_change']);
     expect(list.map((e) => e.body)).toEqual([
-      'Status changed from triggered to acknowledged',
-      'Status changed from acknowledged to resolved',
+      'Acknowledged (was triggered)',
+      'Resolved (was acknowledged)',
     ]);
   });
 
@@ -56,7 +57,7 @@ describe('transition timeline entries', () => {
     expect((await send('POST', `/incidents/${id}/resolve`)).status).toBe(200);
     const list = listTimeline(db, id);
     expect(list).toHaveLength(1);
-    expect(list[0]?.body).toBe('Status changed from triggered to resolved');
+    expect(list[0]?.body).toBe('Resolved (was triggered)');
   });
 
   it('writes nothing on an invalid transition', async () => {
