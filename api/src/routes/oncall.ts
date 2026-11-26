@@ -29,6 +29,21 @@ export function loadRotation(db: Db, team: string): Rotation | undefined {
   return { people: rows.map((r) => r.person), rotation_start: first.rotation_start };
 }
 
+export function loadAllRotations(db: Db): Map<string, Rotation> {
+  const rows = db
+    .prepare(
+      'SELECT team, person, rotation_start FROM oncall_rotations ORDER BY team, position',
+    )
+    .all() as (OncallRow & { team: string })[];
+  const out = new Map<string, Rotation>();
+  for (const r of rows) {
+    const rot = out.get(r.team);
+    if (rot) rot.people.push(r.person);
+    else out.set(r.team, { people: [r.person], rotation_start: r.rotation_start });
+  }
+  return out;
+}
+
 export function oncallRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
@@ -45,6 +60,16 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
     const { people, rotation_start } = c.req.valid('json');
     replace(team, people, rotation_start);
     return c.json({ team, people, rotation_start });
+  });
+
+  // Current on-call for every team; teams whose rotation has not started are omitted.
+  app.get('/', (c) => {
+    const at = now();
+    const result = [...loadAllRotations(db)].flatMap(([team, rotation]) => {
+      const onCall = currentOnCall(rotation, at);
+      return onCall ? [{ team, ...onCall }] : [];
+    });
+    return c.json(result);
   });
 
   app.get('/:team', (c) => {

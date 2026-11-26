@@ -126,4 +126,23 @@ describe('oncall endpoints', () => {
     await setRotation('pay', []);
     expect(((await (await send('GET', '/oncall/pay')).json()) as { person: string }).person).toBe('a');
   });
+
+  it('GET /oncall lists the current on-call for every team', async () => {
+    await setRotation('pay', ['a', 'b']);
+    await setRotation('web', ['x', 'y'], '2026-01-12');
+    await setRotation('late', ['z'], '2026-03-01');
+    clock = at('2026-01-13T00:00:00Z');
+    const res = await send('GET', '/oncall');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([
+      { team: 'pay', person: 'b', week_start: '2026-01-12', week_end: '2026-01-19' },
+      { team: 'web', person: 'x', week_start: '2026-01-12', week_end: '2026-01-19' },
+    ]);
+  });
+
+  it('GET /oncall is an empty list with no rotations', async () => {
+    const res = await send('GET', '/oncall');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+  });
 });
