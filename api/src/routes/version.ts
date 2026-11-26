@@ -1,3 +1,4 @@
+// Returns the API package version for health dashboards.
 import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { z } from 'zod';
