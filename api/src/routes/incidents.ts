@@ -40,6 +40,7 @@ const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   status: statusSchema.optional(),
   severity: severitySchema.optional(),
+  owner: z.string().trim().min(1).optional(),
 });
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
@@ -88,7 +89,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', zValidator('query', listQuerySchema, onInvalid), (c) => {
-    const { service_id, status, severity } = c.req.valid('query');
+    const { service_id, status, severity, owner } = c.req.valid('query');
     const clauses: string[] = [];
     const params: Array<string | number> = [];
     if (service_id !== undefined) {
@@ -102,6 +103,11 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     if (severity !== undefined) {
       clauses.push('severity = ?');
       params.push(severity);
+    }
+    if (owner !== undefined) {
+      // Matches idx_incidents_owner_email; unowned rows are NULL and never match.
+      clauses.push('LOWER(owner_email) = LOWER(?)');
+      params.push(owner);
     }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = db
