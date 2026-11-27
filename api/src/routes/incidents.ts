@@ -28,6 +28,14 @@ const patchSchema = z
 // Titles longer than this are cut by the pager, so refuse them.
 export const TITLE_LIMIT = 200;
 
+// Owner is a both-or-neither pair; `null` clears it.
+const ownerSchema = z
+  .strictObject({
+    name: z.string().trim().min(1),
+    email: z.string().trim().email(),
+  })
+  .nullable();
+
 const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   status: statusSchema.optional(),
@@ -123,7 +131,20 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     return c.json(find(existing.id));
   });
 
-  const transition = (action: TransitionAction) => (c: Context) => {
+  app.patch('/:id/owner', zValidator('json', ownerSchema, onInvalid), (c) => {
+    const parsed = idSchema.safeParse(c.req.param());
+    const existing = parsed.success ? find(parsed.data.id) : undefined;
+    if (!existing) return c.json({ error: 'not found' }, 404);
+    const body = c.req.valid('json');
+    db.prepare('UPDATE incidents SET owner_name = ?, owner_email = ? WHERE id = ?').run(
+      body ? body.name : null,
+      body ? body.email : null,
+      existing.id,
+    );
+    return c.json(find(existing.id));
+  });
+
+  const transition =(action: TransitionAction) => (c: Context) => {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
     if (!existing) return c.json({ error: 'not found' }, 404);
