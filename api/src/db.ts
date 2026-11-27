@@ -68,6 +68,8 @@ export function openDb(path: string): Db {
     )
   `);
   ensureOwnerColumns(db);
+  // Case-insensitive owner lookups (list filter, task 3/5). After ensureOwnerColumns so old DBs have the column.
+  db.exec('CREATE INDEX IF NOT EXISTS idx_incidents_owner_email ON incidents (lower(owner_email))');
   db.exec(`
     CREATE TABLE IF NOT EXISTS incident_timeline (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

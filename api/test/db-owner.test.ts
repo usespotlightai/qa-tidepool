@@ -106,4 +106,20 @@ describe('incident owner columns', () => {
     expect(again.prepare('SELECT COUNT(*) AS n FROM incidents').get()).toEqual({ n: 1 });
     again.close();
   });
+  it('creates the lower(owner_email) index on fresh and migrated DBs, once', () => {
+    const indexes = (db: Db): string[] =>
+      (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'incidents' AND name LIKE 'idx_%'").all() as { name: string }[]).map((r) => r.name);
+    const fresh = openDb(':memory:');
+    expect(indexes(fresh)).toEqual(['idx_incidents_owner_email']);
+    const path = tmpPath();
+    makeOldDb(path);
+    openDb(path).close();
+    const migrated = openDb(path);
+    expect(indexes(migrated)).toEqual(['idx_incidents_owner_email']);
+    const plan = migrated
+      .prepare("EXPLAIN QUERY PLAN SELECT id FROM incidents WHERE lower(owner_email) = 'a@x.io'")
+      .all() as { detail: string }[];
+    expect(plan.map((p) => p.detail).join(' ')).toContain('idx_incidents_owner_email');
+    migrated.close();
+  });
 });
