@@ -35,6 +35,8 @@ export function makeIncident(overrides: Partial<Incident> = {}): Incident {
     acknowledged_at: null,
     resolved_at: null,
     assignee: null,
+    owner_name: null,
+    owner_email: null,
     ...overrides,
   };
 }

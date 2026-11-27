@@ -100,6 +100,7 @@ export function IncidentsPage() {
                 <th>Status</th>
                 <th>Service</th>
                 <th>Assignee</th>
+                <th>Owner</th>
                 <th>Created</th>
               </tr>
             </thead>
@@ -118,6 +119,7 @@ export function IncidentsPage() {
                   </td>
                   <td>{serviceNames.get(i.service_id) ?? `Service #${i.service_id}`}</td>
                   <td>{i.assignee ?? '—'}</td>
+                  <td title={i.owner_email ?? undefined}>{i.owner_name ?? '—'}</td>
                   <td>{formatTime(i.created_at)}</td>
                 </tr>
               ))}

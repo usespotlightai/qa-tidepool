@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { makeFakeClient, makeIncident, makeService, renderWithProviders } from '../test-utils';
@@ -24,8 +24,29 @@ describe('IncidentsPage', () => {
     expect(screen.getByRole('link', { name: 'Slow' })).toHaveAttribute('href', '/incidents/6');
     await waitFor(() => expect(screen.getByRole('cell', { name: 'db' })).toBeInTheDocument());
     expect(screen.getByRole('cell', { name: 'sam' })).toBeInTheDocument();
-    expect(screen.getByRole('cell', { name: '—' })).toBeInTheDocument();
+    const slowRow = screen.getByRole('link', { name: 'Slow' }).closest('tr');
+    expect(slowRow).not.toBeNull();
+    expect(within(slowRow as HTMLElement).getAllByRole('cell', { name: '—' })).toHaveLength(2);
     expect(screen.getByRole('cell', { name: 'Service #99' })).toBeInTheDocument();
+  });
+
+  it('shows the owner name with the email as a tooltip, after Assignee', async () => {
+    setup('/incidents', [
+      makeIncident({ assignee: 'sam', owner_name: 'Ada Lovelace', owner_email: 'ada@example.com' }),
+    ]);
+    const cell = await screen.findByRole('cell', { name: 'Ada Lovelace' });
+    expect(cell).toHaveAttribute('title', 'ada@example.com');
+    expect(screen.getByRole('cell', { name: 'sam' })).toBeInTheDocument();
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers.indexOf('Owner')).toBe(headers.indexOf('Assignee') + 1);
+  });
+
+  it('shows a dash without a title when there is no owner', async () => {
+    setup('/incidents', [makeIncident({ assignee: 'sam' })]);
+    await screen.findByRole('cell', { name: 'sam' });
+    const row = screen.getByRole('link').closest('tr') as HTMLElement;
+    const dash = within(row).getByRole('cell', { name: '—' });
+    expect(dash).not.toHaveAttribute('title');
   });
 
   it('reads initial filters from the URL', async () => {
