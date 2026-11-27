@@ -18,3 +18,4 @@
 - TypeScript strict mode everywhere. No `any`.
 - Every endpoint has tests.
 - Keep PRs small and focused.
+- PR titles read "Area: summary", with the area in lowercase (api, web, ci, docs) and the summary in the imperative mood, e.g. "api: add GET /healthz". Don't add a "(#n)" suffix; the squash merge adds it. Series PRs may use "Feature n/m: summary", as in "Web 2/4: ...".
