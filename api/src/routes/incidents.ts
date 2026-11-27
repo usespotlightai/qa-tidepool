@@ -29,6 +29,7 @@ const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   status: statusSchema.optional(),
   severity: severitySchema.optional(),
+  q: z.string().trim().min(1).optional(),
 });
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
@@ -77,7 +78,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', zValidator('query', listQuerySchema, onInvalid), (c) => {
-    const { service_id, status, severity } = c.req.valid('query');
+    const { service_id, status, severity, q } = c.req.valid('query');
     const clauses: string[] = [];
     const params: Array<string | number> = [];
     if (service_id !== undefined) {
@@ -91,6 +92,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     if (severity !== undefined) {
       clauses.push('severity = ?');
       params.push(severity);
+    }
+    if (q !== undefined) {
+      clauses.push(`title LIKE '%${q}%'`);
     }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = db
