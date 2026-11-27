@@ -43,7 +43,7 @@ const onInvalid: Hook = (result, c) => {
 };
 
 const COLUMNS =
-  'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee';
+  'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee, owner_name, owner_email';
 
 export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hono {
   const app = new Hono();

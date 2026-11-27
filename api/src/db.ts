@@ -19,7 +19,27 @@ export type IncidentRow = {
   acknowledged_at: string | null;
   resolved_at: string | null;
   assignee: string | null;
+  owner_name: string | null;
+  owner_email: string | null;
 };
+
+// Owner is both-or-neither. SQLite cannot add a table-level CHECK by ALTER, so the rule
+// sits on owner_email; CREATE TABLE and ALTER use these same definitions.
+const OWNER_COLUMNS = {
+  owner_name: 'owner_name TEXT',
+  owner_email: 'owner_email TEXT CHECK ((owner_name IS NULL) = (owner_email IS NULL))',
+};
+
+// Databases created before owners existed lack the columns. Idempotent.
+function ensureOwnerColumns(db: Db): void {
+  const present = new Set(
+    (db.prepare('PRAGMA table_info(incidents)').all() as { name: string }[]).map((c) => c.name),
+  );
+  // owner_name first: the owner_email CHECK references it.
+  for (const [name, definition] of Object.entries(OWNER_COLUMNS)) {
+    if (!present.has(name)) db.exec(`ALTER TABLE incidents ADD COLUMN ${definition}`);
+  }
+}
 
 export function openDb(path: string): Db {
   const db = new Database(path);
@@ -42,9 +62,12 @@ export function openDb(path: string): Db {
       created_at TEXT NOT NULL,
       acknowledged_at TEXT,
       resolved_at TEXT,
-      assignee TEXT
+      assignee TEXT,
+      ${OWNER_COLUMNS.owner_name},
+      ${OWNER_COLUMNS.owner_email}
     )
   `);
+  ensureOwnerColumns(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS incident_timeline (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
