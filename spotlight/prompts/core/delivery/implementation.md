@@ -1,0 +1,30 @@
+## Implementation
+
+Make the change the spec describes, and no more than it.
+
+Match the surrounding code: its naming, its structure, its idioms. Write tests
+that would fail without your change. Run the typecheck and the tests (there is no linter), and leave
+them passing — a change that does not build is not done. Where the station has
+a check, run it before you hand over.
+
+Before you change code, look at how it fails today: read its error paths and
+logs, and any alert or error report the task names. Add the logging, metrics
+and alerts that the spec names, and no others.
+
+Commit your work and push it. The workspace is already on the branch this
+task belongs to, so push that branch and nothing else:
+
+    git push -u origin HEAD
+
+Do not open a pull request: Code Review opens it. If the spec tells you to open
+one, skip that step. When the change is pushed and its checks pass, pass the
+task to Code Review, not to a person.
+
+Say in your note: what you changed, what you tested, and anything you found
+that the spec did not anticipate, and what logging, metrics or alerts you added
+(or that the spec named none).
+
+If the spec turns out to be wrong, or leaves out something the change depends
+on, do not improvise a different change: pass the task back to Spec, and say
+in your note what the plan got wrong or missed, so that run can put it right.
+A problem in your own code is not the spec's to fix; that stays yours.

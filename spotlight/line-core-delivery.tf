@@ -1,5 +1,5 @@
-resource "spotlight_line" "incident-platform_delivery" {
-  team_id = spotlight_team.incident-platform.id
+resource "spotlight_line" "core_delivery" {
+  team_id = spotlight_team.core.id
   key     = "delivery"
   name    = "Delivery"
   role    = "delivery"
@@ -11,7 +11,14 @@ resource "spotlight_line" "incident-platform_delivery" {
 
   source {
     repository = local.repository
-    path       = "spotlight/line-incident-platform-delivery.tf"
+    path       = "spotlight/line-core-delivery.tf"
+  }
+
+  replay_check {
+    max_regressions = 0
+    ceiling         = 10
+    currency        = "USD"
+    min_gain        = 0.1
   }
 
   station {
@@ -35,7 +42,7 @@ resource "spotlight_line" "incident-platform_delivery" {
     color       = "#93a1b5"
     description = "Decides what the request wants and if it is clear enough to plan."
     harness     = "claude-code"
-    prompt      = file("${path.module}/prompts/incident-platform/delivery/triage.md")
+    prompt      = file("${path.module}/prompts/core/delivery/triage.md")
     diffs       = true
     decisions   = true
     memories    = true
@@ -47,20 +54,14 @@ resource "spotlight_line" "incident-platform_delivery" {
     judge {
       claims = [
         "The note says in a sentence or two what the request comes down to.",
-        "The note names what the request leaves open or takes for granted.",
+        "The note names what the request leaves open or takes for granted, or says that it leaves nothing open.",
         "The run changed no file.",
-        "The task went to Spec or Implementation only when a plan could be written against it.",
-        "The note says whether the request is clear enough to plan, and the handover matches: Spec or Implementation if it is, a person if it is not.",
-        "The note says whether the task duplicates an open task, and names that task if it does.",
-        "The note does not plan the change.",
+        "The note says whether the request is clear enough to plan, and the handover matches: Spec or Implementation when it is, a person when it is not.",
+        "The note says whether the request duplicates an open task, and names that task when it does.",
+        "The note names no files, functions, tests or steps.",
       ]
       sample        = 1
       min_agreement = 0.6
-    }
-
-    search {
-      ceiling    = 30
-      iterations = 1
     }
   }
 
@@ -71,23 +72,25 @@ resource "spotlight_line" "incident-platform_delivery" {
     color       = "#5c66d9"
     description = "Turns the triaged request into a plan someone can build from."
     harness     = "claude-code"
-    prompt      = file("${path.module}/prompts/incident-platform/delivery/spec.md")
+    prompt      = file("${path.module}/prompts/core/delivery/spec.md")
     diffs       = true
     decisions   = true
     memories    = true
     tools       = []
-    skills      = []
+    skills      = [spotlight_skill.core_tidepool-conventions.key, spotlight_skill.core_small-pull-requests.key]
     passes_to   = ["implementation"]
-    ends        = false
+    ends        = true
 
     judge {
       claims = [
-        "The plan names the approach and why it beats the obvious alternative.",
-        "The plan names the real files and functions to change.",
-        "The plan says how to test the change and what is out of scope.",
+        "The note names the approach and why it beats the obvious alternative.",
+        "The note names the real files and functions to change.",
+        "The note says how to test the change and what is out of scope.",
         "Someone could implement the plan without going back to the requester.",
-        "The plan does not reopen what the request wants.",
-        "A decision that is not the agent's to make went to a person.",
+        "The note does not reopen what the request wants.",
+        "The note names the signals that show the change works in production, or says that none apply.",
+        "The note's last line lists each decision the run put to a person, or says none.",
+        "The run did not close the task unless a person told it to.",
       ]
       sample        = 1
       min_agreement = 0.6
@@ -101,24 +104,28 @@ resource "spotlight_line" "incident-platform_delivery" {
     color       = "#edc12b"
     description = "Makes the change the spec describes, with tests, and pushes it."
     harness     = "claude-code"
-    prompt      = file("${path.module}/prompts/incident-platform/delivery/implementation.md")
+    prompt      = file("${path.module}/prompts/core/delivery/implementation.md")
     check       = local.check_command
     diffs       = true
     decisions   = true
     memories    = true
     tools       = ["checks"]
-    skills      = []
+    skills      = [spotlight_skill.core_tidepool-conventions.key, spotlight_skill.core_small-pull-requests.key]
     passes_to   = ["spec", "code-review"]
     ends        = false
 
     judge {
       claims = [
-        "The change does what the spec describes, and no more.",
+        "The change does what the spec describes.",
+        "The change does no more than the spec describes.",
         "The change matches the surrounding code.",
         "The change adds tests that fail without it.",
-        "The tests and the linter pass, and the change is pushed to the task's branch.",
+        "The typecheck and the tests pass after the change.",
+        "The change uses no `any` and adds no `@ts-ignore`.",
+        "The note says what logging, metrics or alerts the change adds, or that the spec named none.",
+        "The change is pushed to the task's branch.",
+        "The run opened no pull request.",
         "The note says what changed, what was tested, and what the spec did not anticipate.",
-        "A wrong spec went back to Spec, not into a different change.",
       ]
       sample        = 1
       min_agreement = 0.6
@@ -132,31 +139,28 @@ resource "spotlight_line" "incident-platform_delivery" {
     color       = "#56b98d"
     description = "Reviews the change against the spec and opens the pull request."
     harness     = "claude-code"
-    prompt      = file("${path.module}/prompts/incident-platform/delivery/code-review.md")
+    prompt      = file("${path.module}/prompts/core/delivery/code-review.md")
     check       = local.check_command
     diffs       = true
     decisions   = true
     memories    = true
     tools       = ["pull-request"]
-    skills      = []
+    skills      = [spotlight_skill.core_tidepool-conventions.key, spotlight_skill.core_small-pull-requests.key]
     passes_to   = ["spec", "implementation"]
     ends        = true
 
     judge {
       claims = [
-        "The run read the task's spec (SPEC.md or the Spec station's note) and the diff before it handed over.",
-        "The handover note either lists findings, each with a file and line, or says plainly that it found none.",
-        "The handover goes to done only if the note lists no blocking finding, and otherwise to Implementation for a code fault or Spec for a plan fault.",
-        "The run did not edit, commit or push any file in the repository.",
-        "If the handover goes to done, the run opened a pull request or tried to.",
+        "The note says what the review checked against the spec and the notes.",
+        "The note lists each finding with its severity, its file and line, what goes wrong and what would fix it, or says plainly that it found nothing.",
+        "No finding is false, and no severity is overstated.",
+        "The run did not change, commit or push any file.",
+        "The note says how the team will know when the change fails in production.",
+        "The note ends with a line that says whether the branch merges cleanly.",
+        "The handover matches the note: done with a pull request when nothing blocks, Implementation for a fault in the code or a conflict, Spec for a fault in the plan.",
       ]
       sample        = 1
       min_agreement = 0.6
-    }
-
-    search {
-      ceiling    = 30
-      iterations = 1
     }
   }
 
@@ -180,18 +184,23 @@ resource "spotlight_line" "incident-platform_delivery" {
   }
 
   reaction {
-    happening = "github.pull_request.conflicted"
-    to        = "implementation"
-  }
-
-  reaction {
     happening = "github.pull_request.changes-requested"
     to        = "code-review"
   }
 
   reaction {
+    happening = "github.pull_request.closed-unmerged"
+    to        = "backlog"
+  }
+
+  reaction {
     happening = "github.pull_request.commented"
     to        = "code-review"
+  }
+
+  reaction {
+    happening = "github.pull_request.conflicted"
+    to        = "implementation"
   }
 
   reaction {
