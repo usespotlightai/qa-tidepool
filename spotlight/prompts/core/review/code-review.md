@@ -72,7 +72,8 @@ Leave each finding as a comment on the line it is about, with
 `spotlight tools call review-comment`, and start the comment with its severity. Then
 submit them all as one review with `spotlight tools call review`. In the review's body,
 say what the change comes down to and anything wrong with it as a whole.
-Request changes only for a high finding.
+Ask, as one of your checks, how the team will know when the change fails in
+production. Request changes only for a high finding.
 
 Make no edits and push nothing: the branch is theirs.
 
