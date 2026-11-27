@@ -86,6 +86,78 @@ describe('IncidentsPage', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/incidents$/);
   });
 
+  describe('owner filter', () => {
+    const ada = { owner_name: 'Ada Lovelace', owner_email: 'ada@example.com' };
+    const bob = { owner_name: 'Bob Ray', owner_email: 'bob@example.com' };
+
+    it('lists All plus distinct owners as name/email options', async () => {
+      setup('/incidents', [
+        makeIncident({ id: 1, ...bob }),
+        makeIncident({ id: 2, ...ada }),
+        makeIncident({ id: 3, ...ada }),
+        makeIncident({ id: 4 }),
+      ]);
+      await screen.findAllByRole('link');
+      const options = within(screen.getByLabelText('Owner')).getAllByRole('option');
+      expect(options.map((o) => o.textContent)).toEqual(['All', 'Ada Lovelace', 'Bob Ray']);
+      expect(options.map((o) => (o as HTMLOptionElement).value)).toEqual(['', 'ada@example.com', 'bob@example.com']);
+    });
+
+    it('selecting an owner refetches with owner and updates the URL', async () => {
+      const { listIncidents } = setup('/incidents', [makeIncident(ada)]);
+      await screen.findByRole('link');
+      await userEvent.setup().selectOptions(screen.getByLabelText('Owner'), 'Ada Lovelace');
+      await waitFor(() => expect(listIncidents).toHaveBeenLastCalledWith(expect.objectContaining({ owner: 'ada@example.com' })));
+      expect(screen.getByTestId('location')).toHaveTextContent('/incidents?owner=ada%40example.com');
+    });
+
+    it('reads the owner from the URL on load and shows it selected', async () => {
+      const { listIncidents } = setup('/incidents?owner=ada@example.com', [makeIncident(ada)]);
+      await screen.findByRole('link');
+      expect(listIncidents).toHaveBeenCalledWith({ owner: 'ada@example.com' });
+      expect(screen.getByLabelText('Owner')).toHaveValue('ada@example.com');
+    });
+
+    it('selecting All removes the param', async () => {
+      const { listIncidents } = setup('/incidents?owner=ada@example.com', [makeIncident(ada)]);
+      await screen.findByRole('link');
+      await userEvent.setup().selectOptions(screen.getByLabelText('Owner'), 'All');
+      await waitFor(() => expect(listIncidents).toHaveBeenLastCalledWith({}));
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/incidents$/);
+    });
+
+    it('combines with other filters', async () => {
+      const { listIncidents } = setup('/incidents?status=triggered&owner=ada@example.com', [makeIncident(ada)]);
+      await screen.findByRole('link');
+      expect(listIncidents).toHaveBeenCalledWith({ status: 'triggered', owner: 'ada@example.com' });
+      await userEvent.setup().selectOptions(screen.getByLabelText('Severity'), 'SEV3');
+      await waitFor(() =>
+        expect(listIncidents).toHaveBeenLastCalledWith({ status: 'triggered', severity: 'SEV3', owner: 'ada@example.com' }),
+      );
+    });
+
+    it('selecting an owner keeps other filters in the URL', async () => {
+      const { listIncidents } = setup('/incidents?status=triggered', [makeIncident(ada)]);
+      await screen.findByRole('link');
+      await userEvent.setup().selectOptions(screen.getByLabelText('Owner'), 'Ada Lovelace');
+      await waitFor(() => expect(listIncidents).toHaveBeenLastCalledWith({ status: 'triggered', owner: 'ada@example.com' }));
+    });
+
+    it('treats a blank param as no filter', async () => {
+      const { listIncidents } = setup('/incidents?owner=%20', [makeIncident()]);
+      await screen.findByRole('link');
+      expect(listIncidents).toHaveBeenCalledWith({});
+      expect(screen.getByLabelText('Owner')).toHaveValue('');
+    });
+
+    it('keeps the selected owner as an option when the list is empty', async () => {
+      setup('/incidents?owner=ghost@example.com', []);
+      await screen.findByText('No incidents found.');
+      expect(screen.getByLabelText('Owner')).toHaveValue('ghost@example.com');
+      expect(screen.getByRole('option', { name: 'ghost@example.com' })).toBeInTheDocument();
+    });
+  });
+
   it('shows the empty state', async () => {
     setup('/incidents', []);
     expect(await screen.findByText('No incidents found.')).toBeInTheDocument();
