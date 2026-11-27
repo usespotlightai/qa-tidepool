@@ -7,11 +7,12 @@ import { oncallRoutes } from './routes/oncall.js';
 import { servicesRoutes } from './routes/services.js';
 import { metricsRoutes } from './routes/metrics.js';
 import { healthzRoutes } from './routes/healthz.js';
+import { version } from './version.js';
 
 export function createApp(db: Db, opts: { now?: () => Date } = {}): Hono {
   const app = new Hono();
   const now = opts.now ?? (() => new Date());
-  app.get('/health', (c) => c.json({ ok: true }));
+  app.get('/health', (c) => c.json({ ok: true, status: 'ok', version }));
   app.route('/healthz', healthzRoutes(db));
   app.route('/services', servicesRoutes(db));
   app.route('/incidents', incidentsRoutes(db, now));
