@@ -25,6 +25,9 @@ const patchSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
+// Titles longer than this are cut by the pager, so refuse them.
+export const TITLE_LIMIT = 200;
+
 const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   status: statusSchema.optional(),
