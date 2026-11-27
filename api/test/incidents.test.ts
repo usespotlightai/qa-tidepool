@@ -132,6 +132,62 @@ describe('GET /incidents', () => {
     expect(await list('?status=acknowledged')).toEqual([]);
   });
 
+  describe('owner filter', () => {
+    const setOwner = async (id: number, email: string): Promise<void> => {
+      const res = await send('PATCH', `/incidents/${id}/owner`, { name: 'Ada', email });
+      expect(res.status).toBe(200);
+    };
+    const ids = async (query: string): Promise<number[]> =>
+      (await list(query)).map((i) => i.id);
+
+    it('matches by email, newest first, excluding unowned and other owners', async () => {
+      const a = await create({ title: 'a' });
+      const b = await create({ title: 'b' });
+      const c = await create({ title: 'c' });
+      await create({ title: 'unowned' });
+      await setOwner(a.id, 'ada@example.com');
+      await setOwner(b.id, 'bob@example.com');
+      await setOwner(c.id, 'ada@example.com');
+      expect(await ids('?owner=ada@example.com')).toEqual([c.id, a.id]);
+      expect(await ids('?owner=bob@example.com')).toEqual([b.id]);
+    });
+
+    it('is case-insensitive and ignores surrounding whitespace', async () => {
+      const a = await create();
+      await setOwner(a.id, 'ada@example.com');
+      expect(await ids('?owner=ADA@Example.com')).toEqual([a.id]);
+      expect(await ids('?owner=%20ada@example.com%20')).toEqual([a.id]);
+    });
+
+    it('returns [] when nothing matches or only unowned incidents exist', async () => {
+      await create();
+      expect(await list('?owner=ada@example.com')).toEqual([]);
+      const b = await create();
+      await setOwner(b.id, 'ada@example.com');
+      expect(await list('?owner=ad@example.com')).toEqual([]);
+    });
+
+    it.each(['?owner=', '?owner=%20%20'])('returns 400 for blank %s', async (query) => {
+      expect((await send('GET', `/incidents${query}`)).status).toBe(400);
+    });
+
+    it('combines with status, severity and service_id', async () => {
+      const other = (await (
+        await send('POST', '/services', { name: 'search', owner_team: 'disco' })
+      ).json()) as { id: number };
+      const a = await create({ severity: 'SEV1' });
+      const b = await create({ severity: 'SEV3' });
+      const c = await create({ severity: 'SEV1', service_id: other.id });
+      for (const i of [a, b, c]) await setOwner(i.id, 'ada@example.com');
+      db.prepare("UPDATE incidents SET status = 'resolved' WHERE id = ?").run(b.id);
+
+      expect(await ids('?owner=ada@example.com&severity=SEV1')).toEqual([c.id, a.id]);
+      expect(await ids('?owner=ada@example.com&status=resolved')).toEqual([b.id]);
+      expect(await ids(`?owner=ada@example.com&service_id=${other.id}`)).toEqual([c.id]);
+      expect(await ids('?owner=ada@example.com&status=resolved&severity=SEV1')).toEqual([]);
+    });
+  });
+
   it.each(['?severity=SEV9', '?status=open', '?service_id=abc'])(
     'returns 400 for invalid filter %s',
     async (query) => {
