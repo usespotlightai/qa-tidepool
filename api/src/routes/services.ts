@@ -9,6 +9,7 @@ const createSchema = z.object({
 });
 
 const patchSchema = createSchema
+  .extend({ priority: z.number().int().min(1).max(5) })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
@@ -27,7 +28,7 @@ export function servicesRoutes(db: Db): Hono {
   const app = new Hono();
 
   const find = (id: number): ServiceRow | undefined =>
-    db.prepare('SELECT id, name, owner_team FROM services WHERE id = ?').get(id) as
+    db.prepare('SELECT id, name, owner_team, priority FROM services WHERE id = ?').get(id) as
       | ServiceRow
       | undefined;
 
@@ -40,7 +41,7 @@ export function servicesRoutes(db: Db): Hono {
   });
 
   app.get('/', (c) => {
-    const rows = db.prepare('SELECT id, name, owner_team FROM services ORDER BY id').all();
+    const rows = db.prepare('SELECT id, name, owner_team, priority FROM services ORDER BY id').all();
     return c.json(rows);
   });
 
@@ -58,9 +59,11 @@ export function servicesRoutes(db: Db): Hono {
     const body = c.req.valid('json');
     const name = body.name ?? existing.name;
     const owner_team = body.owner_team ?? existing.owner_team;
-    db.prepare('UPDATE services SET name = ?, owner_team = ? WHERE id = ?').run(
+    const priority = body.priority ?? existing.priority;
+    db.prepare('UPDATE services SET name = ?, owner_team = ?, priority = ? WHERE id = ?').run(
       name,
       owner_team,
+      priority,
       existing.id,
     );
     return c.json(find(existing.id));
