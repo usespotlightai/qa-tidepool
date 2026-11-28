@@ -17,6 +17,7 @@ export function ServicesPage() {
               <tr>
                 <th>Name</th>
                 <th>Owner team</th>
+                <th>Priority</th>
               </tr>
             </thead>
             <tbody>
@@ -26,6 +27,7 @@ export function ServicesPage() {
                     <Link to={`/services/${s.id}`}>{s.name}</Link>
                   </td>
                   <td>{s.owner_team}</td>
+                  <td>{s.priority}</td>
                 </tr>
               ))}
             </tbody>
