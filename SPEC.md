@@ -1,7 +1,7 @@
 # Tidepool spec
 
 ## Domain
-- **Service**: something that can break (`id`, `name`, `owner_team`).
+- **Service**: something that can break (`id`, `name`, `owner_team`, `priority` 1–5, default 3).
 - **Incident**: `id`, `service_id`, `title`, `severity` (SEV1–SEV4), `status` (`triggered` → `acknowledged` → `resolved`), `created_at`, `acknowledged_at`, `resolved_at`, `assignee`, `owner_name`, `owner_email` (owner is a person; both set or both null; separate from `assignee`).
   - `PATCH /incidents/:id/owner`: body `{name, email}` sets the owner, `null` clears it; 200 with the incident, 400 on a bad body, 404 on an unknown id. Adds no timeline entry.
 - **Timeline entry**: append-only notes and status changes on an incident.

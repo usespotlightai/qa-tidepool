@@ -3,7 +3,7 @@ import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
 
-type Service = { id: number; name: string; owner_team: string };
+type Service = { id: number; name: string; owner_team: string; priority: number };
 
 let app: Hono;
 
@@ -27,7 +27,7 @@ describe('POST /services', () => {
   it('creates a service', async () => {
     const res = await send('POST', '/services', { name: ' checkout ', owner_team: 'payments' });
     expect(res.status).toBe(201);
-    expect(await res.json()).toEqual({ id: 1, name: 'checkout', owner_team: 'payments' });
+    expect(await res.json()).toEqual({ id: 1, name: 'checkout', owner_team: 'payments', priority: 3 });
   });
 
   it.each([
@@ -53,6 +53,13 @@ describe('POST /services', () => {
 });
 
 describe('GET /services', () => {
+  it('returns the default priority 3 for each service', async () => {
+    await create('a', 't1');
+    await create('b', 't2');
+    const list = (await (await send('GET', '/services')).json()) as Service[];
+    expect(list.map((x) => x.priority)).toEqual([3, 3]);
+  });
+
   it('returns an empty list', async () => {
     const res = await send('GET', '/services');
     expect(res.status).toBe(200);
@@ -94,6 +101,32 @@ describe('PATCH /services/:id', () => {
       ...s,
       owner_team: 'infra',
     });
+  });
+
+  it('updates priority, persists it, and leaves other fields', async () => {
+    const s = await create();
+    for (const priority of [1, 5]) {
+      const res = await send('PATCH', `/services/${s.id}`, { priority });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ...s, priority });
+      expect(await (await send('GET', `/services/${s.id}`)).json()).toEqual({ ...s, priority });
+      const list = (await (await send('GET', '/services')).json()) as Service[];
+      expect(list[0]?.priority).toBe(priority);
+    }
+  });
+
+  it.each([
+    ['zero', 0],
+    ['six', 6],
+    ['float', 2.5],
+    ['string', '3'],
+    ['null', null],
+    ['boolean', true],
+  ])('returns 400 for priority %s', async (_label, priority) => {
+    const s = await create();
+    const res = await send('PATCH', `/services/${s.id}`, { priority });
+    expect(res.status).toBe(400);
+    expect(((await (await send('GET', `/services/${s.id}`)).json()) as Service).priority).toBe(3);
   });
 
   it('returns 404 for an unknown id', async () => {
