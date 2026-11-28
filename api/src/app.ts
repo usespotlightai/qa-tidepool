@@ -7,11 +7,13 @@ import { oncallRoutes } from './routes/oncall.js';
 import { servicesRoutes } from './routes/services.js';
 import { metricsRoutes } from './routes/metrics.js';
 import { healthzRoutes } from './routes/healthz.js';
+import { rateLimit } from './rate-limit.js';
 import { version } from './version.js';
 
-export function createApp(db: Db, opts: { now?: () => Date } = {}): Hono {
+export function createApp(db: Db, opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number } } = {}): Hono {
   const app = new Hono();
   const now = opts.now ?? (() => new Date());
+  if (opts.rateLimit) app.use('*', rateLimit({ ...opts.rateLimit, now }));
   app.get('/health', (c) => c.json({ ok: true, status: 'ok', version }));
   app.route('/healthz', healthzRoutes(db));
   app.route('/services', servicesRoutes(db));

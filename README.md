@@ -16,3 +16,11 @@ Start the API (port 3000), then the web app, which proxies `/api/*` to it:
 npm run dev -w api
 npm run dev -w web
 ```
+
+## Rate limiting
+
+The API limits each client IP to `RATE_LIMIT_MAX` requests (default 100) per
+`RATE_LIMIT_WINDOW_MS` (default 60000) and answers 429 with `Retry-After` beyond
+that. `/health` and `/healthz` are exempt. Counters are in memory, so this
+assumes a single instance. The client IP is the last `X-Forwarded-For` entry,
+which assumes exactly one trusted proxy in front of the API.
