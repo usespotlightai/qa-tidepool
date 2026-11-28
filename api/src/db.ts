@@ -7,6 +7,7 @@ export type ServiceRow = {
   id: number;
   name: string;
   owner_team: string;
+  priority: number;
 };
 
 export type IncidentRow = {
@@ -41,6 +42,20 @@ function ensureOwnerColumns(db: Db): void {
   }
 }
 
+const SERVICE_COLUMNS = {
+  priority: 'priority INTEGER NOT NULL DEFAULT 3 CHECK (priority BETWEEN 1 AND 5)',
+};
+
+// Databases created before service priority existed lack the column. Idempotent.
+function ensureServiceColumns(db: Db): void {
+  const present = new Set(
+    (db.prepare('PRAGMA table_info(services)').all() as { name: string }[]).map((c) => c.name),
+  );
+  for (const [name, definition] of Object.entries(SERVICE_COLUMNS)) {
+    if (!present.has(name)) db.exec(`ALTER TABLE services ADD COLUMN ${definition}`);
+  }
+}
+
 export function openDb(path: string): Db {
   const db = new Database(path);
   db.pragma('foreign_keys = ON');
@@ -48,9 +63,11 @@ export function openDb(path: string): Db {
     CREATE TABLE IF NOT EXISTS services (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
-      owner_team TEXT NOT NULL
+      owner_team TEXT NOT NULL,
+      ${SERVICE_COLUMNS.priority}
     )
   `);
+  ensureServiceColumns(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS incidents (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
