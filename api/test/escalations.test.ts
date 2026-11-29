@@ -66,7 +66,7 @@ describe('GET /incidents/:id/escalations', () => {
     for (const id of ['9999', 'abc', '0', '-1']) {
       const res = await send('GET', url(id));
       expect(res.status).toBe(404);
-      expect(await res.json()).toEqual({ error: 'not found' });
+      expect(await res.json()).toEqual({ error: `incident ${id} not found` });
     }
   });
 
