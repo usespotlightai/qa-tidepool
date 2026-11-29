@@ -8,6 +8,7 @@ export type ServiceRow = {
   name: string;
   owner_team: string;
   priority: number;
+  escalation_timeout_minutes: number;
 };
 
 export type IncidentRow = {
@@ -44,6 +45,8 @@ function ensureOwnerColumns(db: Db): void {
 
 const SERVICE_COLUMNS = {
   priority: 'priority INTEGER NOT NULL DEFAULT 3 CHECK (priority BETWEEN 1 AND 5)',
+  escalation_timeout_minutes:
+    'escalation_timeout_minutes INTEGER NOT NULL DEFAULT 15 CHECK (escalation_timeout_minutes BETWEEN 1 AND 1440)',
 };
 
 // Databases created before service priority existed lack the column. Idempotent.
@@ -64,7 +67,8 @@ export function openDb(path: string): Db {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       owner_team TEXT NOT NULL,
-      ${SERVICE_COLUMNS.priority}
+      ${SERVICE_COLUMNS.priority},
+      ${SERVICE_COLUMNS.escalation_timeout_minutes}
     )
   `);
   ensureServiceColumns(db);
@@ -97,6 +101,19 @@ export function openDb(path: string): Db {
       created_at TEXT NOT NULL
     )
   `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS incident_escalations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      incident_id INTEGER NOT NULL REFERENCES incidents(id),
+      from_name TEXT NOT NULL,
+      to_name TEXT NOT NULL,
+      to_email TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_incident_escalations_incident ON incident_escalations (incident_id, id)',
+  );
   db.exec(`
     CREATE TABLE IF NOT EXISTS oncall_rotations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
