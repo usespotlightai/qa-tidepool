@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { ApiError, createClient } from '../src/client.js';
+
+function fake(respond: () => Response | Promise<Response> = () => new Response('[]')) {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const f: typeof fetch = async (input, init) => {
+    calls.push({ url: String(input), init });
+    return respond();
+  };
+  return { client: createClient({ baseUrl: 'http://x/api', fetch: f }), calls };
+}
+
+describe('requests', () => {
+  const cases: [string, (c: ReturnType<typeof fake>['client']) => Promise<unknown>, string, string][] = [
+    ['listServices', (c) => c.listServices(), 'GET', '/services'],
+    ['getServiceOnCall', (c) => c.getServiceOnCall(3), 'GET', '/services/3/on-call'],
+    ['listIncidents', (c) => c.listIncidents(), 'GET', '/incidents'],
+    ['getIncident', (c) => c.getIncident(4), 'GET', '/incidents/4'],
+    ['acknowledgeIncident', (c) => c.acknowledgeIncident(4), 'POST', '/incidents/4/acknowledge'],
+    ['resolveIncident', (c) => c.resolveIncident(4), 'POST', '/incidents/4/resolve'],
+    ['listTimeline', (c) => c.listTimeline(4), 'GET', '/incidents/4/timeline'],
+    ['listEscalations', (c) => c.listEscalations(4), 'GET', '/incidents/4/escalations'],
+    ['addNote', (c) => c.addNote(4, { body: 'hi', author: 'me' }), 'POST', '/incidents/4/timeline'],
+  ];
+  for (const [name, run, method, path] of cases) {
+    it(`${name} uses ${method} ${path}`, async () => {
+      const { client, calls } = fake();
+      await run(client);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.url).toBe(`http://x/api${path}`);
+      expect(calls[0]?.init?.method ?? 'GET').toBe(method);
+    });
+  }
+
+  it('addNote sends a JSON body', async () => {
+    const { client, calls } = fake();
+    await client.addNote(4, { body: 'hi' });
+    expect(calls[0]?.init?.body).toBe('{"body":"hi"}');
+    expect(calls[0]?.init?.headers).toEqual({ 'content-type': 'application/json' });
+  });
+
+  it('POST actions send no body', async () => {
+    const { client, calls } = fake();
+    await client.resolveIncident(1);
+    expect(calls[0]?.init?.body).toBeUndefined();
+  });
+
+  it('omits empty filters from the query string', async () => {
+    const { client, calls } = fake();
+    await client.listIncidents({ service_id: 2, status: '', severity: undefined, owner: '' });
+    expect(calls[0]?.url).toBe('http://x/api/incidents?service_id=2');
+  });
+
+  it('passes owner through verbatim', async () => {
+    const { client, calls } = fake();
+    await client.listIncidents({ status: 'triggered', severity: 'SEV1', owner: 'Foo@X.com ' });
+    const url = new URL(calls[0]?.url ?? '');
+    expect(url.searchParams.get('owner')).toBe('Foo@X.com ');
+    expect(url.searchParams.get('status')).toBe('triggered');
+    expect(url.searchParams.get('severity')).toBe('SEV1');
+  });
+});
+
+describe('errors', () => {
+  it('reads {error} from a JSON body', async () => {
+    const { client } = fake(() => new Response(JSON.stringify({ error: 'nope' }), { status: 404 }));
+    const e = await client.getIncident(1).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ApiError);
+    expect(e).toMatchObject({ status: 404, message: 'nope' });
+  });
+
+  it('falls back to the status text for non-JSON bodies', async () => {
+    const { client } = fake(() => new Response('<html>', { status: 502, statusText: 'Bad Gateway' }));
+    await expect(client.getIncident(1)).rejects.toMatchObject({ status: 502, message: 'Bad Gateway' });
+  });
+
+  it('falls back to a generic message without status text', async () => {
+    const { client } = fake(() => new Response('x', { status: 500 }));
+    await expect(client.getIncident(1)).rejects.toMatchObject({ message: 'Request failed with status 500' });
+  });
+
+  it('maps a network failure to ApiError with status 0', async () => {
+    const f: typeof fetch = async () => {
+      throw new Error('boom');
+    };
+    const client = createClient({ baseUrl: 'http://x', fetch: f });
+    const e = await client.listServices().catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ApiError);
+    expect(e).toMatchObject({ status: 0, message: 'cannot reach http://x: boom' });
+  });
+
+  it('maps invalid JSON on a 200 to ApiError', async () => {
+    const { client } = fake(() => new Response('not json'));
+    await expect(client.listServices()).rejects.toMatchObject({ status: 200, message: 'invalid JSON in response' });
+  });
+});

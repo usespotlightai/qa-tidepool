@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { ApiError, UsageError } from './errors.js';
 import { commands as defaultCommands, type Command, type IO } from './commands.js';
 
 export const EXIT_OK = 0;
@@ -34,6 +35,20 @@ export function helpText(commands: Command[]): string {
     '',
   );
   return lines.join('\n');
+}
+
+export function handleError(e: unknown, err: (s: string) => void): number {
+  if (e instanceof UsageError) {
+    err(`error: ${e.message}\n`);
+    return EXIT_USAGE;
+  }
+  if (e instanceof ApiError) {
+    const suffix = e.status > 0 && !e.message.includes(String(e.status)) ? ` (HTTP ${e.status})` : '';
+    err(`error: ${e.message}${suffix}\n`);
+    return EXIT_ERROR;
+  }
+  err(`error: ${e instanceof Error ? e.message : String(e)}\n`);
+  return EXIT_ERROR;
 }
 
 export async function main(
@@ -87,5 +102,9 @@ export async function main(
     return EXIT_USAGE;
   }
 
-  return command.run({ baseUrl, args, argv, fetch: doFetch, out, err });
+  try {
+    return await command.run({ baseUrl, args, argv, fetch: doFetch, out, err });
+  } catch (e) {
+    return handleError(e, err);
+  }
 }
