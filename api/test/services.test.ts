@@ -3,7 +3,13 @@ import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
 
-type Service = { id: number; name: string; owner_team: string; priority: number };
+type Service = {
+  id: number;
+  name: string;
+  owner_team: string;
+  priority: number;
+  escalation_timeout_minutes: number;
+};
 
 let app: Hono;
 
@@ -27,7 +33,10 @@ describe('POST /services', () => {
   it('creates a service', async () => {
     const res = await send('POST', '/services', { name: ' checkout ', owner_team: 'payments' });
     expect(res.status).toBe(201);
-    expect(await res.json()).toEqual({ id: 1, name: 'checkout', owner_team: 'payments', priority: 3 });
+    expect(await res.json()).toEqual({ id: 1, name: 'checkout', owner_team: 'payments',
+      priority: 3,
+      escalation_timeout_minutes: 15,
+    });
   });
 
   it.each([
@@ -60,6 +69,13 @@ describe('GET /services', () => {
     expect(list.map((x) => x.priority)).toEqual([3, 3]);
   });
 
+  it('returns the default escalation timeout 15 for each service', async () => {
+    await create('a', 't1');
+    await create('b', 't2');
+    const list = (await (await send('GET', '/services')).json()) as Service[];
+    expect(list.map((x) => x.escalation_timeout_minutes)).toEqual([15, 15]);
+  });
+
   it('returns an empty list', async () => {
     const res = await send('GET', '/services');
     expect(res.status).toBe(200);
@@ -80,6 +96,7 @@ describe('GET /services/:id', () => {
     const res = await send('GET', `/services/${s.id}`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(s);
+    expect(s.escalation_timeout_minutes).toBe(15);
   });
 
   it('returns 404 for an unknown id', async () => {
@@ -127,6 +144,60 @@ describe('PATCH /services/:id', () => {
     const res = await send('PATCH', `/services/${s.id}`, { priority });
     expect(res.status).toBe(400);
     expect(((await (await send('GET', `/services/${s.id}`)).json()) as Service).priority).toBe(3);
+  });
+
+  it('sets escalation_timeout_minutes alone, persists it, and leaves other fields', async () => {
+    const s = await create();
+    const res = await send('PATCH', `/services/${s.id}`, { escalation_timeout_minutes: 30 });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ...s, escalation_timeout_minutes: 30 });
+    expect(await (await send('GET', `/services/${s.id}`)).json()).toEqual({
+      ...s,
+      escalation_timeout_minutes: 30,
+    });
+  });
+
+  it('sets escalation_timeout_minutes together with other fields', async () => {
+    const s = await create();
+    const res = await send('PATCH', `/services/${s.id}`, {
+      name: 'renamed',
+      priority: 1,
+      escalation_timeout_minutes: 45,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ...s,
+      name: 'renamed',
+      priority: 1,
+      escalation_timeout_minutes: 45,
+    });
+  });
+
+  it('leaves escalation_timeout_minutes unchanged when patching other fields', async () => {
+    const s = await create();
+    await send('PATCH', `/services/${s.id}`, { escalation_timeout_minutes: 30 });
+    const res = await send('PATCH', `/services/${s.id}`, { name: 'x' });
+    expect(((await res.json()) as Service).escalation_timeout_minutes).toBe(30);
+  });
+
+  it.each([1, 1440])('accepts escalation_timeout_minutes %i', async (n) => {
+    const s = await create();
+    const res = await send('PATCH', `/services/${s.id}`, { escalation_timeout_minutes: n });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Service).escalation_timeout_minutes).toBe(n);
+  });
+
+  it.each([0, 1441, 1.5, '10'])('returns 400 for escalation_timeout_minutes %j', async (v) => {
+    const s = await create();
+    const res = await send('PATCH', `/services/${s.id}`, { escalation_timeout_minutes: v });
+    expect(res.status).toBe(400);
+    expect(
+      ((await (await send('GET', `/services/${s.id}`)).json()) as Service).escalation_timeout_minutes,
+    ).toBe(15);
+  });
+
+  it('returns 404 for an unknown id with escalation_timeout_minutes', async () => {
+    expect((await send('PATCH', '/services/999', { escalation_timeout_minutes: 20 })).status).toBe(404);
   });
 
   it('returns 404 for an unknown id', async () => {
