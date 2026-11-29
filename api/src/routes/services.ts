@@ -6,7 +6,7 @@ import { isValidIsoDate } from '../domain/oncall.js';
 import { currentServiceOnCall, type ServiceRotation } from '../domain/service-oncall.js';
 import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
 
-const SERVICE_COLUMNS = 'id, name, owner_team, priority, escalation_timeout_minutes';
+const SERVICE_COLUMNS = 'id, name, owner_team, priority, escalation_timeout_minutes, slo_target';
 
 const createSchema = z.object({
   name: z.string().trim().min(1),
@@ -17,6 +17,7 @@ const patchSchema = createSchema
   .extend({
     priority: z.number().int().min(1).max(5),
     escalation_timeout_minutes: z.number().int().min(1).max(1440),
+    slo_target: z.number().min(90).max(99.999),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
@@ -90,13 +91,15 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const priority = body.priority ?? existing.priority;
     const escalation_timeout_minutes =
       body.escalation_timeout_minutes ?? existing.escalation_timeout_minutes;
+    const slo_target = body.slo_target ?? existing.slo_target;
     db.prepare(
-      'UPDATE services SET name = ?, owner_team = ?, priority = ?, escalation_timeout_minutes = ? WHERE id = ?',
+      'UPDATE services SET name = ?, owner_team = ?, priority = ?, escalation_timeout_minutes = ?, slo_target = ? WHERE id = ?',
     ).run(
       name,
       owner_team,
       priority,
       escalation_timeout_minutes,
+      slo_target,
       existing.id,
     );
     return c.json(find(existing.id));
