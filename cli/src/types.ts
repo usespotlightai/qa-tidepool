@@ -72,6 +72,7 @@ export interface SloReport {
   /** `null` when the burn rate is undefined (a 100% target allows no errors). */
   burn_rate: { '1h': number | null; '6h': number | null };
   alert: SloAlert | null;
+}
 
 export type PostmortemState = 'draft' | 'in_review' | 'published';
 
