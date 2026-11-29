@@ -88,12 +88,14 @@ describe('tidepool incidents note', () => {
     const c = setup({ tty: true });
     expect(await c.run(['12'])).toBe(2);
     expect(c.calls).toEqual([]);
+    expect(c.err()).toMatch(/^error: usage: tidepool incidents note .*\n$/);
+    expect(c.err().trim().split('\n')).toHaveLength(1);
   });
 
   it('exits 1 on a 404', async () => {
     const t = setup({ status: 404 });
     expect(await t.run(['99', 'hi'])).toBe(1);
-    expect(t.err()).toContain('incident not found');
+    expect(t.err()).toBe('error: incident 99 not found\n');
   });
 
   it('--json prints the created entry', async () => {
