@@ -37,6 +37,8 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /services/:id`: get a service
 - `PATCH /services/:id`: update a service
 - `DELETE /services/:id`: delete a service
+- `PUT /services/:id/rotation`: replace the service's on-call rotation (people, handover weekday, optional start date)
+- `GET /services/:id/rotation`: get the service's on-call rotation
 - `POST /incidents`: create an incident
 - `GET /incidents`: list incidents (filters include status, severity, owner)
 - `GET /incidents/:id`: get an incident
