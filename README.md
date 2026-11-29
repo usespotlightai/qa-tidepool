@@ -149,6 +149,8 @@ $ tidepool incidents ack 12
 #12 acknowledged — Payments failing
 $ tidepool incidents ack 12
 error: incident already acknowledged
+$ tidepool incidents ack 999
+error: incident 999 not found
 ```
 
 ### tidepool incidents resolve

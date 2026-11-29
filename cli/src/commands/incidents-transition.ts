@@ -27,11 +27,11 @@ export function makeTransition({ name, past, summary }: TransitionSpec): Subcomm
           allowPositionals: true,
         }));
       } catch (e) {
-        throw new UsageError(`${e instanceof Error ? e.message : String(e)}\n${usage}`);
+        throw new UsageError(`usage: ${usage}`);
       }
       const raw = positionals[0];
       if (positionals.length !== 1 || raw === undefined || !/^[1-9]\d*$/.test(raw)) {
-        throw new UsageError(`${name} requires a numeric incident id\n${usage}`);
+        throw new UsageError(`usage: ${usage}`);
       }
       const id = Number(raw);
 
@@ -43,7 +43,7 @@ export function makeTransition({ name, past, summary }: TransitionSpec): Subcomm
       } catch (e) {
         // Status 0 is a network failure; leave that to the shared handler.
         if (e instanceof ApiError && e.status > 0) {
-          ctx.err(`error: ${e.message}\n`);
+          ctx.err(`error: ${e.status === 404 ? `incident ${id} not found` : e.message}\n`);
           return 1;
         }
         throw e;

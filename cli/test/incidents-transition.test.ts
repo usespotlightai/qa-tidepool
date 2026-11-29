@@ -84,14 +84,14 @@ describe.each(cases)('incidents $name', (c) => {
   it('reports a 404', async () => {
     const t = setup({ status: 404, body: { error: 'not found' } });
     expect(await t.run([c.name, '99'])).toBe(1);
-    expect(t.err()).toBe('error: not found\n');
+    expect(t.err()).toBe('error: incident 99 not found\n');
   });
 
   it.each([[[]], [['abc']], [['0']], [['-3']], [['1.5']], [['1', '2']]])('bad id %j is a usage error', async (args) => {
     const t = setup({ status: 200, body: inc() });
     expect(await t.run([c.name, ...args])).toBe(2);
     expect(t.calls).toEqual([]);
-    expect(t.err()).toMatch(/^error: /);
+    expect(t.err()).toBe(`error: usage: tidepool incidents ${c.name} <id> [--json]\n`);
   });
 
   it('reports a network failure with exit 1', async () => {
