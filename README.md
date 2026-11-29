@@ -61,3 +61,13 @@ The API limits each client IP to `RATE_LIMIT_MAX` requests (default 100) per
 that. `/health` and `/healthz` are exempt. Counters are in memory, so this
 assumes a single instance. The client IP is the last `X-Forwarded-For` entry,
 which assumes exactly one trusted proxy in front of the API.
+
+## Escalation
+
+An incident that is still `triggered` after its service's `escalation_timeout_minutes`
+is reassigned to the next person in the service's rotation, and each further timeout
+moves it on again; acknowledging the incident stops escalation.
+
+An in-process worker checks every `ESCALATION_TICK_MS` (default 30000; `0` disables
+it, for deployments that run it elsewhere). It assumes a single instance, and
+escalations can fire up to one tick late.
