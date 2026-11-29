@@ -131,7 +131,7 @@ Rows are sorted by severity (SEV1 first), then newest first. `AGE/CREATED` is th
 
 ```
 $ tidepool incidents list --service billing
-ID  SEV   STATUS        SERVICE  ASSIGNEE  AGE/CREATED          TITLE
+ID  SEV   STATUS        SERVICE  ASSIGNEE  AGE/CREATED           TITLE
 12  SEV1  acknowledged  Billing  ann       2026-01-02 09:14:00Z  Payments failing
 7   SEV3  triggered     Billing  -         2026-01-01 22:03:10Z  Slow invoice export
 ```
