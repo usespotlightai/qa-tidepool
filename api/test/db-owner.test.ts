@@ -76,6 +76,19 @@ describe('incident owner columns', () => {
     checkConstraint(db);
   });
 
+  it('rolls back the whole schema setup when it fails part-way', () => {
+    const path = tmpPath();
+    const pre = new Database(path);
+    // A view squatting on a later table's name makes CREATE TABLE IF NOT EXISTS fail after earlier DDL ran.
+    pre.exec('CREATE VIEW incident_escalations AS SELECT 1 AS x');
+    pre.close();
+    expect(() => openDb(path)).toThrow();
+    const check = new Database(path);
+    const tables = check.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+    check.close();
+    expect(tables).toEqual([]);
+  });
+
   it('migrates an old-schema db without losing data, and is idempotent', async () => {
     const path = tmpPath();
     makeOldDb(path);
