@@ -4,6 +4,7 @@ import type { Db } from './db.js';
 import { incidentsRoutes } from './routes/incidents.js';
 import { timelineRoutes } from './routes/timeline.js';
 import { escalationsRoutes } from './routes/escalations.js';
+import { actionItemsRoutes } from './routes/action-items.js';
 import { postmortemsRoutes } from './routes/postmortems.js';
 import { oncallRoutes } from './routes/oncall.js';
 import { servicesRoutes } from './routes/services.js';
@@ -23,6 +24,7 @@ export function createApp(db: Db, opts: { now?: () => Date; rateLimit?: { max: n
   app.route('/incidents', timelineRoutes(db));
   app.route('/incidents', escalationsRoutes(db));
   app.route('/', postmortemsRoutes(db, now));
+  app.route('/', actionItemsRoutes(db, now));
   app.route('/metrics', metricsRoutes(db));
   app.route('/oncall', oncallRoutes(db, now));
   app.notFound((c) => c.json({ error: 'not found' }, 404));

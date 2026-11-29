@@ -39,6 +39,18 @@ export type PostmortemRow = {
   published_at: string | null;
 };
 
+export type ActionItemRow = {
+  id: number;
+  postmortem_id: number;
+  title: string;
+  owner_email: string;
+  due_date: string;
+  status: 'open' | 'done';
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+};
+
 // Owner is both-or-neither. SQLite cannot add a table-level CHECK by ALTER, so the rule
 // sits on owner_email; CREATE TABLE and ALTER use these same definitions.
 const OWNER_COLUMNS = {
@@ -173,6 +185,22 @@ function applySchema(db: Db): void {
       published_at TEXT
     )
   `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS action_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      postmortem_id INTEGER NOT NULL REFERENCES postmortems(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      owner_email TEXT NOT NULL,
+      due_date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      completed_at TEXT
+    )
+  `);
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_action_items_postmortem ON action_items (postmortem_id, due_date, id)',
+  );
   db.exec(`
     CREATE TABLE IF NOT EXISTS oncall_rotations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

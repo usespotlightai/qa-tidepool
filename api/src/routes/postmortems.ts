@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db, IncidentRow, PostmortemRow } from '../db.js';
+import { listActionItems } from './action-items.js';
 import { draftTimeline, timelineEntrySchema } from '../domain/postmortem.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
@@ -87,7 +88,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     const parsed = idSchema.safeParse(c.req.param());
     const row = parsed.success ? findPostmortem(parsed.data.id) : undefined;
     if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
-    return c.json(serialize(row));
+    return c.json({ ...serialize(row), action_items: listActionItems(db, row.id) });
   });
 
   app.patch('/postmortems/:id', async (c) => {
