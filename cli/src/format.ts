@@ -34,3 +34,20 @@ export function formatAge(iso: string, nowMs: number): string {
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86400)}d`;
 }
+
+/** Two largest units of a duration, such as `43m 12s`, `1h 05m`, `1d 2h`; the sign is dropped and seconds are rounded. */
+export function formatDuration(seconds: number): string {
+  const s = Math.round(Math.abs(seconds));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  if (m > 0) return `${m}m ${String(s % 60).padStart(2, '0')}s`;
+  return `${s}s`;
+}
+
+/** A percentage with three decimals, such as `99.912%`. */
+export function formatPercent(value: number): string {
+  return `${value.toFixed(3)}%`;
+}

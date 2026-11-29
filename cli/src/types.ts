@@ -52,3 +52,24 @@ export interface Escalation {
   to_email: string;
   created_at: string;
 }
+
+export interface SloAlert {
+  id: number;
+  triggered_at: string;
+  burn_rate_1h: number | null;
+  threshold: number;
+}
+
+export interface SloReport {
+  service_id: number;
+  service_name: string;
+  window_days: number;
+  /** Percent, e.g. 99.9. */
+  slo_target: number;
+  /** Percent, e.g. 99.95. */
+  availability_percent: number;
+  error_budget: { total_seconds: number; used_seconds: number; remaining_seconds: number };
+  /** `null` when the burn rate is undefined (a 100% target allows no errors). */
+  burn_rate: { '1h': number | null; '6h': number | null };
+  alert: SloAlert | null;
+}
