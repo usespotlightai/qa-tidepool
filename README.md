@@ -98,3 +98,20 @@ TIDEPOOL_URL=http://localhost:3000 npx tidepool <command>
 Global options (`--url`, `--help`/`-h`, `--version`) may come before or after the command.
 
 Exit codes: `0` ok, `1` runtime or API error, `2` usage error (unknown command, missing URL).
+
+### tidepool oncall
+
+Show who is on call for a service, from the service's own rotation.
+
+```
+tidepool oncall <name|id> [--json]
+```
+
+```
+$ tidepool oncall billing
+Service  Billing (#1)
+On call  Ada Lovelace ada@example.com
+Shift    2026-01-05 00:00:00Z -> 2026-01-12 00:00:00Z
+```
+
+`--json` prints the raw on-call object. Times are UTC. Exit codes: `0` ok, `1` no rotation, rotation not started, or API error (`error: <name>: <message>`), `2` unknown service (the known names are listed) or missing argument.
