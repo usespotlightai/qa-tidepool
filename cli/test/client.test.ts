@@ -20,6 +20,8 @@ describe('requests', () => {
     ['resolveIncident', (c) => c.resolveIncident(4), 'POST', '/incidents/4/resolve'],
     ['listTimeline', (c) => c.listTimeline(4), 'GET', '/incidents/4/timeline'],
     ['listEscalations', (c) => c.listEscalations(4), 'GET', '/incidents/4/escalations'],
+    ['getIncidentPostmortem', (c) => c.getIncidentPostmortem(4), 'GET', '/incidents/4/postmortem'],
+    ['listActionItems', (c) => c.listActionItems(7), 'GET', '/postmortems/7/action-items'],
     ['addNote', (c) => c.addNote(4, { body: 'hi', author: 'me' }), 'POST', '/incidents/4/timeline'],
   ];
   for (const [name, run, method, path] of cases) {
