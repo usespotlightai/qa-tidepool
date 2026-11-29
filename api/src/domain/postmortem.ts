@@ -53,3 +53,23 @@ export function draftTimeline(
   );
   return items.map((i) => i.entry);
 }
+
+export type PostmortemState = 'draft' | 'in_review' | 'published';
+
+export const TRANSITIONS = {
+  submit: { from: 'draft', to: 'in_review' },
+  return: { from: 'in_review', to: 'draft' },
+  publish: { from: 'in_review', to: 'published' },
+} as const satisfies Record<string, { from: PostmortemState; to: PostmortemState }>;
+
+export type TransitionAction = keyof typeof TRANSITIONS;
+
+// The single "is this postmortem editable" check. Every endpoint that edits a postmortem must use it.
+// Today that is only PATCH; the transitions are guarded by TRANSITIONS, and POST /incidents/:id/postmortem
+// already 409s when one exists. Action items (a later task) stay editable after publish, so they skip it.
+export const isEditable = (row: { state: string }): boolean => row.state !== 'published';
+
+export const REQUIRED_FIELDS = ['summary', 'impact', 'root_cause'] as const;
+
+export const missingRequired = (row: Record<(typeof REQUIRED_FIELDS)[number], string>): string[] =>
+  REQUIRED_FIELDS.filter((f) => row[f].trim() === '');
