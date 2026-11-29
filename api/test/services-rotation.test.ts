@@ -108,7 +108,7 @@ describe('PUT/GET /services/:id/rotation', () => {
       for (const method of ['PUT', 'GET']) {
         const res = await send(method, path, method === 'PUT' ? valid : undefined);
         expect(res.status).toBe(404);
-        expect(await res.json()).toEqual({ error: 'not found' });
+        expect(await res.json()).toEqual({ error: `service ${path.split('/')[2]} not found` });
       }
     }
   });

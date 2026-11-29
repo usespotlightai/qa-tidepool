@@ -79,7 +79,7 @@ describe('GET /services/:id/on-call', () => {
     for (const p of ['999', 'abc']) {
       const res = await send('GET', `/services/${p}/on-call`);
       expect(res.status).toBe(404);
-      expect(await res.json()).toEqual({ error: 'not found' });
+      expect(await res.json()).toEqual({ error: `service ${p} not found` });
     }
   });
 

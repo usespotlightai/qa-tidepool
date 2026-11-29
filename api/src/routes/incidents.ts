@@ -129,13 +129,13 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   app.get('/:id', (c) => {
     const parsed = idSchema.safeParse(c.req.param());
     const row = parsed.success ? find(parsed.data.id) : undefined;
-    return row ? c.json(row) : c.json({ error: 'not found' }, 404);
+    return row ? c.json(row) : c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
   });
 
   app.patch('/:id', zValidator('json', patchSchema, onInvalid), (c) => {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
-    if (!existing) return c.json({ error: 'not found' }, 404);
+    if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     const body = c.req.valid('json');
     db.prepare('UPDATE incidents SET title = ?, severity = ?, assignee = ? WHERE id = ?').run(
       body.title ?? existing.title,
@@ -149,7 +149,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   app.patch('/:id/owner', zValidator('json', ownerSchema, onInvalid), (c) => {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
-    if (!existing) return c.json({ error: 'not found' }, 404);
+    if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     const body = c.req.valid('json');
     db.prepare('UPDATE incidents SET owner_name = ?, owner_email = ? WHERE id = ?').run(
       body ? body.name : null,
@@ -162,7 +162,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   const transition =(action: TransitionAction) => (c: Context) => {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
-    if (!existing) return c.json({ error: 'not found' }, 404);
+    if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     const result = nextStatus(existing.status, existing.severity, action);
     if (!result.ok) return c.json({ error: result.reason }, 409);
     const column = action === 'acknowledge' ? 'acknowledged_at' : 'resolved_at';
