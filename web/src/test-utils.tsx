@@ -4,13 +4,15 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { Incident, Service } from './api/types';
+import type { Incident, Service, ServiceOnCall, ServiceRotation } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
   return {
     listServices: notImplemented(),
     getService: notImplemented(),
+    getServiceRotation: notImplemented(),
+    getServiceOnCall: notImplemented(),
     listIncidents: notImplemented(),
     getIncident: notImplemented(),
     acknowledgeIncident: notImplemented(),
@@ -23,6 +25,29 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
 
 export function makeService(overrides: Partial<Service> = {}): Service {
   return { id: 1, name: 'api', owner_team: 'platform', priority: 3, ...overrides };
+}
+
+export function makeRotation(overrides: Partial<ServiceRotation> = {}): ServiceRotation {
+  return {
+    people: [
+      { name: 'Ada', email: 'ada@example.com' },
+      { name: 'Grace', email: 'grace@example.com' },
+      { name: 'Linus', email: 'linus@example.com' },
+    ],
+    handover_weekday: 'monday',
+    start_date: '2026-11-02',
+    ...overrides,
+  };
+}
+
+export function makeOnCall(overrides: Partial<ServiceOnCall> = {}): ServiceOnCall {
+  return {
+    service_id: 1,
+    person: { name: 'Grace', email: 'grace@example.com' },
+    shift_start: '2026-11-23',
+    shift_end: '2026-11-30',
+    ...overrides,
+  };
 }
 
 export function makeIncident(overrides: Partial<Incident> = {}): Incident {
