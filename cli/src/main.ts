@@ -60,6 +60,7 @@ export async function main(
   const err = io.err ?? ((s: string) => process.stderr.write(s));
   const doFetch = io.fetch ?? fetch;
   const now = io.now ?? Date.now;
+  const stdin = io.stdin ?? process.stdin;
   const commands = io.commands ?? defaultCommands;
 
   let parsed;
@@ -104,7 +105,7 @@ export async function main(
   }
 
   try {
-    return await command.run({ baseUrl, args, argv, fetch: doFetch, out, err, now });
+    return await command.run({ baseUrl, env, args, argv, fetch: doFetch, out, err, now, stdin });
   } catch (e) {
     return handleError(e, err);
   }
