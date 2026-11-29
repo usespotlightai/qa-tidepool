@@ -51,6 +51,15 @@ describe('runEscalations', () => {
     });
   });
 
+  it('uses the singular for a 1-minute timeout', () => {
+    const { db, id } = seed();
+    db.prepare('UPDATE services SET escalation_timeout_minutes = 1').run();
+    expect(runEscalations(db, at(1))).toBe(1);
+    expect(listTimeline(db, id)[0]?.body).toBe(
+      'Escalated from Ann to Bob after 1 minute without acknowledgement',
+    );
+  });
+
   it('is idempotent at the same now and waits a full timeout for the next level', () => {
     const { db, id } = seed();
     expect(runEscalations(db, at(15))).toBe(1);
