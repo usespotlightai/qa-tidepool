@@ -30,3 +30,23 @@ export interface TimelineEntry {
   author: string | null;
   created_at: string;
 }
+
+export interface Person {
+  name: string;
+  email: string;
+}
+
+export type Weekday = 'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday';
+
+export interface ServiceRotation {
+  people: Person[];
+  handover_weekday: Weekday;
+  start_date: string;
+}
+
+export interface ServiceOnCall {
+  service_id: number;
+  person: Person;
+  shift_start: string;
+  shift_end: string;
+}
