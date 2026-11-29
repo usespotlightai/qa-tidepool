@@ -180,4 +180,16 @@ describe('e2e against the real app', () => {
       err: 'error: unknown service "nope"; available: Billing, Search, Docs\n',
     });
   });
+
+  it('shows SLO status for all services and for one', async () => {
+    const all = await run('slo');
+    expect(all.code).toBe(0);
+    expect(lines(all.out)).toHaveLength(4);
+    expect(all.out).toMatch(/^SERVICE +TARGET +AVAILABILITY +BUDGET LEFT +BURN 1H +BURN 6H +ALERT\n/);
+    const one = await run('slo', 'billing');
+    expect(one.code).toBe(0);
+    expect(one.out).toContain('Service       Billing (#1)\n');
+    expect(one.out).toMatch(/\nAlert         (none|OPEN since .*)\n$/);
+    expect((await run('slo', 'nope')).code).toBe(1);
+  });
 });
