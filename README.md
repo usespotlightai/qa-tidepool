@@ -39,6 +39,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `DELETE /services/:id`: delete a service
 - `PUT /services/:id/rotation`: replace the service's on-call rotation (people, handover weekday, optional start date)
 - `GET /services/:id/rotation`: get the service's on-call rotation
+- `GET /services/:id/on-call`: who is on call now for the service, with shift start and end (404 if the service is unknown, has no rotation, or the rotation has not started)
 - `POST /incidents`: create an incident
 - `GET /incidents`: list incidents (filters include status, severity, owner)
 - `GET /incidents/:id`: get an incident
