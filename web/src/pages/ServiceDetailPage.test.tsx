@@ -64,7 +64,7 @@ describe('ServiceDetailPage', () => {
       const now = screen.getByRole('heading', { name: 'On call now' }).parentElement as HTMLElement;
       expect(now).toHaveTextContent('Grace');
       expect(now).toHaveTextContent('grace@example.com');
-      expect(now).toHaveTextContent('2026-11-23 to 2026-11-30');
+      expect(now).toHaveTextContent('Shift: 2026-11-23 to 2026-11-30, handover at 00:00 UTC');
       const items = within(screen.getByRole('list')).getAllByRole('listitem');
       expect(items.map((li) => li.textContent)).toEqual([
         'Ada, ada@example.com',
