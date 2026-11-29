@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextEscalation, type EscalationInput } from '../src/domain/escalation.js';
+import { minutes, nextEscalation, type EscalationInput } from '../src/domain/escalation.js';
 
 const people = [
   { name: 'Ann', email: 'ann@x.io' },
@@ -51,5 +51,13 @@ describe('nextEscalation', () => {
   it('never escalates acknowledged or resolved incidents', () => {
     expect(nextEscalation({ ...base, status: 'acknowledged' }, at(100))).toBeNull();
     expect(nextEscalation({ ...base, status: 'resolved' }, at(100))).toBeNull();
+  });
+});
+
+describe('minutes', () => {
+  it('is singular only for 1', () => {
+    expect(minutes(0)).toBe('minutes');
+    expect(minutes(1)).toBe('minute');
+    expect(minutes(15)).toBe('minutes');
   });
 });
