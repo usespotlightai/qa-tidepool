@@ -83,7 +83,7 @@ describe('incidents list', () => {
 
   it('shows a relative age measured by the injected clock', async () => {
     const t = setup([
-      inc(1, { created_at: '2026-01-03T00:59:18Z' }),
+      inc(1, { created_at: '2026-01-03T00:59:18Z', severity: 'SEV1' }),
       inc(2, { created_at: '2026-01-03T00:53:00Z', severity: 'SEV2' }),
       inc(3, { created_at: '2026-01-02T22:00:00Z', severity: 'SEV3' }),
       inc(4, { created_at: '2026-01-01T01:00:00Z', severity: 'SEV4' }),
