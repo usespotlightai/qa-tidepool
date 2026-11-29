@@ -190,3 +190,32 @@ $ kubectl logs deploy/api --tail 20 | tidepool incidents note 12 -
 added note to #12
 time 2026-01-01 10:21:02Z
 ```
+
+### tidepool incidents show
+
+```
+tidepool incidents show <id> [--json]
+```
+
+Fetches the incident, its timeline and its escalations, and prints a header followed by `Timeline` and `Escalations` sections, each oldest first. Empty sections print `(none)`. `--json` prints `{ incident, timeline, escalations }` as returned by the API. Times are UTC; missing values print `-`. Exit codes: `0` ok, `1` not found (`error: not found`) or API error, `2` missing or non-numeric id.
+
+```
+$ tidepool incidents show 12
+#12 Payments failing
+Severity      SEV1
+Status        acknowledged
+Service       Billing
+Assignee      ann
+Owner         Ada Lovelace <ada@example.com>
+Created       2026-01-01 00:00:00Z
+Acknowledged  2026-01-01 00:07:00Z
+Resolved      -
+
+Timeline
+  2026-01-01 00:00:00Z  status_change  -    triggered
+  2026-01-01 00:07:00Z  status_change  ann  acknowledged
+  2026-01-01 00:09:00Z  note           ann  Rolling back the deploy
+
+Escalations
+  2026-01-01 00:05:00Z  Bob -> Ada Lovelace <ada@example.com>
+```
