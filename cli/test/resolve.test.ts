@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { createClient } from '../src/client.js';
+import { UsageError } from '../src/errors.js';
+import { resolveService } from '../src/resolve.js';
+import type { Service } from '../src/types.js';
+
+const svc = (id: number, name: string): Service => ({
+  id,
+  name,
+  owner_team: 't',
+  priority: 1,
+  escalation_timeout_minutes: 5,
+});
+
+function clientWith(services: Service[]) {
+  return createClient({ baseUrl: 'http://x', fetch: async () => new Response(JSON.stringify(services)) });
+}
+
+const sample = [svc(1, 'Billing'), svc(2, 'search'), svc(3, '404')];
+
+describe('resolveService', () => {
+  it('finds by id', async () => {
+    expect((await resolveService(clientWith(sample), '2')).name).toBe('search');
+  });
+
+  it('finds by name, case-insensitively', async () => {
+    expect((await resolveService(clientWith(sample), 'bILLING')).id).toBe(1);
+  });
+
+  it('lists available names for an unknown ref', async () => {
+    const e = await resolveService(clientWith(sample), 'nope').catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(UsageError);
+    expect((e as Error).message).toBe('unknown service "nope"; available: Billing, search, 404');
+  });
+
+  it('rejects an unknown numeric id, treating digits as an id only', async () => {
+    await expect(resolveService(clientWith(sample), '404')).rejects.toBeInstanceOf(UsageError);
+  });
+
+  it('says so when no services exist', async () => {
+    await expect(resolveService(clientWith([]), 'a')).rejects.toThrow('no services exist');
+  });
+
+  it('does not do partial matches', async () => {
+    await expect(resolveService(clientWith(sample), 'bill')).rejects.toBeInstanceOf(UsageError);
+  });
+
+  it('reports ambiguous names', async () => {
+    await expect(resolveService(clientWith([svc(1, 'A'), svc(2, 'a')]), 'a')).rejects.toThrow('ambiguous');
+  });
+});
