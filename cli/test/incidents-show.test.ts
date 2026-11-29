@@ -118,10 +118,10 @@ Escalations
     expect(t.urls).not.toContain('/services');
   });
 
-  it('maps 404 to "error: not found" with exit 1', async () => {
+  it('maps 404 to "error: incident 99 not found" with exit 1', async () => {
     const t = setup({ notFound: true });
     expect(await t.run(['99'])).toBe(1);
-    expect(t.err()).toBe('error: not found\n');
+    expect(t.err()).toBe('error: incident 99 not found\n');
   });
 
   it.each([[[]], [['abc']], [['0']], [['-1']], [['1.5']], [['1', '2']]])('rejects bad id %j with exit 2', async (args) => {

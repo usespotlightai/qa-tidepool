@@ -197,7 +197,7 @@ time 2026-01-01 10:21:02Z
 tidepool incidents show <id> [--json]
 ```
 
-Fetches the incident, its timeline and its escalations, and prints a header followed by `Timeline` and `Escalations` sections, each oldest first. Empty sections print `(none)`. `--json` prints `{ incident, timeline, escalations }` as returned by the API. Times are UTC; missing values print `-`. Exit codes: `0` ok, `1` not found (`error: not found`) or API error, `2` missing or non-numeric id.
+Fetches the incident, its timeline and its escalations, and prints a header followed by `Timeline` and `Escalations` sections, each oldest first. Empty sections print `(none)`. `--json` prints `{ incident, timeline, escalations }` as returned by the API. Times are UTC; missing values print `-`. Exit codes: `0` ok, `1` not found (`error: incident <id> not found`) or API error, `2` missing or non-numeric id.
 
 ```
 $ tidepool incidents show 12

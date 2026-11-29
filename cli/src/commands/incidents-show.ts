@@ -49,7 +49,7 @@ export const incidentsShow: Subcommand = {
       ]);
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) {
-        ctx.err('error: not found\n');
+        ctx.err(`error: incident ${id} not found\n`);
         return 1;
       }
       throw e;
