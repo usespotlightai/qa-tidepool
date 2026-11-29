@@ -1,5 +1,5 @@
 import type { Db } from './db.js';
-import { nextEscalation } from './domain/escalation.js';
+import { minutes, nextEscalation } from './domain/escalation.js';
 import type { IncidentStatus } from './domain/types.js';
 import { addEscalation, listEscalations } from './escalations.js';
 import { loadServiceRotation } from './service-rotations.js';
@@ -67,7 +67,7 @@ function escalateOne(db: Db, id: number, now: Date): boolean {
     db,
     id,
     'escalation',
-    `Escalated from ${from} to ${target.name} after ${service.m} minutes without acknowledgement`,
+    `Escalated from ${from} to ${target.name} after ${service.m} ${minutes(service.m)} without acknowledgement`,
     undefined,
     now,
   );

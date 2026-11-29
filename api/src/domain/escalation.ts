@@ -26,3 +26,7 @@ export function nextEscalation(input: EscalationInput, now: Date): Person | null
   if (now.getTime() < clockStart + timeoutMinutes * 60_000) return null;
   return people[(idx + 1) % people.length] as Person;
 }
+
+export function minutes(n: number): string {
+  return n === 1 ? 'minute' : 'minutes';
+}
