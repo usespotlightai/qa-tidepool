@@ -87,9 +87,9 @@ function ensureTimelineKinds(db: Db): void {
   })();
 }
 
-export function openDb(path: string): Db {
-  const db = new Database(path);
-  db.pragma('foreign_keys = ON');
+// All schema setup runs in one transaction: on a file DB each autocommitted DDL statement costs its own
+// fsync, which made a fresh open slow enough to time out tests on slow CI disks. It also makes migration atomic.
+function applySchema(db: Db): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS services (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -169,5 +169,12 @@ export function openDb(path: string): Db {
       UNIQUE (service_id, position)
     )
   `);
+}
+
+export function openDb(path: string): Db {
+  const db = new Database(path);
+  // Must stay outside the transaction: the pragma is a no-op inside one.
+  db.pragma('foreign_keys = ON');
+  db.transaction(() => applySchema(db))();
   return db;
 }
