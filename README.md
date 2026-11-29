@@ -54,6 +54,10 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /incidents/:id/postmortem`: get the incident's postmortem
 - `GET /postmortems/:id`: get a postmortem
 - `PATCH /postmortems/:id`: edit summary, impact, root_cause or timeline (draft or in_review only)
+- `POST /postmortems/:id/action-items`: add an action item (title, owner_email, due_date); allowed in any postmortem state
+- `GET /postmortems/:id/action-items`: list action items ordered by due date, then id
+- `PATCH /action-items/:id`: edit title, owner_email, due_date or status (open or done)
+- `DELETE /action-items/:id`: delete an action item
 - `GET /oncall`: list on-call rotations
 - `GET /oncall/:team`: get a team's rotation
 - `POST /oncall/:team/rotation`: set a team's rotation
