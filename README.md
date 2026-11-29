@@ -49,6 +49,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `POST /incidents/:id/resolve`: resolve an incident
 - `POST /incidents/:id/timeline`: add a timeline entry
 - `GET /incidents/:id/timeline`: list timeline entries
+- `GET /incidents/:id/escalations`: list the incident's escalations, oldest first
 - `GET /oncall`: list on-call rotations
 - `GET /oncall/:team`: get a team's rotation
 - `POST /oncall/:team/rotation`: set a team's rotation
