@@ -1,3 +1,5 @@
+import { oncallCommand } from './commands/oncall.js';
+
 export type IO = {
   fetch: typeof fetch;
   out: (s: string) => void;
@@ -21,4 +23,4 @@ export type Command = {
 };
 
 /** Commands the dispatcher knows about. Later tasks register theirs here. */
-export const commands: Command[] = [];
+export const commands: Command[] = [oncallCommand];
