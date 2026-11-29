@@ -138,7 +138,7 @@ resource "spotlight_line" "core_delivery" {
     diffs       = true
     decisions   = true
     memories    = true
-    tools       = ["pull-request"]
+    tools       = ["pull-request", "checks"]
     skills      = [spotlight_skill.core_tidepool-conventions.key, spotlight_skill.core_small-pull-requests.key]
     passes_to   = ["spec", "implementation"]
     ends        = true
