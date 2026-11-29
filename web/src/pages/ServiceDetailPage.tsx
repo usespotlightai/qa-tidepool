@@ -1,0 +1,56 @@
+import { Link, useParams } from 'react-router-dom';
+import { useApi } from '../api/ApiContext';
+import { ApiError } from '../api/client';
+import type { Service } from '../api/types';
+import { AsyncView } from '../components/AsyncView';
+import { useAsync } from '../useAsync';
+
+type Loaded = { kind: 'not-found' } | { kind: 'ok'; service: Service };
+
+function parseId(value: string | undefined): number | undefined {
+  if (value === undefined || !/^[1-9]\d*$/.test(value)) return undefined;
+  return Number(value);
+}
+
+export function ServiceDetailPage() {
+  const api = useApi();
+  const { id: rawId } = useParams();
+  const id = parseId(rawId);
+
+  const loaded = useAsync<Loaded>(async () => {
+    if (id === undefined) return { kind: 'not-found' };
+    try {
+      return { kind: 'ok', service: await api.getService(id) };
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return { kind: 'not-found' };
+      throw err;
+    }
+  }, [api, id]);
+
+  return (
+    <AsyncView state={loaded} isEmpty={() => false} emptyText="">
+      {(data) =>
+        data.kind === 'not-found' ? (
+          <section>
+            <h1>Service not found</h1>
+            <Link to="/services">Back to services</Link>
+          </section>
+        ) : (
+          <section>
+            <p>
+              <Link to="/services">Back to services</Link>
+            </p>
+            <h1>{data.service.name}</h1>
+            <dl>
+              <dt>Owner team</dt>
+              <dd>{data.service.owner_team}</dd>
+              <dt>Priority</dt>
+              <dd>{data.service.priority}</dd>
+            </dl>
+            {/* On-call section goes here (part 5) */}
+          </section>
+        )
+      }
+    </AsyncView>
+  );
+}
