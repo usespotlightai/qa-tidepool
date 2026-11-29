@@ -19,7 +19,7 @@ describe('service priority column', () => {
 
     const db = openDb(path);
     expect(db.prepare('SELECT * FROM services').all()).toEqual([
-      { id: 1, name: 'checkout', owner_team: 'payments', priority: 3, escalation_timeout_minutes: 15 },
+      { id: 1, name: 'checkout', owner_team: 'payments', priority: 3, escalation_timeout_minutes: 15, slo_target: 99.9 },
     ]);
     expect(() => db.prepare('UPDATE services SET priority = 6').run()).toThrow();
     expect(() => db.prepare('UPDATE services SET priority = 0').run()).toThrow();

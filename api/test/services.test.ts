@@ -9,6 +9,7 @@ type Service = {
   owner_team: string;
   priority: number;
   escalation_timeout_minutes: number;
+  slo_target: number;
 };
 
 let app: Hono;
@@ -36,6 +37,7 @@ describe('POST /services', () => {
     expect(await res.json()).toEqual({ id: 1, name: 'checkout', owner_team: 'payments',
       priority: 3,
       escalation_timeout_minutes: 15,
+      slo_target: 99.9,
     });
   });
 
