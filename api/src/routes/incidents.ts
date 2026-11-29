@@ -5,6 +5,7 @@ import type { Db, IncidentRow } from '../db.js';
 import { currentOnCall } from '../domain/oncall.js';
 import { nextStatus, type TransitionAction } from '../domain/transitions.js';
 import { severitySchema, statusSchema } from '../domain/types.js';
+import { addTimelineEntry } from '../timeline.js';
 import { loadRotation } from './oncall.js';
 
 const createSchema = z.object({
@@ -157,13 +158,21 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const result = nextStatus(existing.status, existing.severity, action);
     if (!result.ok) return c.json({ error: result.reason }, 409);
     const column = action === 'acknowledge' ? 'acknowledged_at' : 'resolved_at';
-    const changedAt = now().toISOString();
-    db.prepare(`UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`).run(
-      result.next,
-      changedAt,
-      existing.id,
-      existing.status,
-    );
+    // The status change and its audit entry commit together; a lost race writes nothing.
+    const applied = db.transaction(() => {
+      const info = db
+        .prepare(`UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`)
+        .run(result.next, now().toISOString(), existing.id, existing.status);
+      if (info.changes === 0) return false;
+      addTimelineEntry(
+        db,
+        existing.id,
+        'status_change',
+        `${result.next.charAt(0).toUpperCase()}${result.next.slice(1)} (was ${existing.status})`,
+      );
+      return true;
+    })();
+    if (!applied) return c.json({ error: 'incident status changed concurrently' }, 409);
     return c.json(find(existing.id));
   };
 
