@@ -2,7 +2,9 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { openDb } from './db.js';
 import { startEscalationWorker } from './escalation-worker.js';
-import { nonNegativeInt, positiveInt } from './rate-limit.js';
+import { startBudgetAlertWorker } from './budget-alert-worker.js';
+import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
+import { nonNegativeInt, positiveInt, positiveNumber } from './rate-limit.js';
 
 const db = openDb(process.env.DB_PATH ?? 'tidepool.sqlite');
 const port = Number(process.env.PORT ?? 3000);
@@ -12,7 +14,9 @@ const rateLimit = {
   windowMs: positiveInt(process.env.RATE_LIMIT_WINDOW_MS, 60000),
 };
 
-serve({ fetch: createApp(db, { rateLimit }).fetch, port }, (info) => {
+const burnThreshold = positiveNumber(process.env.SLO_BURN_THRESHOLD, DEFAULT_BURN_THRESHOLD);
+
+serve({ fetch: createApp(db, { rateLimit, sloBurnThreshold: burnThreshold }).fetch, port }, (info) => {
   console.log(`tidepool api listening on :${info.port}`);
 });
 
@@ -24,9 +28,19 @@ console.log(
     : 'escalation worker disabled',
 );
 
+const budgetTickMs = nonNegativeInt(process.env.BUDGET_ALERT_TICK_MS, 30000);
+const budgetWorker =
+  budgetTickMs > 0 ? startBudgetAlertWorker(db, { intervalMs: budgetTickMs, threshold: burnThreshold }) : undefined;
+console.log(
+  budgetWorker
+    ? `budget alert worker started (interval ${budgetTickMs}ms)`
+    : 'budget alert worker disabled',
+);
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     worker?.stop();
+    budgetWorker?.stop();
     process.exit(0);
   });
 }

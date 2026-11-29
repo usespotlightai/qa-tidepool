@@ -6,6 +6,7 @@ import { timelineRoutes } from './routes/timeline.js';
 import { escalationsRoutes } from './routes/escalations.js';
 import { actionItemsRoutes } from './routes/action-items.js';
 import { postmortemsRoutes } from './routes/postmortems.js';
+import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
 import { sloRoutes } from './routes/slo.js';
 import { oncallRoutes } from './routes/oncall.js';
 import { servicesRoutes } from './routes/services.js';
@@ -14,7 +15,10 @@ import { healthzRoutes } from './routes/healthz.js';
 import { rateLimit } from './rate-limit.js';
 import { version } from './version.js';
 
-export function createApp(db: Db, opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number } } = {}): Hono {
+export function createApp(
+  db: Db,
+  opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number }; sloBurnThreshold?: number } = {},
+): Hono {
   const app = new Hono();
   const now = opts.now ?? (() => new Date());
   if (opts.rateLimit) app.use('*', rateLimit({ ...opts.rateLimit, now }));
@@ -26,7 +30,7 @@ export function createApp(db: Db, opts: { now?: () => Date; rateLimit?: { max: n
   app.route('/incidents', escalationsRoutes(db));
   app.route('/', postmortemsRoutes(db, now));
   app.route('/', actionItemsRoutes(db, now));
-  app.route('/', sloRoutes(db, now));
+  app.route('/', sloRoutes(db, now, opts.sloBurnThreshold ?? DEFAULT_BURN_THRESHOLD));
   app.route('/metrics', metricsRoutes(db));
   app.route('/oncall', oncallRoutes(db, now));
   app.notFound((c) => c.json({ error: 'not found' }, 404));

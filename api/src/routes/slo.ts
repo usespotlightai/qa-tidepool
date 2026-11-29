@@ -1,17 +1,27 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
-import { computeSlo, WINDOW_DAYS, type SloIncident } from '../domain/slo.js';
+import { computeSlo, type SloIncident } from '../domain/slo.js';
+import {
+  evaluateBudgetAlerts,
+  getOpenAlert,
+  listAlerts,
+  loadSloIncidents,
+  type IncidentRow,
+  type SloService,
+} from '../budget-alerts.js';
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
 
-type SloService = { id: number; name: string; slo_target: number };
-type IncidentRow = SloIncident & { service_id: number };
-
-const DAY_MS = 24 * 3_600_000;
-
-export function sloRoutes(db: Db, now: () => Date): Hono {
+export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   const app = new Hono();
+
+  const alertOf = (serviceId: number) => {
+    const a = getOpenAlert(db, serviceId);
+    return a
+      ? { id: a.id, triggered_at: a.triggered_at, burn_rate_1h: a.burn_rate_1h, threshold: a.threshold }
+      : null;
+  };
 
   const report = (service: SloService, incidents: SloIncident[], at: Date) => {
     const r = computeSlo({ target: service.slo_target, incidents, now: at });
@@ -27,28 +37,16 @@ export function sloRoutes(db: Db, now: () => Date): Hono {
         remaining_seconds: r.budget_remaining_seconds,
       },
       burn_rate: { '1h': r.burn_rate_1h, '6h': r.burn_rate_6h },
+      alert: alertOf(service.id),
     };
-  };
-
-  // SEV1/SEV2 incidents whose interval can touch the window. Timestamps are toISOString()
-  // text, so string comparison is chronological; computeSlo clips exactly.
-  const loadIncidents = (at: Date, serviceId?: number): IncidentRow[] => {
-    const windowStart = new Date(at.getTime() - WINDOW_DAYS * DAY_MS).toISOString();
-    const params: (string | number)[] = [at.toISOString(), windowStart];
-    let sql = `SELECT service_id, severity, created_at, resolved_at FROM incidents
-      WHERE severity IN ('SEV1', 'SEV2') AND created_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)`;
-    if (serviceId !== undefined) {
-      sql += ' AND service_id = ?';
-      params.push(serviceId);
-    }
-    return db.prepare(sql).all(...params) as IncidentRow[];
   };
 
   app.get('/slo', (c) => {
     const at = now();
+    evaluateBudgetAlerts(db, at, threshold);
     const services = db.prepare('SELECT id, name, slo_target FROM services ORDER BY id').all() as SloService[];
     const byService = new Map<number, IncidentRow[]>();
-    for (const i of loadIncidents(at)) {
+    for (const i of loadSloIncidents(db, at)) {
       const list = byService.get(i.service_id);
       if (list) list.push(i);
       else byService.set(i.service_id, [i]);
@@ -66,7 +64,15 @@ export function sloRoutes(db: Db, now: () => Date): Hono {
       : undefined;
     if (!service) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const at = now();
-    return c.json(report(service, loadIncidents(at, service.id), at));
+    evaluateBudgetAlerts(db, at, threshold, service.id);
+    return c.json(report(service, loadSloIncidents(db, at, service.id), at));
+  });
+
+  app.get('/services/:id/alerts', (c) => {
+    const parsed = idSchema.safeParse(c.req.param());
+    const exists = parsed.success && db.prepare('SELECT 1 FROM services WHERE id = ?').get(parsed.data.id);
+    if (!parsed.success || !exists) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
+    return c.json(listAlerts(db, parsed.data.id));
   });
 
   return app;

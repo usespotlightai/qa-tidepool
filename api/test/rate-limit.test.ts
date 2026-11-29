@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
-import { nonNegativeInt, positiveInt } from '../src/rate-limit.js';
+import { nonNegativeInt, positiveInt, positiveNumber } from '../src/rate-limit.js';
 
 function setup(max = 3, windowMs = 60000) {
   let t = Date.parse('2026-01-01T00:00:00Z');
@@ -96,5 +96,15 @@ describe('nonNegativeInt', () => {
     expect(nonNegativeInt('abc', 30)).toBe(30);
     expect(nonNegativeInt('1.5', 30)).toBe(30);
     expect(nonNegativeInt('', 30)).toBe(30);
+  });
+});
+
+describe('positiveNumber', () => {
+  it('accepts positive finite numbers, otherwise falls back', () => {
+    expect(positiveNumber('7.5', 14.4)).toBe(7.5);
+    expect(positiveNumber(undefined, 14.4)).toBe(14.4);
+    for (const bad of ['abc', '', '  ', '0', '-2', 'NaN', 'Infinity']) {
+      expect(positiveNumber(bad, 14.4)).toBe(14.4);
+    }
   });
 });
