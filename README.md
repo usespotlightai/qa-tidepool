@@ -127,11 +127,11 @@ tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|
 - `--severity` filters by `SEV1`..`SEV4`.
 - `--json` prints the merged incident array as JSON instead of a table.
 
-Rows are sorted by severity (SEV1 first), then newest first. `AGE/CREATED` is the creation time in UTC. Prints `no incidents` when nothing matches. An invalid `--status` or `--severity` is a usage error (exit 2) naming the allowed values.
+Rows are sorted by severity (SEV1 first), then newest first. `AGE/CREATED` shows a short relative age (`42s`, `7m`, `3h`, `2d`); `--json` keeps the full `created_at` timestamp. Prints `no incidents` when nothing matches. An invalid `--status` or `--severity` is a usage error (exit 2) naming the allowed values.
 
 ```
 $ tidepool incidents list --service billing
-ID  SEV   STATUS        SERVICE  ASSIGNEE  AGE/CREATED           TITLE
-12  SEV1  acknowledged  Billing  ann       2026-01-02 09:14:00Z  Payments failing
-7   SEV3  triggered     Billing  -         2026-01-01 22:03:10Z  Slow invoice export
+ID  SEV   STATUS        SERVICE  ASSIGNEE  AGE/CREATED  TITLE
+12  SEV1  acknowledged  Billing  ann       42m          Payments failing
+7   SEV3  triggered     Billing  -         11h          Slow invoice export
 ```

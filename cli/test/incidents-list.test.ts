@@ -24,6 +24,8 @@ const inc = (id: number, o: Partial<Incident> = {}): Incident => ({
   ...o,
 });
 
+const NOW = Date.parse('2026-01-03T01:00:00Z');
+
 function setup(incidents: Incident[], opts: { fail?: boolean } = {}) {
   const urls: URL[] = [];
   const outs: string[] = [];
@@ -46,6 +48,7 @@ function setup(incidents: Incident[], opts: { fail?: boolean } = {}) {
       fetch: fakeFetch,
       out: (s) => outs.push(s),
       err: (s) => errs.push(s),
+      now: () => NOW,
     });
   const incidentCalls = () => urls.filter((u) => u.pathname === '/incidents');
   return { run, urls, incidentCalls, out: () => outs.join(''), err: () => errs.join('') };
@@ -76,6 +79,35 @@ describe('incidents list', () => {
     await t.run(['list']);
     const ids = t.out().trim().split('\n').slice(1).map((l) => l.split(/\s+/)[0]);
     expect(ids).toEqual(['4', '2', '1']);
+  });
+
+  it('shows a relative age measured by the injected clock', async () => {
+    const t = setup([
+      inc(1, { created_at: '2026-01-03T00:59:18Z' }),
+      inc(2, { created_at: '2026-01-03T00:53:00Z', severity: 'SEV2' }),
+      inc(3, { created_at: '2026-01-02T22:00:00Z', severity: 'SEV3' }),
+      inc(4, { created_at: '2026-01-01T01:00:00Z', severity: 'SEV4' }),
+    ]);
+    await t.run(['list']);
+    const ages = t.out().trim().split('\n').slice(1).map((l) => l.split(/\s+/)[5]);
+    expect(ages).toEqual(['42s', '7m', '3h', '2d']);
+  });
+
+  it('clamps a future created_at to 0s and shows an unparseable one as is', async () => {
+    const t = setup([
+      inc(1, { created_at: '2026-01-04T00:00:00Z' }),
+      inc(2, { created_at: 'garbage', severity: 'SEV4' }),
+    ]);
+    await t.run(['list']);
+    const rows = t.out().trim().split('\n').slice(1);
+    expect(rows[0]).toMatch(/\s0s\s/);
+    expect(rows[1]).toMatch(/\sgarbage\s/);
+  });
+
+  it('keeps the full timestamp in --json', async () => {
+    const t = setup(data);
+    await t.run(['list', '--json']);
+    expect((JSON.parse(t.out()) as Incident[])[0]?.created_at).toBe('2026-01-03T00:00:00Z');
   });
 
   it('sends a single status as is', async () => {

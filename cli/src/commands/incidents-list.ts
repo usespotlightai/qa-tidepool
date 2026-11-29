@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { createClient } from '../client.js';
 import { UsageError } from '../errors.js';
-import { formatTime, table } from '../format.js';
+import { formatAge, table } from '../format.js';
 import { resolveService } from '../resolve.js';
 import type { Incident, IncidentStatus, Severity } from '../types.js';
 import type { Subcommand } from './incidents.js';
@@ -97,7 +97,7 @@ export const incidentsList: Subcommand = {
       status: i.status,
       service: names.get(i.service_id) ?? `#${i.service_id}`,
       assignee: i.assignee ?? '-',
-      created: formatTime(i.created_at),
+      created: formatAge(i.created_at, ctx.now()),
       title: i.title,
     }));
     ctx.out(
