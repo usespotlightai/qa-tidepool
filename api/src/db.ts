@@ -234,6 +234,20 @@ function applySchema(db: Db): void {
       UNIQUE (service_id, position)
     )
   `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS budget_alerts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+      triggered_at TEXT NOT NULL,
+      resolved_at TEXT,
+      burn_rate_1h REAL NOT NULL,
+      threshold REAL NOT NULL
+    )
+  `);
+  db.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_budget_alerts_open ON budget_alerts (service_id) WHERE resolved_at IS NULL',
+  );
+  db.exec('CREATE INDEX IF NOT EXISTS idx_budget_alerts_service ON budget_alerts (service_id, id)');
 }
 
 export function openDb(path: string): Db {
