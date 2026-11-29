@@ -20,12 +20,13 @@ export function addTimelineEntry(
   kind: TimelineKind,
   body: string,
   author?: string,
+  at: Date = new Date(),
 ): TimelineRow {
   const info = db
     .prepare(
       'INSERT INTO incident_timeline (incident_id, kind, body, author, created_at) VALUES (?, ?, ?, ?, ?)',
     )
-    .run(incidentId, kind, body, author ?? null, new Date().toISOString());
+    .run(incidentId, kind, body, author ?? null, at.toISOString());
   return db
     .prepare(`SELECT ${COLUMNS} FROM incident_timeline WHERE id = ?`)
     .get(Number(info.lastInsertRowid)) as TimelineRow;
