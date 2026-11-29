@@ -1,9 +1,12 @@
+import { incidentsCommand } from './commands/incidents.js';
 import { oncallCommand } from './commands/oncall.js';
 
 export type IO = {
   fetch: typeof fetch;
   out: (s: string) => void;
   err: (s: string) => void;
+  /** Clock in epoch milliseconds; injectable so output stays deterministic in tests. */
+  now: () => number;
 };
 
 export type Context = IO & {
@@ -23,4 +26,4 @@ export type Command = {
 };
 
 /** Commands the dispatcher knows about. Later tasks register theirs here. */
-export const commands: Command[] = [oncallCommand];
+export const commands: Command[] = [incidentsCommand, oncallCommand];

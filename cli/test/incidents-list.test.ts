@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import { main } from '../src/main.js';
+import type { Incident, Service } from '../src/types.js';
+
+const svc = (id: number, name: string): Service => ({
+  id,
+  name,
+  owner_team: 't',
+  priority: 1,
+  escalation_timeout_minutes: 5,
+});
+const inc = (id: number, o: Partial<Incident> = {}): Incident => ({
+  id,
+  service_id: 1,
+  title: `incident ${id}`,
+  severity: 'SEV3',
+  status: 'triggered',
+  created_at: '2026-01-01T00:00:00Z',
+  acknowledged_at: null,
+  resolved_at: null,
+  assignee: null,
+  owner_name: null,
+  owner_email: null,
+  ...o,
+});
+
+const NOW = Date.parse('2026-01-03T01:00:00Z');
+
+function setup(incidents: Incident[], opts: { fail?: boolean } = {}) {
+  const urls: URL[] = [];
+  const outs: string[] = [];
+  const errs: string[] = [];
+  const fakeFetch = (async (input: string | URL | Request) => {
+    const u = new URL(String(input));
+    urls.push(u);
+    if (opts.fail) return new Response(JSON.stringify({ error: 'boom' }), { status: 500 });
+    if (u.pathname === '/services') return new Response(JSON.stringify([svc(1, 'Billing'), svc(2, 'search')]));
+    const st = u.searchParams.get('status');
+    const sid = u.searchParams.get('service_id');
+    const sev = u.searchParams.get('severity');
+    const rows = incidents.filter(
+      (i) => (!st || i.status === st) && (!sid || i.service_id === Number(sid)) && (!sev || i.severity === sev),
+    );
+    return new Response(JSON.stringify(rows));
+  }) as typeof fetch;
+  const run = (args: string[]) =>
+    main(['incidents', ...args], { TIDEPOOL_URL: 'http://api' }, {
+      fetch: fakeFetch,
+      out: (s) => outs.push(s),
+      err: (s) => errs.push(s),
+      now: () => NOW,
+    });
+  const incidentCalls = () => urls.filter((u) => u.pathname === '/incidents');
+  return { run, urls, incidentCalls, out: () => outs.join(''), err: () => errs.join('') };
+}
+
+const data = [
+  inc(1, { status: 'triggered', severity: 'SEV3' }),
+  inc(2, { status: 'acknowledged', severity: 'SEV1', assignee: 'ann', created_at: '2026-01-02T00:00:00Z' }),
+  inc(3, { status: 'resolved', severity: 'SEV2', service_id: 2 }),
+  inc(4, { status: 'triggered', severity: 'SEV1', created_at: '2026-01-03T00:00:00Z' }),
+];
+
+describe('incidents list', () => {
+  it('defaults to open, merging two calls', async () => {
+    const t = setup(data);
+    expect(await t.run(['list'])).toBe(0);
+    expect(t.incidentCalls().map((u) => u.searchParams.get('status')).sort()).toEqual(['acknowledged', 'triggered']);
+    const lines = t.out().trim().split('\n');
+    expect(lines[0]).toMatch(/^ID\s+SEV\s+STATUS\s+SERVICE\s+ASSIGNEE\s+AGE\/CREATED\s+TITLE$/);
+    expect(lines).toHaveLength(4);
+    expect(t.out()).not.toContain('resolved');
+    expect(lines[1]).toContain('Billing');
+    expect(lines[2]).toContain('ann');
+  });
+
+  it('sorts by severity then newest first', async () => {
+    const t = setup(data);
+    await t.run(['list']);
+    const ids = t.out().trim().split('\n').slice(1).map((l) => l.split(/\s+/)[0]);
+    expect(ids).toEqual(['4', '2', '1']);
+  });
+
+  it('shows a relative age measured by the injected clock', async () => {
+    const t = setup([
+      inc(1, { created_at: '2026-01-03T00:59:18Z', severity: 'SEV1' }),
+      inc(2, { created_at: '2026-01-03T00:53:00Z', severity: 'SEV2' }),
+      inc(3, { created_at: '2026-01-02T22:00:00Z', severity: 'SEV3' }),
+      inc(4, { created_at: '2026-01-01T01:00:00Z', severity: 'SEV4' }),
+    ]);
+    await t.run(['list']);
+    const ages = t.out().trim().split('\n').slice(1).map((l) => l.split(/\s+/)[5]);
+    expect(ages).toEqual(['42s', '7m', '3h', '2d']);
+  });
+
+  it('clamps a future created_at to 0s and shows an unparseable one as is', async () => {
+    const t = setup([
+      inc(1, { created_at: '2026-01-04T00:00:00Z' }),
+      inc(2, { created_at: 'garbage', severity: 'SEV4' }),
+    ]);
+    await t.run(['list']);
+    const rows = t.out().trim().split('\n').slice(1);
+    expect(rows[0]).toMatch(/\s0s\s/);
+    expect(rows[1]).toMatch(/\sgarbage\s/);
+  });
+
+  it('keeps the full timestamp in --json', async () => {
+    const t = setup(data);
+    await t.run(['list', '--json']);
+    expect((JSON.parse(t.out()) as Incident[])[0]?.created_at).toBe('2026-01-03T00:00:00Z');
+  });
+
+  it('sends a single status as is', async () => {
+    const t = setup(data);
+    await t.run(['list', '--status', 'resolved']);
+    expect(t.incidentCalls()).toHaveLength(1);
+    expect(t.incidentCalls()[0]?.searchParams.get('status')).toBe('resolved');
+    expect(t.out()).toContain('search');
+  });
+
+  it('sends no status for all', async () => {
+    const t = setup(data);
+    await t.run(['list', '--status', 'all']);
+    expect(t.incidentCalls()).toHaveLength(1);
+    expect(t.incidentCalls()[0]?.searchParams.has('status')).toBe(false);
+    expect(t.out().trim().split('\n')).toHaveLength(5);
+  });
+
+  it('filters by service name and by id', async () => {
+    for (const ref of ['search', '2']) {
+      const t = setup(data);
+      expect(await t.run(['list', '--status', 'all', '--service', ref])).toBe(0);
+      expect(t.incidentCalls()[0]?.searchParams.get('service_id')).toBe('2');
+    }
+  });
+
+  it('rejects an unknown service with exit 2', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--service', 'nope'])).toBe(2);
+    expect(t.err()).toContain('unknown service');
+  });
+
+  it('puts severity in the query string', async () => {
+    const t = setup(data);
+    await t.run(['list', '--severity', 'SEV1']);
+    expect(t.incidentCalls().every((u) => u.searchParams.get('severity') === 'SEV1')).toBe(true);
+  });
+
+  it('prints no incidents when empty', async () => {
+    const t = setup([]);
+    expect(await t.run(['list'])).toBe(0);
+    expect(t.out()).toBe('no incidents\n');
+  });
+
+  it('prints the merged array with --json', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--json'])).toBe(0);
+    const parsed = JSON.parse(t.out()) as Incident[];
+    expect(parsed.map((i) => i.id)).toEqual([4, 2, 1]);
+    expect(t.out()).not.toContain('AGE/CREATED');
+  });
+
+  it('gives exit 2 for bad values and unknown flags', async () => {
+    const a = setup(data);
+    expect(await a.run(['list', '--status', 'bogus'])).toBe(2);
+    expect(a.err()).toContain('triggered, acknowledged, resolved, open, all');
+    const b = setup(data);
+    expect(await b.run(['list', '--severity', 'SEV9'])).toBe(2);
+    expect(b.err()).toContain('SEV1, SEV2, SEV3, SEV4');
+    const c = setup(data);
+    expect(await c.run(['list', '--nope'])).toBe(2);
+    expect(c.urls).toHaveLength(0);
+  });
+
+  it('accepts --url after the subcommand', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--url', 'http://api'])).toBe(0);
+  });
+
+  it('gives exit 1 on an API error', async () => {
+    const t = setup(data, { fail: true });
+    expect(await t.run(['list'])).toBe(1);
+    expect(t.err()).toContain('boom');
+  });
+});
+
+describe('incidents dispatcher', () => {
+  it('prints usage with no subcommand', async () => {
+    const t = setup(data);
+    expect(await t.run([])).toBe(0);
+    expect(t.out()).toContain('tidepool incidents list');
+  });
+
+  it('rejects an unknown subcommand with exit 2', async () => {
+    const t = setup(data);
+    expect(await t.run(['frobnicate'])).toBe(2);
+    expect(t.err()).toContain('unknown subcommand');
+  });
+});
