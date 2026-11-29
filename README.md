@@ -135,3 +135,35 @@ ID  SEV   STATUS        SERVICE  ASSIGNEE  AGE/CREATED  TITLE
 12  SEV1  acknowledged  Billing  ann       42m          Payments failing
 7   SEV3  triggered     Billing  -         11h          Slow invoice export
 ```
+
+### tidepool incidents ack
+
+```
+tidepool incidents ack <id> [--json]
+```
+
+Acknowledges an incident (`POST /incidents/:id/acknowledge`). Prints `#<id> acknowledged — <title>`; `--json` prints the returned incident instead. The API decides whether the transition is allowed and the CLI prints its message as `error: <message>`. Exit codes: `0` ok, `1` refused by the API (for example already acknowledged) or unknown id, `2` missing or non-numeric id.
+
+```
+$ tidepool incidents ack 12
+#12 acknowledged — Payments failing
+$ tidepool incidents ack 12
+error: incident already acknowledged
+$ tidepool incidents ack 999
+error: incident 999 not found
+```
+
+### tidepool incidents resolve
+
+```
+tidepool incidents resolve <id> [--json]
+```
+
+Resolves an incident (`POST /incidents/:id/resolve`). Prints `#<id> resolved — <title>`; `--json` prints the returned incident instead. Only SEV4 incidents may be resolved without being acknowledged first. The rule lives in the API and the CLI prints its refusal as `error: <message>`. Exit codes: `0` ok, `1` refused by the API or unknown id, `2` missing or non-numeric id.
+
+```
+$ tidepool incidents resolve 12
+#12 resolved — Payments failing
+$ tidepool incidents resolve 15
+error: cannot resolve a triggered SEV2 incident (only SEV4 may skip acknowledge)
+```
