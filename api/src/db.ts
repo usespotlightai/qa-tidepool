@@ -107,5 +107,21 @@ export function openDb(path: string): Db {
       UNIQUE (team, position)
     )
   `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS service_rotations (
+      service_id INTEGER PRIMARY KEY REFERENCES services(id) ON DELETE CASCADE,
+      handover_weekday INTEGER NOT NULL CHECK (handover_weekday BETWEEN 0 AND 6),
+      start_date TEXT NOT NULL
+    )
+  `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS service_rotation_people (
+      service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      UNIQUE (service_id, position)
+    )
+  `);
   return db;
 }
