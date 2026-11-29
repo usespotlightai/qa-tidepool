@@ -5,6 +5,8 @@ export type IO = {
   fetch: typeof fetch;
   out: (s: string) => void;
   err: (s: string) => void;
+  /** Clock in epoch milliseconds; injectable so output stays deterministic in tests. */
+  now: () => number;
 };
 
 export type Context = IO & {

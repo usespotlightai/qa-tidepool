@@ -59,6 +59,7 @@ export async function main(
   const out = io.out ?? ((s: string) => process.stdout.write(s));
   const err = io.err ?? ((s: string) => process.stderr.write(s));
   const doFetch = io.fetch ?? fetch;
+  const now = io.now ?? Date.now;
   const commands = io.commands ?? defaultCommands;
 
   let parsed;
@@ -103,7 +104,7 @@ export async function main(
   }
 
   try {
-    return await command.run({ baseUrl, args, argv, fetch: doFetch, out, err });
+    return await command.run({ baseUrl, args, argv, fetch: doFetch, out, err, now });
   } catch (e) {
     return handleError(e, err);
   }
