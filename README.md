@@ -88,7 +88,7 @@ npm run build -w cli
 npx tidepool --help
 ```
 
-The API base URL comes from `--url`, else `TIDEPOOL_URL`. There is no default. `--help` and `--version` work without it.
+The API base URL comes from `--url`, else `TIDEPOOL_URL`. There is no default. `--help` and `--version` work without it. `TIDEPOOL_AUTHOR` is the default author for `incidents note`.
 
 ```
 npx tidepool --url http://localhost:3000 <command>
@@ -166,4 +166,27 @@ $ tidepool incidents resolve 12
 #12 resolved — Payments failing
 $ tidepool incidents resolve 15
 error: cannot resolve a triggered SEV2 incident (only SEV4 may skip acknowledge)
+```
+
+### tidepool incidents note
+
+```
+tidepool incidents note <id> <text...|-> [--author <name>] [--json]
+```
+
+Adds a note to an incident's timeline. The text is all remaining arguments joined with a space. If the text is `-`, or absent and stdin is not a terminal, the body is read from stdin.
+
+- `--author` sets the author; it defaults to `TIDEPOOL_AUTHOR`. With neither, no author is sent, and the web UI shows the note as `system`.
+- `--json` prints the created timeline entry.
+
+A missing or non-numeric id, or empty text, is a usage error (exit 2) before any request. An unknown incident is exit 1.
+
+```
+$ tidepool incidents note 12 --author ann disk is full on db-3
+added note to #12
+time 2026-01-01 10:20:30Z
+
+$ kubectl logs deploy/api --tail 20 | tidepool incidents note 12 -
+added note to #12
+time 2026-01-01 10:21:02Z
 ```

@@ -1,7 +1,8 @@
 import type { Subcommand } from './incidents.js';
 import { incidentsAck } from './incidents-ack.js';
 import { incidentsList } from './incidents-list.js';
+import { incidentsNote } from './incidents-note.js';
 import { incidentsResolve } from './incidents-resolve.js';
 
 /** Subcommands of `tidepool incidents`. Later tasks add one import and one entry. */
-export const incidentSubcommands: Subcommand[] = [incidentsList, incidentsAck, incidentsResolve];
+export const incidentSubcommands: Subcommand[] = [incidentsList, incidentsAck, incidentsResolve, incidentsNote];
