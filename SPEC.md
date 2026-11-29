@@ -6,6 +6,7 @@
   - `PATCH /incidents/:id/owner`: body `{name, email}` sets the owner, `null` clears it; 200 with the incident, 400 on a bad body, 404 on an unknown id. Adds no timeline entry.
 - **Timeline entry**: append-only notes and status changes on an incident.
 - **Postmortem**: `id`, `incident_id` (unique), `summary`, `impact`, `root_cause`, `timeline` (array of `{at, kind: note|status_change|escalation, text}`), `state` (`draft`, `in_review`, `published`), `created_at`, `updated_at`, `published_at`. Only a resolved SEV1/SEV2 incident can have one (409 otherwise, and 409 if one exists). Created in `draft` with empty text fields; the server drafts the timeline from the incident's notes, status changes and escalations, plus creation and resolution when no status change already covers them. Editable via `PATCH` while `draft` or `in_review`. State transitions come in a later task.
+- **Action item**: `id`, `postmortem_id` (cascade delete), `title` (non-empty, max 200), `owner_email` (valid email, trimmed, case preserved; compare case-insensitively), `due_date` (`YYYY-MM-DD`), `status` (`open`, `done`), `created_at`, `updated_at`, `completed_at` (set when status becomes `done`, cleared on reopen). Allowed on a postmortem in any state, including `published`. `GET /postmortems/:id` includes `action_items`.
 - **On-call schedule**: weekly rotation of people per team; "who is on call now" is derived.
 
 ## Milestones
