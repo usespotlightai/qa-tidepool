@@ -51,6 +51,13 @@ export type ActionItemRow = {
   completed_at: string | null;
 };
 
+export type ActionItemListRow = ActionItemRow & {
+  incident_id: number;
+  service_id: number;
+  service_name: string;
+  overdue: boolean;
+};
+
 // Owner is both-or-neither. SQLite cannot add a table-level CHECK by ALTER, so the rule
 // sits on owner_email; CREATE TABLE and ALTER use these same definitions.
 const OWNER_COLUMNS = {
