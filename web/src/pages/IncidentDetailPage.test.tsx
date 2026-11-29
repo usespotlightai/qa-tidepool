@@ -4,7 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../api/ApiContext';
 import { ApiError, type ApiClient } from '../api/client';
-import type { TimelineEntry } from '../api/types';
+import { formatTime } from '../format';
+import type { Escalation, TimelineEntry } from '../api/types';
 import { makeFakeClient, makeIncident, makeService } from '../test-utils';
 import { IncidentDetailPage } from './IncidentDetailPage';
 
@@ -20,11 +21,24 @@ function entry(overrides: Partial<TimelineEntry> = {}): TimelineEntry {
   };
 }
 
+function escalation(overrides: Partial<Escalation> = {}): Escalation {
+  return {
+    id: 1,
+    incident_id: 1,
+    from_name: 'Ada',
+    to_name: 'Grace',
+    to_email: 'grace@example.com',
+    created_at: '2026-01-01T10:15:00.000Z',
+    ...overrides,
+  };
+}
+
 function setup(overrides: Partial<ApiClient> = {}, route: string | { pathname: string; state: unknown } = '/incidents/1') {
   const client = makeFakeClient({
     getIncident: vi.fn().mockResolvedValue(makeIncident()),
     listServices: vi.fn().mockResolvedValue([makeService()]),
     listTimeline: vi.fn().mockResolvedValue([]),
+    listEscalations: vi.fn().mockResolvedValue([]),
     ...overrides,
   });
   render(
@@ -185,6 +199,28 @@ describe('IncidentDetailPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('boom');
   });
 
+  it('shows "Not escalated." when there are no escalations', async () => {
+    setup();
+    expect(await screen.findByText('Not escalated.')).toBeInTheDocument();
+    expect(screen.queryByTestId('escalations')).toBeNull();
+  });
+
+  it('lists escalations in order', async () => {
+    const a = escalation({ id: 1, created_at: '2026-01-01T10:15:00.000Z' });
+    const b = escalation({ id: 2, from_name: 'Grace', to_name: 'Linus', created_at: '2026-01-01T10:30:00.000Z' });
+    setup({ listEscalations: vi.fn().mockResolvedValue([a, b]) });
+    const items = within(await screen.findByTestId('escalations')).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent(`${formatTime(a.created_at)} · Ada → Grace`);
+    expect(items[1]).toHaveTextContent(`${formatTime(b.created_at)} · Grace → Linus`);
+    expect(screen.queryByText('Not escalated.')).toBeNull();
+  });
+
+  it('shows the error state when escalations fail to load', async () => {
+    setup({ listEscalations: vi.fn().mockRejectedValue(new Error('boom')) });
+    expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+  });
+
   it('treats a 404 from the timeline as a generic error', async () => {
     setup({ listTimeline: vi.fn().mockRejectedValue(new ApiError(404, 'gone')) });
     expect(await screen.findByRole('alert')).toHaveTextContent('gone');
@@ -231,6 +267,7 @@ describe('IncidentDetailPage', () => {
       expect(btn('Acknowledge')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Resolve' })).toBeEnabled();
       expect(client.listTimeline).toHaveBeenCalledTimes(2);
+      expect(client.listEscalations).toHaveBeenCalledTimes(2);
     });
 
     it('resolves an acknowledged incident', async () => {
@@ -248,6 +285,7 @@ describe('IncidentDetailPage', () => {
       expect(await screen.findByText('resolved')).toBeInTheDocument();
       expect(btn('Resolve')).not.toBeInTheDocument();
       expect(client.listTimeline).toHaveBeenCalledTimes(2);
+      expect(client.listEscalations).toHaveBeenCalledTimes(2);
     });
 
     it('on 409 shows the message, refetches and reflects the true status', async () => {
@@ -263,6 +301,7 @@ describe('IncidentDetailPage', () => {
       await waitFor(() => expect(btn('Acknowledge')).not.toBeInTheDocument());
       expect(getIncident).toHaveBeenCalledTimes(2);
       expect(client.listTimeline).toHaveBeenCalledTimes(2);
+      expect(client.listEscalations).toHaveBeenCalledTimes(2);
       expect(screen.getByRole('button', { name: 'Resolve' })).toBeEnabled();
     });
   });

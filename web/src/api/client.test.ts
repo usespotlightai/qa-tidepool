@@ -94,6 +94,12 @@ describe('api client', () => {
     expect(f.mock.calls[0]?.[0]).toBe('/api/incidents/5/timeline');
   });
 
+  it('lists escalations', async () => {
+    const f = stub(200, []);
+    await createApiClient({ fetch: f }).listEscalations(5);
+    expect(f.mock.calls[0]?.[0]).toBe('/api/incidents/5/escalations');
+  });
+
   it('adds a note with a JSON body', async () => {
     const f = stub(201, { id: 1 });
     await createApiClient({ fetch: f }).addNote(5, { body: 'hi', author: 'sam' });

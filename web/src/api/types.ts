@@ -51,3 +51,12 @@ export interface ServiceOnCall {
   shift_start: string;
   shift_end: string;
 }
+
+export interface Escalation {
+  id: number;
+  incident_id: number;
+  from_name: string;
+  to_name: string;
+  to_email: string;
+  created_at: string;
+}

@@ -1,4 +1,4 @@
-import type { Incident, IncidentStatus, Service, ServiceOnCall, ServiceRotation, Severity, TimelineEntry } from './types';
+import type { Escalation, Incident, IncidentStatus, Service, ServiceOnCall, ServiceRotation, Severity, TimelineEntry } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -32,6 +32,7 @@ export interface ApiClient {
   acknowledgeIncident(id: number): Promise<Incident>;
   resolveIncident(id: number): Promise<Incident>;
   listTimeline(id: number): Promise<TimelineEntry[]>;
+  listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
 }
 
@@ -79,6 +80,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     acknowledgeIncident: (id) => request<Incident>(`/incidents/${id}/acknowledge`, { method: 'POST' }),
     resolveIncident: (id) => request<Incident>(`/incidents/${id}/resolve`, { method: 'POST' }),
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
+    listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
     addNote: (id, input) =>
       request<TimelineEntry>(`/incidents/${id}/timeline`, {
         method: 'POST',

@@ -12,6 +12,7 @@ function renderApp(route: string) {
     listIncidents: vi.fn().mockResolvedValue([makeIncident({ title: 'Boom' })]),
     getIncident: vi.fn().mockResolvedValue(makeIncident({ id: 7, title: 'Boom' })),
     listTimeline: vi.fn().mockResolvedValue([]),
+    listEscalations: vi.fn().mockResolvedValue([]),
   });
   render(
     <ApiProvider client={client}>
