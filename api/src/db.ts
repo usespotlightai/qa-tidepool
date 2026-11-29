@@ -56,6 +56,34 @@ function ensureServiceColumns(db: Db): void {
   }
 }
 
+const TIMELINE_KIND_COLUMN =
+  "kind TEXT NOT NULL CHECK (kind IN ('note', 'status_change', 'escalation'))";
+
+// Databases created before escalations only allow note/status_change. SQLite cannot alter a
+// CHECK, so rebuild the table, keeping ids. Nothing references incident_timeline. Idempotent.
+function ensureTimelineKinds(db: Db): void {
+  const row = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'incident_timeline'")
+    .get() as { sql: string } | undefined;
+  if (!row || row.sql.includes("'escalation'")) return;
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE incident_timeline_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        incident_id INTEGER NOT NULL REFERENCES incidents(id),
+        ${TIMELINE_KIND_COLUMN},
+        body TEXT NOT NULL,
+        author TEXT,
+        created_at TEXT NOT NULL
+      );
+      INSERT INTO incident_timeline_new (id, incident_id, kind, body, author, created_at)
+        SELECT id, incident_id, kind, body, author, created_at FROM incident_timeline;
+      DROP TABLE incident_timeline;
+      ALTER TABLE incident_timeline_new RENAME TO incident_timeline;
+    `);
+  })();
+}
+
 export function openDb(path: string): Db {
   const db = new Database(path);
   db.pragma('foreign_keys = ON');
@@ -91,12 +119,13 @@ export function openDb(path: string): Db {
     CREATE TABLE IF NOT EXISTS incident_timeline (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       incident_id INTEGER NOT NULL REFERENCES incidents(id),
-      kind TEXT NOT NULL CHECK (kind IN ('note', 'status_change')),
+      ${TIMELINE_KIND_COLUMN},
       body TEXT NOT NULL,
       author TEXT,
       created_at TEXT NOT NULL
     )
   `);
+  ensureTimelineKinds(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS oncall_rotations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

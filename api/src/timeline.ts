@@ -1,6 +1,6 @@
 import type { Db } from './db.js';
 
-export type TimelineKind = 'note' | 'status_change';
+export type TimelineKind = 'note' | 'status_change' | 'escalation';
 
 export type TimelineRow = {
   id: number;
