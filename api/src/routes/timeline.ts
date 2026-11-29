@@ -23,7 +23,7 @@ export function timelineRoutes(db: Db): Hono {
 
   app.post('/:id/timeline', async (c) => {
     const id = incidentId(c.req.param());
-    if (id === undefined) return c.json({ error: 'not found' }, 404);
+    if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     const raw: unknown = await c.req.json().catch(() => undefined);
     const parsed = noteSchema.safeParse(raw);
     if (!parsed.success) {
@@ -34,7 +34,7 @@ export function timelineRoutes(db: Db): Hono {
 
   app.get('/:id/timeline', (c) => {
     const id = incidentId(c.req.param());
-    if (id === undefined) return c.json({ error: 'not found' }, 404);
+    if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     return c.json(listTimeline(db, id));
   });
 

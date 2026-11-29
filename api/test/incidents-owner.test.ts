@@ -96,13 +96,13 @@ describe('PATCH /incidents/:id/owner', () => {
   it('404s for an unknown id', async () => {
     const res = await setOwner({ name: 'Ada', email: 'ada@example.com' }, 9999);
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: 'not found' });
+    expect(await res.json()).toEqual({ error: 'incident 9999 not found' });
   });
 
   it('404s for a non-numeric id', async () => {
     const res = await setOwner({ name: 'Ada', email: 'ada@example.com' }, 'abc');
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: 'not found' });
+    expect(await res.json()).toEqual({ error: 'incident abc not found' });
   });
 
   it('does not change the assignee or add timeline entries', async () => {

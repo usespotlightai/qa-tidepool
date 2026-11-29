@@ -18,7 +18,7 @@ export function escalationsRoutes(db: Db): Hono {
 
   app.get('/:id/escalations', (c) => {
     const id = incidentId(c.req.param());
-    if (id === undefined) return c.json({ error: 'not found' }, 404);
+    if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     return c.json(listEscalations(db, id));
   });
 

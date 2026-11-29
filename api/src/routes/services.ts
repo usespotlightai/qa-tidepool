@@ -78,13 +78,13 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   app.get('/:id', (c) => {
     const parsed = idSchema.safeParse(c.req.param());
     const row = parsed.success ? find(parsed.data.id) : undefined;
-    return row ? c.json(row) : c.json({ error: 'not found' }, 404);
+    return row ? c.json(row) : c.json({ error: `service ${c.req.param('id')} not found` }, 404);
   });
 
   app.patch('/:id', zValidator('json', patchSchema, onInvalid), (c) => {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
-    if (!existing) return c.json({ error: 'not found' }, 404);
+    if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const body = c.req.valid('json');
     const name = body.name ?? existing.name;
     const owner_team = body.owner_team ?? existing.owner_team;
@@ -108,7 +108,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   app.put('/:id/rotation', zValidator('json', rotationSchema, onInvalid), (c) => {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
-    if (!existing) return c.json({ error: 'not found' }, 404);
+    if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const body = c.req.valid('json');
     saveServiceRotation(db, existing.id, {
       people: body.people,
@@ -122,7 +122,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   app.get('/:id/rotation', (c) => {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
-    if (!existing) return c.json({ error: 'not found' }, 404);
+    if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const rotation = loadServiceRotation(db, existing.id);
     if (!rotation) return c.json({ error: 'no rotation for service' }, 404);
     return c.json(rotationToApi(rotation));
@@ -131,7 +131,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   app.get('/:id/on-call', (c) => {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
-    if (!existing) return c.json({ error: 'not found' }, 404);
+    if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const rotation = loadServiceRotation(db, existing.id);
     if (!rotation) return c.json({ error: 'no rotation for service' }, 404);
     const onCall = currentServiceOnCall(rotation, now());
@@ -142,7 +142,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   app.delete('/:id', (c) => {
     const parsed = idSchema.safeParse(c.req.param());
     const existing = parsed.success ? find(parsed.data.id) : undefined;
-    if (!existing) return c.json({ error: 'not found' }, 404);
+    if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const referenced = db.prepare('SELECT 1 FROM incidents WHERE service_id = ? LIMIT 1').get(existing.id);
     if (referenced) return c.json({ error: 'service has incidents' }, 409);
     db.prepare('DELETE FROM services WHERE id = ?').run(existing.id);
