@@ -125,6 +125,32 @@ describe('PATCH editability', () => {
     expect((await send('PATCH', `/postmortems/${id}`, { summary: 'new' })).status).toBe(409);
     expect((await send('PATCH', `/postmortems/${id}`, { bogus: 1 })).status).toBe(409);
   });
+
+  it('409 and no write when published while the PATCH body is in flight', async () => {
+    const id = await mkPostmortem('in_review');
+    const enc = new TextEncoder();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const body = new ReadableStream<Uint8Array>({
+      async start(ctrl) {
+        await gate;
+        ctrl.enqueue(enc.encode(JSON.stringify({ summary: 'late edit' })));
+        ctrl.close();
+      },
+    });
+    const pending = app.request(`/postmortems/${id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body,
+      duplex: 'half',
+    } as RequestInit);
+    await new Promise((r) => setTimeout(r, 10));
+    expect((await send('POST', `/postmortems/${id}/publish`)).status).toBe(200);
+    release();
+    expect((await pending).status).toBe(409);
+    const row = db.prepare('SELECT summary FROM postmortems WHERE id = ?').get(id) as { summary: string };
+    expect(row.summary).toBe('s');
+  });
 });
 
 describe('domain helpers', () => {
