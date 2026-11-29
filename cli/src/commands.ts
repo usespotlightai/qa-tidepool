@@ -7,11 +7,15 @@ export type IO = {
   err: (s: string) => void;
   /** Clock in epoch milliseconds; injectable so output stays deterministic in tests. */
   now: () => number;
+  /** Standard input, shaped like `process.stdin`; injectable so tests never touch the real one. */
+  stdin: { isTTY?: boolean } & AsyncIterable<string | Uint8Array>;
 };
 
 export type Context = IO & {
   /** API base URL, without trailing slashes. */
   baseUrl: string;
+  /** Environment variables; injected so tests never read the real one. */
+  env: Record<string, string | undefined>;
   /** Positional arguments after the command name. */
   args: string[];
   /** The raw arguments as given, for commands that parse their own options. */
