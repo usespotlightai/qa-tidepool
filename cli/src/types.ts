@@ -1,0 +1,54 @@
+// These types mirror the API responses (copied from web/src/api/types.ts).
+export type Severity = 'SEV1' | 'SEV2' | 'SEV3' | 'SEV4';
+export type IncidentStatus = 'triggered' | 'acknowledged' | 'resolved';
+
+export interface Service {
+  id: number;
+  name: string;
+  owner_team: string;
+  priority: number;
+  escalation_timeout_minutes: number;
+}
+
+export interface Incident {
+  id: number;
+  service_id: number;
+  title: string;
+  severity: Severity;
+  status: IncidentStatus;
+  created_at: string;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
+  assignee: string | null;
+  owner_name: string | null;
+  owner_email: string | null;
+}
+
+export interface TimelineEntry {
+  id: number;
+  incident_id: number;
+  kind: 'note' | 'status_change' | 'escalation';
+  body: string;
+  author: string | null;
+  created_at: string;
+}
+
+export interface Person {
+  name: string;
+  email: string;
+}
+export interface ServiceOnCall {
+  service_id: number;
+  person: Person;
+  shift_start: string;
+  shift_end: string;
+}
+
+export interface Escalation {
+  id: number;
+  incident_id: number;
+  from_name: string;
+  to_name: string;
+  to_email: string;
+  created_at: string;
+}
