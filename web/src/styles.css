@@ -19,3 +19,5 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd
 .timeline-status_change { border-left-color: #12304a; background: #eef4fa; font-style: italic; }
 .timeline-meta { font-size: 0.8rem; color: #555; }
 .note-form { display: flex; flex-direction: column; gap: 0.5rem; max-width: 32rem; }
+.on-call-now { padding: 0.75rem 1rem; border-left: 4px solid #12304a; background: #eef4fa; margin-bottom: 1rem; }
+.on-call-current { font-weight: 600; background: #eef4fa; }

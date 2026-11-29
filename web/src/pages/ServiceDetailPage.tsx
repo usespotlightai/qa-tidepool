@@ -3,6 +3,7 @@ import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import type { Service } from '../api/types';
 import { AsyncView } from '../components/AsyncView';
+import { OnCallSection } from '../components/OnCallSection';
 import { useAsync } from '../useAsync';
 
 type Loaded = { kind: 'not-found' } | { kind: 'ok'; service: Service };
@@ -47,7 +48,7 @@ export function ServiceDetailPage() {
               <dt>Priority</dt>
               <dd>{data.service.priority}</dd>
             </dl>
-            {/* On-call section goes here (part 5) */}
+            <OnCallSection serviceId={data.service.id} />
           </section>
         )
       }
