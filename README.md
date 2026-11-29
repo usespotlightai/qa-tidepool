@@ -17,6 +17,39 @@ npm run dev -w api
 npm run dev -w web
 ```
 
+## Pages and endpoints
+
+Web routes (`web/src/App.tsx`):
+
+- `/`: redirects to `/incidents`
+- `/incidents`: list of incidents with filters
+- `/incidents/:id`: incident detail
+- `/services`: list of services, each linked to its detail page
+- `/services/:id`: service detail (name, owner team, priority)
+
+API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
+
+- `GET /health`: liveness check with version
+- `GET /healthz`: health check
+- `GET /metrics`: incident metrics
+- `POST /services`: create a service
+- `GET /services`: list services
+- `GET /services/:id`: get a service
+- `PATCH /services/:id`: update a service
+- `DELETE /services/:id`: delete a service
+- `POST /incidents`: create an incident
+- `GET /incidents`: list incidents (filters include status, severity, owner)
+- `GET /incidents/:id`: get an incident
+- `PATCH /incidents/:id`: update an incident
+- `PATCH /incidents/:id/owner`: set the incident owner
+- `POST /incidents/:id/acknowledge`: acknowledge an incident
+- `POST /incidents/:id/resolve`: resolve an incident
+- `POST /incidents/:id/timeline`: add a timeline entry
+- `GET /incidents/:id/timeline`: list timeline entries
+- `GET /oncall`: list on-call rotations
+- `GET /oncall/:team`: get a team's rotation
+- `POST /oncall/:team/rotation`: set a team's rotation
+
 ## Rate limiting
 
 The API limits each client IP to `RATE_LIMIT_MAX` requests (default 100) per
