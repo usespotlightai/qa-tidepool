@@ -3,6 +3,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { Db } from './db.js';
 import { incidentsRoutes } from './routes/incidents.js';
 import { timelineRoutes } from './routes/timeline.js';
+import { escalationsRoutes } from './routes/escalations.js';
 import { oncallRoutes } from './routes/oncall.js';
 import { servicesRoutes } from './routes/services.js';
 import { metricsRoutes } from './routes/metrics.js';
@@ -19,6 +20,7 @@ export function createApp(db: Db, opts: { now?: () => Date; rateLimit?: { max: n
   app.route('/services', servicesRoutes(db, now));
   app.route('/incidents', incidentsRoutes(db, now));
   app.route('/incidents', timelineRoutes(db));
+  app.route('/incidents', escalationsRoutes(db));
   app.route('/metrics', metricsRoutes(db));
   app.route('/oncall', oncallRoutes(db, now));
   app.notFound((c) => c.json({ error: 'not found' }, 404));
