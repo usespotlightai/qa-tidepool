@@ -77,4 +77,54 @@ describe('POST /incidents auto-assign', () => {
   it('rejects an empty assignee instead of auto-assigning', async () => {
     expect((await post({ assignee: '' })).status).toBe(400);
   });
+
+  describe('per-service rotation', () => {
+    const putRotation = (start_date: string) =>
+      send('PUT', `/services/${serviceId}/rotation`, {
+        people: [
+          { name: 'Sam', email: 'sam@example.com' },
+          { name: 'Tia', email: 'tia@example.com' },
+        ],
+        handover_weekday: 'monday',
+        start_date,
+      });
+
+    it('wins over the team rotation', async () => {
+      expect((await putRotation('2026-01-05')).status).toBe(200);
+      expect(((await (await post()).json()) as IncidentRow).assignee).toBe('Sam');
+    });
+
+    it('falls back to the team rotation when the service has none', async () => {
+      expect(((await (await post()).json()) as IncidentRow).assignee).toBe('a');
+    });
+
+    it('falls to the team rotation when it has not started', async () => {
+      await putRotation('2026-02-02');
+      expect(((await (await post()).json()) as IncidentRow).assignee).toBe('a');
+    });
+
+    it('falls to null when not started and no team rotation', async () => {
+      const s = await send('POST', '/services', { name: 'search', owner_team: 'search' });
+      const sid = ((await s.json()) as { id: number }).id;
+      await send('PUT', `/services/${sid}/rotation`, {
+        people: [{ name: 'Sam', email: 'sam@example.com' }],
+        handover_weekday: 'monday',
+        start_date: '2026-02-02',
+      });
+      expect(((await (await post({}, sid)).json()) as IncidentRow).assignee).toBeNull();
+    });
+
+    it('explicit assignee wins', async () => {
+      await putRotation('2026-01-05');
+      expect(((await (await post({ assignee: 'zed' })).json()) as IncidentRow).assignee).toBe('zed');
+    });
+
+    it('changes person after handover', async () => {
+      await putRotation('2026-01-05');
+      t = new Date('2026-01-11T23:59:59.999Z');
+      expect(((await (await post()).json()) as IncidentRow).assignee).toBe('Sam');
+      t = new Date('2026-01-12T00:00:00Z');
+      expect(((await (await post()).json()) as IncidentRow).assignee).toBe('Tia');
+    });
+  });
 });
