@@ -56,6 +56,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `PATCH /postmortems/:id`: edit summary, impact, root_cause or timeline (draft or in_review only)
 - `POST /postmortems/:id/action-items`: add an action item (title, owner_email, due_date); allowed in any postmortem state
 - `GET /postmortems/:id/action-items`: list action items ordered by due date, then id
+- `GET /action-items`: list action items across all postmortems and services, ordered by due date, then id. Filters: `overdue=true|false` (open and due before today in UTC), `status=open|done`, `owner` (case-insensitive email), `service_id`; 400 on invalid values. Each item adds `incident_id`, `service_id`, `service_name` and `overdue`
 - `PATCH /action-items/:id`: edit title, owner_email, due_date or status (open or done)
 - `DELETE /action-items/:id`: delete an action item
 - `GET /oncall`: list on-call rotations
