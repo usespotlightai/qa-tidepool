@@ -23,7 +23,7 @@ Web routes (`web/src/App.tsx`):
 
 - `/`: redirects to `/incidents`
 - `/incidents`: list of incidents with filters
-- `/incidents/:id`: incident detail
+- `/incidents/:id`: incident detail (status, timeline, escalations)
 - `/services`: list of services, each linked to its detail page
 - `/services/:id`: service detail (name, owner team, priority)
 

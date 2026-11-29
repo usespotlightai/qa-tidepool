@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
-import type { Incident, Service, TimelineEntry } from '../api/types';
+import type { Escalation, Incident, Service, TimelineEntry } from '../api/types';
 import { AsyncView } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge } from '../components/Badges';
 import { formatTime } from '../format';
@@ -11,7 +11,7 @@ import { useAsync } from '../useAsync';
 
 type Loaded =
   | { kind: 'not-found' }
-  | { kind: 'ok'; incident: Incident; service: Service | undefined; timeline: TimelineEntry[] };
+  | { kind: 'ok'; incident: Incident; service: Service | undefined; timeline: TimelineEntry[]; escalations: Escalation[] };
 
 function parseId(value: string | undefined): number | undefined {
   if (value === undefined || !/^[1-9]\d*$/.test(value)) return undefined;
@@ -42,16 +42,17 @@ export function IncidentDetailPage() {
 
   const loaded = useAsync<Loaded>(async () => {
     if (id === undefined) return { kind: 'not-found' };
-    const [incident, services, timeline] = await Promise.all([
+    const [incident, services, timeline, escalations] = await Promise.all([
       api.getIncident(id).catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 404) return null;
         throw err;
       }),
       api.listServices(),
       api.listTimeline(id),
+      api.listEscalations(id),
     ]);
     if (incident === null) return { kind: 'not-found' };
-    return { kind: 'ok', incident, service: services.find((s) => s.id === incident.service_id), timeline };
+    return { kind: 'ok', incident, service: services.find((s) => s.id === incident.service_id), timeline, escalations };
   }, [api, id]);
 
   return (
@@ -66,6 +67,7 @@ export function IncidentDetailPage() {
             incident={data.incident}
             service={data.service}
             initialTimeline={data.timeline}
+            initialEscalations={data.escalations}
             backTo={backTo}
           />
         )
@@ -79,13 +81,15 @@ interface DetailProps {
   incident: Incident;
   service: Service | undefined;
   initialTimeline: TimelineEntry[];
+  initialEscalations: Escalation[];
   backTo: string;
 }
 
-function IncidentDetail({ id, incident: initialIncident, service, initialTimeline, backTo }: DetailProps) {
+function IncidentDetail({ id, incident: initialIncident, service, initialTimeline, initialEscalations, backTo }: DetailProps) {
   const api = useApi();
   const [incident, setIncident] = useState(initialIncident);
   const [timeline, setTimeline] = useState(initialTimeline);
+  const [escalations, setEscalations] = useState(initialEscalations);
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [body, setBody] = useState('');
@@ -99,6 +103,10 @@ function IncidentDetail({ id, incident: initialIncident, service, initialTimelin
     setTimeline(await api.listTimeline(id));
   }
 
+  async function refetchEscalations() {
+    setEscalations(await api.listEscalations(id));
+  }
+
   async function run(action: TransitionAction) {
     setPending(true);
     setActionError(null);
@@ -106,15 +114,15 @@ function IncidentDetail({ id, incident: initialIncident, service, initialTimelin
       const updated = await (action === 'acknowledge' ? api.acknowledgeIncident(id) : api.resolveIncident(id));
       setIncident(updated);
       try {
-        await refetchTimeline();
+        await Promise.all([refetchTimeline(), refetchEscalations()]);
       } catch {
-        setActionError('Status updated, but the timeline could not be refreshed');
+        setActionError('Status updated, but the timeline or escalations could not be refreshed');
       }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
       try {
         setIncident(await api.getIncident(id));
-        await refetchTimeline();
+        await Promise.all([refetchTimeline(), refetchEscalations()]);
       } catch {
         // keep the original error shown
       }
@@ -158,6 +166,18 @@ function IncidentDetail({ id, incident: initialIncident, service, initialTimelin
         Service: {service ? `${service.name} (${service.owner_team})` : `Service #${incident.service_id}`}
       </p>
       <p>Assignee: {incident.assignee ?? 'Unassigned'}</p>
+      <h2>Escalations</h2>
+      {escalations.length === 0 ? (
+        <p>Not escalated.</p>
+      ) : (
+        <ol data-testid="escalations">
+          {escalations.map((e) => (
+            <li key={e.id}>
+              {formatTime(e.created_at)} · {e.from_name} → {e.to_name}
+            </li>
+          ))}
+        </ol>
+      )}
       <dl>
         <dt>Created</dt>
         <dd>{formatTime(incident.created_at)}</dd>
