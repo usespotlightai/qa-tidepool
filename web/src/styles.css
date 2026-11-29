@@ -22,3 +22,10 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd
 .on-call-now { padding: 0.75rem 1rem; border-left: 4px solid #12304a; background: #eef4fa; margin-bottom: 1rem; }
 .on-call-current { font-weight: 600; background: #eef4fa; }
 .overdue-label { font-weight: bold; color: #a11; }
+.budget-bar { width: 12rem; height: 0.75rem; background: #eee; border: 1px solid #999; border-radius: 3px; overflow: hidden; }
+.budget-fill { height: 100%; background: #4a90d9; }
+.budget.over .budget-bar { border: 2px dashed #a00; }
+.budget.over .budget-fill { background: repeating-linear-gradient(45deg, #c33, #c33 4px, #fff 4px, #fff 6px); }
+.budget.over .budget-text { font-weight: bold; color: #a00; }
+.budget-text { font-size: 0.8rem; }
+.badge.alert { background: #f8c9c9; font-weight: bold; }

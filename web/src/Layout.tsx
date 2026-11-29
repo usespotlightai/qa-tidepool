@@ -8,6 +8,7 @@ export function Layout() {
         <NavLink to="/incidents">Incidents</NavLink>
         <NavLink to="/services">Services</NavLink>
         <NavLink to="/action-items">Action items</NavLink>
+        <NavLink to="/slo">SLO</NavLink>
       </nav>
       <main>
         <Outlet />

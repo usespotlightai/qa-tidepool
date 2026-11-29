@@ -6,6 +6,7 @@ import { IncidentsPage } from './pages/IncidentsPage';
 import { PostmortemPage } from './pages/PostmortemPage';
 import { ServiceDetailPage } from './pages/ServiceDetailPage';
 import { ServicesPage } from './pages/ServicesPage';
+import { SloPage } from './pages/SloPage';
 
 export function AppRoutes() {
   return (
@@ -18,6 +19,7 @@ export function AppRoutes() {
         <Route path="/incidents/:id/postmortem" element={<PostmortemPage />} />
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/services/:id" element={<ServiceDetailPage />} />
+        <Route path="/slo" element={<SloPage />} />
       </Route>
     </Routes>
   );

@@ -32,6 +32,17 @@ describe('api client', () => {
     expect(f).toHaveBeenCalledWith('/api/services', undefined);
   });
 
+  it('fetches the SLO reports', async () => {
+    const f = stub(200, []);
+    expect(await createApiClient({ fetch: f }).getSlo()).toEqual([]);
+    expect(f).toHaveBeenCalledWith('/api/slo', undefined);
+  });
+
+  it('surfaces a failing SLO request as an ApiError', async () => {
+    const client = createApiClient({ fetch: stub(500, { error: 'db down' }) });
+    await expect(client.getSlo()).rejects.toMatchObject({ name: 'ApiError', status: 500, message: 'db down' });
+  });
+
   it('honours a custom base URL', async () => {
     const f = stub(200, []);
     await createApiClient({ fetch: f, baseUrl: 'http://x/y' }).listServices();
