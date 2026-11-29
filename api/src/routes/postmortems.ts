@@ -105,19 +105,23 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     const parsedId = idSchema.safeParse(c.req.param());
     const row = parsedId.success ? findPostmortem(parsedId.data.id) : undefined;
     if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
-    if (!isEditable(row)) {
+    const editRejected = () => {
       console.log(`postmortem.edit_rejected postmortem_id=${row.id} reason=published`);
       return c.json({ error: 'postmortem is published' }, 409);
-    }
+    };
+    if (!isEditable(row)) return editRejected();
     const raw: unknown = await c.req.json().catch(() => undefined);
     const parsed = patchSchema.safeParse(raw);
     if (!parsed.success) {
       return c.json({ error: 'invalid request', issues: parsed.error.issues }, 400);
     }
     const v = parsed.data;
-    db.prepare(
-      'UPDATE postmortems SET summary = ?, impact = ?, root_cause = ?, timeline = ?, updated_at = ? WHERE id = ?',
-    ).run(
+    // The row was read before awaiting the body; a publish may have landed since.
+    const result = db
+      .prepare(
+        "UPDATE postmortems SET summary = ?, impact = ?, root_cause = ?, timeline = ?, updated_at = ? WHERE id = ? AND state != 'published'",
+      )
+      .run(
       v.summary ?? row.summary,
       v.impact ?? row.impact,
       v.root_cause ?? row.root_cause,
@@ -125,6 +129,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       now().toISOString(),
       row.id,
     );
+    if (result.changes === 0) return editRejected();
     return c.json(serialize(findPostmortem(row.id) as PostmortemRow));
   });
 
