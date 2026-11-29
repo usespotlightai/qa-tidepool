@@ -49,7 +49,7 @@ const idSchema = z.object({ id: z.coerce.number().int().positive() });
 
 type Hook = Parameters<typeof zValidator>[2];
 
-const onInvalid: Hook = (result, c) => {
+export const onInvalid: Hook = (result, c) => {
   if (!result.success) {
     return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
   }

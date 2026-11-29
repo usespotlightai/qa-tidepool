@@ -1,0 +1,144 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type ActionItemListRow, type Db } from '../src/db.js';
+
+let app: Hono;
+let db: Db;
+let clock: Date;
+const pms: number[] = [];
+
+const send = (method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const json = async <T>(res: Response) => (await res.json()) as T;
+
+const add = async (pmIdx: number, due: string, over: Record<string, unknown> = {}) => {
+  const res = await send('POST', `/postmortems/${pms[pmIdx]}/action-items`, {
+    title: 'item',
+    owner_email: 'ann@example.io',
+    due_date: due,
+    ...over,
+  });
+  return json<{ id: number }>(res);
+};
+const list = async (qs = '') => json<ActionItemListRow[]>(await send('GET', `/action-items${qs}`));
+const ids = async (qs = '') => (await list(qs)).map((i) => i.id);
+
+beforeEach(async () => {
+  db = openDb(':memory:');
+  clock = new Date('2026-06-15T12:00:00Z');
+  app = createApp(db, { now: () => clock });
+  pms.length = 0;
+  for (const name of ['checkout', 'search', 'auth']) {
+    const svc = (await json<{ id: number }>(await send('POST', '/services', { name, owner_team: 'platform' }))).id;
+    const inc = (await json<{ id: number }>(await send('POST', '/incidents', { service_id: svc, title: 'x', severity: 'SEV1' }))).id;
+    await send('POST', `/incidents/${inc}/acknowledge`);
+    await send('POST', `/incidents/${inc}/resolve`);
+    pms.push((await json<{ id: number }>(await send('POST', `/incidents/${inc}/postmortem`))).id);
+  }
+});
+
+describe('GET /action-items', () => {
+  it('returns [] when there are none', async () => {
+    expect(await list()).toEqual([]);
+  });
+
+  it('joins postmortem, incident and service fields across services', async () => {
+    const a = await add(0, '2026-07-01');
+    const b = await add(1, '2026-07-02');
+    const items = await list();
+    expect(items.map((i) => i.id)).toEqual([a.id, b.id]);
+    expect(items[0]).toMatchObject({ postmortem_id: pms[0], incident_id: 1, service_id: 1, service_name: 'checkout', overdue: false });
+    expect(items[1]).toMatchObject({ postmortem_id: pms[1], incident_id: 2, service_id: 2, service_name: 'search' });
+  });
+
+  it('boundary: due today is not overdue, yesterday is', async () => {
+    const today = await add(0, '2026-06-15');
+    const yest = await add(0, '2026-06-14');
+    const items = await list();
+    expect(items.find((i) => i.id === today.id)?.overdue).toBe(false);
+    expect(items.find((i) => i.id === yest.id)?.overdue).toBe(true);
+    expect(await ids('?overdue=true')).toEqual([yest.id]);
+  });
+
+  it('uses the UTC day at both ends and rolls over with the clock', async () => {
+    const it1 = await add(0, '2026-06-15');
+    clock = new Date('2026-06-15T23:59:59Z');
+    expect((await list())[0]?.overdue).toBe(false);
+    clock = new Date('2026-06-16T00:00:00Z');
+    expect((await list())[0]?.overdue).toBe(true);
+    expect(await ids('?overdue=true')).toEqual([it1.id]);
+  });
+
+  it('done items are never overdue', async () => {
+    const done = await add(0, '2026-01-01');
+    await send('PATCH', `/action-items/${done.id}`, { status: 'done' });
+    expect((await list())[0]?.overdue).toBe(false);
+    expect(await list('?overdue=true')).toEqual([]);
+    expect(await list('?overdue=true&status=done')).toEqual([]);
+    expect(await ids('?overdue=false')).toEqual([done.id]);
+  });
+
+  it('overdue=true and overdue=false partition the items', async () => {
+    const late = await add(0, '2026-06-01');
+    const today = await add(1, '2026-06-15');
+    const future = await add(2, '2026-12-01');
+    expect(await ids('?overdue=true')).toEqual([late.id]);
+    expect(await ids('?overdue=false')).toEqual([today.id, future.id]);
+  });
+
+  it('filters by status', async () => {
+    const open = await add(0, '2026-07-01');
+    const done = await add(1, '2026-07-02');
+    await send('PATCH', `/action-items/${done.id}`, { status: 'done' });
+    expect(await ids('?status=open')).toEqual([open.id]);
+    expect(await ids('?status=done')).toEqual([done.id]);
+  });
+
+  it('filters by owner, case-insensitively and trimmed', async () => {
+    const ann = await add(0, '2026-07-01', { owner_email: 'Ann@Example.io' });
+    await add(1, '2026-07-02', { owner_email: 'bob@example.io' });
+    expect(await ids('?owner=ann@example.io')).toEqual([ann.id]);
+    expect(await ids('?owner=%20ANN@EXAMPLE.IO%20')).toEqual([ann.id]);
+    expect(await list('?owner=carl@example.io')).toEqual([]);
+  });
+
+  it('filters by service_id; unknown service gives []', async () => {
+    await add(0, '2026-07-01');
+    const s2 = await add(1, '2026-07-02');
+    expect(await ids('?service_id=2')).toEqual([s2.id]);
+    expect(await list('?service_id=99')).toEqual([]);
+  });
+
+  it('combines filters', async () => {
+    const a = await add(0, '2026-06-01', { owner_email: 'ann@example.io' });
+    await add(1, '2026-06-02', { owner_email: 'ann@example.io' });
+    await add(0, '2026-06-03', { owner_email: 'bob@example.io' });
+    await add(0, '2026-08-01', { owner_email: 'ann@example.io' });
+    expect(await ids('?overdue=true&service_id=1&owner=ANN@example.io&status=open')).toEqual([a.id]);
+  });
+
+  it('orders by due_date then id; most overdue first', async () => {
+    const c = await add(0, '2026-06-10');
+    const a = await add(1, '2026-06-01');
+    const b = await add(2, '2026-06-10');
+    expect(await ids('?overdue=true')).toEqual([a.id, c.id, b.id]);
+  });
+
+  it.each(['?overdue=yes', '?overdue=', '?status=closed', '?service_id=abc', '?service_id=0', '?owner=', '?owner=%20%20'])(
+    '400 on %s',
+    async (qs) => {
+      expect((await send('GET', `/action-items${qs}`)).status).toBe(400);
+    },
+  );
+
+  it('does not list items of a deleted postmortem', async () => {
+    await add(0, '2026-07-01');
+    db.prepare('DELETE FROM postmortems WHERE id = ?').run(pms[0]);
+    expect(await list()).toEqual([]);
+  });
+});
