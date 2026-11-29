@@ -1,0 +1,116 @@
+import { parseArgs } from 'node:util';
+import { createClient } from '../client.js';
+import { UsageError } from '../errors.js';
+import { formatTime, table } from '../format.js';
+import { resolveService } from '../resolve.js';
+import type { Incident, IncidentStatus, Severity } from '../types.js';
+import type { Subcommand } from './incidents.js';
+
+const STATUSES = ['triggered', 'acknowledged', 'resolved', 'open', 'all'] as const;
+const SEVERITIES: Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
+
+type StatusFilter = (typeof STATUSES)[number];
+
+function isStatus(v: string): v is StatusFilter {
+  return (STATUSES as readonly string[]).includes(v);
+}
+function isSeverity(v: string): v is Severity {
+  return (SEVERITIES as string[]).includes(v);
+}
+
+function severityRank(s: string): number {
+  const i = SEVERITIES.indexOf(s as Severity);
+  return i === -1 ? SEVERITIES.length : i;
+}
+
+function time(s: string): number {
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? 0 : t;
+}
+
+function compare(a: Incident, b: Incident): number {
+  return severityRank(a.severity) - severityRank(b.severity) || time(b.created_at) - time(a.created_at) || b.id - a.id;
+}
+
+const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--json]';
+
+export const incidentsList: Subcommand = {
+  name: 'list',
+  summary: 'List incidents (default: open)',
+  usage,
+  async run(ctx, rest) {
+    let values;
+    try {
+      ({ values } = parseArgs({
+        args: rest,
+        options: {
+          url: { type: 'string' },
+          service: { type: 'string' },
+          status: { type: 'string' },
+          severity: { type: 'string' },
+          json: { type: 'boolean' },
+        },
+        allowPositionals: false,
+      }));
+    } catch (e) {
+      throw new UsageError(`${e instanceof Error ? e.message : String(e)}\n${usage}`);
+    }
+
+    const status = values.status ?? 'open';
+    if (!isStatus(status)) {
+      throw new UsageError(`invalid --status "${status}"; allowed: ${STATUSES.join(', ')}`);
+    }
+    const severity = values.severity;
+    if (severity !== undefined && !isSeverity(severity)) {
+      throw new UsageError(`invalid --severity "${severity}"; allowed: ${SEVERITIES.join(', ')}`);
+    }
+
+    const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
+    const service_id = values.service === undefined ? undefined : (await resolveService(client, values.service)).id;
+    const base = { service_id, severity };
+
+    let incidents: Incident[];
+    if (status === 'open') {
+      const [triggered, acknowledged] = await Promise.all(
+        (['triggered', 'acknowledged'] as IncidentStatus[]).map((s) => client.listIncidents({ ...base, status: s })),
+      );
+      const seen = new Set<number>();
+      incidents = [...(triggered ?? []), ...(acknowledged ?? [])].filter((i) => !seen.has(i.id) && seen.add(i.id));
+    } else {
+      incidents = await client.listIncidents({ ...base, status: status === 'all' ? '' : status });
+    }
+    incidents.sort(compare);
+
+    if (values.json === true) {
+      ctx.out(JSON.stringify(incidents, null, 2) + '\n');
+      return 0;
+    }
+    if (incidents.length === 0) {
+      ctx.out('no incidents\n');
+      return 0;
+    }
+
+    const names = new Map((await client.listServices()).map((s) => [s.id, s.name]));
+    const rows = incidents.map((i) => ({
+      id: String(i.id),
+      sev: i.severity,
+      status: i.status,
+      service: names.get(i.service_id) ?? `#${i.service_id}`,
+      assignee: i.assignee ?? '-',
+      created: formatTime(i.created_at),
+      title: i.title,
+    }));
+    ctx.out(
+      table(rows, [
+        { header: 'ID', key: 'id' },
+        { header: 'SEV', key: 'sev' },
+        { header: 'STATUS', key: 'status' },
+        { header: 'SERVICE', key: 'service' },
+        { header: 'ASSIGNEE', key: 'assignee' },
+        { header: 'AGE/CREATED', key: 'created' },
+        { header: 'TITLE', key: 'title' },
+      ]),
+    );
+    return 0;
+  },
+};

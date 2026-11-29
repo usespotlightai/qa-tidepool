@@ -78,7 +78,7 @@ escalations can fire up to one tick late.
 
 ## CLI
 
-`tidepool` lets an on-call engineer work an incident from the terminal. It talks to the API over HTTP and has no runtime dependencies. Commands are added one per section below; none exist yet.
+`tidepool` lets an on-call engineer work an incident from the terminal. It talks to the API over HTTP and has no runtime dependencies. Commands are documented one per section below.
 
 Build and run it from the repo root:
 
@@ -115,3 +115,23 @@ Shift    2026-01-05 00:00:00Z -> 2026-01-12 00:00:00Z
 ```
 
 `--json` prints the raw on-call object. Times are UTC. Exit codes: `0` ok, `1` no rotation, rotation not started, or API error (`error: <name>: <message>`), `2` unknown service (the known names are listed) or missing argument.
+
+### tidepool incidents list
+
+```
+tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--json]
+```
+
+- `--service` filters by service name (case-insensitive) or id.
+- `--status` defaults to `open`, meaning `triggered` plus `acknowledged` (two API calls, merged). `all` applies no status filter.
+- `--severity` filters by `SEV1`..`SEV4`.
+- `--json` prints the merged incident array as JSON instead of a table.
+
+Rows are sorted by severity (SEV1 first), then newest first. `AGE/CREATED` is the creation time in UTC. Prints `no incidents` when nothing matches. An invalid `--status` or `--severity` is a usage error (exit 2) naming the allowed values.
+
+```
+$ tidepool incidents list --service billing
+ID  SEV   STATUS        SERVICE  ASSIGNEE  AGE/CREATED          TITLE
+12  SEV1  acknowledged  Billing  ann       2026-01-02 09:14:00Z  Payments failing
+7   SEV3  triggered     Billing  -         2026-01-01 22:03:10Z  Slow invoice export
+```
