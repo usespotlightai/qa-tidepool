@@ -67,7 +67,7 @@ function escalateOne(db: Db, id: number, now: Date): boolean {
     db,
     id,
     'escalation',
-    `Escalated from ${from} to ${target.name} after ${service.m} minutes without acknowledgement`,
+    `Escalated from ${from} to ${target.name} after ${service.m} ${service.m === 1 ? 'minute' : 'minutes'} without acknowledgement`,
     undefined,
     now,
   );
