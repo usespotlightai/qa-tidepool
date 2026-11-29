@@ -30,6 +30,11 @@ describe('App', () => {
     expect(await screen.findByRole('link', { name: 'Boom' })).toBeInTheDocument();
   });
 
+  it('has an Action items nav link to the page', async () => {
+    renderApp('/incidents');
+    expect(screen.getByRole('link', { name: 'Action items' })).toHaveAttribute('href', '/action-items');
+  });
+
   it('navigates between pages via the nav bar', async () => {
     renderApp('/incidents');
     await userEvent.setup().click(screen.getByRole('link', { name: 'Services' }));

@@ -1,0 +1,131 @@
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useApi } from '../api/ApiContext';
+import type { ActionItemFilters } from '../api/client';
+import type { ActionItemStatus } from '../api/types';
+import { AsyncView } from '../components/AsyncView';
+import { useAsync } from '../useAsync';
+
+const STATUSES: readonly ActionItemStatus[] = ['open', 'done'];
+
+function parseStatus(value: string | null): ActionItemStatus | undefined {
+  return STATUSES.find((s) => s === value);
+}
+
+export function ActionItemsPage() {
+  const api = useApi();
+  const [params, setParams] = useSearchParams();
+  const overdue = params.get('overdue') === 'true';
+  const status = parseStatus(params.get('status'));
+  const [reload, setReload] = useState(0);
+  const [pendingId, setPendingId] = useState<number | null>(null);
+  const [markError, setMarkError] = useState<string | null>(null);
+
+  const items = useAsync(() => {
+    const filters: ActionItemFilters = {};
+    if (overdue) filters.overdue = true;
+    if (status) filters.status = status;
+    return api.listActionItems(filters);
+  }, [api, overdue, status, reload]);
+
+  function setFilter(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value === '') next.delete(key);
+    else next.set(key, value);
+    setParams(next);
+  }
+
+  async function markDone(id: number) {
+    setPendingId(id);
+    setMarkError(null);
+    try {
+      await api.updateActionItem(id, { status: 'done' });
+      setReload((n) => n + 1);
+    } catch (err) {
+      setMarkError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPendingId(null);
+    }
+  }
+
+  return (
+    <section>
+      <h1>Action items</h1>
+      <div className="filters">
+        <label>
+          <input
+            type="checkbox"
+            checked={overdue}
+            onChange={(e) => setFilter('overdue', e.target.checked ? 'true' : '')}
+          />
+          Overdue only
+        </label>
+        <label>
+          Status
+          <select value={status ?? ''} onChange={(e) => setFilter('status', e.target.value)}>
+            <option value="">All</option>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {markError && <p role="alert">{markError}</p>}
+      <AsyncView state={items} isEmpty={(i) => i.length === 0} emptyText="No action items found.">
+        {(list) => (
+          <table>
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Owner</th>
+                <th>Due date</th>
+                <th>Status</th>
+                <th>Service</th>
+                <th>Postmortem</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((i) => (
+                <tr key={i.id}>
+                  <td>{i.title}</td>
+                  <td>{i.owner_email}</td>
+                  <td>{i.due_date}</td>
+                  <td>
+                    {i.status}
+                    {i.overdue && (
+                      <>
+                        {' '}
+                        <span className="overdue-label">Overdue</span>
+                      </>
+                    )}
+                  </td>
+                  <td>
+                    <Link to={`/services/${i.service_id}`}>{i.service_name}</Link>
+                  </td>
+                  <td>
+                    <Link to={`/incidents/${i.incident_id}/postmortem`}>Postmortem</Link>
+                  </td>
+                  <td>
+                    {i.status === 'open' && (
+                      <button
+                        type="button"
+                        aria-label={`Mark done: ${i.title}`}
+                        disabled={pendingId === i.id}
+                        onClick={() => void markDone(i.id)}
+                      >
+                        Mark done
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </AsyncView>
+    </section>
+  );
+}

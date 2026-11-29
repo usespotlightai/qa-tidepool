@@ -60,6 +60,27 @@ describe('api client', () => {
     expect(f.mock.calls[2]?.[0]).toBe('/api/incidents');
   });
 
+  it('builds the action item query string', async () => {
+    const f = stub(200, []);
+    const client = createApiClient({ fetch: f });
+    await client.listActionItems({ overdue: true, status: 'open' });
+    await client.listActionItems({ overdue: false, status: '' });
+    await client.listActionItems();
+    expect(f.mock.calls[0]?.[0]).toBe('/api/action-items?overdue=true&status=open');
+    expect(f.mock.calls[1]?.[0]).toBe('/api/action-items');
+    expect(f.mock.calls[2]?.[0]).toBe('/api/action-items');
+  });
+
+  it('patches an action item with a JSON body', async () => {
+    const f = stub(200, { id: 4 });
+    await createApiClient({ fetch: f }).updateActionItem(4, { status: 'done' });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/action-items/4');
+    const init = f.mock.calls[0]?.[1];
+    expect(init?.method).toBe('PATCH');
+    expect(init?.body).toBe('{"status":"done"}');
+    expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
+  });
+
   it('gets an incident', async () => {
     const f = stub(200, { id: 5 });
     await createApiClient({ fetch: f }).getIncident(5);

@@ -7,6 +7,7 @@ export function Layout() {
         <span className="brand">Tidepool</span>
         <NavLink to="/incidents">Incidents</NavLink>
         <NavLink to="/services">Services</NavLink>
+        <NavLink to="/action-items">Action items</NavLink>
       </nav>
       <main>
         <Outlet />
