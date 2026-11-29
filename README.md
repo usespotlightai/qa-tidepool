@@ -4,7 +4,7 @@ A small incident and on-call tracker for engineering teams.
 
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall` and `incidents list|show|ack|resolve|note`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo` and `incidents list|show|ack|resolve|note`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -112,7 +112,7 @@ npx tidepool incidents note 1 --author ann "rolling back the deploy"
 npx tidepool incidents resolve 1            # done
 ```
 
-`npx tidepool oncall <service>` tells you who to page.
+`npx tidepool oncall <service>` tells you who to page. `npx tidepool slo` shows error budgets and burn rates.
 
 Build and run it from the repo root:
 
@@ -149,6 +149,23 @@ Shift    2026-01-05 00:00:00Z -> 2026-01-12 00:00:00Z
 ```
 
 `--json` prints the raw on-call object. Times are UTC. Exit codes: `0` ok, `1` no rotation, rotation not started, or API error (`error: <name>: <message>`), `2` unknown service (the known names are listed) or missing argument.
+
+### tidepool slo
+
+Show SLO status and error budget, for all services or one.
+
+```
+tidepool slo [service] [--json]
+```
+
+```
+$ tidepool slo
+SERVICE  TARGET   AVAILABILITY  BUDGET LEFT      BURN 1H  BURN 6H  ALERT
+Billing  99.900%  99.912%       39m 24s          0.50x    0.25x
+search   99.900%  99.500%       over by 23m 28s  20.00x   n/a      ALERT
+```
+
+With a service name or id it prints a detail view: target, window, availability, budget used/total/remaining (or `over budget by ...`), burn rates and the open alert, if any. `n/a` means the burn rate is undefined (a 100% target). `--json` prints the API object (or array). Exit codes: `0` ok, `1` unknown or ambiguous service (the known names are listed) or API error, `2` too many arguments or an unknown option.
 
 ### tidepool incidents list
 

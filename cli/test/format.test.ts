@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTime, table } from '../src/format.js';
+import { formatDuration, formatPercent, formatTime, table } from '../src/format.js';
 
 describe('table', () => {
   const columns = [
@@ -35,4 +35,18 @@ describe('formatTime', () => {
   it('returns invalid input unchanged', () => {
     expect(formatTime('garbage')).toBe('garbage');
   });
+});
+
+describe('formatDuration and formatPercent', () => {
+  it.each([
+    [0, '0s'],
+    [0.4, '0s'],
+    [59.6, '1m 00s'],
+    [2592, '43m 12s'],
+    [3900, '1h 05m'],
+    [93600, '1d 2h'],
+    [-1408, '23m 28s'],
+  ])('formats %s as %s', (s, want) => expect(formatDuration(s)).toBe(want));
+
+  it('formats percents with three decimals', () => expect(formatPercent(99.9123)).toBe('99.912%'));
 });
