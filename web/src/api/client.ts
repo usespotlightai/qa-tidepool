@@ -1,4 +1,4 @@
-import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, Service, ServiceOnCall, ServiceRotation, Severity, TimelineEntry } from './types';
+import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, Postmortem, Service, ServiceOnCall, ServiceRotation, Severity, TimelineEntry } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -33,6 +33,12 @@ export interface NoteInput {
   author?: string;
 }
 
+export interface PostmortemEdit {
+  summary?: string;
+  impact?: string;
+  root_cause?: string;
+}
+
 export interface ApiClient {
   listServices(): Promise<Service[]>;
   getService(id: number): Promise<Service>;
@@ -47,6 +53,12 @@ export interface ApiClient {
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
   listActionItems(filters?: ActionItemFilters): Promise<ActionItem[]>;
   updateActionItem(id: number, patch: ActionItemPatch): Promise<ActionItem>;
+  getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
+  createPostmortem(incidentId: number): Promise<Postmortem>;
+  updatePostmortem(id: number, input: PostmortemEdit): Promise<Postmortem>;
+  submitPostmortem(id: number): Promise<Postmortem>;
+  returnPostmortem(id: number): Promise<Postmortem>;
+  publishPostmortem(id: number): Promise<Postmortem>;
 }
 
 export interface ClientOptions {
@@ -115,5 +127,16 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(patch),
       }),
+    getIncidentPostmortem: (incidentId) => request<Postmortem>(`/incidents/${incidentId}/postmortem`),
+    createPostmortem: (incidentId) => request<Postmortem>(`/incidents/${incidentId}/postmortem`, { method: 'POST' }),
+    updatePostmortem: (id, input) =>
+      request<Postmortem>(`/postmortems/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
+    submitPostmortem: (id) => request<Postmortem>(`/postmortems/${id}/submit`, { method: 'POST' }),
+    returnPostmortem: (id) => request<Postmortem>(`/postmortems/${id}/return`, { method: 'POST' }),
+    publishPostmortem: (id) => request<Postmortem>(`/postmortems/${id}/publish`, { method: 'POST' }),
   };
 }

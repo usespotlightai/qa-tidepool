@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Incident, Service, ServiceOnCall, ServiceRotation } from './api/types';
+import type { ActionItem, Incident, Postmortem, Service, ServiceOnCall, ServiceRotation } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -22,6 +22,12 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     addNote: notImplemented(),
     listActionItems: notImplemented(),
     updateActionItem: notImplemented(),
+    getIncidentPostmortem: notImplemented(),
+    createPostmortem: notImplemented(),
+    updatePostmortem: notImplemented(),
+    submitPostmortem: notImplemented(),
+    returnPostmortem: notImplemented(),
+    publishPostmortem: notImplemented(),
     ...overrides,
   };
 }
@@ -85,6 +91,22 @@ export function makeActionItem(overrides: Partial<ActionItem> = {}): ActionItem 
     service_id: 2,
     service_name: 'db',
     overdue: false,
+    ...overrides,
+  };
+}
+
+export function makePostmortem(overrides: Partial<Postmortem> = {}): Postmortem {
+  return {
+    id: 10,
+    incident_id: 1,
+    summary: '',
+    impact: '',
+    root_cause: '',
+    timeline: [{ at: '2026-01-01T10:00:00.000Z', kind: 'note', text: 'first entry' }],
+    state: 'draft',
+    created_at: '2026-01-01T12:00:00.000Z',
+    updated_at: '2026-01-01T12:00:00.000Z',
+    published_at: null,
     ...overrides,
   };
 }

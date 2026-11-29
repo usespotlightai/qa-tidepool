@@ -6,7 +6,7 @@ import type { Escalation, Incident, Service, TimelineEntry } from '../api/types'
 import { AsyncView } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge } from '../components/Badges';
 import { formatTime } from '../format';
-import { availableActions, type TransitionAction } from '../transitions';
+import { availableActions, postmortemApplies, type TransitionAction } from '../transitions';
 import { useAsync } from '../useAsync';
 
 type Loaded =
@@ -201,6 +201,7 @@ function IncidentDetail({ id, incident: initialIncident, service, initialTimelin
           </button>
         ))}
         {actionError && <p role="alert">{actionError}</p>}
+        {postmortemApplies(incident.status, incident.severity) && <Link to={`/incidents/${id}/postmortem`}>Postmortem</Link>}
       </div>
 
       <h2>Timeline</h2>
