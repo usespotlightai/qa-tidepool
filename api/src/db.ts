@@ -26,6 +26,19 @@ export type IncidentRow = {
   owner_email: string | null;
 };
 
+export type PostmortemRow = {
+  id: number;
+  incident_id: number;
+  summary: string;
+  impact: string;
+  root_cause: string;
+  timeline: string;
+  state: 'draft' | 'in_review' | 'published';
+  created_at: string;
+  updated_at: string;
+  published_at: string | null;
+};
+
 // Owner is both-or-neither. SQLite cannot add a table-level CHECK by ALTER, so the rule
 // sits on owner_email; CREATE TABLE and ALTER use these same definitions.
 const OWNER_COLUMNS = {
@@ -146,6 +159,20 @@ function applySchema(db: Db): void {
   db.exec(
     'CREATE INDEX IF NOT EXISTS idx_incident_escalations_incident ON incident_escalations (incident_id, id)',
   );
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS postmortems (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      incident_id INTEGER NOT NULL UNIQUE REFERENCES incidents(id),
+      summary TEXT NOT NULL DEFAULT '',
+      impact TEXT NOT NULL DEFAULT '',
+      root_cause TEXT NOT NULL DEFAULT '',
+      timeline TEXT NOT NULL DEFAULT '[]',
+      state TEXT NOT NULL DEFAULT 'draft' CHECK (state IN ('draft', 'in_review', 'published')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      published_at TEXT
+    )
+  `);
   db.exec(`
     CREATE TABLE IF NOT EXISTS oncall_rotations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
