@@ -50,6 +50,10 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `POST /incidents/:id/timeline`: add a timeline entry
 - `GET /incidents/:id/timeline`: list timeline entries
 - `GET /incidents/:id/escalations`: list the incident's escalations, oldest first
+- `POST /incidents/:id/postmortem`: create a postmortem with a drafted timeline (resolved SEV1/SEV2 only)
+- `GET /incidents/:id/postmortem`: get the incident's postmortem
+- `GET /postmortems/:id`: get a postmortem
+- `PATCH /postmortems/:id`: edit summary, impact, root_cause or timeline (draft or in_review only)
 - `GET /oncall`: list on-call rotations
 - `GET /oncall/:team`: get a team's rotation
 - `POST /oncall/:team/rotation`: set a team's rotation
