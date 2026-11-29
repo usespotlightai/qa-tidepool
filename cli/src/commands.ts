@@ -1,6 +1,7 @@
 import { incidentsCommand } from './commands/incidents.js';
 import { oncallCommand } from './commands/oncall.js';
 import { sloCommand } from './commands/slo.js';
+import { postmortemCommand } from './commands/postmortem.js';
 
 export type IO = {
   fetch: typeof fetch;
@@ -31,4 +32,4 @@ export type Command = {
 };
 
 /** Commands the dispatcher knows about. Later tasks register theirs here. */
-export const commands: Command[] = [incidentsCommand, oncallCommand, sloCommand];
+export const commands: Command[] = [incidentsCommand, oncallCommand, sloCommand, postmortemCommand];

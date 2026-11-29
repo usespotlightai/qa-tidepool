@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { Escalation, Incident, IncidentStatus, Service, ServiceOnCall, Severity, SloReport, TimelineEntry } from './types.js';
+import type { ActionItem, Escalation, Incident, IncidentStatus, Postmortem, Service, ServiceOnCall, Severity, SloReport, TimelineEntry } from './types.js';
 
 export { ApiError };
 
@@ -27,6 +27,8 @@ export interface Client {
   listTimeline(id: number): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
+  getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
+  listActionItems(postmortemId: number): Promise<ActionItem[]>;
 }
 
 export interface ClientOptions {
@@ -82,6 +84,8 @@ export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client
     resolveIncident: (id) => request<Incident>(`/incidents/${id}/resolve`, { method: 'POST' }),
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
+    getIncidentPostmortem: (id) => request<Postmortem>(`/incidents/${id}/postmortem`),
+    listActionItems: (id) => request<ActionItem[]>(`/postmortems/${id}/action-items`),
     addNote: (id, input) =>
       request<TimelineEntry>(`/incidents/${id}/timeline`, {
         method: 'POST',
