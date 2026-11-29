@@ -2,6 +2,9 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import type { Db, ServiceRow } from '../db.js';
+import { isValidIsoDate } from '../domain/oncall.js';
+import type { ServiceRotation } from '../domain/service-oncall.js';
+import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
 
 const createSchema = z.object({
   name: z.string().trim().min(1),
@@ -15,6 +18,26 @@ const patchSchema = createSchema
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
 
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
+
+const rotationSchema = z.object({
+  people: z
+    .array(z.object({ name: z.string().trim().min(1), email: z.string().trim().email() }))
+    .min(1)
+    .max(50)
+    .refine((ps) => new Set(ps.map((p) => p.email.toLowerCase())).size === ps.length, {
+      message: 'duplicate email',
+    }),
+  handover_weekday: z.enum(WEEKDAYS),
+  start_date: z.string().refine(isValidIsoDate, { message: 'must be a valid YYYY-MM-DD date' }).optional(),
+});
+
+const rotationToApi = (r: ServiceRotation) => ({
+  people: r.people,
+  handover_weekday: WEEKDAYS[r.handover_weekday],
+  start_date: r.start_date,
+});
+
 type Hook = Parameters<typeof zValidator>[2];
 
 const onInvalid: Hook = (result, c) => {
@@ -24,7 +47,7 @@ const onInvalid: Hook = (result, c) => {
   return undefined;
 };
 
-export function servicesRoutes(db: Db): Hono {
+export function servicesRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
   const find = (id: number): ServiceRow | undefined =>
@@ -67,6 +90,29 @@ export function servicesRoutes(db: Db): Hono {
       existing.id,
     );
     return c.json(find(existing.id));
+  });
+
+  app.put('/:id/rotation', zValidator('json', rotationSchema, onInvalid), (c) => {
+    const parsed = idSchema.safeParse(c.req.param());
+    const existing = parsed.success ? find(parsed.data.id) : undefined;
+    if (!existing) return c.json({ error: 'not found' }, 404);
+    const body = c.req.valid('json');
+    saveServiceRotation(db, existing.id, {
+      people: body.people,
+      handover_weekday: WEEKDAYS.indexOf(body.handover_weekday),
+      start_date: body.start_date ?? now().toISOString().slice(0, 10),
+    });
+    const saved = loadServiceRotation(db, existing.id);
+    return c.json(saved ? rotationToApi(saved) : undefined);
+  });
+
+  app.get('/:id/rotation', (c) => {
+    const parsed = idSchema.safeParse(c.req.param());
+    const existing = parsed.success ? find(parsed.data.id) : undefined;
+    if (!existing) return c.json({ error: 'not found' }, 404);
+    const rotation = loadServiceRotation(db, existing.id);
+    if (!rotation) return c.json({ error: 'no rotation for service' }, 404);
+    return c.json(rotationToApi(rotation));
   });
 
   app.delete('/:id', (c) => {
