@@ -60,3 +60,21 @@ export interface Escalation {
   to_email: string;
   created_at: string;
 }
+
+export type ActionItemStatus = 'open' | 'done';
+
+export interface ActionItem {
+  id: number;
+  postmortem_id: number;
+  title: string;
+  owner_email: string;
+  due_date: string;
+  status: ActionItemStatus;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  incident_id: number;
+  service_id: number;
+  service_name: string;
+  overdue: boolean;
+}
