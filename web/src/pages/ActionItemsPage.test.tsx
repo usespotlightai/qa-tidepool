@@ -1,0 +1,100 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { makeActionItem, makeFakeClient, renderWithProviders } from '../test-utils';
+import { ActionItemsPage } from './ActionItemsPage';
+
+function setup(route = '/action-items', items = [makeActionItem()], extra = {}) {
+  const listActionItems = vi.fn().mockResolvedValue(items);
+  const client = makeFakeClient({ listActionItems, ...extra });
+  renderWithProviders(<ActionItemsPage />, { route, client });
+  return { listActionItems };
+}
+
+describe('ActionItemsPage', () => {
+  it('renders columns and links', async () => {
+    setup();
+    expect(await screen.findByText('Add alert')).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Title', 'Owner', 'Due date', 'Status', 'Service', 'Postmortem', 'Actions',
+    ]);
+    expect(screen.getByText('ada@example.com')).toBeInTheDocument();
+    expect(screen.getByText('2026-12-01')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'db' })).toHaveAttribute('href', '/services/2');
+    expect(screen.getByRole('link', { name: 'Postmortem' })).toHaveAttribute('href', '/incidents/7/postmortem');
+  });
+
+  it('marks overdue rows with text only on overdue items', async () => {
+    setup('/action-items', [
+      makeActionItem({ id: 1, title: 'Late', overdue: true }),
+      makeActionItem({ id: 2, title: 'Fine' }),
+    ]);
+    const late = (await screen.findByText('Late')).closest('tr') as HTMLElement;
+    const fine = screen.getByText('Fine').closest('tr') as HTMLElement;
+    expect(within(late).getByText('Overdue')).toBeInTheDocument();
+    expect(within(fine).queryByText('Overdue')).toBeNull();
+  });
+
+  it('checking overdue calls the API and updates the URL', async () => {
+    const { listActionItems } = setup();
+    await screen.findByText('Add alert');
+    expect(listActionItems).toHaveBeenLastCalledWith({});
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: 'Overdue only' }));
+    await waitFor(() => expect(listActionItems).toHaveBeenLastCalledWith({ overdue: true }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/action-items?overdue=true');
+  });
+
+  it('reads initial overdue and status from the URL', async () => {
+    const { listActionItems } = setup('/action-items?overdue=true&status=open');
+    await screen.findByText('Add alert');
+    expect(listActionItems).toHaveBeenCalledTimes(1);
+    expect(listActionItems).toHaveBeenCalledWith({ overdue: true, status: 'open' });
+    expect(screen.getByRole('checkbox', { name: 'Overdue only' })).toBeChecked();
+    expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('open');
+  });
+
+  it('status filter sets the query and a bad status is ignored', async () => {
+    const { listActionItems } = setup('/action-items?status=bogus');
+    await screen.findByText('Add alert');
+    expect(listActionItems).toHaveBeenCalledWith({});
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'done');
+    await waitFor(() => expect(listActionItems).toHaveBeenLastCalledWith({ status: 'done' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/action-items?status=done');
+  });
+
+  it('marks an open item done and refetches; done rows have no button', async () => {
+    const updateActionItem = vi.fn().mockResolvedValue(makeActionItem({ status: 'done' }));
+    const { listActionItems } = setup(
+      '/action-items',
+      [makeActionItem({ id: 1 }), makeActionItem({ id: 2, title: 'Old', status: 'done' })],
+      { updateActionItem },
+    );
+    await screen.findByText('Add alert');
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Mark done: Add alert' }));
+    expect(updateActionItem).toHaveBeenCalledWith(1, { status: 'done' });
+    await waitFor(() => expect(listActionItems).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows an alert when mark done fails and keeps the list', async () => {
+    const updateActionItem = vi.fn().mockRejectedValue(new Error('nope'));
+    const { listActionItems } = setup('/action-items', [makeActionItem()], { updateActionItem });
+    await screen.findByText('Add alert');
+    await userEvent.setup().click(screen.getByRole('button', { name: /Mark done/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('nope');
+    expect(screen.getByText('Add alert')).toBeInTheDocument();
+    expect(listActionItems).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows empty, loading and error states', async () => {
+    setup('/action-items', []);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading');
+    expect(await screen.findByText('No action items found.')).toBeInTheDocument();
+  });
+
+  it('shows an error', async () => {
+    const client = makeFakeClient({ listActionItems: vi.fn().mockRejectedValue(new Error('boom')) });
+    renderWithProviders(<ActionItemsPage />, { route: '/action-items', client });
+    expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+  });
+});

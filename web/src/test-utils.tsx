@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { Incident, Service, ServiceOnCall, ServiceRotation } from './api/types';
+import type { ActionItem, Incident, Service, ServiceOnCall, ServiceRotation } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -20,6 +20,8 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     listTimeline: notImplemented(),
     listEscalations: notImplemented(),
     addNote: notImplemented(),
+    listActionItems: notImplemented(),
+    updateActionItem: notImplemented(),
     ...overrides,
   };
 }
@@ -64,6 +66,25 @@ export function makeIncident(overrides: Partial<Incident> = {}): Incident {
     assignee: null,
     owner_name: null,
     owner_email: null,
+    ...overrides,
+  };
+}
+
+export function makeActionItem(overrides: Partial<ActionItem> = {}): ActionItem {
+  return {
+    id: 1,
+    postmortem_id: 3,
+    title: 'Add alert',
+    owner_email: 'ada@example.com',
+    due_date: '2026-12-01',
+    status: 'open',
+    created_at: '2026-11-01T10:00:00.000Z',
+    updated_at: '2026-11-01T10:00:00.000Z',
+    completed_at: null,
+    incident_id: 7,
+    service_id: 2,
+    service_name: 'db',
+    overdue: false,
     ...overrides,
   };
 }
