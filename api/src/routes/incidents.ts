@@ -5,6 +5,8 @@ import type { Db, IncidentRow } from '../db.js';
 import { currentOnCall } from '../domain/oncall.js';
 import { nextStatus, type TransitionAction } from '../domain/transitions.js';
 import { severitySchema, statusSchema } from '../domain/types.js';
+import { currentServiceOnCall } from '../domain/service-oncall.js';
+import { loadServiceRotation } from '../service-rotations.js';
 import { loadRotation } from './oncall.js';
 
 const createSchema = z.object({
@@ -73,11 +75,18 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     // The id is in the body, not the URL, so an unknown service is a 400, not a 404.
     if (!service) return c.json({ error: 'unknown service_id' }, 400);
     const at = now();
-    // No rotation, or one that has not started yet, leaves the assignee null.
+    // The service's own rotation wins, then the team rotation; a rotation that has
+    // not started yet falls through, and no match leaves the assignee null.
     let assigned = assignee ?? null;
     if (assignee === undefined) {
-      const rotation = loadRotation(db, service.owner_team);
-      assigned = (rotation && currentOnCall(rotation, at)?.person) || null;
+      const serviceRotation = loadServiceRotation(db, service.id);
+      const serviceOnCall = serviceRotation && currentServiceOnCall(serviceRotation, at);
+      if (serviceOnCall) {
+        assigned = serviceOnCall.person.name;
+      } else {
+        const rotation = loadRotation(db, service.owner_team);
+        assigned = (rotation && currentOnCall(rotation, at)?.person) || null;
+      }
     }
     const info = db
       .prepare(
