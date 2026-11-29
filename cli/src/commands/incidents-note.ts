@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { createClient } from '../client.js';
-import { UsageError } from '../errors.js';
+import { ApiError, UsageError } from '../errors.js';
 import { formatTime } from '../format.js';
 import type { Context } from '../commands.js';
 import type { Subcommand } from './incidents.js';
@@ -33,28 +33,37 @@ export const incidentsNote: Subcommand = {
         },
         allowPositionals: true,
       });
-    } catch (e) {
-      throw new UsageError(`${e instanceof Error ? e.message : String(e)}\n${usage}`);
+    } catch {
+      throw new UsageError(`usage: ${usage}`);
     }
     const { values, positionals } = parsed;
 
     const rawId = positionals[0];
-    if (rawId === undefined) throw new UsageError(`missing incident id\n${usage}`);
-    if (!/^[1-9]\d*$/.test(rawId)) throw new UsageError(`invalid incident id "${rawId}"\n${usage}`);
+    if (rawId === undefined) throw new UsageError(`usage: ${usage}`);
+    if (!/^[1-9]\d*$/.test(rawId)) throw new UsageError(`usage: ${usage}`);
     const id = Number(rawId);
 
     const words = positionals.slice(1);
     let text = words.join(' ');
     if (words.length === 0 || text === '-') {
-      if (ctx.stdin.isTTY === true) throw new UsageError(`missing note text\n${usage}`);
+      if (ctx.stdin.isTTY === true) throw new UsageError(`usage: ${usage}`);
       text = await readStdin(ctx.stdin);
     }
     const body = text.trim();
-    if (body === '') throw new UsageError(`note text is empty\n${usage}`);
+    if (body === '') throw new UsageError(`usage: ${usage}`);
 
     const author = values.author?.trim() || ctx.env.TIDEPOOL_AUTHOR?.trim() || undefined;
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
-    const entry = await client.addNote(id, author ? { body, author } : { body });
+    let entry;
+    try {
+      entry = await client.addNote(id, author ? { body, author } : { body });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        ctx.err(`error: incident ${id} not found\n`);
+        return 1;
+      }
+      throw e;
+    }
 
     if (values.json === true) {
       ctx.out(JSON.stringify(entry, null, 2) + '\n');
