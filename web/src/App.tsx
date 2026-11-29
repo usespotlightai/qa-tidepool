@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './Layout';
+import { ActionItemsPage } from './pages/ActionItemsPage';
 import { IncidentDetailPage } from './pages/IncidentDetailPage';
 import { IncidentsPage } from './pages/IncidentsPage';
 import { ServiceDetailPage } from './pages/ServiceDetailPage';
@@ -12,6 +13,7 @@ export function AppRoutes() {
         <Route path="/" element={<Navigate to="/incidents" replace />} />
         <Route path="/incidents" element={<IncidentsPage />} />
         <Route path="/incidents/:id" element={<IncidentDetailPage />} />
+        <Route path="/action-items" element={<ActionItemsPage />} />
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/services/:id" element={<ServiceDetailPage />} />
       </Route>

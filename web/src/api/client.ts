@@ -1,4 +1,4 @@
-import type { Escalation, Incident, IncidentStatus, Service, ServiceOnCall, ServiceRotation, Severity, TimelineEntry } from './types';
+import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, Service, ServiceOnCall, ServiceRotation, Severity, TimelineEntry } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -15,6 +15,17 @@ export interface IncidentFilters {
   status?: IncidentStatus | '';
   severity?: Severity | '';
   owner?: string;
+}
+
+export interface ActionItemFilters {
+  overdue?: boolean;
+  status?: ActionItemStatus | '';
+  owner?: string;
+  service_id?: number;
+}
+
+export interface ActionItemPatch {
+  status?: ActionItemStatus;
 }
 
 export interface NoteInput {
@@ -34,6 +45,8 @@ export interface ApiClient {
   listTimeline(id: number): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
+  listActionItems(filters?: ActionItemFilters): Promise<ActionItem[]>;
+  updateActionItem(id: number, patch: ActionItemPatch): Promise<ActionItem>;
 }
 
 export interface ClientOptions {
@@ -86,6 +99,21 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
+      }),
+    listActionItems: (filters = {}) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) {
+        if (value === undefined || value === '' || value === false) continue;
+        params.set(key, String(value));
+      }
+      const qs = params.toString();
+      return request<ActionItem[]>(qs ? `/action-items?${qs}` : '/action-items');
+    },
+    updateActionItem: (id, patch) =>
+      request<ActionItem>(`/action-items/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
       }),
   };
 }
