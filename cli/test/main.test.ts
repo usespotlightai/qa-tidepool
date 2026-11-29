@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { main } from '../src/main.js';
+import { ApiError, UsageError } from '../src/errors.js';
 import type { Command, Context } from '../src/commands.js';
 
 function setup(run?: (ctx: Context) => Promise<number>) {
@@ -87,5 +88,39 @@ describe('dispatch and exit codes', () => {
     const t = setup(async () => 1);
     expect(await t.call(['fake', 'x', 'y'], { TIDEPOOL_URL: 'http://a' })).toBe(1);
     expect(t.seen[0]?.args).toEqual(['x', 'y']);
+  });
+});
+
+describe('error handling', () => {
+  it('maps ApiError to exit 1 with an HTTP suffix', async () => {
+    const t = setup(async () => {
+      throw new ApiError(404, 'not found');
+    });
+    expect(await t.call(['fake', '--url', 'http://a'])).toBe(1);
+    expect(t.err()).toBe('error: not found (HTTP 404)\n');
+  });
+
+  it('omits the suffix for network failures', async () => {
+    const t = setup(async () => {
+      throw new ApiError(0, 'cannot reach http://a: boom');
+    });
+    expect(await t.call(['fake', '--url', 'http://a'])).toBe(1);
+    expect(t.err()).toBe('error: cannot reach http://a: boom\n');
+  });
+
+  it('maps UsageError to exit 2', async () => {
+    const t = setup(async () => {
+      throw new UsageError('bad ref');
+    });
+    expect(await t.call(['fake', '--url', 'http://a'])).toBe(2);
+    expect(t.err()).toBe('error: bad ref\n');
+  });
+
+  it('maps unknown errors to exit 1', async () => {
+    const t = setup(async () => {
+      throw new Error('oops');
+    });
+    expect(await t.call(['fake', '--url', 'http://a'])).toBe(1);
+    expect(t.err()).toBe('error: oops\n');
   });
 });

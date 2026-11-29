@@ -1,0 +1,88 @@
+import { ApiError } from './errors.js';
+import type { Escalation, Incident, IncidentStatus, Service, ServiceOnCall, Severity, TimelineEntry } from './types.js';
+
+export { ApiError };
+
+export interface IncidentFilters {
+  service_id?: number;
+  status?: IncidentStatus | '';
+  severity?: Severity | '';
+  owner?: string;
+}
+
+export interface NoteInput {
+  body: string;
+  author?: string;
+}
+
+export interface Client {
+  listServices(): Promise<Service[]>;
+  getServiceOnCall(id: number): Promise<ServiceOnCall>;
+  listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
+  getIncident(id: number): Promise<Incident>;
+  acknowledgeIncident(id: number): Promise<Incident>;
+  resolveIncident(id: number): Promise<Incident>;
+  listTimeline(id: number): Promise<TimelineEntry[]>;
+  listEscalations(id: number): Promise<Escalation[]>;
+  addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
+}
+
+export interface ClientOptions {
+  baseUrl: string;
+  fetch: typeof fetch;
+}
+
+async function errorMessage(res: Response): Promise<string> {
+  try {
+    const data: unknown = await res.json();
+    if (typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string') {
+      return data.error;
+    }
+  } catch {
+    // body was not JSON; fall through
+  }
+  return res.statusText || `Request failed with status ${res.status}`;
+}
+
+export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client {
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    let res: Response;
+    try {
+      res = await doFetch(`${baseUrl}${path}`, init);
+    } catch (e) {
+      const cause = e instanceof Error ? e.message : String(e);
+      // Status 0 means no HTTP response was received.
+      throw new ApiError(0, `cannot reach ${baseUrl}: ${cause}`);
+    }
+    if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+    try {
+      return (await res.json()) as T;
+    } catch {
+      throw new ApiError(res.status, 'invalid JSON in response');
+    }
+  }
+
+  return {
+    listServices: () => request<Service[]>('/services'),
+    getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
+    listIncidents: (filters = {}) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined && value !== '') params.set(key, String(value));
+      }
+      const qs = params.toString();
+      return request<Incident[]>(qs ? `/incidents?${qs}` : '/incidents');
+    },
+    getIncident: (id) => request<Incident>(`/incidents/${id}`),
+    acknowledgeIncident: (id) => request<Incident>(`/incidents/${id}/acknowledge`, { method: 'POST' }),
+    resolveIncident: (id) => request<Incident>(`/incidents/${id}/resolve`, { method: 'POST' }),
+    listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
+    listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
+    addNote: (id, input) =>
+      request<TimelineEntry>(`/incidents/${id}/timeline`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
+  };
+}
