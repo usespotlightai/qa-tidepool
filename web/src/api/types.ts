@@ -25,7 +25,7 @@ export interface Incident {
 export interface TimelineEntry {
   id: number;
   incident_id: number;
-  kind: 'note' | 'status_change';
+  kind: 'note' | 'status_change' | 'escalation';
   body: string;
   author: string | null;
   created_at: string;
