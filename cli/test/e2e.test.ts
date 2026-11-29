@@ -1,0 +1,183 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../../api/src/app.js';
+import { openDb } from '../../api/src/db.js';
+import { runEscalations } from '../../api/src/escalate.js';
+import { main } from '../src/main.js';
+
+const NOW = new Date('2026-01-06T00:00:00Z');
+const BASE = 'http://tidepool.test';
+
+describe('e2e against the real app', () => {
+  let run: (...argv: string[]) => Promise<{ code: number; out: string; err: string }>;
+  const ids: Record<string, number> = {};
+
+  beforeAll(async () => {
+    const db = openDb(':memory:');
+    const app = createApp(db, { now: () => NOW });
+    const send = async (method: string, path: string, body: unknown) => {
+      const res = await app.request(path, {
+        method,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+      return (await res.json()) as { id: number };
+    };
+    const rotation = (people: { name: string; email: string }[]) => ({
+      people,
+      handover_weekday: 'monday',
+      start_date: '2026-01-05',
+    });
+    const billing = await send('POST', '/services', { name: 'Billing', owner_team: 'payments' });
+    const search = await send('POST', '/services', { name: 'Search', owner_team: 'discovery' });
+    await send('POST', '/services', { name: 'Docs', owner_team: 'docs' });
+    await send('PUT', `/services/${billing.id}/rotation`, rotation([{ name: 'Ada Lovelace', email: 'ada@example.com' }]));
+    await send(
+      'PUT',
+      `/services/${search.id}/rotation`,
+      rotation([
+        { name: 'Bob Barker', email: 'bob@example.com' },
+        { name: 'Cy Young', email: 'cy@example.com' },
+      ]),
+    );
+    const inc = async (key: string, service_id: number, title: string, severity: string, assignee?: string) => {
+      ids[key] = (await send('POST', '/incidents', { service_id, title, severity, assignee })).id;
+    };
+    await inc('acked', billing.id, 'Payments failing', 'SEV1', 'ann');
+    await inc('unacked', billing.id, 'Checkout down', 'SEV1');
+    await inc('search3', search.id, 'Slow queries', 'SEV3', 'Bob Barker');
+    await inc('search4', search.id, 'Stale index', 'SEV4');
+    await send('POST', `/incidents/${ids.search4}/resolve`, {});
+    runEscalations(db, new Date('2026-01-06T01:00:00Z'));
+
+    run = async (...argv) => {
+      let out = '';
+      let err = '';
+      const code = await main([...argv, '--url', BASE], {}, {
+        fetch: ((input: RequestInfo | URL, init?: RequestInit) =>
+          app.fetch(new Request(input, init))) as typeof fetch,
+        out: (s) => (out += s),
+        err: (s) => (err += s),
+      });
+      return { code, out, err };
+    };
+  });
+
+  // The CLI ages incidents against the real clock, so ages and note times are matched loosely.
+  const age = '\\d+[smhd]';
+  const row = (cells: string[]) => new RegExp(`^${cells.join('\\s+')}$`);
+  const lines = (out: string) => out.trimEnd().split('\n');
+
+  it('lists open incidents by default', async () => {
+    const { code, out, err } = await run('incidents', 'list');
+    expect(code).toBe(0);
+    expect(err).toBe('');
+    const l = lines(out);
+    expect(l[0]).toBe('ID  SEV   STATUS     SERVICE  ASSIGNEE      AGE/CREATED  TITLE');
+    expect(l).toHaveLength(4);
+    expect(l[1]).toMatch(row(['2', 'SEV1', 'triggered', 'Billing', 'Ada Lovelace', age, 'Checkout down']));
+    expect(l[2]).toMatch(row(['1', 'SEV1', 'triggered', 'Billing', 'ann', age, 'Payments failing']));
+    expect(l[3]).toMatch(row(['3', 'SEV3', 'triggered', 'Search', 'Cy Young', age, 'Slow queries']));
+  });
+
+  it('filters by --service', async () => {
+    const { code, out } = await run('incidents', 'list', '--service', 'billing');
+    expect(code).toBe(0);
+    expect(lines(out).slice(1).map((x) => x.split(/\s+/)[0])).toEqual(['2', '1']);
+  });
+
+  it('filters by --status resolved and all', async () => {
+    const resolved = await run('incidents', 'list', '--status', 'resolved');
+    expect(resolved.code).toBe(0);
+    expect(lines(resolved.out)).toHaveLength(2);
+    expect(resolved.out).toContain('Stale index');
+    const all = await run('incidents', 'list', '--status', 'all');
+    expect(all.code).toBe(0);
+    expect(lines(all.out)).toHaveLength(5);
+  });
+
+  it('prints JSON with --json', async () => {
+    const { code, out } = await run('incidents', 'list', '--json');
+    expect(code).toBe(0);
+    expect((JSON.parse(out) as { id: number }[]).map((i) => i.id)).toEqual([2, 1, 3]);
+  });
+
+  it('shows an incident with its timeline and escalation', async () => {
+    const { code, out, err } = await run('incidents', 'show', String(ids.search3));
+    expect(code).toBe(0);
+    expect(err).toBe('');
+    expect(out).toBe(
+      '#3 Slow queries\n' +
+        'Severity      SEV3\n' +
+        'Status        triggered\n' +
+        'Service       Search\n' +
+        'Assignee      Cy Young\n' +
+        'Owner         -\n' +
+        'Created       2026-01-06 00:00:00Z\n' +
+        'Acknowledged  -\n' +
+        'Resolved      -\n' +
+        '\n' +
+        'Timeline\n' +
+        '  2026-01-06 01:00:00Z  escalation  -  Escalated from Bob Barker to Cy Young after 15 minutes without acknowledgement\n' +
+        '\n' +
+        'Escalations\n' +
+        '  2026-01-06 01:00:00Z  Bob Barker -> Cy Young <cy@example.com>\n',
+    );
+  });
+
+  it('acks, refuses a second ack, resolves, and refuses an unacked SEV1', async () => {
+    const id = String(ids.acked);
+    expect(await run('incidents', 'ack', id)).toEqual({
+      code: 0,
+      out: '#1 acknowledged — Payments failing\n',
+      err: '',
+    });
+    expect(await run('incidents', 'ack', id)).toEqual({
+      code: 1,
+      out: '',
+      err: 'error: incident already acknowledged\n',
+    });
+    expect(await run('incidents', 'resolve', id)).toEqual({
+      code: 0,
+      out: '#1 resolved — Payments failing\n',
+      err: '',
+    });
+    expect(await run('incidents', 'resolve', String(ids.unacked))).toEqual({
+      code: 1,
+      out: '',
+      err: 'error: cannot resolve a triggered SEV1 incident (only SEV4 may skip acknowledge)\n',
+    });
+  });
+
+  it('adds a note that then shows in the timeline', async () => {
+    const id = String(ids.acked);
+    const added = await run('incidents', 'note', id, '--author', 'ann', 'disk is full');
+    expect(added.code).toBe(0);
+    expect(added.out).toMatch(/^added note to #1\ntime \d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ\n$/);
+    const shown = await run('incidents', 'show', id);
+    expect(shown.code).toBe(0);
+    expect(shown.out).toMatch(/\n {2}\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ {2}note {2}ann {2}disk is full\n/);
+    expect(shown.out).toContain('Status        resolved');
+  });
+
+  it('shows who is on call, and fails for a service without a rotation', async () => {
+    expect(await run('oncall', 'billing')).toEqual({
+      code: 0,
+      out:
+        'Service  Billing (#1)\n' +
+        'On call  Ada Lovelace ada@example.com\n' +
+        'Shift    2026-01-05 00:00:00Z -> 2026-01-12 00:00:00Z\n',
+      err: '',
+    });
+    expect(await run('oncall', 'docs')).toEqual({
+      code: 1,
+      out: '',
+      err: 'error: Docs: no rotation for service\n',
+    });
+    expect(await run('oncall', 'nope')).toEqual({
+      code: 2,
+      out: '',
+      err: 'error: unknown service "nope"; available: Billing, Search, Docs\n',
+    });
+  });
+});

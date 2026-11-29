@@ -4,7 +4,7 @@ A small incident and on-call tracker for engineering teams.
 
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
-- **cli/**: `tidepool` command for working an incident from the terminal (scaffold only so far: no commands yet), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall` and `incidents list|show|ack|resolve|note`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -90,6 +90,21 @@ escalations can fire up to one tick late.
 
 `tidepool` lets an on-call engineer work an incident from the terminal. It talks to the API over HTTP and has no runtime dependencies. Commands are documented one per section below.
 
+### Quick start
+
+```
+npm run dev -w api                          # terminal 1: API on port 3000
+npm run build -w cli                        # terminal 2, from the repo root
+export TIDEPOOL_URL=http://localhost:3000
+npx tidepool incidents list                 # what is open
+npx tidepool incidents show 1               # details, timeline, escalations
+npx tidepool incidents ack 1                # take it
+npx tidepool incidents note 1 --author ann "rolling back the deploy"
+npx tidepool incidents resolve 1            # done
+```
+
+`npx tidepool oncall <service>` tells you who to page.
+
 Build and run it from the repo root:
 
 ```
@@ -142,8 +157,8 @@ Rows are sorted by severity (SEV1 first), then newest first. `AGE/CREATED` shows
 ```
 $ tidepool incidents list --service billing
 ID  SEV   STATUS        SERVICE  ASSIGNEE  AGE/CREATED  TITLE
-12  SEV1  acknowledged  Billing  ann       42m          Payments failing
-7   SEV3  triggered     Billing  -         11h          Slow invoice export
+2   SEV1  triggered  Billing  Ada Lovelace  3h           Checkout down
+1   SEV1  triggered  Billing  ann           3h           Payments failing
 ```
 
 ### tidepool incidents ack
@@ -155,12 +170,10 @@ tidepool incidents ack <id> [--json]
 Acknowledges an incident (`POST /incidents/:id/acknowledge`). Prints `#<id> acknowledged — <title>`; `--json` prints the returned incident instead. The API decides whether the transition is allowed and the CLI prints its message as `error: <message>`. Exit codes: `0` ok, `1` refused by the API (for example already acknowledged) or unknown id, `2` missing or non-numeric id.
 
 ```
-$ tidepool incidents ack 12
-#12 acknowledged — Payments failing
-$ tidepool incidents ack 12
+$ tidepool incidents ack 1
+#1 acknowledged — Payments failing
+$ tidepool incidents ack 1
 error: incident already acknowledged
-$ tidepool incidents ack 999
-error: incident 999 not found
 ```
 
 ### tidepool incidents resolve
@@ -172,10 +185,10 @@ tidepool incidents resolve <id> [--json]
 Resolves an incident (`POST /incidents/:id/resolve`). Prints `#<id> resolved — <title>`; `--json` prints the returned incident instead. Only SEV4 incidents may be resolved without being acknowledged first. The rule lives in the API and the CLI prints its refusal as `error: <message>`. Exit codes: `0` ok, `1` refused by the API or unknown id, `2` missing or non-numeric id.
 
 ```
-$ tidepool incidents resolve 12
-#12 resolved — Payments failing
-$ tidepool incidents resolve 15
-error: cannot resolve a triggered SEV2 incident (only SEV4 may skip acknowledge)
+$ tidepool incidents resolve 1
+#1 resolved — Payments failing
+$ tidepool incidents resolve 2
+error: cannot resolve a triggered SEV1 incident (only SEV4 may skip acknowledge)
 ```
 
 ### tidepool incidents note
@@ -192,13 +205,13 @@ Adds a note to an incident's timeline. The text is all remaining arguments joine
 A missing or non-numeric id, or empty text, is a usage error (exit 2) before any request. An unknown incident is exit 1.
 
 ```
-$ tidepool incidents note 12 --author ann disk is full on db-3
-added note to #12
-time 2026-01-01 10:20:30Z
+$ tidepool incidents note 1 --author ann disk is full on db-3
+added note to #1
+time 2026-01-06 10:20:30Z
 
-$ kubectl logs deploy/api --tail 20 | tidepool incidents note 12 -
-added note to #12
-time 2026-01-01 10:21:02Z
+$ kubectl logs deploy/api --tail 20 | tidepool incidents note 1 -
+added note to #1
+time 2026-01-06 10:21:02Z
 ```
 
 ### tidepool incidents show
@@ -210,22 +223,24 @@ tidepool incidents show <id> [--json]
 Fetches the incident, its timeline and its escalations, and prints a header followed by `Timeline` and `Escalations` sections, each oldest first. Empty sections print `(none)`. `--json` prints `{ incident, timeline, escalations }` as returned by the API. Times are UTC; missing values print `-`. Exit codes: `0` ok, `1` not found (`error: incident <id> not found`) or API error, `2` missing or non-numeric id.
 
 ```
-$ tidepool incidents show 12
-#12 Payments failing
-Severity      SEV1
-Status        acknowledged
-Service       Billing
-Assignee      ann
-Owner         Ada Lovelace <ada@example.com>
-Created       2026-01-01 00:00:00Z
-Acknowledged  2026-01-01 00:07:00Z
+$ tidepool incidents show 3
+#3 Slow queries
+Severity      SEV3
+Status        triggered
+Service       Search
+Assignee      Cy Young
+Owner         -
+Created       2026-01-06 00:00:00Z
+Acknowledged  -
 Resolved      -
 
 Timeline
-  2026-01-01 00:00:00Z  status_change  -    triggered
-  2026-01-01 00:07:00Z  status_change  ann  acknowledged
-  2026-01-01 00:09:00Z  note           ann  Rolling back the deploy
+  2026-01-06 01:00:00Z  escalation  -  Escalated from Bob Barker to Cy Young after 15 minutes without acknowledgement
 
 Escalations
-  2026-01-01 00:05:00Z  Bob -> Ada Lovelace <ada@example.com>
+  2026-01-06 01:00:00Z  Bob Barker -> Cy Young <cy@example.com>
 ```
+
+### Testing
+
+The CLI is tested with a fake `fetch` per command, plus one e2e suite (`cli/test/e2e.test.ts`) that drives `main()` against the real API app on an in-memory database, with no port or server.
