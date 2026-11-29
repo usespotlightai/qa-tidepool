@@ -78,3 +78,24 @@ export interface ActionItem {
   service_name: string;
   overdue: boolean;
 }
+
+export type PostmortemState = 'draft' | 'in_review' | 'published';
+
+export interface PostmortemTimelineEntry {
+  at: string;
+  kind: 'note' | 'status_change' | 'escalation';
+  text: string;
+}
+
+export interface Postmortem {
+  id: number;
+  incident_id: number;
+  summary: string;
+  impact: string;
+  root_cause: string;
+  timeline: PostmortemTimelineEntry[];
+  state: PostmortemState;
+  created_at: string;
+  updated_at: string;
+  published_at: string | null;
+}

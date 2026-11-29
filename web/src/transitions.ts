@@ -8,3 +8,8 @@ export function availableActions(status: IncidentStatus, severity: Severity): Tr
   if (status === 'acknowledged') return ['resolve'];
   return severity === 'SEV4' ? ['acknowledge', 'resolve'] : ['acknowledge'];
 }
+
+// Mirrors the API: only resolved SEV1/SEV2 incidents have a postmortem.
+export function postmortemApplies(status: IncidentStatus, severity: Severity): boolean {
+  return status === 'resolved' && (severity === 'SEV1' || severity === 'SEV2');
+}
