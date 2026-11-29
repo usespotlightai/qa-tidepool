@@ -15,6 +15,14 @@ describe('ServicesPage', () => {
     expect(screen.getByText('platform')).toBeInTheDocument();
   });
 
+  it('links each service name to its detail page', async () => {
+    const client = makeFakeClient({
+      listServices: vi.fn().mockResolvedValue([makeService(), makeService({ id: 2, name: 'db', owner_team: 'data' })]),
+    });
+    renderWithProviders(<ServicesPage />, { client });
+    expect(await screen.findByRole('link', { name: 'db' })).toHaveAttribute('href', '/services/2');
+  });
+
   it('shows the empty state', async () => {
     const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue([]) });
     renderWithProviders(<ServicesPage />, { client });

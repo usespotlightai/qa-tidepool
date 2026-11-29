@@ -10,6 +10,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
   return {
     listServices: notImplemented(),
+    getService: notImplemented(),
     listIncidents: notImplemented(),
     getIncident: notImplemented(),
     acknowledgeIncident: notImplemented(),
@@ -21,7 +22,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
 }
 
 export function makeService(overrides: Partial<Service> = {}): Service {
-  return { id: 1, name: 'api', owner_team: 'platform', ...overrides };
+  return { id: 1, name: 'api', owner_team: 'platform', priority: 3, ...overrides };
 }
 
 export function makeIncident(overrides: Partial<Incident> = {}): Incident {
