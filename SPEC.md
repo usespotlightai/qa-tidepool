@@ -13,6 +13,7 @@
 3. Web: incident list with filters, incident detail with timeline, acknowledge/resolve buttons, service list.
 4. Metrics: MTTA / MTTR per service over a time window, `GET /metrics`.
 5. CI: lint, typecheck, tests on every PR (GitHub Actions).
+6. CLI: `tidepool` command to list, show, acknowledge, resolve and note incidents and see who is on call.
 
 ## Rules
 - TypeScript strict mode everywhere. No `any`.

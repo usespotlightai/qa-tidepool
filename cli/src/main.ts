@@ -1,0 +1,91 @@
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { commands as defaultCommands, type Command, type IO } from './commands.js';
+
+export const EXIT_OK = 0;
+export const EXIT_ERROR = 1;
+export const EXIT_USAGE = 2;
+
+type MainIO = Partial<IO> & { commands?: Command[] };
+
+function version(): string {
+  const url = new URL('../package.json', import.meta.url);
+  const pkg: { version: string } = JSON.parse(readFileSync(url, 'utf8'));
+  return pkg.version;
+}
+
+export function helpText(commands: Command[]): string {
+  const lines = [
+    'Usage: tidepool [--url <base>] <command> [args]',
+    '',
+    'Commands:',
+  ];
+  if (commands.length === 0) lines.push('  (none)');
+  const width = Math.max(0, ...commands.map((c) => c.name.length));
+  for (const c of commands) lines.push(`  ${c.name.padEnd(width)}  ${c.summary}`);
+  lines.push(
+    '',
+    'Options:',
+    '  --url <base>   API base URL (default: $TIDEPOOL_URL)',
+    '  -h, --help     Show help',
+    '  --version      Show version',
+    '',
+    'Exit codes: 0 ok, 1 runtime or API error, 2 usage error',
+    '',
+  );
+  return lines.join('\n');
+}
+
+export async function main(
+  argv: string[],
+  env: Record<string, string | undefined>,
+  io: MainIO = {},
+): Promise<number> {
+  const out = io.out ?? ((s: string) => process.stdout.write(s));
+  const err = io.err ?? ((s: string) => process.stderr.write(s));
+  const doFetch = io.fetch ?? fetch;
+  const commands = io.commands ?? defaultCommands;
+
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      options: {
+        url: { type: 'string' },
+        help: { type: 'boolean', short: 'h' },
+        version: { type: 'boolean' },
+      },
+      allowPositionals: true,
+      strict: false,
+    });
+  } catch (e) {
+    err(`error: ${e instanceof Error ? e.message : String(e)}\n`);
+    return EXIT_USAGE;
+  }
+  const { values, positionals } = parsed;
+
+  if (values.version === true) {
+    out(`${version()}\n`);
+    return EXIT_OK;
+  }
+  const [name, ...args] = positionals;
+  if (values.help === true || name === undefined) {
+    out(helpText(commands));
+    return EXIT_OK;
+  }
+
+  const command = commands.find((c) => c.name === name);
+  if (!command) {
+    err(`error: unknown command "${name}"\n${helpText(commands)}`);
+    return EXIT_USAGE;
+  }
+
+  const rawUrl = typeof values.url === 'string' ? values.url : env.TIDEPOOL_URL;
+  const baseUrl = rawUrl?.trim().replace(/\/+$/, '');
+  if (!baseUrl) {
+    err('error: no API URL; pass --url or set TIDEPOOL_URL\n');
+    return EXIT_USAGE;
+  }
+
+  return command.run({ baseUrl, args, argv, fetch: doFetch, out, err });
+}
