@@ -23,6 +23,7 @@ export interface NoteInput {
 
 export interface ApiClient {
   listServices(): Promise<Service[]>;
+  getService(id: number): Promise<Service>;
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number): Promise<Incident>;
@@ -60,6 +61,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
 
   return {
     listServices: () => request<Service[]>('/services'),
+    getService: (id) => request<Service>(`/services/${id}`),
     listIncidents: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {

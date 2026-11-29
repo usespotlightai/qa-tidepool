@@ -5,6 +5,7 @@ export interface Service {
   id: number;
   name: string;
   owner_team: string;
+  priority: number;
 }
 
 export interface Incident {
