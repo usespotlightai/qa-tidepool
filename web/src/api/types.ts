@@ -6,6 +6,7 @@ export interface Service {
   name: string;
   owner_team: string;
   priority: number;
+  escalation_timeout_minutes: number;
 }
 
 export interface Incident {

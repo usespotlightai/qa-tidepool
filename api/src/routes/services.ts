@@ -6,13 +6,18 @@ import { isValidIsoDate } from '../domain/oncall.js';
 import { currentServiceOnCall, type ServiceRotation } from '../domain/service-oncall.js';
 import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
 
+const SERVICE_COLUMNS = 'id, name, owner_team, priority, escalation_timeout_minutes';
+
 const createSchema = z.object({
   name: z.string().trim().min(1),
   owner_team: z.string().trim().min(1),
 });
 
 const patchSchema = createSchema
-  .extend({ priority: z.number().int().min(1).max(5) })
+  .extend({
+    priority: z.number().int().min(1).max(5),
+    escalation_timeout_minutes: z.number().int().min(1).max(1440),
+  })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
@@ -51,7 +56,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
   const find = (id: number): ServiceRow | undefined =>
-    db.prepare('SELECT id, name, owner_team, priority FROM services WHERE id = ?').get(id) as
+    db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services WHERE id = ?`).get(id) as
       | ServiceRow
       | undefined;
 
@@ -64,7 +69,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   });
 
   app.get('/', (c) => {
-    const rows = db.prepare('SELECT id, name, owner_team, priority FROM services ORDER BY id').all();
+    const rows = db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services ORDER BY id`).all();
     return c.json(rows);
   });
 
@@ -83,10 +88,15 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const name = body.name ?? existing.name;
     const owner_team = body.owner_team ?? existing.owner_team;
     const priority = body.priority ?? existing.priority;
-    db.prepare('UPDATE services SET name = ?, owner_team = ?, priority = ? WHERE id = ?').run(
+    const escalation_timeout_minutes =
+      body.escalation_timeout_minutes ?? existing.escalation_timeout_minutes;
+    db.prepare(
+      'UPDATE services SET name = ?, owner_team = ?, priority = ?, escalation_timeout_minutes = ? WHERE id = ?',
+    ).run(
       name,
       owner_team,
       priority,
+      escalation_timeout_minutes,
       existing.id,
     );
     return c.json(find(existing.id));

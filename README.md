@@ -32,10 +32,10 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /health`: liveness check with version
 - `GET /healthz`: health check
 - `GET /metrics`: incident metrics
-- `POST /services`: create a service
-- `GET /services`: list services
-- `GET /services/:id`: get a service
-- `PATCH /services/:id`: update a service
+- `POST /services`: create a service (returns `escalation_timeout_minutes`, always 15 at creation)
+- `GET /services`: list services (each includes `escalation_timeout_minutes`)
+- `GET /services/:id`: get a service (includes `escalation_timeout_minutes`)
+- `PATCH /services/:id`: update a service (name, owner team, priority, `escalation_timeout_minutes`: integer 1-1440 minutes, default 15)
 - `DELETE /services/:id`: delete a service
 - `PUT /services/:id/rotation`: replace the service's on-call rotation (people, handover weekday, optional start date)
 - `GET /services/:id/rotation`: get the service's on-call rotation
