@@ -24,6 +24,16 @@ function parseServiceId(value: string | null): number | undefined {
   return Number(value);
 }
 
+function parseOwner(value: string | null): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+interface OwnerOption {
+  email: string;
+  name: string;
+}
+
 export function IncidentsPage() {
   const api = useApi();
   const [params, setParams] = useSearchParams();
@@ -31,6 +41,7 @@ export function IncidentsPage() {
   const status = parseStatus(params.get('status'));
   const severity = parseSeverity(params.get('severity'));
   const serviceId = parseServiceId(params.get('service_id'));
+  const owner = parseOwner(params.get('owner'));
 
   const services = useAsync(() => api.listServices(), [api]);
   const incidents = useAsync(() => {
@@ -38,11 +49,25 @@ export function IncidentsPage() {
     if (status) filters.status = status;
     if (severity) filters.severity = severity;
     if (serviceId !== undefined) filters.service_id = serviceId;
+    if (owner) filters.owner = owner;
     return api.listIncidents(filters);
-  }, [api, status, severity, serviceId]);
+  }, [api, status, severity, serviceId, owner]);
 
   const serviceList = services.status === 'success' ? services.data : [];
   const serviceNames = useMemo(() => new Map(serviceList.map((s) => [s.id, s.name])), [serviceList]);
+
+  const loaded = incidents.status === 'success' ? incidents.data : undefined;
+  const ownerOptions = useMemo(() => {
+    const byEmail = new Map<string, OwnerOption>();
+    for (const i of loaded ?? []) {
+      if (i.owner_email === null) continue;
+      const key = i.owner_email.toLowerCase();
+      if (!byEmail.has(key)) byEmail.set(key, { email: i.owner_email, name: i.owner_name ?? i.owner_email });
+    }
+    if (owner && !byEmail.has(owner.toLowerCase())) byEmail.set(owner.toLowerCase(), { email: owner, name: owner });
+    return [...byEmail.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [loaded, owner]);
+  const selectedOwner = owner ? (ownerOptions.find((o) => o.email.toLowerCase() === owner.toLowerCase())?.email ?? '') : '';
 
   function setFilter(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -84,6 +109,17 @@ export function IncidentsPage() {
             {serviceList.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Owner
+          <select value={selectedOwner} onChange={(e) => setFilter('owner', e.target.value)}>
+            <option value="">All</option>
+            {ownerOptions.map((o) => (
+              <option key={o.email} value={o.email}>
+                {o.name}
               </option>
             ))}
           </select>

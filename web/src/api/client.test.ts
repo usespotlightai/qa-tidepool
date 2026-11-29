@@ -31,6 +31,17 @@ describe('api client', () => {
     expect(f.mock.calls[2]?.[0]).toBe('/api/incidents');
   });
 
+  it('sends the owner filter, encoded, alongside others, and omits it when empty', async () => {
+    const f = stub(200, []);
+    const client = createApiClient({ fetch: f });
+    await client.listIncidents({ owner: 'ada@example.com' });
+    await client.listIncidents({ status: 'triggered', owner: 'ada@example.com' });
+    await client.listIncidents({ owner: '' });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/incidents?owner=ada%40example.com');
+    expect(f.mock.calls[1]?.[0]).toBe('/api/incidents?status=triggered&owner=ada%40example.com');
+    expect(f.mock.calls[2]?.[0]).toBe('/api/incidents');
+  });
+
   it('gets an incident', async () => {
     const f = stub(200, { id: 5 });
     await createApiClient({ fetch: f }).getIncident(5);

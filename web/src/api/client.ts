@@ -14,6 +14,7 @@ export interface IncidentFilters {
   service_id?: number;
   status?: IncidentStatus | '';
   severity?: Severity | '';
+  owner?: string;
 }
 
 export interface NoteInput {
