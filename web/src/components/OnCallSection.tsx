@@ -53,7 +53,7 @@ export function OnCallSection({ serviceId }: { serviceId: number }) {
                     <strong>{data.onCall.person.name}</strong> ({data.onCall.person.email})
                   </p>
                   <p>
-                    Shift: {data.onCall.shift_start} to {data.onCall.shift_end} (until {data.onCall.shift_end} 00:00 UTC)
+                    Shift: {data.onCall.shift_start} to {data.onCall.shift_end}, handover at 00:00 UTC
                   </p>
                 </div>
               ) : (
