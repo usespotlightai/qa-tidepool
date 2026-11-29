@@ -40,8 +40,9 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `PUT /services/:id/rotation`: replace the service's on-call rotation (people, handover weekday, optional start date)
 - `GET /services/:id/rotation`: get the service's on-call rotation
 - `GET /services/:id/on-call`: who is on call now for the service, with shift start and end (404 if the service is unknown, has no rotation, or the rotation has not started)
-- `GET /services/:id/slo`: SLO report for a service over the last 30 days (availability, error budget, 1h and 6h burn rate; 404 if the service is unknown)
+- `GET /services/:id/slo`: SLO report for a service over the last 30 days (availability, error budget, 1h and 6h burn rate, and `alert`: the open budget alert or `null`; 404 if the service is unknown)
 - `GET /slo`: the SLO report of every service, ordered by service id
+- `GET /services/:id/alerts`: the service's budget alerts, newest first, open and resolved (404 if the service is unknown)
 - `POST /incidents`: create an incident; unless an assignee is given, it is assigned to the service's current on-call person (falling back to the team rotation)
 - `GET /incidents`: list incidents (filters include status, severity, owner)
 - `GET /incidents/:id`: get an incident
@@ -85,6 +86,13 @@ without acknowledgement` for a 1-minute timeout.
 An in-process worker checks every `ESCALATION_TICK_MS` (default 30000; `0` disables
 it, for deployments that run it elsewhere). It assumes a single instance, and
 escalations can fire up to one tick late.
+
+A budget alert opens when a service's 1h burn rate reaches `SLO_BURN_THRESHOLD` (default
+14.4, the fast-burn page for 2% of a 30-day budget in an hour; invalid values fall back to
+the default) and resolves when it drops below. One alert is recorded per crossing. A worker
+evaluates every `BUDGET_ALERT_TICK_MS` (default 30000; `0` disables it), and the SLO
+endpoints evaluate on read. Opens and resolves are logged as JSON (`budget_alert_opened`,
+`budget_alert_resolved`); worker failures as `budget_alert_worker_error`.
 
 ## CLI
 

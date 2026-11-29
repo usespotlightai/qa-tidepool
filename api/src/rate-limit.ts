@@ -24,6 +24,11 @@ export function positiveInt(value: string | undefined, fallback: number): number
   return value !== undefined && Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
+export function positiveNumber(value: string | undefined, fallback: number): number {
+  const n = Number(value);
+  return value !== undefined && value.trim() !== '' && Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
 export function nonNegativeInt(value: string | undefined, fallback: number): number {
   const n = Number(value);
   return value !== undefined && value.trim() !== '' && Number.isInteger(n) && n >= 0 ? n : fallback;
