@@ -2,7 +2,14 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db, IncidentRow, PostmortemRow } from '../db.js';
 import { listActionItems } from './action-items.js';
-import { draftTimeline, timelineEntrySchema } from '../domain/postmortem.js';
+import {
+  draftTimeline,
+  isEditable,
+  missingRequired,
+  TRANSITIONS,
+  timelineEntrySchema,
+  type TransitionAction,
+} from '../domain/postmortem.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
 
@@ -25,6 +32,9 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
 
   const reject = (incidentId: number, reason: string) =>
     console.log(`postmortem.rejected incident_id=${incidentId} reason=${reason}`);
+
+  const rejectMove = (postmortemId: number, action: string, reason: string) =>
+    console.log(`postmortem.rejected postmortem_id=${postmortemId} action=${action} reason=${reason}`);
 
   const findPostmortem = (id: number) =>
     db.prepare('SELECT * FROM postmortems WHERE id = ?').get(id) as PostmortemRow | undefined;
@@ -95,12 +105,15 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     const parsedId = idSchema.safeParse(c.req.param());
     const row = parsedId.success ? findPostmortem(parsedId.data.id) : undefined;
     if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
+    if (!isEditable(row)) {
+      console.log(`postmortem.edit_rejected postmortem_id=${row.id} reason=published`);
+      return c.json({ error: 'postmortem is published' }, 409);
+    }
     const raw: unknown = await c.req.json().catch(() => undefined);
     const parsed = patchSchema.safeParse(raw);
     if (!parsed.success) {
       return c.json({ error: 'invalid request', issues: parsed.error.issues }, 400);
     }
-    if (row.state === 'published') return c.json({ error: 'postmortem is published' }, 409);
     const v = parsed.data;
     db.prepare(
       'UPDATE postmortems SET summary = ?, impact = ?, root_cause = ?, timeline = ?, updated_at = ? WHERE id = ?',
@@ -114,6 +127,39 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     );
     return c.json(serialize(findPostmortem(row.id) as PostmortemRow));
   });
+
+  for (const action of Object.keys(TRANSITIONS) as TransitionAction[]) {
+    const { from, to } = TRANSITIONS[action];
+    app.post(`/postmortems/:id/${action}`, (c) => {
+      const parsedId = idSchema.safeParse(c.req.param());
+      const row = parsedId.success ? findPostmortem(parsedId.data.id) : undefined;
+      if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
+      const illegal = () => {
+        rejectMove(row.id, action, 'illegal_move');
+        return c.json({ error: `cannot ${action} a postmortem that is ${row.state}` }, 409);
+      };
+      if (row.state !== from) return illegal();
+      if (action !== 'return') {
+        const missing = missingRequired(row);
+        if (missing.length > 0) {
+          rejectMove(row.id, action, 'missing_fields');
+          return c.json({ error: `missing required fields: ${missing.join(', ')}`, missing }, 400);
+        }
+      }
+      const at = now().toISOString();
+      const info =
+        to === 'published'
+          ? db
+              .prepare('UPDATE postmortems SET state = ?, updated_at = ?, published_at = ? WHERE id = ? AND state = ?')
+              .run(to, at, at, row.id, from)
+          : db
+              .prepare('UPDATE postmortems SET state = ?, updated_at = ? WHERE id = ? AND state = ?')
+              .run(to, at, row.id, from);
+      if (info.changes === 0) return illegal();
+      console.log(`postmortem.transition postmortem_id=${row.id} from=${from} to=${to}`);
+      return c.json(serialize(findPostmortem(row.id) as PostmortemRow));
+    });
+  }
 
   return app;
 }

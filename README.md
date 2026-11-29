@@ -55,7 +55,10 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `POST /incidents/:id/postmortem`: create a postmortem with a drafted timeline (resolved SEV1/SEV2 only)
 - `GET /incidents/:id/postmortem`: get the incident's postmortem
 - `GET /postmortems/:id`: get a postmortem
-- `PATCH /postmortems/:id`: edit summary, impact, root_cause or timeline (draft or in_review only)
+- `PATCH /postmortems/:id`: edit summary, impact, root_cause or timeline (draft or in_review only; 409 once published)
+- `POST /postmortems/:id/submit`: draft to in_review (summary, impact and root_cause required, else 400)
+- `POST /postmortems/:id/return`: in_review back to draft
+- `POST /postmortems/:id/publish`: in_review to published, sets `published_at` (same required fields; published is read-only)
 - `POST /postmortems/:id/action-items`: add an action item (title, owner_email, due_date); allowed in any postmortem state
 - `GET /postmortems/:id/action-items`: list action items ordered by due date, then id
 - `GET /action-items`: list action items across all postmortems and services, ordered by due date, then id. Filters: `overdue=true|false` (open and due before today in UTC), `status=open|done`, `owner` (case-insensitive email), `service_id`; 400 on invalid values. Each item adds `incident_id`, `service_id`, `service_name` and `overdue`
