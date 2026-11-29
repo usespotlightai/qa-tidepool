@@ -60,8 +60,6 @@ resource "spotlight_line" "core_delivery" {
         "The note says whether the request duplicates an open task, and names that task when it does.",
         "The note names no files, functions, tests or steps.",
       ]
-      sample        = 1
-      min_agreement = 0.6
     }
   }
 
@@ -92,8 +90,6 @@ resource "spotlight_line" "core_delivery" {
         "The note's last line lists each decision the run put to a person, or says none.",
         "The run did not close the task unless a person told it to.",
       ]
-      sample        = 1
-      min_agreement = 0.6
     }
   }
 
@@ -127,8 +123,6 @@ resource "spotlight_line" "core_delivery" {
         "The run opened no pull request.",
         "The note says what changed, what was tested, and what the spec did not anticipate.",
       ]
-      sample        = 1
-      min_agreement = 0.6
     }
   }
 
@@ -159,8 +153,6 @@ resource "spotlight_line" "core_delivery" {
         "The note ends with a line that says whether the branch merges cleanly.",
         "The handover matches the note: done with a pull request when nothing blocks, Implementation for a fault in the code or a conflict, Spec for a fault in the plan.",
       ]
-      sample        = 1
-      min_agreement = 0.6
     }
   }
 
@@ -206,5 +198,10 @@ resource "spotlight_line" "core_delivery" {
   reaction {
     happening = "github.pull_request.merged"
     to        = "completed"
+  }
+
+  maintenance {
+    station = "implementation"
+    file    = "ask"
   }
 }

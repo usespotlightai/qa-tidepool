@@ -61,8 +61,6 @@ resource "spotlight_line" "core_review" {
         "The review requests changes only for a high finding.",
         "The run made no edit and pushed nothing.",
       ]
-      sample        = 1
-      min_agreement = 0.6
     }
   }
 
