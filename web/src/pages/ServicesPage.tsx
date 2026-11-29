@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { AsyncView } from '../components/AsyncView';
 import { useAsync } from '../useAsync';
@@ -21,7 +22,9 @@ export function ServicesPage() {
             <tbody>
               {services.map((s) => (
                 <tr key={s.id}>
-                  <td>{s.name}</td>
+                  <td>
+                    <Link to={`/services/${s.id}`}>{s.name}</Link>
+                  </td>
                   <td>{s.owner_team}</td>
                 </tr>
               ))}

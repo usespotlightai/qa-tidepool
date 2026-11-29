@@ -37,6 +37,19 @@ describe('api client', () => {
     expect(f.mock.calls[0]?.[0]).toBe('/api/incidents/5');
   });
 
+  it('gets a service', async () => {
+    const f = stub(200, { id: 5 });
+    await createApiClient({ fetch: f }).getService(5);
+    expect(f.mock.calls[0]?.[0]).toBe('/api/services/5');
+  });
+
+  it('throws ApiError 404 for an unknown service', async () => {
+    const client = createApiClient({ fetch: stub(404, { error: 'nope' }) });
+    const err = await client.getService(1).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 404 });
+  });
+
   it('acknowledges and resolves with POST', async () => {
     const f = stub(200, { id: 5 });
     const client = createApiClient({ fetch: f });
