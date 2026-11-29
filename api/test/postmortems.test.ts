@@ -73,22 +73,22 @@ describe('POST /incidents/:id/postmortem', () => {
   });
 
   it('404 for unknown and non-numeric ids', async () => {
-    expect((await send('POST', '/incidents/99/postmortem')).status).toBe(404);
-    expect((await send('POST', '/incidents/abc/postmortem')).status).toBe(404);
+    { const r = await send('POST', '/incidents/99/postmortem'); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: 'incident 99 not found' }); }
+    { const r = await send('POST', '/incidents/abc/postmortem'); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: 'incident abc not found' }); }
   });
 });
 
 describe('GET postmortem', () => {
   it('404 when none, 200 after create, by incident and by id', async () => {
     const id = await mkIncident('SEV1', true);
-    expect((await send('GET', `/incidents/${id}/postmortem`)).status).toBe(404);
-    expect((await send('GET', '/incidents/99/postmortem')).status).toBe(404);
+    { const r = await send('GET', `/incidents/${id}/postmortem`); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: `postmortem for incident ${id} not found` }); }
+    { const r = await send('GET', '/incidents/99/postmortem'); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: 'incident 99 not found' }); }
     const created = (await (await send('POST', `/incidents/${id}/postmortem`)).json()) as { id: number };
     const byIncident = await send('GET', `/incidents/${id}/postmortem`);
     expect(byIncident.status).toBe(200);
     expect(await byIncident.json()).toEqual(await (await send('GET', `/postmortems/${created.id}`)).json());
-    expect((await send('GET', '/postmortems/99')).status).toBe(404);
-    expect((await send('GET', '/postmortems/abc')).status).toBe(404);
+    { const r = await send('GET', '/postmortems/99'); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: 'postmortem 99 not found' }); }
+    { const r = await send('GET', '/postmortems/abc'); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: 'postmortem abc not found' }); }
   });
 });
 
@@ -133,7 +133,7 @@ describe('PATCH /postmortems/:id', () => {
   });
 
   it('404 for unknown id, 409 when published', async () => {
-    expect((await send('PATCH', '/postmortems/99', { summary: 'x' })).status).toBe(404);
+    { const r = await send('PATCH', '/postmortems/99', { summary: 'x' }); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: 'postmortem 99 not found' }); }
     db.prepare("UPDATE postmortems SET state = 'published' WHERE id = ?").run(pmId);
     expect((await send('PATCH', `/postmortems/${pmId}`, { summary: 'x' })).status).toBe(409);
   });
