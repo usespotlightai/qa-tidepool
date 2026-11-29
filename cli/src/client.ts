@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { Escalation, Incident, IncidentStatus, Service, ServiceOnCall, Severity, TimelineEntry } from './types.js';
+import type { Escalation, Incident, IncidentStatus, Service, ServiceOnCall, Severity, SloReport, TimelineEntry } from './types.js';
 
 export { ApiError };
 
@@ -18,6 +18,8 @@ export interface NoteInput {
 export interface Client {
   listServices(): Promise<Service[]>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
+  getSlo(): Promise<SloReport[]>;
+  getServiceSlo(id: number): Promise<SloReport>;
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number): Promise<Incident>;
@@ -65,6 +67,8 @@ export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client
   return {
     listServices: () => request<Service[]>('/services'),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
+    getSlo: () => request<SloReport[]>('/slo'),
+    getServiceSlo: (id) => request<SloReport>(`/services/${id}/slo`),
     listIncidents: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {
