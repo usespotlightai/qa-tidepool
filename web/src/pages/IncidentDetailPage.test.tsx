@@ -99,6 +99,21 @@ describe('IncidentDetailPage', () => {
     expect(within(second).queryByText(/Status change/)).not.toBeInTheDocument();
   });
 
+  it('renders an Escalation badge for escalation entries', async () => {
+    setup({
+      listTimeline: vi.fn().mockResolvedValue([
+        entry({ id: 1, body: 'paged bob', author: null, kind: 'escalation' }),
+        entry({ id: 2, body: 'plain' }),
+      ]),
+    });
+    const items = await screen.findAllByRole('listitem');
+    const [first, second] = items;
+    if (!first || !second) throw new Error('expected two entries');
+    expect(first).toHaveAttribute('data-kind', 'escalation');
+    expect(within(first).getByText(/Escalation/)).toBeInTheDocument();
+    expect(within(second).queryByText(/Escalation/)).not.toBeInTheDocument();
+  });
+
   it('shows the empty timeline state', async () => {
     setup();
     expect(await screen.findByText('No timeline entries yet.')).toBeInTheDocument();

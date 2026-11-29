@@ -193,6 +193,7 @@ function IncidentDetail({ id, incident: initialIncident, service, initialTimelin
               <div className="timeline-meta">
                 {formatTime(t.created_at)} · {t.author ?? 'system'}
                 {t.kind === 'status_change' && <span className="badge"> Status change</span>}
+                {t.kind === 'escalation' && <span className="badge"> Escalation</span>}
               </div>
               <div>{t.body}</div>
             </li>
