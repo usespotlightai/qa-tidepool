@@ -16,7 +16,7 @@ export function createApp(db: Db, opts: { now?: () => Date; rateLimit?: { max: n
   if (opts.rateLimit) app.use('*', rateLimit({ ...opts.rateLimit, now }));
   app.get('/health', (c) => c.json({ ok: true, status: 'ok', version }));
   app.route('/healthz', healthzRoutes(db));
-  app.route('/services', servicesRoutes(db));
+  app.route('/services', servicesRoutes(db, now));
   app.route('/incidents', incidentsRoutes(db, now));
   app.route('/incidents', timelineRoutes(db));
   app.route('/metrics', metricsRoutes(db));
