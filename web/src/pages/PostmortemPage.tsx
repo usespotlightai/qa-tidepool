@@ -1,0 +1,217 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useApi } from '../api/ApiContext';
+import { ApiError } from '../api/client';
+import type { Incident, Postmortem } from '../api/types';
+import { AsyncView } from '../components/AsyncView';
+import { formatTime } from '../format';
+import { postmortemApplies } from '../transitions';
+import { useAsync } from '../useAsync';
+
+type Loaded =
+  | { kind: 'not-found' }
+  | { kind: 'ok'; incident: Incident; postmortem: Postmortem | null };
+
+function parseId(value: string | undefined): number | undefined {
+  if (value === undefined || !/^[1-9]\d*$/.test(value)) return undefined;
+  return Number(value);
+}
+
+function isStatus(err: unknown, status: number): boolean {
+  return err instanceof ApiError && err.status === status;
+}
+
+function errText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function BackLink({ id }: { id: number }) {
+  return (
+    <p>
+      <Link to={`/incidents/${id}`}>Back to incident</Link>
+    </p>
+  );
+}
+
+export function PostmortemPage() {
+  const api = useApi();
+  const { id: rawId } = useParams();
+  const id = parseId(rawId);
+
+  const loaded = useAsync<Loaded>(async () => {
+    if (id === undefined) return { kind: 'not-found' };
+    const [incident, postmortem] = await Promise.all([
+      api.getIncident(id).catch((err: unknown) => {
+        if (isStatus(err, 404)) return null;
+        throw err;
+      }),
+      api.getIncidentPostmortem(id).catch((err: unknown) => {
+        if (isStatus(err, 404)) return null;
+        throw err;
+      }),
+    ]);
+    if (incident === null) return { kind: 'not-found' };
+    return { kind: 'ok', incident, postmortem };
+  }, [api, id]);
+
+  return (
+    <AsyncView state={loaded} isEmpty={() => false} emptyText="">
+      {(data) =>
+        data.kind === 'not-found' || id === undefined ? (
+          <section>
+            <h1>Incident not found</h1>
+            <Link to="/incidents">Back to incidents</Link>
+          </section>
+        ) : (
+          <PostmortemView key={id} id={id} incident={data.incident} initial={data.postmortem} />
+        )
+      }
+    </AsyncView>
+  );
+}
+
+interface ViewProps {
+  id: number;
+  incident: Incident;
+  initial: Postmortem | null;
+}
+
+function PostmortemView({ id, incident, initial }: ViewProps) {
+  const api = useApi();
+  const [postmortem, setPostmortem] = useState(initial);
+  const [summary, setSummary] = useState(initial?.summary ?? '');
+  const [impact, setImpact] = useState(initial?.impact ?? '');
+  const [rootCause, setRootCause] = useState(initial?.root_cause ?? '');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function adopt(pm: Postmortem) {
+    setPostmortem(pm);
+    setSummary(pm.summary);
+    setImpact(pm.impact);
+    setRootCause(pm.root_cause);
+  }
+
+  async function run(action: () => Promise<Postmortem>) {
+    setPending(true);
+    setError(null);
+    try {
+      adopt(await action());
+    } catch (err) {
+      setError(errText(err));
+      if (isStatus(err, 409)) {
+        // state moved on elsewhere: resync so the buttons match the server
+        try {
+          adopt(await api.getIncidentPostmortem(id));
+        } catch {
+          // keep the original error shown
+        }
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const edits = { summary, impact, root_cause: rootCause };
+
+  // The API validates against the saved row, so unsaved edits are saved first.
+  const saveThen = (pm: Postmortem, next: (pmId: number) => Promise<Postmortem>) => () =>
+    run(async () => {
+      await api.updatePostmortem(pm.id, edits);
+      return next(pm.id);
+    });
+
+  if (postmortem === null) {
+    return (
+      <section>
+        <BackLink id={id} />
+        <h1>Postmortem</h1>
+        {postmortemApplies(incident.status, incident.severity) ? (
+          <>
+            <button type="button" disabled={pending} onClick={() => void run(() => api.createPostmortem(id))}>
+              Create postmortem
+            </button>
+            {error && <p role="alert">{error}</p>}
+          </>
+        ) : (
+          <p>No postmortem applies to this incident.</p>
+        )}
+      </section>
+    );
+  }
+
+  const timeline = (
+    <ol className="timeline" data-testid="postmortem-timeline">
+      {postmortem.timeline.map((t, i) => (
+        <li key={i} data-kind={t.kind} className={`timeline-entry timeline-${t.kind}`}>
+          <div className="timeline-meta">
+            {formatTime(t.at)} · {t.kind}
+          </div>
+          <div>{t.text}</div>
+        </li>
+      ))}
+    </ol>
+  );
+
+  if (postmortem.state === 'published') {
+    return (
+      <section>
+        <BackLink id={id} />
+        <h1>Postmortem</h1>
+        {postmortem.published_at && <p>Published {formatTime(postmortem.published_at)}</p>}
+        <h2>Summary</h2>
+        <p>{postmortem.summary}</p>
+        <h2>Impact</h2>
+        <p>{postmortem.impact}</p>
+        <h2>Root cause</h2>
+        <p>{postmortem.root_cause}</p>
+        <h2>Timeline</h2>
+        {timeline}
+      </section>
+    );
+  }
+
+  const pm = postmortem;
+  return (
+    <section>
+      <BackLink id={id} />
+      <h1>Postmortem</h1>
+      <p>{pm.state === 'draft' ? 'Draft' : 'In review'}</p>
+      <form noValidate onSubmit={(e) => e.preventDefault()}>
+        <label>
+          Summary
+          <textarea value={summary} onChange={(e) => setSummary(e.target.value)} />
+        </label>
+        <label>
+          Impact
+          <textarea value={impact} onChange={(e) => setImpact(e.target.value)} />
+        </label>
+        <label>
+          Root cause
+          <textarea value={rootCause} onChange={(e) => setRootCause(e.target.value)} />
+        </label>
+        <h2>Timeline</h2>
+        {timeline}
+        {error && <p role="alert">{error}</p>}
+        <button type="button" disabled={pending} onClick={() => void run(() => api.updatePostmortem(pm.id, edits))}>
+          Save
+        </button>
+        {pm.state === 'draft' && (
+          <button type="button" disabled={pending} onClick={() => void saveThen(pm, api.submitPostmortem)()}>
+            Submit for review
+          </button>
+        )}
+        {pm.state === 'in_review' && (
+          <>
+            <button type="button" disabled={pending} onClick={() => void run(() => api.returnPostmortem(pm.id))}>
+              Return to draft
+            </button>
+            <button type="button" disabled={pending} onClick={() => void saveThen(pm, api.publishPostmortem)()}>
+              Publish
+            </button>
+          </>
+        )}
+      </form>
+    </section>
+  );
+}

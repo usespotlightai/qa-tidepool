@@ -305,4 +305,19 @@ describe('IncidentDetailPage', () => {
       expect(screen.getByRole('button', { name: 'Resolve' })).toBeEnabled();
     });
   });
+
+  it.each([
+    ['resolved', 'SEV1', true],
+    ['resolved', 'SEV2', true],
+    ['resolved', 'SEV3', false],
+    ['resolved', 'SEV4', false],
+    ['triggered', 'SEV1', false],
+    ['acknowledged', 'SEV2', false],
+  ] as const)('postmortem link for %s %s: %s', async (status, severity, shown) => {
+    setup({ getIncident: vi.fn().mockResolvedValue(makeIncident({ status, severity })) });
+    await screen.findByRole('heading', { name: 'Something broke' });
+    const link = screen.queryByRole('link', { name: 'Postmortem' });
+    if (shown) expect(link).toHaveAttribute('href', '/incidents/1/postmortem');
+    else expect(link).not.toBeInTheDocument();
+  });
 });

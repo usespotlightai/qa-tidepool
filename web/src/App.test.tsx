@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from './App';
 import { ApiProvider } from './api/ApiContext';
-import { makeFakeClient, makeIncident, makeService } from './test-utils';
+import { makeFakeClient, makeIncident, makePostmortem, makeService } from './test-utils';
 
 function renderApp(route: string) {
   const client = makeFakeClient({
@@ -13,6 +13,7 @@ function renderApp(route: string) {
     getIncident: vi.fn().mockResolvedValue(makeIncident({ id: 7, title: 'Boom' })),
     listTimeline: vi.fn().mockResolvedValue([]),
     listEscalations: vi.fn().mockResolvedValue([]),
+    getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem()),
   });
   render(
     <ApiProvider client={client}>
@@ -46,5 +47,10 @@ describe('App', () => {
   it('renders the incident detail page', async () => {
     renderApp('/incidents/7');
     expect(await screen.findByRole('heading', { name: 'Boom' })).toBeInTheDocument();
+  });
+
+  it('renders the postmortem page', async () => {
+    renderApp('/incidents/7/postmortem');
+    expect(await screen.findByRole('heading', { name: 'Postmortem' })).toBeInTheDocument();
   });
 });

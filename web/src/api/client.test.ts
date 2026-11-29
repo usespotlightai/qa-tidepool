@@ -144,4 +144,31 @@ describe('api client', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 500 });
   });
+
+  it('calls the postmortem endpoints with the right method and body', async () => {
+    const f = stub(200, {});
+    const client = createApiClient({ fetch: f });
+    await client.getIncidentPostmortem(3);
+    await client.createPostmortem(3);
+    await client.updatePostmortem(9, { summary: 's', root_cause: 'r' });
+    await client.submitPostmortem(9);
+    await client.returnPostmortem(9);
+    await client.publishPostmortem(9);
+    expect(f.mock.calls.map((c) => [c[0], c[1]?.method])).toEqual([
+      ['/api/incidents/3/postmortem', undefined],
+      ['/api/incidents/3/postmortem', 'POST'],
+      ['/api/postmortems/9', 'PATCH'],
+      ['/api/postmortems/9/submit', 'POST'],
+      ['/api/postmortems/9/return', 'POST'],
+      ['/api/postmortems/9/publish', 'POST'],
+    ]);
+    expect(f.mock.calls[2]?.[1]?.body).toBe(JSON.stringify({ summary: 's', root_cause: 'r' }));
+  });
+
+  it('maps postmortem 400/409 errors to ApiError messages', async () => {
+    const c400 = createApiClient({ fetch: stub(400, { error: 'missing required fields: summary, impact' }) });
+    await expect(c400.submitPostmortem(1)).rejects.toMatchObject({ status: 400, message: 'missing required fields: summary, impact' });
+    const c409 = createApiClient({ fetch: stub(409, { error: 'postmortem is published' }) });
+    await expect(c409.updatePostmortem(1, {})).rejects.toMatchObject({ status: 409, message: 'postmortem is published' });
+  });
 });
