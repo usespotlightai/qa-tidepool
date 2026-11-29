@@ -69,8 +69,12 @@ const both = async (id: number): Promise<Report[]> => [await get(id), (await get
 
 describe('GET /services/:id/slo', () => {
   it('returns 404 for an unknown or non-numeric service', async () => {
-    expect((await send('GET', '/services/999/slo')).status).toBe(404);
-    expect((await send('GET', '/services/abc/slo')).status).toBe(404);
+    const unknown = await send('GET', '/services/999/slo');
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual({ error: 'service 999 not found' });
+    const bad = await send('GET', '/services/abc/slo');
+    expect(bad.status).toBe(404);
+    expect(await bad.json()).toEqual({ error: 'service abc not found' });
   });
 
   it('reports a full budget with no incidents', async () => {

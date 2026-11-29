@@ -64,7 +64,7 @@ export function sloRoutes(db: Db, now: () => Date): Hono {
           | SloService
           | undefined)
       : undefined;
-    if (!service) return c.json({ error: 'not found' }, 404);
+    if (!service) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const at = now();
     return c.json(report(service, loadIncidents(at, service.id), at));
   });
