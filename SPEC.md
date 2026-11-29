@@ -16,6 +16,7 @@
 4. Metrics: MTTA / MTTR per service over a time window, `GET /metrics`.
 5. CI: lint, typecheck, tests on every PR (GitHub Actions).
 6. CLI: `tidepool` command to list, show, acknowledge, resolve and note incidents and see who is on call.
+7. Reliability: SLO reports, `GET /services/:id/slo` and `GET /slo`. Window is 30 days; downtime = time SEV1/SEV2 incidents were open (created to resolved, or to now if unresolved), overlaps counted once; burn rate = (downtime in lookback / lookback) / (1 - target), for lookbacks of 1h and 6h back from now; `remaining_seconds` may be negative. The `alert` field is added later by the SLO budget alerts task.
 
 ## Rules
 - TypeScript strict mode everywhere. No `any`.

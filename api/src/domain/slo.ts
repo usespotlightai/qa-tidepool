@@ -13,7 +13,7 @@ export type SloReport = {
   burn_rate_6h: number;
 };
 
-const WINDOW_DAYS = 30;
+export const WINDOW_DAYS = 30;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 

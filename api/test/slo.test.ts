@@ -1,0 +1,182 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+
+type Report = {
+  service_id: number;
+  service_name: string;
+  window_days: number;
+  slo_target: number;
+  availability_percent: number;
+  error_budget: { total_seconds: number; used_seconds: number; remaining_seconds: number };
+  burn_rate: { '1h': number; '6h': number };
+};
+
+const NOW = new Date('2026-06-30T12:00:00.000Z');
+const ago = (ms: number): string => new Date(NOW.getTime() - ms).toISOString();
+const MIN = 60_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+let app: Hono;
+let db: Db;
+let clock: Date;
+
+beforeEach(() => {
+  clock = NOW;
+  db = openDb(':memory:');
+  app = createApp(db, { now: () => clock });
+});
+
+const send = (method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+const service = async (name = 'checkout'): Promise<number> =>
+  ((await (await send('POST', '/services', { name, owner_team: 'payments' })).json()) as { id: number }).id;
+
+const incident = (serviceId: number, severity: string, startAgo: number, endAgo: number | null): void => {
+  db.prepare(
+    'INSERT INTO incidents (service_id, title, severity, status, created_at, resolved_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(
+    serviceId,
+    't',
+    severity,
+    endAgo === null ? 'triggered' : 'resolved',
+    ago(startAgo),
+    endAgo === null ? null : ago(endAgo),
+  );
+};
+
+const get = async (id: number): Promise<Report> => {
+  const res = await send('GET', `/services/${id}/slo`);
+  expect(res.status).toBe(200);
+  return (await res.json()) as Report;
+};
+
+const getAll = async (): Promise<Report[]> => {
+  const res = await send('GET', '/slo');
+  expect(res.status).toBe(200);
+  return (await res.json()) as Report[];
+};
+
+// Both endpoints must agree, so every scenario is checked through each.
+const both = async (id: number): Promise<Report[]> => [await get(id), (await getAll()).find((r) => r.service_id === id) as Report];
+
+describe('GET /services/:id/slo', () => {
+  it('returns 404 for an unknown or non-numeric service', async () => {
+    expect((await send('GET', '/services/999/slo')).status).toBe(404);
+    expect((await send('GET', '/services/abc/slo')).status).toBe(404);
+  });
+
+  it('reports a full budget with no incidents', async () => {
+    const id = await service();
+    for (const r of await both(id)) {
+      expect(r.service_id).toBe(id);
+      expect(r.service_name).toBe('checkout');
+      expect(r.window_days).toBe(30);
+      expect(r.slo_target).toBe(99.9);
+      expect(r.availability_percent).toBe(100);
+      expect(r.error_budget.used_seconds).toBe(0);
+      expect(r.error_budget.total_seconds).toBeCloseTo(2592, 6);
+      expect(r.error_budget.remaining_seconds).toBeCloseTo(2592, 6);
+      expect(r.burn_rate).toEqual({ '1h': 0, '6h': 0 });
+    }
+  });
+
+  it('counts resolved and open incidents (open runs to now)', async () => {
+    const id = await service();
+    incident(id, 'SEV1', 2 * DAY, 2 * DAY - 10 * MIN); // 600 s
+    incident(id, 'SEV2', 5 * MIN, null); // 300 s
+    for (const r of await both(id)) {
+      expect(r.error_budget.used_seconds).toBeCloseTo(900, 6);
+      expect(r.error_budget.remaining_seconds).toBeCloseTo(2592 - 900, 6);
+      expect(r.availability_percent).toBeCloseTo(100 * (1 - 900 / (30 * 86400)), 9);
+    }
+  });
+
+  it('counts overlapping incidents once', async () => {
+    const id = await service();
+    incident(id, 'SEV1', 3 * DAY, 3 * DAY - 20 * MIN);
+    incident(id, 'SEV2', 3 * DAY - 10 * MIN, 3 * DAY - 30 * MIN);
+    for (const r of await both(id)) expect(r.error_budget.used_seconds).toBeCloseTo(30 * 60, 6);
+  });
+
+  it('ignores SEV3 and SEV4', async () => {
+    const id = await service();
+    incident(id, 'SEV3', 2 * DAY, 2 * DAY - HOUR);
+    incident(id, 'SEV4', 30 * MIN, null);
+    for (const r of await both(id)) {
+      expect(r.availability_percent).toBe(100);
+      expect(r.burn_rate).toEqual({ '1h': 0, '6h': 0 });
+    }
+  });
+
+  it('uses a custom target set by PATCH', async () => {
+    const id = await service();
+    incident(id, 'SEV1', 2 * DAY, 2 * DAY - 10 * MIN);
+    expect((await send('PATCH', `/services/${id}`, { slo_target: 99 })).status).toBe(200);
+    for (const r of await both(id)) {
+      expect(r.slo_target).toBe(99);
+      expect(r.error_budget.total_seconds).toBeCloseTo(25920, 6);
+      expect(r.error_budget.remaining_seconds).toBeCloseTo(25920 - 600, 6);
+    }
+  });
+
+  it('differs between 1h and 6h burn rates', async () => {
+    const id = await service();
+    incident(id, 'SEV1', 30 * MIN, 0); // 30 min in the last hour
+    incident(id, 'SEV2', 4 * HOUR, 4 * HOUR - 60 * MIN); // 60 min in the last 6h only
+    for (const r of await both(id)) {
+      // allowed = 0.001; 1h: 30/60 = 0.5 -> 500; 6h: 90/360 = 0.25 -> 250
+      expect(r.burn_rate['1h']).toBeCloseTo(500, 6);
+      expect(r.burn_rate['6h']).toBeCloseTo(250, 6);
+    }
+  });
+
+  it('excludes incidents older than the window and clips one straddling its start', async () => {
+    const id = await service();
+    incident(id, 'SEV1', 40 * DAY, 39 * DAY);
+    incident(id, 'SEV1', 30 * DAY + 10 * MIN, 30 * DAY - 5 * MIN); // 5 min inside
+    for (const r of await both(id)) expect(r.error_budget.used_seconds).toBeCloseTo(300, 6);
+  });
+
+  it('reports negative remaining_seconds when overspent', async () => {
+    const id = await service();
+    incident(id, 'SEV1', 2 * DAY, 2 * DAY - HOUR); // 3600 s > 2592 s
+    for (const r of await both(id)) {
+      expect(r.error_budget.used_seconds).toBeCloseTo(3600, 6);
+      expect(r.error_budget.remaining_seconds).toBeCloseTo(2592 - 3600, 6);
+    }
+  });
+
+  it('follows the injected clock', async () => {
+    const id = await service();
+    incident(id, 'SEV1', 30 * MIN, null);
+    expect((await get(id)).error_budget.used_seconds).toBeCloseTo(1800, 6);
+    clock = new Date(NOW.getTime() + HOUR);
+    expect((await get(id)).error_budget.used_seconds).toBeCloseTo(5400, 6);
+  });
+});
+
+describe('GET /slo', () => {
+  it('returns [] with no services', async () => {
+    expect(await getAll()).toEqual([]);
+  });
+
+  it('lists all services by id and attributes incidents to the right one', async () => {
+    const a = await service('a');
+    const b = await service('b');
+    const c = await service('c');
+    incident(b, 'SEV1', 2 * DAY, 2 * DAY - 10 * MIN);
+    incident(c, 'SEV2', 3 * DAY, 3 * DAY - 20 * MIN);
+    const all = await getAll();
+    expect(all.map((r) => r.service_id)).toEqual([a, b, c]);
+    expect(all.map((r) => r.service_name)).toEqual(['a', 'b', 'c']);
+    expect(all.map((r) => Math.round(r.error_budget.used_seconds))).toEqual([0, 600, 1200]);
+  });
+});
