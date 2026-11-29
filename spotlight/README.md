@@ -7,8 +7,10 @@ a hook for pull requests that change `spotlight/**`, and the GitHub OIDC trusts
 that let CI plan and apply. Both lines work on `usespotlightai/qa-tidepool`.
 
 Shared values (repository, setup and check commands) are in `locals.tf`. Every
-work station has a judge that samples every run (`sample = 1`, for calibration
-data), and each line has a `replay_check` that CI uses to reject regressions.
+work station has a judge with claims that scores replays (live runs are never
+judged), and each line has a `replay_check` that CI uses to reject regressions.
+The Delivery line turns on maintenance at Implementation, with `file = "ask"`:
+a person files the patterns of corrections that Spotlight finds.
 
 ## Variables
 
