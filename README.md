@@ -4,7 +4,7 @@ A small incident and on-call tracker for engineering teams.
 
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
-- **CLI**: `tidepool` command for paging and acknowledging incidents (later)
+- **cli/**: `tidepool` command for working an incident from the terminal (scaffold only so far: no commands yet), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -75,3 +75,26 @@ without acknowledgement` for a 1-minute timeout.
 An in-process worker checks every `ESCALATION_TICK_MS` (default 30000; `0` disables
 it, for deployments that run it elsewhere). It assumes a single instance, and
 escalations can fire up to one tick late.
+
+## CLI
+
+`tidepool` lets an on-call engineer work an incident from the terminal. It talks to the API over HTTP and has no runtime dependencies. Commands are added one per section below; none exist yet.
+
+Build and run it from the repo root:
+
+```
+npm install
+npm run build -w cli
+npx tidepool --help
+```
+
+The API base URL comes from `--url`, else `TIDEPOOL_URL`. There is no default. `--help` and `--version` work without it.
+
+```
+npx tidepool --url http://localhost:3000 <command>
+TIDEPOOL_URL=http://localhost:3000 npx tidepool <command>
+```
+
+Global options (`--url`, `--help`/`-h`, `--version`) may come before or after the command.
+
+Exit codes: `0` ok, `1` runtime or API error, `2` usage error (unknown command, missing URL).

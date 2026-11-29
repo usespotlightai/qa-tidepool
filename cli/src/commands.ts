@@ -1,0 +1,24 @@
+export type IO = {
+  fetch: typeof fetch;
+  out: (s: string) => void;
+  err: (s: string) => void;
+};
+
+export type Context = IO & {
+  /** API base URL, without trailing slashes. */
+  baseUrl: string;
+  /** Positional arguments after the command name. */
+  args: string[];
+  /** The raw arguments as given, for commands that parse their own options. */
+  argv: string[];
+};
+
+export type Command = {
+  name: string;
+  summary: string;
+  usage: string;
+  run(ctx: Context): Promise<number>;
+};
+
+/** Commands the dispatcher knows about. Later tasks register theirs here. */
+export const commands: Command[] = [];
