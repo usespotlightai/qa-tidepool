@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Incident, Postmortem, Service, ServiceOnCall, ServiceRotation } from './api/types';
+import type { ActionItem, Incident, Postmortem, Service, ServiceOnCall, ServiceRotation, SloReport } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -28,6 +28,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     submitPostmortem: notImplemented(),
     returnPostmortem: notImplemented(),
     publishPostmortem: notImplemented(),
+    getSlo: notImplemented(),
     ...overrides,
   };
 }
@@ -125,4 +126,18 @@ export function renderWithProviders(ui: ReactNode, { route = '/', client }: { ro
       </MemoryRouter>
     </ApiProvider>,
   );
+}
+
+export function makeSlo(overrides: Partial<SloReport> = {}): SloReport {
+  return {
+    service_id: 1,
+    service_name: 'api',
+    window_days: 30,
+    slo_target: 99.9,
+    availability_percent: 99.95,
+    error_budget: { total_seconds: 2592, used_seconds: 1092, remaining_seconds: 1500 },
+    burn_rate: { '1h': 1.5, '6h': 0.5 },
+    alert: null,
+    ...overrides,
+  };
 }

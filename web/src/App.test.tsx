@@ -4,11 +4,12 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from './App';
 import { ApiProvider } from './api/ApiContext';
-import { makeFakeClient, makeIncident, makePostmortem, makeService } from './test-utils';
+import { makeFakeClient, makeIncident, makePostmortem, makeService, makeSlo } from './test-utils';
 
 function renderApp(route: string) {
   const client = makeFakeClient({
     listServices: vi.fn().mockResolvedValue([makeService()]),
+    getSlo: vi.fn().mockResolvedValue([makeSlo()]),
     listIncidents: vi.fn().mockResolvedValue([makeIncident({ title: 'Boom' })]),
     getIncident: vi.fn().mockResolvedValue(makeIncident({ id: 7, title: 'Boom' })),
     listTimeline: vi.fn().mockResolvedValue([]),
@@ -34,6 +35,12 @@ describe('App', () => {
   it('has an Action items nav link to the page', async () => {
     renderApp('/incidents');
     expect(screen.getByRole('link', { name: 'Action items' })).toHaveAttribute('href', '/action-items');
+  });
+
+  it('navigates to the SLO page via the nav bar', async () => {
+    renderApp('/incidents');
+    await userEvent.setup().click(screen.getByRole('link', { name: 'SLO' }));
+    expect(await screen.findByRole('heading', { name: 'SLO' })).toBeInTheDocument();
   });
 
   it('navigates between pages via the nav bar', async () => {
