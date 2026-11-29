@@ -68,6 +68,10 @@ An incident that is still `triggered` after its service's `escalation_timeout_mi
 is reassigned to the next person in the service's rotation, and each further timeout
 moves it on again; acknowledging the incident stops escalation.
 
+The timeline entry reads `Escalated from Ann to Bob after 15 minutes without
+acknowledgement` for a 15-minute timeout, and `Escalated from Ann to Bob after 1 minute
+without acknowledgement` for a 1-minute timeout.
+
 An in-process worker checks every `ESCALATION_TICK_MS` (default 30000; `0` disables
 it, for deployments that run it elsewhere). It assumes a single instance, and
 escalations can fire up to one tick late.
