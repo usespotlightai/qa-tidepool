@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import type { Db, ServiceRow } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
-import type { ServiceRotation } from '../domain/service-oncall.js';
+import { currentServiceOnCall, type ServiceRotation } from '../domain/service-oncall.js';
 import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
 
 const createSchema = z.object({
@@ -113,6 +113,17 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const rotation = loadServiceRotation(db, existing.id);
     if (!rotation) return c.json({ error: 'no rotation for service' }, 404);
     return c.json(rotationToApi(rotation));
+  });
+
+  app.get('/:id/on-call', (c) => {
+    const parsed = idSchema.safeParse(c.req.param());
+    const existing = parsed.success ? find(parsed.data.id) : undefined;
+    if (!existing) return c.json({ error: 'not found' }, 404);
+    const rotation = loadServiceRotation(db, existing.id);
+    if (!rotation) return c.json({ error: 'no rotation for service' }, 404);
+    const onCall = currentServiceOnCall(rotation, now());
+    if (!onCall) return c.json({ error: 'rotation has not started' }, 404);
+    return c.json({ service_id: existing.id, ...onCall });
   });
 
   app.delete('/:id', (c) => {
