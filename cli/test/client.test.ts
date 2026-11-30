@@ -105,3 +105,21 @@ describe('errors', () => {
     await expect(client.listServices()).rejects.toMatchObject({ status: 200, message: 'invalid JSON in response' });
   });
 });
+
+describe('exportIncidentsCsv', () => {
+  const filters = { from: '2026-01-01T00:00:00.000Z', to: '2026-01-31T23:59:59.999Z' };
+
+  it('returns the body untouched, keeping a leading BOM and CRLF', async () => {
+    const body = '﻿id,title\r\n1,"a, ""b""\r\nc"\r\n';
+    const { client, calls } = fake(() => new Response(new TextEncoder().encode(body)));
+    expect(await client.exportIncidentsCsv(filters)).toBe(body);
+    expect(calls[0]?.url).toBe(
+      'http://x/api/reports/incidents.csv?from=2026-01-01T00%3A00%3A00.000Z&to=2026-01-31T23%3A59%3A59.999Z',
+    );
+  });
+
+  it('maps errors to ApiError', async () => {
+    const { client } = fake(() => new Response('{"error":"bad range"}', { status: 400 }));
+    await expect(client.exportIncidentsCsv(filters)).rejects.toMatchObject({ status: 400, message: 'bad range' });
+  });
+});
