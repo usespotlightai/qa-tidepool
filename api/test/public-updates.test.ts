@@ -6,6 +6,7 @@ import {
   addPublicUpdate,
   latestPublicStatus,
   listPublicUpdates,
+  listPublicUpdatesFor,
   type PublicUpdateRow,
 } from '../src/public-updates.js';
 
@@ -133,5 +134,16 @@ describe('helpers and schema', () => {
       .prepare("SELECT name FROM sqlite_master WHERE name IN ('incident_updates', 'idx_incident_updates_incident')")
       .all() as { name: string }[];
     expect(names).toHaveLength(2);
+  });
+});
+
+describe('listPublicUpdatesFor', () => {
+  it('returns updates for several incidents in id order and [] for none', async () => {
+    const other = await makeIncident();
+    addPublicUpdate(db, incidentId, 'investigating', 'a');
+    addPublicUpdate(db, other, 'identified', 'b');
+    addPublicUpdate(db, incidentId, 'resolved', 'c');
+    expect(listPublicUpdatesFor(db, [incidentId, other]).map((u) => u.message)).toEqual(['a', 'b', 'c']);
+    expect(listPublicUpdatesFor(db, [])).toEqual([]);
   });
 });
