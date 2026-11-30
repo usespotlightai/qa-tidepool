@@ -99,3 +99,32 @@ export interface Postmortem {
   updated_at: string;
   published_at: string | null;
 }
+
+export interface ErrorBudget {
+  total_seconds: number;
+  used_seconds: number;
+  remaining_seconds: number;
+}
+
+export interface BurnRate {
+  '1h': number;
+  '6h': number;
+}
+
+export interface BudgetAlert {
+  id: number;
+  triggered_at: string;
+  burn_rate_1h: number;
+  threshold: number;
+}
+
+export interface SloReport {
+  service_id: number;
+  service_name: string;
+  window_days: number;
+  slo_target: number;
+  availability_percent: number;
+  error_budget: ErrorBudget;
+  burn_rate: BurnRate;
+  alert: BudgetAlert | null;
+}
