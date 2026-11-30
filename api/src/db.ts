@@ -12,6 +12,18 @@ export type ServiceRow = {
   slo_target: number;
 };
 
+export type MaintenanceRow = {
+  id: number;
+  service_id: number;
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at: string;
+  canceled_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type IncidentRow = {
   id: number;
   service_id: number;
@@ -248,6 +260,22 @@ function applySchema(db: Db): void {
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_budget_alerts_open ON budget_alerts (service_id) WHERE resolved_at IS NULL',
   );
   db.exec('CREATE INDEX IF NOT EXISTS idx_budget_alerts_service ON budget_alerts (service_id, id)');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS maintenance_windows (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      starts_at TEXT NOT NULL,
+      ends_at TEXT NOT NULL,
+      canceled_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_maintenance_service_starts ON maintenance_windows (service_id, starts_at)',
+  );
 }
 
 export function openDb(path: string): Db {

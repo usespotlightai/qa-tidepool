@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { openDb } from '../src/db.js';
 
 // A 404 must name the missing resource and its id, e.g. `incident 12 not found`.
 // The catch-all unknown-route handler in app.ts has no resource, so it is exempt.
@@ -16,5 +18,28 @@ describe('404 messages', () => {
         });
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('maintenance 404 messages', () => {
+  const app = createApp(openDb(':memory:'));
+  const body = { title: 't', starts_at: '2099-01-01T00:00:00.000Z', ends_at: '2099-01-01T01:00:00.000Z' };
+  const call = async (method: string, path: string, payload?: unknown) => {
+    const res = await app.request(path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    return { status: res.status, error: ((await res.json()) as { error: string }).error };
+  };
+  it('names the service and id', async () => {
+    expect(await call('POST', '/services/42/maintenance', body)).toEqual({ status: 404, error: 'service 42 not found' });
+    expect(await call('GET', '/services/42/maintenance')).toEqual({ status: 404, error: 'service 42 not found' });
+  });
+  it('names the maintenance window and id', async () => {
+    const want = { status: 404, error: 'maintenance window 42 not found' };
+    expect(await call('GET', '/maintenance/42')).toEqual(want);
+    expect(await call('PATCH', '/maintenance/42', { title: 'x' })).toEqual(want);
+    expect(await call('POST', '/maintenance/42/cancel')).toEqual(want);
   });
 });

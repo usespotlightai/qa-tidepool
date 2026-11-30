@@ -1,0 +1,210 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+import { loadMaintenanceWindows } from '../src/routes/maintenance.js';
+
+type W = {
+  id: number;
+  service_id: number;
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at: string;
+  canceled_at: string | null;
+  state: string;
+};
+
+const HOUR = 3_600_000;
+let now: Date;
+let app: Hono;
+let db: Db;
+let svc: number;
+let svc2: number;
+
+const at = (h: number): string => new Date(Date.UTC(2026, 5, 1, 12) + h * HOUR).toISOString();
+const json = (method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const create = (service: number, s: number, e: number, extra: object = {}) =>
+  json('POST', `/services/${service}/maintenance`, { title: 'Upgrade', starts_at: at(s), ends_at: at(e), ...extra });
+const mk = async (service: number, s: number, e: number): Promise<W> => (await (await create(service, s, e)).json()) as W;
+
+beforeEach(async () => {
+  now = new Date(at(0));
+  db = openDb(':memory:');
+  app = createApp(db, { now: () => now });
+  const mkSvc = async (name: string) =>
+    ((await (await json('POST', '/services', { name, owner_team: 't' })).json()) as { id: number }).id;
+  svc = await mkSvc('a');
+  svc2 = await mkSvc('b');
+});
+
+describe('POST /services/:id/maintenance', () => {
+  it('creates a scheduled window with defaults', async () => {
+    const res = await create(svc, 1, 2);
+    expect(res.status).toBe(201);
+    const w = (await res.json()) as W;
+    expect(w).toMatchObject({ service_id: svc, title: 'Upgrade', description: '', canceled_at: null, state: 'scheduled' });
+    expect(w.starts_at).toBe(at(1));
+  });
+  it('allows a start equal to now', async () => {
+    const w = (await (await create(svc, 0, 1)).json()) as W;
+    expect(w.state).toBe('active');
+  });
+  it('rejects a past start', async () => {
+    const res = await create(svc, -1, 1);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('invalid request');
+  });
+  it('rejects end <= start', async () => {
+    expect((await create(svc, 2, 2)).status).toBe(400);
+    expect((await create(svc, 3, 2)).status).toBe(400);
+  });
+  it('rejects longer than 30 days, accepts exactly 30', async () => {
+    expect((await create(svc, 1, 1 + 30 * 24 + 1)).status).toBe(400);
+    expect((await create(svc, 1, 1 + 30 * 24)).status).toBe(201);
+  });
+  it('rejects blank title and bad dates', async () => {
+    expect((await create(svc, 1, 2, { title: '  ' })).status).toBe(400);
+    expect((await create(svc, 1, 2, { starts_at: 'tomorrow' })).status).toBe(400);
+  });
+  it('404s for an unknown service', async () => {
+    const res = await create(999, 1, 2);
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { error: string }).error).toBe('service 999 not found');
+  });
+  it('409s on overlap but accepts adjacent windows', async () => {
+    const a = await mk(svc, 1, 3);
+    const res = await create(svc, 2, 4);
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toContain(String(a.id));
+    expect((await create(svc, 3, 4)).status).toBe(201);
+    expect((await create(svc2, 1, 3)).status).toBe(201);
+  });
+  it('does not let a canceled window block', async () => {
+    const a = await mk(svc, 1, 3);
+    await json('POST', `/maintenance/${a.id}/cancel`);
+    expect((await create(svc, 1, 3)).status).toBe(201);
+  });
+});
+
+describe('GET endpoints', () => {
+  it('gets one window, 404 otherwise', async () => {
+    const a = await mk(svc, 1, 2);
+    const res = await json('GET', `/maintenance/${a.id}`);
+    expect(((await res.json()) as W).id).toBe(a.id);
+    expect((await json('GET', '/maintenance/999')).status).toBe(404);
+    expect((await json('GET', '/maintenance/abc')).status).toBe(404);
+  });
+  it('lists per service and filters by state', async () => {
+    const done = await mk(svc, 1, 2);
+    const act = await mk(svc, 3, 5);
+    const sched = await mk(svc, 8, 9);
+    const canc = await mk(svc, 10, 11);
+    await json('POST', `/maintenance/${canc.id}/cancel`);
+    now = new Date(at(4));
+    // `done` was created in the future relative to the original clock; state is derived now.
+    const ids = async (q: string) =>
+      ((await (await json('GET', `/services/${svc}/maintenance${q}`)).json()) as W[]).map((w) => w.id);
+    expect(await ids('')).toEqual([done.id, act.id, sched.id, canc.id]);
+    expect(await ids('?state=completed')).toEqual([done.id]);
+    expect(await ids('?state=active')).toEqual([act.id]);
+    expect(await ids('?state=scheduled')).toEqual([sched.id]);
+    expect(await ids('?state=canceled')).toEqual([canc.id]);
+    expect((await json('GET', `/services/${svc}/maintenance?state=bogus`)).status).toBe(400);
+    expect((await json('GET', '/services/999/maintenance')).status).toBe(404);
+  });
+  it('lists across services with filters', async () => {
+    const a = await mk(svc, 1, 2);
+    const b = await mk(svc2, 3, 4);
+    const all = (await (await json('GET', '/maintenance')).json()) as W[];
+    expect(all.map((w) => w.id)).toEqual([a.id, b.id]);
+    const one = (await (await json('GET', `/maintenance?service_id=${svc2}`)).json()) as W[];
+    expect(one.map((w) => w.id)).toEqual([b.id]);
+    expect(((await (await json('GET', '/maintenance?service_id=999')).json()) as W[]).length).toBe(0);
+    expect((await json('GET', '/maintenance?state=nope')).status).toBe(400);
+    expect((await json('GET', '/maintenance?service_id=0')).status).toBe(400);
+  });
+});
+
+describe('PATCH /maintenance/:id', () => {
+  it('edits any field of a scheduled window', async () => {
+    const a = await mk(svc, 1, 2);
+    const res = await json('PATCH', `/maintenance/${a.id}`, { title: 'New', starts_at: at(5), ends_at: at(6), description: 'd' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ title: 'New', starts_at: at(5), ends_at: at(6), description: 'd' });
+  });
+  it('validates scheduled edits', async () => {
+    const a = await mk(svc, 1, 2);
+    expect((await json('PATCH', `/maintenance/${a.id}`, {})).status).toBe(400);
+    expect((await json('PATCH', `/maintenance/${a.id}`, { starts_at: at(-1) })).status).toBe(400);
+    expect((await json('PATCH', `/maintenance/${a.id}`, { ends_at: at(1) })).status).toBe(400);
+    expect((await json('PATCH', `/maintenance/${a.id}`, { ends_at: at(1 + 31 * 24) })).status).toBe(400);
+  });
+  it('409s when an edit overlaps another window, not itself', async () => {
+    const a = await mk(svc, 1, 2);
+    await mk(svc, 3, 4);
+    expect((await json('PATCH', `/maintenance/${a.id}`, { ends_at: at(3.5) })).status).toBe(409);
+    expect((await json('PATCH', `/maintenance/${a.id}`, { ends_at: at(2.5) })).status).toBe(200);
+  });
+  it('limits an active window to title, description and ends_at', async () => {
+    const a = await mk(svc, 0, 2);
+    expect((await json('PATCH', `/maintenance/${a.id}`, { starts_at: at(0.5) })).status).toBe(409);
+    expect((await json('PATCH', `/maintenance/${a.id}`, { ends_at: at(0) })).status).toBe(400);
+    const ok = await json('PATCH', `/maintenance/${a.id}`, { title: 'x', ends_at: at(3) });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ title: 'x', ends_at: at(3), state: 'active' });
+  });
+  it('409s for completed and canceled windows', async () => {
+    const a = await mk(svc, 1, 2);
+    const b = await mk(svc, 3, 4);
+    await json('POST', `/maintenance/${b.id}/cancel`);
+    now = new Date(at(5));
+    expect((await json('PATCH', `/maintenance/${a.id}`, { title: 'x' })).status).toBe(409);
+    expect((await json('PATCH', `/maintenance/${b.id}`, { title: 'x' })).status).toBe(409);
+  });
+  it('404s for an unknown id', async () => {
+    expect((await json('PATCH', '/maintenance/999', { title: 'x' })).status).toBe(404);
+  });
+});
+
+describe('POST /maintenance/:id/cancel', () => {
+  it('cancels a scheduled window, then 409s a second time', async () => {
+    const a = await mk(svc, 1, 2);
+    const res = await json('POST', `/maintenance/${a.id}/cancel`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ state: 'canceled', canceled_at: at(0) });
+    expect((await json('POST', `/maintenance/${a.id}/cancel`)).status).toBe(409);
+  });
+  it('sets canceled_at to now for an active window', async () => {
+    const a = await mk(svc, 1, 5);
+    now = new Date(at(2));
+    const w = (await (await json('POST', `/maintenance/${a.id}/cancel`)).json()) as W;
+    expect(w.canceled_at).toBe(at(2));
+  });
+  it('409s for a completed window', async () => {
+    const a = await mk(svc, 1, 2);
+    now = new Date(at(3));
+    expect((await json('POST', `/maintenance/${a.id}/cancel`)).status).toBe(409);
+  });
+  it('404s for an unknown id', async () => {
+    expect((await json('POST', '/maintenance/999/cancel')).status).toBe(404);
+  });
+});
+
+describe('loadMaintenanceWindows', () => {
+  it('filters by service and range, including canceled', async () => {
+    const a = await mk(svc, 1, 2);
+    await mk(svc, 5, 6);
+    await mk(svc2, 1, 2);
+    await json('POST', `/maintenance/${a.id}/cancel`);
+    const rows = loadMaintenanceWindows(db, { serviceId: svc, from: new Date(at(2)), to: new Date(at(7)) });
+    expect(rows.map((r) => r.starts_at)).toEqual([at(5)]);
+    expect(loadMaintenanceWindows(db, { serviceId: svc }).length).toBe(2);
+    expect(loadMaintenanceWindows(db).length).toBe(3);
+  });
+});
