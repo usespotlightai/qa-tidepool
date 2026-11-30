@@ -179,6 +179,18 @@ function applySchema(db: Db): void {
     'CREATE INDEX IF NOT EXISTS idx_incident_escalations_incident ON incident_escalations (incident_id, id)',
   );
   db.exec(`
+    CREATE TABLE IF NOT EXISTS incident_updates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      incident_id INTEGER NOT NULL REFERENCES incidents(id),
+      status TEXT NOT NULL CHECK (status IN ('investigating', 'identified', 'monitoring', 'resolved')),
+      message TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_incident_updates_incident ON incident_updates (incident_id, id)',
+  );
+  db.exec(`
     CREATE TABLE IF NOT EXISTS postmortems (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       incident_id INTEGER NOT NULL UNIQUE REFERENCES incidents(id),

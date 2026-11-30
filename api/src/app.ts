@@ -3,6 +3,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { Db } from './db.js';
 import { incidentsRoutes } from './routes/incidents.js';
 import { timelineRoutes } from './routes/timeline.js';
+import { publicUpdatesRoutes } from './routes/public-updates.js';
 import { escalationsRoutes } from './routes/escalations.js';
 import { actionItemsRoutes } from './routes/action-items.js';
 import { postmortemsRoutes } from './routes/postmortems.js';
@@ -27,6 +28,7 @@ export function createApp(
   app.route('/services', servicesRoutes(db, now));
   app.route('/incidents', incidentsRoutes(db, now));
   app.route('/incidents', timelineRoutes(db));
+  app.route('/incidents', publicUpdatesRoutes(db, now));
   app.route('/incidents', escalationsRoutes(db));
   app.route('/', postmortemsRoutes(db, now));
   app.route('/', actionItemsRoutes(db, now));
