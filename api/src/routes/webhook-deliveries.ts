@@ -1,0 +1,154 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { zValidator } from '@hono/zod-validator';
+import type { Db } from '../db.js';
+import { EVENT_TYPES } from '../webhook-subscriptions.js';
+import type { AttemptRow } from '../webhook-delivery.js';
+import type { DeliveryRow, EventRow } from '../webhook-events.js';
+
+const idSchema = z.coerce.number().int().positive();
+
+const listQuery = z.object({
+  status: z.enum(['pending', 'succeeded', 'failed']).optional(),
+  event_type: z.enum([...EVENT_TYPES, 'webhook.ping']).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  before: z.coerce.number().int().positive().optional(),
+});
+
+type Hook = Parameters<typeof zValidator>[2];
+
+const onInvalid: Hook = (result, c) => {
+  if (!result.success) {
+    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
+  }
+  return undefined;
+};
+
+type ListRow = DeliveryRow & { event_type: EventRow['type']; event_created_at: string };
+
+const DELIVERY_COLUMNS =
+  'd.id, d.event_id, d.subscription_id, d.status, d.attempt_count, d.next_attempt_at, d.created_at, d.updated_at, e.type AS event_type, e.created_at AS event_created_at';
+const FROM = 'FROM webhook_deliveries d JOIN webhook_events e ON e.id = d.event_id';
+
+function serialize(row: ListRow, attempts: AttemptRow[]) {
+  return {
+    id: row.id,
+    event_id: row.event_id,
+    subscription_id: row.subscription_id,
+    status: row.status,
+    attempt_count: row.attempt_count,
+    next_attempt_at: row.next_attempt_at,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    event: { id: row.event_id, type: row.event_type, created_at: row.event_created_at },
+    attempts: attempts.map((a) => ({
+      id: a.id,
+      attempt: a.attempt,
+      started_at: a.started_at,
+      duration_ms: a.duration_ms,
+      status_code: a.status_code,
+      error: a.error,
+      succeeded: a.succeeded === 1,
+    })),
+  };
+}
+
+export function webhookDeliveriesRoutes(db: Db, now: () => Date): Hono {
+  const app = new Hono();
+
+  const subscription = (raw: string): { id: number; paused: number } | undefined => {
+    const p = idSchema.safeParse(raw);
+    if (!p.success) return undefined;
+    return db.prepare('SELECT id, paused FROM webhook_subscriptions WHERE id = ?').get(p.data) as
+      | { id: number; paused: number }
+      | undefined;
+  };
+  const webhookNotFound = (raw: string) => ({ error: `webhook ${raw} not found` });
+  const deliveryNotFound = (raw: string) => ({ error: `delivery ${raw} not found` });
+
+  const attemptsFor = (ids: number[]): Map<number, AttemptRow[]> => {
+    const byDelivery = new Map<number, AttemptRow[]>();
+    if (ids.length === 0) return byDelivery;
+    const rows = db
+      .prepare(
+        `SELECT id, delivery_id, attempt, started_at, duration_ms, status_code, error, succeeded
+         FROM webhook_attempts WHERE delivery_id IN (${ids.map(() => '?').join(',')})
+         ORDER BY delivery_id, attempt`,
+      )
+      .all(...ids) as AttemptRow[];
+    for (const r of rows) {
+      const list = byDelivery.get(r.delivery_id) ?? [];
+      list.push(r);
+      byDelivery.set(r.delivery_id, list);
+    }
+    return byDelivery;
+  };
+
+  const findDelivery = (subId: number, rawDelivery: string): ListRow | undefined => {
+    const p = idSchema.safeParse(rawDelivery);
+    if (!p.success) return undefined;
+    return db
+      .prepare(`SELECT ${DELIVERY_COLUMNS} ${FROM} WHERE d.id = ? AND d.subscription_id = ?`)
+      .get(p.data, subId) as ListRow | undefined;
+  };
+
+  app.get('/:id/deliveries', zValidator('query', listQuery, onInvalid), (c) => {
+    const sub = subscription(c.req.param('id'));
+    if (!sub) return c.json(webhookNotFound(c.req.param('id')), 404);
+    const q = c.req.valid('query');
+    const where = ['d.subscription_id = ?'];
+    const args: (string | number)[] = [sub.id];
+    if (q.status !== undefined) {
+      where.push('d.status = ?');
+      args.push(q.status);
+    }
+    if (q.event_type !== undefined) {
+      where.push('e.type = ?');
+      args.push(q.event_type);
+    }
+    if (q.before !== undefined) {
+      where.push('d.id < ?');
+      args.push(q.before);
+    }
+    const rows = db
+      .prepare(`SELECT ${DELIVERY_COLUMNS} ${FROM} WHERE ${where.join(' AND ')} ORDER BY d.id DESC LIMIT ?`)
+      .all(...args, q.limit) as ListRow[];
+    const attempts = attemptsFor(rows.map((r) => r.id));
+    return c.json(rows.map((r) => serialize(r, attempts.get(r.id) ?? [])));
+  });
+
+  app.get('/:id/deliveries/:deliveryId', (c) => {
+    const sub = subscription(c.req.param('id'));
+    if (!sub) return c.json(webhookNotFound(c.req.param('id')), 404);
+    const row = findDelivery(sub.id, c.req.param('deliveryId'));
+    if (!row) return c.json(deliveryNotFound(c.req.param('deliveryId')), 404);
+    return c.json(serialize(row, attemptsFor([row.id]).get(row.id) ?? []));
+  });
+
+  app.post('/:id/deliveries/:deliveryId/redeliver', (c) => {
+    const sub = subscription(c.req.param('id'));
+    if (!sub) return c.json(webhookNotFound(c.req.param('id')), 404);
+    const old = findDelivery(sub.id, c.req.param('deliveryId'));
+    if (!old) return c.json(deliveryNotFound(c.req.param('deliveryId')), 404);
+    if (sub.paused === 1) return c.json({ error: `webhook ${sub.id} is paused` }, 409);
+    const ts = now().toISOString();
+    const info = db
+      .prepare(
+        `INSERT INTO webhook_deliveries (event_id, subscription_id, status, attempt_count, next_attempt_at, created_at, updated_at)
+         VALUES (?, ?, 'pending', 0, ?, ?, ?)`,
+      )
+      .run(old.event_id, sub.id, ts, ts, ts);
+    const row = findDelivery(sub.id, String(info.lastInsertRowid)) as ListRow;
+    console.log(
+      JSON.stringify({
+        event: 'webhook.redelivered',
+        id: row.id,
+        source_delivery_id: old.id,
+        subscription_id: sub.id,
+      }),
+    );
+    return c.json(serialize(row, []), 201);
+  });
+
+  return app;
+}
