@@ -6,6 +6,7 @@ import { IncidentsPage } from './pages/IncidentsPage';
 import { WebhookDeliveriesPage } from './pages/WebhookDeliveriesPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { PostmortemPage } from './pages/PostmortemPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { ServiceDetailPage } from './pages/ServiceDetailPage';
 import { ServicesPage } from './pages/ServicesPage';
 import { SloPage } from './pages/SloPage';
@@ -25,6 +26,7 @@ export function AppRoutes() {
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/notifications/:id" element={<WebhookDeliveriesPage />} />
         <Route path="/slo" element={<SloPage />} />
+        <Route path="/reports" element={<ReportsPage />} />
       </Route>
       <Route path="/status" element={<StatusPage />} />
     </Routes>

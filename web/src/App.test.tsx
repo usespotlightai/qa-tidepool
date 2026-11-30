@@ -4,13 +4,15 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from './App';
 import { ApiProvider } from './api/ApiContext';
-import { makeFakeClient, makeIncident, makePostmortem, makePublicService, makeService, makeSlo } from './test-utils';
+import { makeFakeClient, makeIncident, makePostmortem, makePublicService, makeResponseTimes, makeService, makeSlo, makeVolume } from './test-utils';
 
 function renderApp(route: string) {
   const client = makeFakeClient({
     listServices: vi.fn().mockResolvedValue([makeService()]),
     listWebhooks: vi.fn().mockResolvedValue([]),
     getSlo: vi.fn().mockResolvedValue([makeSlo()]),
+    getResponseTimes: vi.fn().mockResolvedValue(makeResponseTimes()),
+    getVolume: vi.fn().mockResolvedValue(makeVolume()),
     getPublicIncidents: vi.fn().mockResolvedValue([]),
     getPublicStatus: vi.fn().mockResolvedValue({ generated_at: '2026-11-30T10:00:00.000Z', services: [makePublicService()] }),
     listIncidents: vi.fn().mockResolvedValue([makeIncident({ title: 'Boom' })]),
@@ -54,6 +56,12 @@ describe('App', () => {
   it('has an Action items nav link to the page', async () => {
     renderApp('/incidents');
     expect(screen.getByRole('link', { name: 'Action items' })).toHaveAttribute('href', '/action-items');
+  });
+
+  it('navigates to the Reports page via the nav bar', async () => {
+    renderApp('/incidents');
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Reports' }));
+    expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument();
   });
 
   it('navigates to the SLO page via the nav bar', async () => {

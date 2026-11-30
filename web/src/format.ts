@@ -15,6 +15,10 @@ export function formatDuration(seconds: number): string {
   return parts.length > 0 ? parts.join(' ') : '0s';
 }
 
+export function formatOptionalDuration(seconds: number | null): string {
+  return seconds === null ? 'n/a' : formatDuration(seconds);
+}
+
 // "YYYY-MM-DD HH:mm UTC" for an ISO timestamp.
 export function formatUtc(iso: string): string {
   return `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
