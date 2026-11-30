@@ -1,10 +1,10 @@
 export type ServiceRotation = {
-  people: { name: string; email: string }[];
+  people: { name: string; email: string; phone?: string | null }[];
   handover_weekday: number;
   start_date: string;
 };
 export type ServiceOnCall = {
-  person: { name: string; email: string };
+  person: { name: string; email: string; phone?: string | null };
   shift_start: string;
   shift_end: string;
 };
@@ -26,7 +26,7 @@ export function currentServiceOnCall(rotation: ServiceRotation, now: Date): Serv
   const week = Math.floor((now.getTime() - firstMs) / WEEK_MS);
   if (week < 0) return null;
   return {
-    person: people[week % people.length] as { name: string; email: string },
+    person: people[week % people.length] as { name: string; email: string; phone?: string | null },
     shift_start: day(firstMs + week * WEEK_MS),
     shift_end: day(firstMs + (week + 1) * WEEK_MS),
   };
