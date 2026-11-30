@@ -37,6 +37,24 @@ docker run -d --network tidepool -p 8081:80 -e API_UPSTREAM=http://api:3000 tide
 - web: nginx on port 80 serves the SPA and proxies `/api/*` to `API_UPSTREAM` (default `http://api:3000`) with the prefix stripped. nginx resolves that host at startup, so the api name must resolve before web starts. `GET /healthz` on web does not depend on the api.
 - The API has no authentication (a known gap): do not expose it publicly.
 
+### ingest and probe images
+
+Build contexts are the service directories:
+
+```
+docker build -t tidepool-ingest ingest/
+docker build -t tidepool-probe probe/
+```
+
+```
+docker run -d --network tidepool -v ingest-data:/data -e TIDEPOOL_API_URL=http://api:3000 tidepool-ingest
+docker run -d --network tidepool -e TIDEPOOL_API_URL=http://api:3000 -v $PWD/probe.json:/etc/probe/config.json:ro tidepool-probe
+```
+
+- ingest: listens on `INGEST_PORT` (default 8080), keeps its SQLite file at `INGEST_DB_PATH` (default `/data/ingest.sqlite`; mount a volume on `/data`). `TIDEPOOL_API_URL` is required; the container exits at startup without it. Runs as non-root and has a `/healthz` healthcheck.
+- probe: no listener and no healthcheck. Reads the JSON config at `PROBE_CONFIG` (default `/etc/probe/config.json`, mounted). Distroless image, non-root, no shell.
+- Neither image adds authentication to the API (a known gap): keep them on a private network.
+
 ## Pages and endpoints
 
 Web routes (`web/src/App.tsx`):
