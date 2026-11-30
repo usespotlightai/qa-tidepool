@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+import type { VolumeWeek } from '../src/domain/volume.js';
+
+type Body = { from: string; to: string; weeks: VolumeWeek[] };
+
+const NOW = new Date('2026-11-30T12:00:00.000Z');
+let app: Hono;
+let db: Db;
+let a: number;
+let b: number;
+
+const addService = (name: string, team: string): number =>
+  Number(db.prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)').run(name, team).lastInsertRowid);
+
+const addIncident = (serviceId: number, created: string, severity = 'SEV2'): void => {
+  db.prepare(
+    `INSERT INTO incidents (service_id, title, severity, status, created_at)
+     VALUES (?, 't', ?, 'triggered', ?)`,
+  ).run(serviceId, severity, created);
+};
+
+const get = async (query = ''): Promise<Response> => app.request(`/reports/volume${query}`);
+const ok = async (query = ''): Promise<Body> => {
+  const res = await get(query);
+  expect(res.status).toBe(200);
+  return (await res.json()) as Body;
+};
+
+beforeEach(() => {
+  db = openDb(':memory:');
+  app = createApp(db, { now: () => NOW });
+  a = addService('alpha', 'red');
+  b = addService('beta', 'blue');
+});
+
+describe('GET /reports/volume', () => {
+  it('defaults to the injected clock and the previous 30 days', async () => {
+    const body = await ok();
+    expect(body.to).toBe('2026-11-30T12:00:00.000Z');
+    expect(body.from).toBe('2026-10-31T12:00:00.000Z');
+    expect(body.weeks[0]?.week_start).toBe('2026-10-26');
+    expect(body.weeks.at(-1)?.week_start).toBe('2026-11-30');
+  });
+
+  it('counts by severity, excludes incidents outside the range, normalises offsets', async () => {
+    addIncident(a, '2026-11-23T00:00:00.000Z', 'SEV1');
+    addIncident(a, '2026-11-24T00:00:00.000Z', 'SEV3');
+    addIncident(a, '2026-11-24T01:00:00.000Z', 'SEV3');
+    addIncident(a, '2026-11-01T00:00:00.000Z', 'SEV4');
+    const body = await ok('?from=2026-11-23T02:00:00%2B02:00&to=2026-11-30T00:00:00Z');
+    expect(body.from).toBe('2026-11-23T00:00:00.000Z');
+    expect(body.weeks).toEqual([
+      { week_start: '2026-11-23', total: 3, by_severity: { SEV1: 1, SEV2: 0, SEV3: 2, SEV4: 0 } },
+      { week_start: '2026-11-30', total: 0, by_severity: { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 } },
+    ]);
+  });
+
+  it('counts incidents exactly at from and to', async () => {
+    addIncident(a, '2026-11-25T10:00:00.000Z');
+    addIncident(a, '2026-11-26T10:00:00.000Z');
+    const body = await ok('?from=2026-11-25T10:00:00Z&to=2026-11-26T10:00:00Z');
+    expect(body.weeks[0]?.total).toBe(2);
+  });
+
+  it('filters by team and service_id', async () => {
+    addIncident(a, '2026-11-24T00:00:00.000Z');
+    addIncident(b, '2026-11-24T00:00:00.000Z');
+    addIncident(b, '2026-11-25T00:00:00.000Z');
+    const range = 'from=2026-11-23T00:00:00Z&to=2026-11-29T00:00:00Z';
+    expect((await ok(`?${range}&team=blue`)).weeks[0]?.total).toBe(2);
+    expect((await ok(`?${range}&team=Blue`)).weeks[0]?.total).toBe(0);
+    expect((await ok(`?${range}&service_id=${a}`)).weeks[0]?.total).toBe(1);
+    expect((await ok(`?${range}&team=blue&service_id=${a}`)).weeks[0]?.total).toBe(0);
+  });
+
+  it('returns zero-filled weeks for unknown team or service_id', async () => {
+    addIncident(a, '2026-11-24T00:00:00.000Z');
+    const range = 'from=2026-11-23T00:00:00Z&to=2026-11-29T00:00:00Z';
+    expect((await ok(`?${range}&team=nope`)).weeks[0]?.total).toBe(0);
+    expect((await ok(`?${range}&service_id=999`)).weeks[0]?.total).toBe(0);
+  });
+
+  it.each([
+    ['from after to', '?from=2026-11-30T00:00:00Z&to=2026-11-29T00:00:00Z'],
+    ['bad datetime', '?from=yesterday'],
+    ['datetime without offset', '?from=2026-11-01T00:00:00'],
+    ['non-numeric service_id', '?service_id=abc'],
+    ['empty team', '?team='],
+  ])('400 on %s', async (_name, query) => {
+    const res = await get(query);
+    expect(res.status).toBe(400);
+  });
+});
