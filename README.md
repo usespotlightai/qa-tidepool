@@ -56,6 +56,9 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `PATCH /webhooks/:id`: edit `url`, `description`, `event_types`, `service_id`, `paused` or rotate `secret` (the new secret is returned once)
 - `DELETE /webhooks/:id`: delete a subscription (204)
 - `POST /webhooks/:id/pause`, `POST /webhooks/:id/resume`: pause or resume a subscription (idempotent)
+- `GET /webhooks/:id/deliveries`: delivery log, newest first (filters `status`, `event_type`, `limit` default 50 max 200, `before` delivery-id cursor: pass the last item's `id`); each item has `event: {id, type, created_at}` and `attempts` oldest first; no secrets or response bodies
+- `GET /webhooks/:id/deliveries/:deliveryId`: one delivery (404 if it belongs to another subscription)
+- `POST /webhooks/:id/deliveries/:deliveryId/redeliver`: create a new pending delivery of the same event, due now (201; 409 if the subscription is paused; the old delivery is untouched)
 
 Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `webhook_events` and, in the same transaction, one pending row in `webhook_deliveries` per matching subscription (not paused, type listed, service filter null or equal). `webhook.ping` is never matched. `budget.alert` is recorded (same transaction as the alert insert) when a budget alert opens, from the worker and from SLO reads alike; resolving an alert emits nothing. Incident create, acknowledge and resolve record `incident.created`, `incident.acknowledged` and `incident.resolved` in the same transaction as the change. Nothing is sent yet and there is no worker; there are no new endpoints or env vars.
 - `GET /services/:id/slo`: SLO report for a service over the last 30 days (availability, error budget, 1h and 6h burn rate, and `alert`: the open budget alert or `null`; 404 if the service is unknown)
