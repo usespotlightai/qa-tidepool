@@ -59,6 +59,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /webhooks/:id/deliveries`: delivery log, newest first (filters `status`, `event_type`, `limit` default 50 max 200, `before` delivery-id cursor: pass the last item's `id`); each item has `event: {id, type, created_at}` and `attempts` oldest first; no secrets or response bodies
 - `GET /webhooks/:id/deliveries/:deliveryId`: one delivery (404 if it belongs to another subscription)
 - `POST /webhooks/:id/deliveries/:deliveryId/redeliver`: create a new pending delivery of the same event, due now (201; 409 if the subscription is paused; the old delivery is untouched)
+- `POST /webhooks/:id/ping`: send a test ping: records a `webhook.ping` event and one delivery for this subscription only (event types and service filter ignored, works while paused), sends it once inline with no retries and returns `{delivery, attempt}` (`attempt` has `status_code`, `duration_ms`, `error`); a failure leaves the delivery `failed` (still 200). 404 if the subscription is unknown
 
 Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `webhook_events` and, in the same transaction, one pending row in `webhook_deliveries` per matching subscription (not paused, type listed, service filter null or equal). `webhook.ping` is never matched. `budget.alert` is recorded (same transaction as the alert insert) when a budget alert opens, from the worker and from SLO reads alike; resolving an alert emits nothing. Incident create, acknowledge and resolve record `incident.created`, `incident.acknowledged` and `incident.resolved` in the same transaction as the change. The escalation path records `incident.escalated` (the incident after reassignment plus `escalation {from_name, to_name}`) in the same transaction as the escalation. Nothing is sent yet and there is no worker; there are no new endpoints or env vars.
 - `GET /services/:id/slo`: SLO report for a service over the last 30 days (availability, error budget, 1h and 6h burn rate, and `alert`: the open budget alert or `null`; 404 if the service is unknown)
@@ -157,6 +158,8 @@ error). A delivery whose subscription is paused is not sent and stays pending un
 resumed. Deliveries are claimed with a lease so overlapping ticks never send twice; like the other
 workers this assumes a single instance. Sends are logged as `webhook_delivery`, gave-up deliveries
 as `webhook_delivery_failed`, and worker failures as `webhook_worker_error`.
+
+A test ping (`POST /webhooks/:id/ping`) is signed and headed like any delivery, uses a fixed 10 s timeout (not `WEBHOOK_TIMEOUT_MS`) and is logged as `webhook.ping`. It adds no env vars.
 
 ## CLI
 

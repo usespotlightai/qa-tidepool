@@ -10,6 +10,10 @@ import {
   toApi,
   type SubscriptionRow,
 } from '../webhook-subscriptions.js';
+import { pingEventData, recordEvent } from '../webhook-events.js';
+import { sendDeliveryNow } from '../webhook-delivery.js';
+
+const PING_TIMEOUT_MS = 10_000;
 
 const COLUMNS =
   'id, url, secret, event_types, service_id, paused, description, created_at, updated_at';
@@ -24,7 +28,7 @@ const onInvalid: Hook = (result, c) => {
   return undefined;
 };
 
-export function webhooksRoutes(db: Db, now: () => Date): Hono {
+export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch): Hono {
   const app = new Hono();
 
   const find = (id: number): SubscriptionRow | undefined =>
@@ -131,6 +135,45 @@ export function webhooksRoutes(db: Db, now: () => Date): Hono {
   };
   app.post('/:id/pause', setPaused(true));
   app.post('/:id/resume', setPaused(false));
+
+  // Test ping: one delivery for this subscription only, sent once inline (even when paused).
+  app.post('/:id/ping', async (c) => {
+    const row = findParam(c.req.param('id'));
+    if (!row) return c.json(notFound(c.req.param('id')), 404);
+    const at = now().toISOString();
+    const deliveryId = db.transaction(() => {
+      const { event } = recordEvent(
+        db,
+        { type: 'webhook.ping', service_id: null, data: pingEventData(row.id) },
+        now(),
+      );
+      return Number(
+        db
+          .prepare(
+            `INSERT INTO webhook_deliveries (event_id, subscription_id, status, attempt_count, next_attempt_at, created_at, updated_at)
+             VALUES (?, ?, 'pending', 0, ?, ?, ?)`,
+          )
+          .run(event.id, row.id, at, at, at).lastInsertRowid,
+      );
+    })();
+    const result = await sendDeliveryNow(db, deliveryId, {
+      now,
+      fetch: fetchFn,
+      timeoutMs: PING_TIMEOUT_MS,
+      maxAttempts: 1,
+    });
+    if (!result) return c.json({ error: 'ping delivery could not be sent' }, 500);
+    console.log(
+      JSON.stringify({
+        event: 'webhook.ping',
+        id: row.id,
+        delivery_id: deliveryId,
+        succeeded: result.attempt.succeeded === 1,
+        status_code: result.attempt.status_code,
+      }),
+    );
+    return c.json({ delivery: result.delivery, attempt: result.attempt });
+  });
 
   return app;
 }
