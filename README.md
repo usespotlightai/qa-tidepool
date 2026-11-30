@@ -55,6 +55,8 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `PATCH /webhooks/:id`: edit `url`, `description`, `event_types`, `service_id`, `paused` or rotate `secret` (the new secret is returned once)
 - `DELETE /webhooks/:id`: delete a subscription (204)
 - `POST /webhooks/:id/pause`, `POST /webhooks/:id/resume`: pause or resume a subscription (idempotent)
+
+Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `webhook_events` and, in the same transaction, one pending row in `webhook_deliveries` per matching subscription (not paused, type listed, service filter null or equal). `webhook.ping` is never matched. Nothing is sent yet; no emitters or worker exist, and there are no new endpoints or env vars.
 - `GET /services/:id/slo`: SLO report for a service over the last 30 days (availability, error budget, 1h and 6h burn rate, and `alert`: the open budget alert or `null`; 404 if the service is unknown)
 - `GET /slo`: the SLO report of every service, ordered by service id
 - `GET /services/:id/alerts`: the service's budget alerts, newest first, open and resolved (404 if the service is unknown)
