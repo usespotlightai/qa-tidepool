@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { ActionItem, Escalation, Incident, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, Service, ServiceOnCall, Severity, SloReport, TimelineEntry } from './types.js';
+import type { ActionItem, Escalation, Incident, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry } from './types.js';
 
 export { ApiError };
 
@@ -32,6 +32,8 @@ export interface Client {
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   getSlo(): Promise<SloReport[]>;
   getServiceSlo(id: number): Promise<SloReport>;
+  getPublicStatus(): Promise<PublicStatus>;
+  getPublicUptime(): Promise<PublicUptime>;
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number): Promise<Incident>;
@@ -86,6 +88,8 @@ export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
     getSlo: () => request<SloReport[]>('/slo'),
     getServiceSlo: (id) => request<SloReport>(`/services/${id}/slo`),
+    getPublicStatus: () => request<PublicStatus>('/public/status'),
+    getPublicUptime: () => request<PublicUptime>('/public/uptime'),
     listIncidents: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {
