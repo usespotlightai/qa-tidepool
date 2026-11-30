@@ -11,6 +11,7 @@ import { loadRotation } from './oncall.js';
 import { activeWindowAt } from '../domain/maintenance.js';
 import { loadMaintenanceWindows } from './maintenance.js';
 import { addTimelineEntry } from '../timeline.js';
+import { incidentEventData, recordEvent, type EventRow } from '../webhook-events.js';
 
 const createSchema = z.object({
   service_id: z.number().int().positive(),
@@ -71,6 +72,12 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       | IncidentRow
       | undefined;
 
+  const logRecorded = (event: EventRow, row: IncidentRow, deliveries: number): void => {
+    console.info(
+      `webhook.event recorded type=${event.type} incident=${row.id} service=${row.service_id} event=${event.id} deliveries=${deliveries}`,
+    );
+  };
+
   app.post('/', zValidator('json', createSchema, onInvalid), (c) => {
     const { service_id, title, severity, assignee, force_severity } = c.req.valid('json');
     const service = db
@@ -99,7 +106,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
         ? activeWindowAt(loadMaintenanceWindows(db, { serviceId: service_id }), at)
         : undefined;
     const stored = window ? 'SEV3' : severity;
-    const id = db.transaction(() => {
+    const { id, recorded } = db.transaction(() => {
       const info = db
         .prepare(
           `INSERT INTO incidents (service_id, title, severity, status, created_at, assignee)
@@ -117,8 +124,15 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
           at,
         );
       }
-      return newId;
+      const row = find(newId) as IncidentRow;
+      const recorded = recordEvent(
+        db,
+        { type: 'incident.created', service_id: row.service_id, data: incidentEventData(row) },
+        at,
+      );
+      return { id: newId, recorded };
     })();
+    logRecorded(recorded.event, find(id) as IncidentRow, recorded.deliveries.length);
     if (window) {
       console.info(
         `severity cap applied incident=${id} service=${service_id} from=${severity} window=${window.id}`,
@@ -196,13 +210,29 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const result = nextStatus(existing.status, existing.severity, action);
     if (!result.ok) return c.json({ error: result.reason }, 409);
     const column = action === 'acknowledge' ? 'acknowledged_at' : 'resolved_at';
-    const changedAt = now().toISOString();
-    db.prepare(`UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`).run(
-      result.next,
-      changedAt,
-      existing.id,
-      existing.status,
-    );
+    const at = now();
+    const changedAt = at.toISOString();
+    const recorded = db.transaction(() => {
+      const info = db
+        .prepare(`UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`)
+        .run(result.next, changedAt, existing.id, existing.status);
+      // A concurrent request already moved the incident: record nothing.
+      if (info.changes === 0) return undefined;
+      const row = find(existing.id) as IncidentRow;
+      return recordEvent(
+        db,
+        {
+          type: action === 'acknowledge' ? 'incident.acknowledged' : 'incident.resolved',
+          service_id: row.service_id,
+          data: incidentEventData(row),
+        },
+        at,
+      );
+    })();
+    if (!recorded) {
+      return c.json({ error: action === 'acknowledge' ? 'incident already acknowledged' : 'incident already resolved' }, 409);
+    }
+    logRecorded(recorded.event, find(existing.id) as IncidentRow, recorded.deliveries.length);
     return c.json(find(existing.id));
   };
 
