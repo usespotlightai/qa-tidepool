@@ -26,8 +26,53 @@
 6. CLI: `tidepool` command to list, show, acknowledge, resolve and note incidents and see who is on call.
 7. Reliability: SLO reports, `GET /services/:id/slo` and `GET /slo`. Window is 30 days; downtime = time SEV1/SEV2 incidents were open (created to resolved, or to now if unresolved), overlaps counted once; burn rate = (downtime in lookback / lookback) / (1 - target), for lookbacks of 1h and 6h back from now; `remaining_seconds` may be negative. Budget alerts: a service whose 1h burn rate is >= `SLO_BURN_THRESHOLD` (default 14.4) gets one open alert (table `budget_alerts`, at most one open per service); it resolves when the rate drops below. Evaluated by a worker (`BUDGET_ALERT_TICK_MS`) and on every SLO read. SLO responses carry `alert` (`{id, triggered_at, burn_rate_1h, threshold}` or null); `GET /services/:id/alerts` lists alerts newest first.
 8. Maintenance windows and public status: maintenance windows, severity cap, public incident updates and the `/public` endpoints (see Domain). SLO change: downtime = merged SEV1/SEV2 intervals minus the merged maintenance intervals of the same service, for the 30-day window and for the 1h/6h burn lookbacks. Maintenance counts when the window is active or completed (non-canceled), and a window canceled while active excludes only up to `canceled_at`; a canceled window that never started excludes nothing. Availability and the budget still use the full 30-day window length as denominator. Web: `/status` renders outside the internal Layout (no internal nav; its own header); `/services/:id` gets a Maintenance section (list, schedule, cancel). CLI: `tidepool maintenance list|create|cancel`, `tidepool status [--json]`.
+9. Outbound webhooks: subscriptions with signed, retried deliveries of incident, budget and maintenance events, and a delivery log (see "Webhook subscription / event / delivery"). The subscription CRUD comes first; events, delivery, the worker and the delivery-log routes follow.
 
 ## Rules
 - TypeScript strict mode everywhere. No `any`.
 - Every endpoint has tests.
 - Keep PRs small and focused.
+
+## Webhook subscription / event / delivery
+
+Follow the repo rules in SPEC.md: strict TypeScript, no `any`, every endpoint has tests, time from the injected clock (never `Date.now()` in domain code), HTTP via an injectable `fetch` so tests never touch the network. Keep the PR small; touch only what your task names.
+
+## Subscription (table `webhook_subscriptions`)
+`id`, `url` (http or https, max 2000), `secret`, `event_types` (non-empty subset of: incident.created, incident.acknowledged, incident.resolved, incident.escalated, budget.alert, maintenance.started), `service_id` (null = all services; FK to services, ON DELETE CASCADE), `paused` (boolean, default false), `description` (string, default "", max 200), `created_at`, `updated_at`.
+- The secret is stored in plaintext (needed to sign). On create, if the body has no `secret` the server generates 32 random bytes as hex. The secret is returned ONLY in the create response; every other response carries `secret_set: true` and never the secret. `secret` min length 16 when supplied. PATCH can rotate it (response then also includes it once).
+- API: `POST /webhooks` (201), `GET /webhooks` (filters `service_id`, `paused`; ordered by id), `GET /webhooks/:id`, `PATCH /webhooks/:id` (url, description, event_types, service_id, paused, secret), `DELETE /webhooks/:id` (204), `POST /webhooks/:id/pause`, `POST /webhooks/:id/resume` (both idempotent, return the subscription). 404s name the resource and id like the other routes (see api/test/not-found-messages.test.ts). 400 on a bad body, naming the field.
+
+## Event (table `webhook_events`)
+`id`, `type`, `service_id` (nullable), `payload` (JSON text), `created_at`. Recorded once when something happens, whether or not anyone subscribes. Types are the six above plus `webhook.ping` (test pings only, never matched by a normal subscription).
+Delivered body (the exact bytes that are signed):
+`{"id": <event id>, "type": "...", "created_at": "<ISO>", "data": {...}}`
+`data` per type:
+- incident.created / incident.acknowledged / incident.resolved / incident.escalated: `{incident: {id, service_id, title, severity, status, assignee, created_at, acknowledged_at, resolved_at}}`; escalated adds `escalation: {from_name, to_name}`. (Internal incident fields are fine here: webhooks are an internal integration, unlike /public.)
+- budget.alert: `{service_id, alert: {id, triggered_at, burn_rate_1h, threshold}}`
+- maintenance.started: `{maintenance: {id, service_id, title, description, starts_at, ends_at}}`
+- webhook.ping: `{message: "Tidepool test ping", subscription_id}`
+
+## Matching and delivery rows (table `webhook_deliveries`)
+When an event is recorded, one delivery row is created per matching subscription, in the same transaction: not paused, `event_types` contains the type, and `service_id` is null or equals the event's `service_id`. Matching is decided at record time; later pausing/editing does not rewrite existing rows, but a delivery whose subscription is paused when it comes due is not sent (it stays pending and is sent after resume).
+Delivery: `id`, `event_id`, `subscription_id` (cascade delete), `status` (`pending` | `succeeded` | `failed`), `attempt_count`, `next_attempt_at` (null once finished), `created_at`, `updated_at`.
+
+## Attempts (table `webhook_attempts`)
+`id`, `delivery_id` (cascade delete), `attempt` (1-based), `started_at`, `duration_ms`, `status_code` (null if no response), `error` (null on success; short message such as "timeout" or the network error text, max 500 chars), `succeeded` (boolean). Response bodies are NOT stored.
+
+## HTTP request and retry rules
+- `POST <url>`, body = the JSON above, headers: `Content-Type: application/json`, `User-Agent: Tidepool-Webhooks/1`, `X-Tidepool-Event: <type>`, `X-Tidepool-Delivery: <delivery id>`, `X-Tidepool-Timestamp: <unix seconds>`, `X-Tidepool-Signature: sha256=<lowercase hex HMAC-SHA256(secret, raw body)>`. The signature covers the raw body only (no timestamp prefix).
+- An attempt succeeds on any 2xx. Redirects are not followed (a 3xx is a failure). Timeout 10 s (`WEBHOOK_TIMEOUT_MS`).
+- Failure schedules the next attempt with exponential backoff: delay = 30 s * 2^(attempt-1) (30 s, 1 m, 2 m, 4 m, ...) capped at 1 h. Max attempts 6 (`WEBHOOK_MAX_ATTEMPTS`); after the last failed attempt the delivery is `failed` with `next_attempt_at` null.
+- Worker: same shape as `escalation-worker.ts` / `budget-alert-worker.ts` (`startXWorker(db, {intervalMs, now?, fetch?, onError?}) -> {stop()}`), tick interval `WEBHOOK_TICK_MS` (default 5000, 0 disables), started in `api/src/index.ts`. A tick sends every pending delivery whose `next_attempt_at <= now` (bounded per tick, sequential or small concurrency is the implementer's choice). It must not send the same delivery twice if a tick overlaps a slow one.
+- Manual redeliver of an event to one subscription = a NEW delivery row (same event, same subscription), pending and due now, attempt_count 0, so the history of the old delivery stays intact. It works for any delivery status, and is rejected with 409 if the subscription is paused.
+- Test ping: records a `webhook.ping` event, creates one delivery for that subscription only (ignores its event_types/service filter, works even when paused), sends it inline once (single attempt, no retries, a failure is logged as `failed`), and returns the delivery and its attempt.
+
+## Delivery log API
+- `GET /webhooks/:id/deliveries`: newest first, filters `status`, `event_type`, `limit` (default 50, max 200) and `before` (delivery id cursor). Each item: delivery fields plus `event: {id, type, created_at}` and `attempts: [...]` (oldest first).
+- `GET /webhooks/:id/deliveries/:deliveryId` (404 if the delivery belongs to another subscription).
+- `POST /webhooks/:id/deliveries/:deliveryId/redeliver` (201, returns the new delivery; 409 if paused).
+- `POST /webhooks/:id/ping` (200, returns `{delivery, attempt}`).
+- Retention: not part of this milestone.
+
+## Out of scope
+Per-subscription custom headers, payload templates, secret-rotation grace periods, auth on the API, delivery-log retention/pruning.

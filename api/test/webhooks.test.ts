@@ -1,0 +1,206 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+
+type Sub = Record<string, unknown> & { id: number };
+
+let app: Hono;
+let db: Db;
+let now: Date;
+let svc: number;
+let svc2: number;
+
+const call = (method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const valid = { url: 'https://example.com/hook', event_types: ['incident.created'] };
+const create = async (extra: Record<string, unknown> = {}): Promise<Sub> =>
+  (await (await call('POST', '/webhooks', { ...valid, ...extra })).json()) as Sub;
+
+beforeEach(() => {
+  now = new Date('2026-06-01T12:00:00.000Z');
+  db = openDb(':memory:');
+  app = createApp(db, { now: () => now });
+  const ins = db.prepare("INSERT INTO services (name, owner_team) VALUES (?, 'ops')");
+  svc = Number(ins.run('api').lastInsertRowid);
+  svc2 = Number(ins.run('web').lastInsertRowid);
+});
+
+describe('POST /webhooks', () => {
+  it('creates with a generated secret, returned once', async () => {
+    const res = await call('POST', '/webhooks', valid);
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as Sub;
+    expect(body.secret).toMatch(/^[0-9a-f]{64}$/);
+    expect(body).toMatchObject({
+      url: valid.url,
+      event_types: ['incident.created'],
+      service_id: null,
+      paused: false,
+      description: '',
+      secret_set: true,
+      created_at: now.toISOString(),
+    });
+    const got = (await (await call('GET', `/webhooks/${body.id}`)).json()) as Sub;
+    expect(got.secret).toBeUndefined();
+    expect(got.secret_set).toBe(true);
+    const stored = db.prepare('SELECT secret FROM webhook_subscriptions WHERE id = ?').get(body.id) as { secret: string };
+    expect(stored.secret).toBe(body.secret);
+  });
+
+  it('keeps a supplied secret', async () => {
+    const body = await create({ secret: 'a'.repeat(16), service_id: svc, description: 'd' });
+    expect(body.secret).toBe('a'.repeat(16));
+    expect(body.service_id).toBe(svc);
+  });
+
+  it.each([
+    ['bad url', { url: 'not a url' }, 'url'],
+    ['non-http url', { url: 'ftp://example.com/x' }, 'url'],
+    ['long url', { url: `https://example.com/${'a'.repeat(2000)}` }, 'url'],
+    ['empty event types', { event_types: [] }, 'event_types'],
+    ['unknown event type', { event_types: ['nope'] }, 'event_types'],
+    ['webhook.ping type', { event_types: ['webhook.ping'] }, 'event_types'],
+    ['short secret', { secret: 'short' }, 'secret'],
+    ['long description', { description: 'x'.repeat(201) }, 'description'],
+    ['unknown service', { service_id: 9999 }, 'service_id'],
+  ])('400 on %s, naming the field', async (_n, extra, field) => {
+    const res = await call('POST', '/webhooks', { ...valid, ...extra });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { issues: { path: string[] }[] };
+    expect(body.issues[0]?.path[0]).toBe(field);
+  });
+
+  it('400 on missing url', async () => {
+    const res = await call('POST', '/webhooks', { event_types: ['budget.alert'] });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /webhooks', () => {
+  it('lists by id without secrets, with filters', async () => {
+    const a = await create();
+    const b = await create({ service_id: svc });
+    const c = await create({ service_id: svc2 });
+    await call('POST', `/webhooks/${c.id}/pause`);
+    const list = async (q: string) =>
+      ((await (await call('GET', `/webhooks${q}`)).json()) as Sub[]);
+    const all = await list('');
+    expect(all.map((s) => s.id)).toEqual([a.id, b.id, c.id]);
+    expect(all.every((s) => s.secret === undefined && s.secret_set === true)).toBe(true);
+    expect((await list(`?service_id=${svc}`)).map((s) => s.id)).toEqual([b.id]);
+    expect((await list('?paused=true')).map((s) => s.id)).toEqual([c.id]);
+    expect((await list('?paused=false')).map((s) => s.id)).toEqual([a.id, b.id]);
+    expect((await call('GET', '/webhooks?paused=maybe')).status).toBe(400);
+  });
+});
+
+describe('PATCH /webhooks/:id', () => {
+  it('edits fields without exposing the secret', async () => {
+    const s = await create();
+    now = new Date('2026-06-01T13:00:00.000Z');
+    const res = await call('PATCH', `/webhooks/${s.id}`, {
+      url: 'http://example.org/h',
+      description: 'new',
+      event_types: ['budget.alert', 'maintenance.started'],
+      service_id: svc,
+      paused: true,
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Sub;
+    expect(body).toMatchObject({
+      url: 'http://example.org/h',
+      description: 'new',
+      event_types: ['budget.alert', 'maintenance.started'],
+      service_id: svc,
+      paused: true,
+      updated_at: now.toISOString(),
+    });
+    expect(body.secret).toBeUndefined();
+    const cleared = (await (await call('PATCH', `/webhooks/${s.id}`, { service_id: null })).json()) as Sub;
+    expect(cleared.service_id).toBeNull();
+  });
+
+  it('rotates the secret and returns it once', async () => {
+    const s = await create();
+    const body = (await (await call('PATCH', `/webhooks/${s.id}`, { secret: 'b'.repeat(20) })).json()) as Sub;
+    expect(body.secret).toBe('b'.repeat(20));
+    const row = db.prepare('SELECT secret FROM webhook_subscriptions WHERE id = ?').get(s.id) as { secret: string };
+    expect(row.secret).toBe('b'.repeat(20));
+    expect(((await (await call('GET', `/webhooks/${s.id}`)).json()) as Sub).secret).toBeUndefined();
+  });
+
+  it.each<Record<string, unknown>>([
+    {},
+    { url: 'nope' },
+    { event_types: [] },
+    { secret: 'short' },
+    { service_id: 9999 },
+  ])('400 on %j', async (payload) => {
+    const s = await create();
+    expect((await call('PATCH', `/webhooks/${s.id}`, payload)).status).toBe(400);
+  });
+});
+
+describe('pause / resume', () => {
+  it('is idempotent and returns the subscription', async () => {
+    const s = await create();
+    now = new Date('2026-06-01T13:00:00.000Z');
+    const p1 = (await (await call('POST', `/webhooks/${s.id}/pause`)).json()) as Sub;
+    expect(p1.paused).toBe(true);
+    expect(p1.updated_at).toBe(now.toISOString());
+    now = new Date('2026-06-01T14:00:00.000Z');
+    const res = await call('POST', `/webhooks/${s.id}/pause`);
+    expect(res.status).toBe(200);
+    const p2 = (await res.json()) as Sub;
+    expect(p2.paused).toBe(true);
+    expect(p2.updated_at).toBe(p1.updated_at);
+    const r1 = (await (await call('POST', `/webhooks/${s.id}/resume`)).json()) as Sub;
+    expect(r1.paused).toBe(false);
+    const r2 = await call('POST', `/webhooks/${s.id}/resume`);
+    expect(r2.status).toBe(200);
+    expect(((await r2.json()) as Sub).paused).toBe(false);
+    expect(r1.secret).toBeUndefined();
+  });
+});
+
+describe('DELETE /webhooks/:id', () => {
+  it('deletes with 204, then 404', async () => {
+    const s = await create();
+    const res = await call('DELETE', `/webhooks/${s.id}`);
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+    expect((await call('GET', `/webhooks/${s.id}`)).status).toBe(404);
+    expect((await call('DELETE', `/webhooks/${s.id}`)).status).toBe(404);
+  });
+});
+
+describe('404 messages', () => {
+  it.each([
+    ['GET', ''],
+    ['PATCH', ''],
+    ['DELETE', ''],
+    ['POST', '/pause'],
+    ['POST', '/resume'],
+  ])('%s /webhooks/:id%s names the webhook', async (method, suffix) => {
+    for (const id of ['9999', 'abc']) {
+      const res = await call(method, `/webhooks/${id}${suffix}`, method === 'PATCH' ? { paused: true } : undefined);
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { error: string }).error).toBe(`webhook ${id} not found`);
+    }
+  });
+});
+
+describe('service deletion', () => {
+  it('cascades to scoped subscriptions only', async () => {
+    const scoped = await create({ service_id: svc });
+    const global = await create();
+    db.prepare('DELETE FROM services WHERE id = ?').run(svc);
+    expect((await call('GET', `/webhooks/${scoped.id}`)).status).toBe(404);
+    expect((await call('GET', `/webhooks/${global.id}`)).status).toBe(200);
+  });
+});
