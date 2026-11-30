@@ -6,6 +6,7 @@ import {
   evaluateBudgetAlerts,
   getOpenAlert,
   listAlerts,
+  loadMaintenanceIntervals,
   loadSloIncidents,
   type IncidentRow,
   type SloService,
@@ -23,8 +24,8 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
       : null;
   };
 
-  const report = (service: SloService, incidents: SloIncident[], at: Date) => {
-    const r = computeSlo({ target: service.slo_target, incidents, now: at });
+  const report = (service: SloService, incidents: SloIncident[], maintenance: [number, number][], at: Date) => {
+    const r = computeSlo({ target: service.slo_target, incidents, now: at, maintenance });
     return {
       service_id: service.id,
       service_name: service.name,
@@ -51,7 +52,8 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
       if (list) list.push(i);
       else byService.set(i.service_id, [i]);
     }
-    return c.json(services.map((s) => report(s, byService.get(s.id) ?? [], at)));
+    const maintenance = loadMaintenanceIntervals(db, at);
+    return c.json(services.map((s) => report(s, byService.get(s.id) ?? [], maintenance.get(s.id) ?? [], at)));
   });
 
   // A non-numeric id never matches a service, so it is a plain 404.
@@ -65,7 +67,8 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     if (!service) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const at = now();
     evaluateBudgetAlerts(db, at, threshold, service.id);
-    return c.json(report(service, loadSloIncidents(db, at, service.id), at));
+    const maintenance = loadMaintenanceIntervals(db, at, service.id).get(service.id) ?? [];
+    return c.json(report(service, loadSloIncidents(db, at, service.id), maintenance, at));
   });
 
   app.get('/services/:id/alerts', (c) => {
