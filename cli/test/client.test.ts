@@ -13,6 +13,9 @@ function fake(respond: () => Response | Promise<Response> = () => new Response('
 describe('requests', () => {
   const cases: [string, (c: ReturnType<typeof fake>['client']) => Promise<unknown>, string, string][] = [
     ['listServices', (c) => c.listServices(), 'GET', '/services'],
+    ['listWebhooks', (c) => c.listWebhooks({ service_id: 2, paused: true }), 'GET', '/webhooks?service_id=2&paused=true'],
+    ['pauseWebhook', (c) => c.pauseWebhook(3), 'POST', '/webhooks/3/pause'],
+    ['resumeWebhook', (c) => c.resumeWebhook(3), 'POST', '/webhooks/3/resume'],
     ['getServiceOnCall', (c) => c.getServiceOnCall(3), 'GET', '/services/3/on-call'],
     ['listIncidents', (c) => c.listIncidents(), 'GET', '/incidents'],
     ['getIncident', (c) => c.getIncident(4), 'GET', '/incidents/4'],
@@ -79,6 +82,12 @@ describe('errors', () => {
   it('falls back to a generic message without status text', async () => {
     const { client } = fake(() => new Response('x', { status: 500 }));
     await expect(client.getIncident(1)).rejects.toMatchObject({ message: 'Request failed with status 500' });
+  });
+
+  it('appends the first validation issue to a 400 message', async () => {
+    const body = { error: 'invalid request', issues: [{ path: ['url'], message: 'Invalid url' }] };
+    const { client } = fake(() => new Response(JSON.stringify(body), { status: 400 }));
+    await expect(client.listServices()).rejects.toMatchObject({ status: 400, message: 'invalid request: url Invalid url' });
   });
 
   it('maps a network failure to ApiError with status 0', async () => {
