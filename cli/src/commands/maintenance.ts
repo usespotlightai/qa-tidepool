@@ -1,0 +1,195 @@
+import { parseArgs } from 'node:util';
+import { createClient, type Client } from '../client.js';
+import type { Command, Context } from '../commands.js';
+import { ApiError, UsageError } from '../errors.js';
+import { formatTime, table } from '../format.js';
+import { resolveService } from '../resolve.js';
+import type { MaintenanceState, MaintenanceWindow } from '../types.js';
+
+const USAGES = {
+  list: 'tidepool maintenance list [service] [--state scheduled|active|completed|canceled] [--json]',
+  create:
+    'tidepool maintenance create <service> --title <t> --start <iso> --end <iso> [--description <d>] [--json]',
+  cancel: 'tidepool maintenance cancel <id> [--json]',
+};
+const STATES: MaintenanceState[] = ['scheduled', 'active', 'completed', 'canceled'];
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+const USAGE = ['Usage: tidepool maintenance <subcommand> [options]', '', ...Object.values(USAGES), ''].join('\n');
+
+function detail(w: MaintenanceWindow): string {
+  return (
+    `ID           ${w.id}\n` +
+    `Service      #${w.service_id}\n` +
+    `Title        ${w.title}\n` +
+    `Description  ${w.description}\n` +
+    `Start        ${formatTime(w.starts_at)}\n` +
+    `End          ${formatTime(w.ends_at)}\n` +
+    `State        ${w.state}\n`
+  );
+}
+
+function checkIso(flag: string, value: string | undefined, usage: string): number {
+  if (value === undefined) throw new UsageError(`missing --${flag}\nusage: ${usage}`);
+  const t = Date.parse(value);
+  if (!ISO.test(value) || Number.isNaN(t)) {
+    throw new UsageError(`--${flag} must be an ISO-8601 date-time with a timezone, e.g. 2026-01-07T02:00:00Z: "${value}"`);
+  }
+  return t;
+}
+
+/** API 400/404/409 messages are printed as given. */
+async function apiErrors(ctx: Context, fn: () => Promise<number>): Promise<number> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof ApiError && [400, 404, 409].includes(e.status)) {
+      ctx.err(`error: ${e.message}\n`);
+      return 1;
+    }
+    throw e;
+  }
+}
+
+async function list(ctx: Context, client: Client, positionals: string[], json: boolean, state: string | undefined) {
+  if (positionals.length > 1) throw new UsageError(`usage: ${USAGES.list}`);
+  if (state !== undefined && !STATES.includes(state as MaintenanceState)) {
+    throw new UsageError(`invalid --state "${state}"; allowed: ${STATES.join(', ')}`);
+  }
+  const ref = positionals[0];
+  const service = ref === undefined ? undefined : await resolveService(client, ref);
+  const windows = await client.listMaintenance({
+    ...(service ? { service_id: service.id } : {}),
+    ...(state ? { state: state as MaintenanceState } : {}),
+  });
+  if (json) {
+    ctx.out(JSON.stringify(windows, null, 2) + '\n');
+  } else if (windows.length === 0) {
+    ctx.out('no maintenance windows\n');
+  } else {
+    const names = service
+      ? new Map([[service.id, service.name]])
+      : new Map((await client.listServices()).map((s) => [s.id, s.name]));
+    ctx.out(
+      table(
+        windows.map((w) => ({
+          id: String(w.id),
+          service: names.get(w.service_id) ?? `#${w.service_id}`,
+          title: w.title,
+          start: formatTime(w.starts_at),
+          end: formatTime(w.ends_at),
+          state: w.state,
+        })),
+        [
+          { header: 'ID', key: 'id' },
+          { header: 'SERVICE', key: 'service' },
+          { header: 'TITLE', key: 'title' },
+          { header: 'START', key: 'start' },
+          { header: 'END', key: 'end' },
+          { header: 'STATE', key: 'state' },
+        ],
+      ),
+    );
+  }
+  return 0;
+}
+
+async function create(
+  ctx: Context,
+  client: Client,
+  positionals: string[],
+  json: boolean,
+  values: { title?: string; start?: string; end?: string; description?: string },
+) {
+  if (positionals.length !== 1) throw new UsageError(`usage: ${USAGES.create}`);
+  if (values.title === undefined) throw new UsageError(`missing --title\nusage: ${USAGES.create}`);
+  const start = checkIso('start', values.start, USAGES.create);
+  const end = checkIso('end', values.end, USAGES.create);
+  if (end <= start) throw new UsageError('--end must be after --start');
+  const service = await resolveService(client, positionals[0] as string);
+  const w = await client.createMaintenance(service.id, {
+    title: values.title,
+    starts_at: new Date(start).toISOString(),
+    ends_at: new Date(end).toISOString(),
+    ...(values.description !== undefined ? { description: values.description } : {}),
+  });
+  ctx.out(json ? JSON.stringify(w, null, 2) + '\n' : detail(w));
+  return 0;
+}
+
+async function cancel(ctx: Context, client: Client, positionals: string[], json: boolean) {
+  const raw = positionals[0];
+  if (positionals.length !== 1 || raw === undefined || !/^[1-9]\d*$/.test(raw)) {
+    throw new UsageError(`usage: ${USAGES.cancel} (id must be a positive integer)`);
+  }
+  const w = await client.cancelMaintenance(Number(raw));
+  ctx.out(json ? JSON.stringify(w, null, 2) + '\n' : `canceled maintenance window ${w.id}: ${w.title}\n`);
+  return 0;
+}
+
+export const maintenanceCommand: Command = {
+  name: 'maintenance',
+  summary: 'List, create and cancel maintenance windows',
+  usage: 'tidepool maintenance <list|create|cancel>',
+  async run(ctx) {
+    // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
+    const sub = parseArgs({
+      args: ctx.argv,
+      options: { url: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+      allowPositionals: true,
+      strict: false,
+    }).positionals[1];
+    if (sub === undefined) {
+      ctx.out(USAGE);
+      return 0;
+    }
+    const name = sub === 'list' || sub === 'create' || sub === 'cancel' ? sub : undefined;
+    if (name === undefined) {
+      ctx.err(`error: unknown subcommand "${sub ?? ''}"\n${USAGE}`);
+      return 2;
+    }
+    let parsed;
+    try {
+      parsed = parseArgs({
+        args: ctx.argv,
+        options: {
+          json: { type: 'boolean' },
+          url: { type: 'string' },
+          help: { type: 'boolean', short: 'h' },
+          version: { type: 'boolean' },
+          state: { type: 'string' },
+          title: { type: 'string' },
+          start: { type: 'string' },
+          end: { type: 'string' },
+          description: { type: 'string' },
+        },
+        allowPositionals: true,
+      });
+    } catch (e) {
+      throw new UsageError(`${e instanceof Error ? e.message : String(e)}\nusage: ${USAGES[name]}`);
+    }
+    const { values } = parsed;
+    // positionals[0] is "maintenance", [1] the subcommand.
+    const rest = parsed.positionals.slice(2);
+    const flags = (allowed: string[]) => {
+      const extra = ['state', 'title', 'start', 'end', 'description'].filter(
+        (k) => !allowed.includes(k) && values[k as 'state'] !== undefined,
+      );
+      if (extra.length > 0) throw new UsageError(`unknown option --${extra[0]}\nusage: ${USAGES[name]}`);
+    };
+    const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
+    const json = values.json === true;
+    return apiErrors(ctx, () => {
+      if (name === 'list') {
+        flags(['state']);
+        return list(ctx, client, rest, json, values.state);
+      }
+      if (name === 'create') {
+        flags(['title', 'start', 'end', 'description']);
+        return create(ctx, client, rest, json, values);
+      }
+      flags([]);
+      return cancel(ctx, client, rest, json);
+    });
+  },
+};
