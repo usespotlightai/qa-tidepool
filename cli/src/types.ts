@@ -121,3 +121,37 @@ export interface MaintenanceWindow {
   updated_at: string;
   state: MaintenanceState;
 }
+
+export type ServiceStatus = 'operational' | 'degraded' | 'outage' | 'maintenance';
+
+export interface PublicMaintenance {
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at: string;
+}
+
+export interface PublicServiceStatus {
+  id: number;
+  name: string;
+  status: ServiceStatus;
+  active_maintenance: PublicMaintenance | null;
+  next_maintenance: PublicMaintenance | null;
+}
+
+export interface PublicStatus {
+  generated_at: string;
+  services: PublicServiceStatus[];
+}
+
+export interface UptimeDay {
+  /** UTC `YYYY-MM-DD`. */
+  date: string;
+  /** Percent, e.g. 99.95. */
+  uptime_percent: number;
+}
+
+export interface PublicUptime {
+  days: number;
+  services: { id: number; name: string; days: UptimeDay[] }[];
+}
