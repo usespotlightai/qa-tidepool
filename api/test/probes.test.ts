@@ -1,0 +1,158 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+
+const DAY = 24 * 60 * 60 * 1000;
+let app: Hono;
+let db: Db;
+let clock: Date;
+
+beforeEach(() => {
+  clock = new Date('2026-01-10T10:00:00Z');
+  db = openDb(':memory:');
+  app = createApp(db, { now: () => clock });
+});
+
+const send = (method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+const mkService = async (name = 's') =>
+  ((await (await send('POST', '/services', { name, owner_team: 't' })).json()) as { id: number }).id;
+
+const result = (service_id: number, over: Record<string, unknown> = {}) => ({
+  probe: 'p1',
+  service_id,
+  url: 'https://example.com/health',
+  ok: true,
+  status_code: 200,
+  latency_ms: 12,
+  error: null,
+  checked_at: '2026-01-10T09:59:00Z',
+  ...over,
+});
+
+const post = (results: unknown[]) => send('POST', '/probes/results', { results });
+const count = () => (db.prepare('SELECT COUNT(*) AS n FROM probe_results').get() as { n: number }).n;
+
+describe('POST /probes/results', () => {
+  it('stores a result with received_at from the clock', async () => {
+    const id = await mkService();
+    const res = await post([result(id)]);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ accepted: 1 });
+    const list = (await (await send('GET', '/probes')).json()) as Record<string, unknown>[];
+    expect(list).toEqual([
+      { ...result(id), received_at: clock.toISOString() },
+    ]);
+  });
+
+  it('accepts a batch of 100', async () => {
+    const id = await mkService();
+    const res = await post(Array.from({ length: 100 }, (_, i) => result(id, { probe: `p${i}` })));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ accepted: 100 });
+    expect(count()).toBe(100);
+  });
+
+  it('rejects bad bodies with the invalid request shape', async () => {
+    const id = await mkService();
+    const bad: unknown[][] = [
+      [],
+      Array.from({ length: 101 }, () => result(id)),
+      [result(id, { url: 'nope' })],
+      [result(id, { checked_at: '2026-01-10T09:59:00' })],
+      [result(id, { checked_at: 'yesterday' })],
+      [result(id, { latency_ms: -1 })],
+      [result(id, { probe: '   ' })],
+      [result(id, { service_id: 0 })],
+    ];
+    for (const results of bad) {
+      const res = await post(results);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string; issues: unknown[] };
+      expect(body.error).toBe('invalid request');
+      expect(body.issues.length).toBeGreaterThan(0);
+    }
+    expect((await send('POST', '/probes/results', {})).status).toBe(400);
+    expect(count()).toBe(0);
+  });
+
+  it('allows ok:false with a null error', async () => {
+    const id = await mkService();
+    const res = await post([result(id, { ok: false, status_code: null, error: null })]);
+    expect(res.status).toBe(201);
+  });
+
+  it('trims the probe name', async () => {
+    const id = await mkService();
+    await post([result(id, { probe: ' a ' })]);
+    const list = (await (await send('GET', '/probes')).json()) as { probe: string }[];
+    expect(list[0]?.probe).toBe('a');
+  });
+
+  it('404s on an unknown service and stores nothing', async () => {
+    const id = await mkService();
+    const res = await post([result(id), result(id + 5), result(id + 3)]);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: `service ${id + 3} not found` });
+    expect(count()).toBe(0);
+  });
+
+  it('deletes rows older than 7 days on insert', async () => {
+    const id = await mkService();
+    await post([result(id, { probe: 'old' })]);
+    clock = new Date(clock.getTime() + 7 * DAY - 1000);
+    await post([result(id, { probe: 'new1' })]);
+    expect(count()).toBe(2);
+    clock = new Date(clock.getTime() + 2000);
+    await post([result(id, { probe: 'new2' })]);
+    const probes = (await (await send('GET', '/probes')).json()) as { probe: string }[];
+    expect(probes.map((p) => p.probe)).toEqual(['new1', 'new2']);
+  });
+
+  it('removes results when the service is deleted', async () => {
+    const id = await mkService();
+    await post([result(id)]);
+    await send('DELETE', `/services/${id}`);
+    expect(count()).toBe(0);
+  });
+});
+
+describe('GET /probes', () => {
+  it('is empty at first', async () => {
+    const res = await send('GET', '/probes');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+  });
+
+  it('returns the latest by checked_at, ordered by service then probe', async () => {
+    const a = await mkService('a');
+    const b = await mkService('b');
+    await post([
+      result(b, { probe: 'x' }),
+      result(a, { probe: 'z' }),
+      result(a, { probe: 'y', latency_ms: 1, checked_at: '2026-01-10T09:00:00Z' }),
+    ]);
+    await post([
+      result(a, { probe: 'y', latency_ms: 2, checked_at: '2026-01-10T09:30:00Z', ok: false }),
+      result(a, { probe: 'y', latency_ms: 3, checked_at: '2026-01-10T08:00:00Z' }),
+    ]);
+    const list = (await (await send('GET', '/probes')).json()) as {
+      probe: string;
+      service_id: number;
+      latency_ms: number;
+      ok: boolean;
+    }[];
+    expect(list.map((r) => [r.service_id, r.probe])).toEqual([
+      [a, 'y'],
+      [a, 'z'],
+      [b, 'x'],
+    ]);
+    expect(list[0]).toMatchObject({ latency_ms: 2, ok: false });
+  });
+});
