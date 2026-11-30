@@ -52,6 +52,8 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `POST /incidents/:id/resolve`: resolve an incident
 - `POST /incidents/:id/timeline`: add a timeline entry
 - `GET /incidents/:id/timeline`: list timeline entries
+- `POST /incidents/:id/public-updates`: post a public update (`status` investigating|identified|monitoring|resolved, `message` 1-280 chars); 201, separate from the internal timeline
+- `GET /incidents/:id/public-updates`: list the incident's public updates, oldest first
 - `GET /incidents/:id/escalations`: list the incident's escalations, oldest first
 - `POST /incidents/:id/postmortem`: create a postmortem with a drafted timeline (resolved SEV1/SEV2 only)
 - `GET /incidents/:id/postmortem`: get the incident's postmortem
