@@ -105,9 +105,9 @@ describe('incident owner columns', () => {
         acknowledged_at: null,
         resolved_at: null,
         assignee: 'alice',
+        owner_name: null,
         owner_email: null,
         severity_rank: 2,
-        owner_email: null,
       },
     ]);
     const res = await createApp(db).request('/incidents/1');
