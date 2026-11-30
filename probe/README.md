@@ -1,0 +1,64 @@
+# probe
+
+A Go binary that polls HTTP endpoints and reports up/down results to the
+Tidepool API (`POST /probes/results`). Standard library only; Go 1.23.
+
+## Build, test, vet
+
+```
+cd probe
+go build -o probe .
+go test ./...
+go vet ./...
+gofmt -l .        # must print nothing
+```
+
+## Run
+
+```
+PROBE_CONFIG=probe.json ./probe          # poll forever
+./probe -config probe.json -once         # one cycle, then exit
+```
+
+Flags: `-config` (default `$PROBE_CONFIG`), `-once`.
+Env: `PROBE_CONFIG`, `TIDEPOOL_API_URL` (overrides `api_url`).
+Exit codes: `0` ok, `1` reporting failed in `-once` (API unreachable or 5xx), `2` config error.
+SIGINT/SIGTERM stop it gracefully.
+
+## Config
+
+```json
+{
+  "api_url": "http://api:3000",
+  "interval_seconds": 30,
+  "batch_size": 100,
+  "probes": [
+    {"name": "api-health", "service_id": 1, "url": "http://api:3000/health",
+     "timeout_seconds": 5, "expected_status": 200}
+  ]
+}
+```
+
+- `interval_seconds` defaults to 30, `batch_size` to 100 (max 100, the API limit).
+- Per probe: `name` (non-empty, unique, max 100), `service_id` > 0, http/https `url`,
+  `timeout_seconds` (default 5), `expected_status` (default: any 2xx).
+- Unknown fields and invalid values fail at startup with all problems listed.
+
+## Behavior
+
+Every interval (and once at start) each probe is fetched with GET concurrently (at most
+5 redirects followed). The results are POSTed in batches to `{api_url}/probes/results`.
+
+- API unreachable or 5xx: logged, kept in an in-memory buffer (oldest dropped beyond
+  1000) and retried next tick. The buffer is lost on restart.
+- API 4xx: logged and the batch is dropped (not retried). This does **not** make `-once`
+  exit non-zero.
+
+There is no authentication on the API; call it over the private network.
+
+## Logs and alerting
+
+Logs go to stderr: `probe cycle`, `report ok accepted=N`, `report failed retry=true`,
+`report rejected dropped=N status=...`, `buffer overflow dropped=N`. The probe has no
+listener or metrics. To alert on a dead probe, alert API-side on no results for a
+(probe, service_id) for more than 3 intervals.

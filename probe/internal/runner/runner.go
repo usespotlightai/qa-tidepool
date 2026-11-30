@@ -1,0 +1,75 @@
+// Package runner drives probe cycles on a ticker.
+package runner
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/usespotlightai/qa-tidepool/probe/internal/check"
+	"github.com/usespotlightai/qa-tidepool/probe/internal/config"
+	"github.com/usespotlightai/qa-tidepool/probe/internal/report"
+)
+
+// Runner checks all probes each cycle and reports the results.
+type Runner struct {
+	Cfg      *config.Config
+	Checker  *check.Checker
+	Reporter *report.Reporter
+	// NewTicker returns a tick channel and its stop function; injectable.
+	NewTicker func(d time.Duration) (<-chan time.Time, func())
+	Log       *slog.Logger
+}
+
+// RealTicker is the production NewTicker.
+func RealTicker(d time.Duration) (<-chan time.Time, func()) {
+	t := time.NewTicker(d)
+	return t.C, t.Stop
+}
+
+// Cycle checks every probe concurrently, then flushes the buffer. It returns
+// the flush error, if any.
+func (r *Runner) Cycle(ctx context.Context) error {
+	probes := r.Cfg.Probes
+	results := make([]check.Result, len(probes))
+	var wg sync.WaitGroup
+	for i, p := range probes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i] = r.Checker.Check(ctx, p)
+		}()
+	}
+	wg.Wait()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	up := 0
+	for _, res := range results {
+		if res.OK {
+			up++
+		}
+	}
+	r.Reporter.Add(results)
+	r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "buffered", r.Reporter.Buffered())
+	return r.Reporter.Flush(ctx)
+}
+
+// Run does one cycle immediately and then one per tick until ctx is done.
+func (r *Runner) Run(ctx context.Context) {
+	ticks, stop := r.NewTicker(time.Duration(r.Cfg.IntervalSeconds) * time.Second)
+	defer stop()
+	_ = r.Cycle(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticks:
+			if ctx.Err() != nil {
+				return
+			}
+			_ = r.Cycle(ctx)
+		}
+	}
+}
