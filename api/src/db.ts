@@ -105,6 +105,19 @@ function ensureServiceColumns(db: Db): void {
   }
 }
 
+// Databases created before maintenance.started events lack started_event_at. When adding it, mark every
+// window already active or past so nothing fires retroactively. applySchema has no injected clock, so this
+// one-off migration uses new Date(). Idempotent: the backfill runs only in the branch that adds the column.
+function ensureMaintenanceColumns(db: Db): void {
+  const present = (db.prepare('PRAGMA table_info(maintenance_windows)').all() as { name: string }[]).some(
+    (c) => c.name === 'started_event_at',
+  );
+  if (present) return;
+  db.exec('ALTER TABLE maintenance_windows ADD COLUMN started_event_at TEXT');
+  const at = new Date().toISOString();
+  db.prepare('UPDATE maintenance_windows SET started_event_at = ? WHERE starts_at <= ?').run(at, at);
+}
+
 const TIMELINE_KIND_COLUMN =
   "kind TEXT NOT NULL CHECK (kind IN ('note', 'status_change', 'escalation'))";
 
@@ -285,6 +298,7 @@ function applySchema(db: Db): void {
       updated_at TEXT NOT NULL
     )
   `);
+  ensureMaintenanceColumns(db);
   db.exec(
     'CREATE INDEX IF NOT EXISTS idx_maintenance_service_starts ON maintenance_windows (service_id, starts_at)',
   );
