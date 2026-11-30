@@ -143,3 +143,25 @@ export interface MaintenanceWindow {
   updated_at: string;
   state: MaintenanceState;
 }
+
+export type ServiceStatus = 'operational' | 'degraded' | 'outage' | 'maintenance';
+
+export interface PublicMaintenanceWindow {
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at: string;
+}
+
+export interface PublicService {
+  id: number;
+  name: string;
+  status: ServiceStatus;
+  active_maintenance: PublicMaintenanceWindow | null;
+  next_maintenance: PublicMaintenanceWindow | null;
+}
+
+export interface PublicStatus {
+  generated_at: string;
+  services: PublicService[];
+}

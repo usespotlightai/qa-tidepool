@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Incident, MaintenanceWindow, Postmortem, Service, ServiceOnCall, ServiceRotation, SloReport } from './api/types';
+import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicService, Service, ServiceOnCall, ServiceRotation, SloReport } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -33,6 +33,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     createMaintenance: notImplemented(),
     updateMaintenance: notImplemented(),
     cancelMaintenance: notImplemented(),
+    getPublicStatus: notImplemented(),
     ...overrides,
   };
 }
@@ -160,4 +161,8 @@ export function makeMaintenance(overrides: Partial<MaintenanceWindow> = {}): Mai
     state: 'scheduled',
     ...overrides,
   };
+}
+
+export function makePublicService(overrides: Partial<PublicService> = {}): PublicService {
+  return { id: 1, name: 'api', status: 'operational', active_maintenance: null, next_maintenance: null, ...overrides };
 }
