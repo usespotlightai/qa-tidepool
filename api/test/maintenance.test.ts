@@ -60,6 +60,39 @@ describe('POST /services/:id/maintenance', () => {
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toBe('invalid request');
   });
+  const body = (startOffsetMs: number) => ({
+    title: 'Emergency',
+    starts_at: new Date(now.getTime() - startOffsetMs).toISOString(),
+    ends_at: at(1),
+  });
+  it('accepts a start within the 60 s grace and makes the window active', async () => {
+    for (const ms of [0, 59_000, 60_000]) {
+      db.prepare('DELETE FROM maintenance_windows').run();
+      const res = await json('POST', `/services/${svc}/maintenance`, body(ms));
+      expect(res.status).toBe(201);
+      expect(((await res.json()) as W).state).toBe('active');
+    }
+  });
+  it('rejects a start more than 60 s in the past', async () => {
+    const res = await json('POST', `/services/${svc}/maintenance`, body(61_000));
+    expect(res.status).toBe(400);
+    const j = (await res.json()) as { error: string; issues: { path: string[]; message: string }[] };
+    expect(j.error).toBe('invalid request');
+    expect(j.issues[0]).toMatchObject({ path: ['starts_at'], message: 'starts_at must not be in the past' });
+  });
+  it('shows a window started 30 s ago as maintenance on /public/status', async () => {
+    await json('POST', `/services/${svc}/maintenance`, body(30_000));
+    const res = await app.request('/public/status');
+    const j = (await res.json()) as { services: { id: number; status: string }[] };
+    expect(j.services.find((s) => s.id === svc)?.status).toBe('maintenance');
+  });
+  it('applies the grace to PATCH of a scheduled window', async () => {
+    const a = await mk(svc, 5, 6);
+    const patch = (ms: number) =>
+      json('PATCH', `/maintenance/${a.id}`, { starts_at: new Date(now.getTime() - ms).toISOString() });
+    expect((await patch(120_000)).status).toBe(400);
+    expect((await patch(30_000)).status).toBe(200);
+  });
   it('rejects end <= start', async () => {
     expect((await create(svc, 2, 2)).status).toBe(400);
     expect((await create(svc, 3, 2)).status).toBe(400);
