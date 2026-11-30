@@ -73,3 +73,36 @@ export interface SloReport {
   burn_rate: { '1h': number | null; '6h': number | null };
   alert: SloAlert | null;
 }
+
+export type PostmortemState = 'draft' | 'in_review' | 'published';
+
+export interface PostmortemTimelineEntry {
+  at: string;
+  kind: string;
+  text: string;
+}
+
+export interface Postmortem {
+  id: number;
+  incident_id: number;
+  summary: string;
+  impact: string;
+  root_cause: string;
+  state: PostmortemState;
+  created_at: string;
+  updated_at: string;
+  published_at: string | null;
+  timeline: PostmortemTimelineEntry[];
+}
+
+export interface ActionItem {
+  id: number;
+  postmortem_id: number;
+  title: string;
+  owner_email: string;
+  due_date: string;
+  status: 'open' | 'done';
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
