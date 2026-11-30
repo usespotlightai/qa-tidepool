@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+import json
+import threading
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+import pytest
+
+from ingest.config import Config
+from ingest.server import make_server
+from ingest.store import Store
+from ingest.tidepool import TidepoolClient
+
+
+class FakeTidepool:
+    """In-process stand-in for the Tidepool API, copying the real transition rules."""
+
+    def __init__(self) -> None:
+        self.services = [{"id": 1, "name": "API"}, {"id": 2, "name": "Checkout"}]
+        self.incidents: dict[int, dict[str, Any]] = {}
+        self.requests: list[tuple[str, str]] = []
+        self.failures: list[Any] = []
+        self.lock = threading.Lock()
+        fake = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a: Any) -> None:
+                pass
+
+            def _reply(self, status: int, payload: Any) -> None:
+                data = json.dumps(payload).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _handle(self) -> None:
+                n = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(n) if n else b""
+                with fake.lock:
+                    fake.requests.append((self.command, self.path))
+                    fail = fake.failures.pop(0) if fake.failures else None
+                    if fail == "drop":
+                        self.connection.close()
+                        return
+                    if fail:
+                        self._reply(fail, {"error": "injected"})
+                        return
+                    self._route(raw)
+
+            def _route(self, raw: bytes) -> None:
+                parts = self.path.strip("/").split("/")
+                if self.command == "GET" and parts == ["services"]:
+                    self._reply(200, fake.services)
+                elif self.command == "POST" and parts == ["incidents"]:
+                    body = json.loads(raw)
+                    if body["service_id"] not in [s["id"] for s in fake.services]:
+                        self._reply(400, {"error": "unknown service"})
+                        return
+                    iid = len(fake.incidents) + 1
+                    fake.incidents[iid] = {"id": iid, "status": "triggered", **body}
+                    self._reply(201, fake.incidents[iid])
+                elif self.command == "POST" and len(parts) == 3 and parts[0] == "incidents":
+                    inc = fake.incidents.get(int(parts[1]))
+                    if inc is None:
+                        self._reply(404, {"error": "not found"})
+                    elif inc["status"] == "resolved":
+                        self._reply(409, {"error": "incident already resolved"})
+                    elif parts[2] == "acknowledge":
+                        if inc["status"] != "triggered":
+                            self._reply(409, {"error": "incident already acknowledged"})
+                        else:
+                            inc["status"] = "acknowledged"
+                            self._reply(200, inc)
+                    elif inc["status"] == "triggered" and inc["severity"] != "SEV4":
+                        self._reply(409, {"error": "cannot resolve a triggered incident"})
+                    else:
+                        inc["status"] = "resolved"
+                        self._reply(200, inc)
+                else:
+                    self._reply(404, {"error": "not found"})
+
+            do_GET = do_POST = _handle
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def fail_next(self, *statuses: Any) -> None:
+        self.failures.extend(statuses)
+
+    def writes(self) -> list[tuple[str, str]]:
+        return [r for r in self.requests if r[0] == "POST"]
+
+    def close(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+@pytest.fixture
+def fake():
+    f = FakeTidepool()
+    yield f
+    f.close()
+
+
+@pytest.fixture
+def store(tmp_path):
+    s = Store(str(tmp_path / "ingest.sqlite"))
+    yield s
+    s.close()
+
+
+@pytest.fixture
+def make_ingest(fake, store):
+    servers = []
+
+    def build(default_service_id: int | None = None):
+        cfg = Config(fake.url, 0, ":memory:", default_service_id)
+        srv = make_server(cfg, store, TidepoolClient(fake.url, timeout=2))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        servers.append(srv)
+        return f"http://127.0.0.1:{srv.server_address[1]}"
+
+    yield build
+    for s in servers:
+        s.shutdown()
+        s.server_close()
+
+
+@pytest.fixture
+def ingest(make_ingest):
+    return make_ingest()
+
+
+def post(base: str, path: str, body: Any, raw: bool = False) -> tuple[int, Any]:
+    data = body if raw else json.dumps(body).encode()
+    req = urllib.request.Request(base + path, data=data, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+def alert(fp: str = "fp1", status: str = "firing", **labels: str) -> dict[str, Any]:
+    base = {"alertname": "HighLatency", "severity": "critical", "tidepool_service_id": "1"}
+    base.update(labels)
+    return {
+        "status": status,
+        "labels": base,
+        "annotations": {"summary": "Latency is high"},
+        "fingerprint": fp,
+        "startsAt": "2026-01-01T00:00:00Z",
+    }
+
+
+def payload(*alerts: dict[str, Any]) -> dict[str, Any]:
+    return {"version": "4", "alerts": list(alerts)}

@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from .config import Config
+from .handler import process_payload
+from .logging_ import log
+from .store import Store
+from .tidepool import TidepoolClient
+
+MAX_BODY = 1024 * 1024
+SOURCES = {"/webhooks/alertmanager": "alertmanager", "/webhooks/grafana": "grafana"}
+
+
+def make_server(config: Config, store: Store, client: TidepoolClient) -> ThreadingHTTPServer:
+    lock = threading.Lock()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            pass
+
+        def _send(self, status: int, payload: dict[str, Any]) -> None:
+            data = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            self._status = status
+
+        def _timed(self, fn: Any) -> None:
+            start = time.monotonic()
+            self._status = 500
+            try:
+                fn()
+            finally:
+                log("http.request", method=self.command, path=self.path, status=self._status,
+                    duration_ms=round((time.monotonic() - start) * 1000, 1))
+
+        def do_GET(self) -> None:
+            self._timed(self._get)
+
+        def do_POST(self) -> None:
+            self._timed(self._post)
+
+        def do_PUT(self) -> None:
+            self._timed(lambda: self._send(405, {"error": "method not allowed"}))
+
+        do_DELETE = do_PATCH = do_PUT
+
+        def _get(self) -> None:
+            if self.path == "/healthz":
+                ok = store.ping()
+                self._send(200 if ok else 503, {"status": "ok" if ok else "db unavailable"})
+            elif self.path in SOURCES:
+                self._send(405, {"error": "method not allowed"})
+            else:
+                self._send(404, {"error": "not found"})
+
+        def _post(self) -> None:
+            source = SOURCES.get(self.path)
+            if source is None:
+                self._send(405 if self.path == "/healthz" else 404, {"error": "not found"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0:
+                self._send(400, {"error": "invalid content length"})
+                return
+            if length > MAX_BODY:
+                self._send(413, {"error": "body too large"})
+                return
+            try:
+                body = json.loads(self.rfile.read(length))
+            except ValueError:
+                self._send(400, {"error": "body is not valid JSON"})
+                return
+            alerts = body.get("alerts") if isinstance(body, dict) else None
+            if not isinstance(alerts, list) or not all(isinstance(a, dict) for a in alerts):
+                self._send(400, {"error": "body must be an object with an alerts array"})
+                return
+            log("webhook.received", source=source, alerts=len(alerts))
+            processed, ignored, failures = process_payload(
+                source, body, store, client, lock, config.default_service_id
+            )
+            if failures:
+                self._send(502, {"error": "tidepool api unavailable", "processed": processed,
+                                 "ignored": ignored})
+            else:
+                self._send(200, {"processed": processed, "ignored": ignored})
+
+    server = ThreadingHTTPServer(("0.0.0.0", config.port), Handler)
+    server.daemon_threads = True
+    return server

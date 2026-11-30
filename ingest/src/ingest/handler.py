@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+import logging
+import threading
+from typing import Any
+
+from .logging_ import log
+from .mapping import map_severity, map_title, needs_services, resolve_service
+from .store import Store
+from .tidepool import AlreadyDone, ApiError, Permanent, Retryable, TidepoolClient
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def process_payload(
+    source: str,
+    body: dict[str, Any],
+    store: Store,
+    client: TidepoolClient,
+    lock: threading.Lock,
+    default_service_id: int | None = None,
+) -> tuple[int, int, int]:
+    """Returns (processed, ignored, retryable_failures)."""
+    processed = ignored = failures = 0
+    for alert in body["alerts"]:
+        with lock:
+            try:
+                outcome = _one(source, alert, store, client, default_service_id)
+            except Retryable as e:
+                log("api.error", logging.ERROR, op=e.op, status=e.status, error=e.detail,
+                    retryable=True)
+                failures += 1
+                continue
+            except ApiError as e:
+                log("api.error", logging.ERROR, op=e.op, status=e.status, error=e.detail,
+                    retryable=False)
+                outcome = False
+        if outcome:
+            processed += 1
+        else:
+            ignored += 1
+    return processed, ignored, failures
+
+
+def _ignore(reason: str, **fields: object) -> bool:
+    log("alert.ignored", reason=reason, **fields)
+    return False
+
+
+def _one(
+    source: str,
+    alert: dict[str, Any],
+    store: Store,
+    client: TidepoolClient,
+    default_service_id: int | None,
+) -> bool:
+    fp = alert.get("fingerprint")
+    fp = fp.strip() if isinstance(fp, str) else ""
+    if not fp:
+        return _ignore("no_fingerprint")
+    status = alert.get("status")
+    labels = _dict(alert.get("labels"))
+    annotations = _dict(alert.get("annotations"))
+    row = store.get(fp)
+
+    if status == "firing":
+        if row and row.state == "open":
+            return _ignore("duplicate", fingerprint=fp, incident_id=row.incident_id)
+        services = client.list_services() if needs_services(labels) else None
+        service_id = resolve_service(labels, services, default_service_id)
+        if service_id is None:
+            return _ignore("no_service", fingerprint=fp)
+        severity = map_severity(labels)
+        try:
+            incident_id = client.create_incident(
+                service_id, map_title(labels, annotations, fp), severity
+            )
+        except Permanent as e:
+            log("api.error", logging.ERROR, op=e.op, status=e.status, retryable=False)
+            return _ignore("api_rejected", fingerprint=fp, status=e.status)
+        store.record_open(fp, incident_id, service_id, source)
+        log("incident.opened", fingerprint=fp, incident_id=incident_id,
+            service_id=service_id, severity=severity)
+        return True
+
+    if status == "resolved":
+        if row is None or row.state != "open":
+            return _ignore("unknown_fingerprint", fingerprint=fp)
+        try:
+            for step in (client.acknowledge, client.resolve):
+                try:
+                    step(row.incident_id)
+                except AlreadyDone:
+                    pass
+        except Permanent as e:
+            if e.status != 404:
+                raise
+            log("incident.missing", logging.WARNING, fingerprint=fp, incident_id=row.incident_id)
+        store.mark_resolved(fp)
+        log("incident.resolved", fingerprint=fp, incident_id=row.incident_id)
+        return True
+
+    return _ignore("bad_status", fingerprint=fp, status=status)
