@@ -4,7 +4,7 @@ import { zValidator } from '@hono/zod-validator';
 import type { Db, IncidentRow } from '../db.js';
 import { currentOnCall } from '../domain/oncall.js';
 import { nextStatus, type TransitionAction } from '../domain/transitions.js';
-import { severitySchema, statusSchema } from '../domain/types.js';
+import { severityRank, severitySchema, statusSchema } from '../domain/types.js';
 import { currentServiceOnCall } from '../domain/service-oncall.js';
 import { loadServiceRotation } from '../service-rotations.js';
 import { loadRotation } from './oncall.js';
@@ -109,10 +109,10 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const { id, recorded } = db.transaction(() => {
       const info = db
         .prepare(
-          `INSERT INTO incidents (service_id, title, severity, status, created_at, assignee)
-           VALUES (?, ?, ?, 'triggered', ?, ?)`,
+          `INSERT INTO incidents (service_id, title, severity, severity_rank, status, created_at, assignee)
+           VALUES (?, ?, ?, ?, 'triggered', ?, ?)`,
         )
-        .run(service_id, title, stored, at.toISOString(), assigned);
+        .run(service_id, title, stored, severityRank(stored), at.toISOString(), assigned);
       const newId = Number(info.lastInsertRowid);
       if (window) {
         addTimelineEntry(
@@ -181,9 +181,13 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const existing = parsed.success ? find(parsed.data.id) : undefined;
     if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     const body = c.req.valid('json');
-    db.prepare('UPDATE incidents SET title = ?, severity = ?, assignee = ? WHERE id = ?').run(
+    const severity = body.severity ?? existing.severity;
+    db.prepare(
+      'UPDATE incidents SET title = ?, severity = ?, severity_rank = ?, assignee = ? WHERE id = ?',
+    ).run(
       body.title ?? existing.title,
-      body.severity ?? existing.severity,
+      severity,
+      severityRank(severity),
       body.assignee === undefined ? existing.assignee : body.assignee,
       existing.id,
     );
