@@ -4,6 +4,7 @@ import { openDb } from './db.js';
 import { startEscalationWorker } from './escalation-worker.js';
 import { startBudgetAlertWorker } from './budget-alert-worker.js';
 import { startMaintenanceWorker } from './maintenance-worker.js';
+import { startWebhookWorker } from './webhook-worker.js';
 import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
 import { nonNegativeInt, positiveInt, positiveNumber } from './rate-limit.js';
 
@@ -47,11 +48,27 @@ console.log(
     : 'maintenance worker disabled',
 );
 
+const webhookTickMs = nonNegativeInt(process.env.WEBHOOK_TICK_MS, 5000);
+const webhookWorker =
+  webhookTickMs > 0
+    ? startWebhookWorker(db, {
+        intervalMs: webhookTickMs,
+        timeoutMs: positiveInt(process.env.WEBHOOK_TIMEOUT_MS, 10000),
+        maxAttempts: positiveInt(process.env.WEBHOOK_MAX_ATTEMPTS, 6),
+      })
+    : undefined;
+console.log(
+  webhookWorker
+    ? `webhook worker started (interval ${webhookTickMs}ms)`
+    : 'webhook worker disabled',
+);
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     worker?.stop();
     budgetWorker?.stop();
     maintenanceWorker?.stop();
+    webhookWorker?.stop();
     process.exit(0);
   });
 }
