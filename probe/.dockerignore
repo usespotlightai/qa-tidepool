@@ -1,0 +1,5 @@
+.git
+*.md
+probe
+probe.json
+*.test
