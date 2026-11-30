@@ -194,6 +194,89 @@ describe('POST /webhooks/:id/deliveries/:deliveryId/redeliver', () => {
     });
   }
 
+  const redeliver = (d: number) => call('POST', `/webhooks/${sub}/deliveries/${d}/redeliver`);
+  const setPending = (d: number, nextAt: string, updatedAt = T0, attempts = 1): void => {
+    db.prepare(
+      "UPDATE webhook_deliveries SET status = 'pending', attempt_count = ?, next_attempt_at = ?, updated_at = ? WHERE id = ?",
+    ).run(attempts, nextAt, updatedAt, d);
+  };
+  const RETRY = '2026-06-01T14:00:00.000Z';
+
+  it('takes over a pending delivery: same id, one row, due now, history kept, 200', async () => {
+    const e = addEvent('incident.created');
+    const d = addDelivery(e, sub);
+    addAttempt(d, 1, false);
+    setPending(d, RETRY);
+    const res = await redeliver(d);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Item;
+    expect(body).toMatchObject({
+      id: d,
+      status: 'pending',
+      attempt_count: 1,
+      next_attempt_at: now.toISOString(),
+      updated_at: now.toISOString(),
+    });
+    expect(body.attempts).toHaveLength(1);
+    expect(count()).toBe(1);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM webhook_attempts').get()).toEqual({ n: 1 });
+    expect(console.log).toHaveBeenCalledWith(
+      JSON.stringify({ event: 'webhook.redelivered', id: d, source_delivery_id: d, subscription_id: sub, taken_over: true }),
+    );
+  });
+
+  it('takes over a pending sibling when the named delivery is failed', async () => {
+    const e = addEvent('incident.created');
+    const failed = addDelivery(e, sub, 'failed');
+    const pending = addDelivery(e, sub);
+    setPending(pending, RETRY);
+    const res = await redeliver(failed);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Item).id).toBe(pending);
+    expect(count()).toBe(2);
+  });
+
+  it('takes over the oldest of several pending deliveries', async () => {
+    const e = addEvent('incident.created');
+    const a = addDelivery(e, sub);
+    const b = addDelivery(e, sub);
+    setPending(a, RETRY);
+    setPending(b, RETRY);
+    const res = await redeliver(b);
+    expect(((await res.json()) as Item).id).toBe(a);
+    expect(db.prepare('SELECT next_attempt_at FROM webhook_deliveries WHERE id = ?').get(b)).toEqual({ next_attempt_at: RETRY });
+  });
+
+  it('ignores pending deliveries of another event or subscription', async () => {
+    const e = addEvent('incident.created');
+    const failed = addDelivery(e, sub, 'failed');
+    setPending(addDelivery(addEvent('incident.created'), sub), RETRY);
+    setPending(addDelivery(e, other), RETRY);
+    const res = await redeliver(failed);
+    expect(res.status).toBe(201);
+    expect(count()).toBe(4);
+  });
+
+  it('leaves an in-flight (leased) pending delivery untouched and returns 200', async () => {
+    const d = addDelivery(addEvent('incident.created'), sub);
+    const lease = new Date(now.getTime() + 15_000).toISOString();
+    setPending(d, lease, now.toISOString(), 0);
+    const res = await redeliver(d);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Item).next_attempt_at).toBe(lease);
+    expect(db.prepare('SELECT updated_at FROM webhook_deliveries WHERE id = ?').get(d)).toEqual({ updated_at: now.toISOString() });
+    expect(count()).toBe(1);
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('"in_flight":true'));
+  });
+
+  it('409s for a paused subscription even when a delivery is pending', async () => {
+    const d = addDelivery(addEvent('incident.created'), sub);
+    setPending(d, RETRY);
+    db.prepare('UPDATE webhook_subscriptions SET paused = 1 WHERE id = ?').run(sub);
+    expect((await redeliver(d)).status).toBe(409);
+    expect(db.prepare('SELECT next_attempt_at FROM webhook_deliveries WHERE id = ?').get(d)).toEqual({ next_attempt_at: RETRY });
+  });
+
   it('409s when the subscription is paused and creates nothing', async () => {
     const d = addDelivery(addEvent('incident.created'), sub, 'failed');
     db.prepare('UPDATE webhook_subscriptions SET paused = 1 WHERE id = ?').run(sub);
