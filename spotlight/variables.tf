@@ -1,6 +1,12 @@
-variable "runner_pool_my-mac-pool_token" {
-  description = "The token the runner pool my-mac-pool claims with; left null, Spotlight issues one when it creates the pool"
+variable "runner_pool_dev-host_token" {
+  description = "The token the runner pool dev-host claims with; left null, Spotlight issues one when it creates the pool"
   type        = string
   sensitive   = true
   default     = null
+}
+
+variable "spotlight_review_hook_url" {
+  description = "HTTPS endpoint that is asked before a pull request that changes spotlight/** opens; leave empty to create no hook"
+  type        = string
+  default     = ""
 }
