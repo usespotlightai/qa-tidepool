@@ -4,7 +4,7 @@ A small incident and on-call tracker for engineering teams.
 
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo`, `maintenance list|create|cancel` and `incidents list|show|ack|resolve|note`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo`, `status`, `maintenance list|create|cancel` and `incidents list|show|ack|resolve|note`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -137,7 +137,7 @@ npx tidepool incidents note 1 --author ann "rolling back the deploy"
 npx tidepool incidents resolve 1            # done
 ```
 
-`npx tidepool oncall <service>` tells you who to page. `npx tidepool slo` shows error budgets and burn rates.
+`npx tidepool oncall <service>` tells you who to page. `npx tidepool slo` shows error budgets and burn rates. `npx tidepool status` shows public service status and uptime.
 
 Build and run it from the repo root:
 
@@ -191,6 +191,23 @@ search   99.900%  99.500%       over by 23m 28s  20.00x   n/a      ALERT
 ```
 
 With a service name or id it prints a detail view: target, window, availability, budget used/total/remaining (or `over budget by ...`), burn rates and the open alert, if any. `n/a` means the burn rate is undefined (a 100% target). `--json` prints the API object (or array). Exit codes: `0` ok, `1` unknown or ambiguous service (the known names are listed) or API error, `2` too many arguments or an unknown option.
+
+### tidepool status
+
+Show the public status and 90-day uptime of all services, or one.
+
+```
+tidepool status [service] [--json]
+```
+
+```
+$ tidepool status
+SERVICE  STATUS       MAINTENANCE                             UPTIME 90D
+Billing  operational                                          99.500%
+mail     maintenance  Migration (until 2026-01-06 04:00:00Z)  99.990%
+```
+
+Status is `operational`, `degraded`, `outage` or `maintenance`. The uptime is the plain average of the daily values (today's partial day counts as one day); `n/a` means the API has no uptime days for the service. With a service name or id it prints a detail view that also shows the active and next scheduled maintenance. `--json` prints `{status, uptime}` as the API returned them (the full responses, even with a service argument). Times are UTC. Exit codes: `0` whenever the calls succeed, whatever the status (so an outage does not fail scripts), `1` unknown or ambiguous service (the known names are listed) or API error, `2` too many arguments or an unknown option.
 
 ### tidepool maintenance
 
