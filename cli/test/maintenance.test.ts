@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+import { maintenanceCommand } from '../src/commands/maintenance.js';
+import { main } from '../src/main.js';
+
+const services = [
+  { id: 1, name: 'Billing', owner_team: 't', priority: 1, escalation_timeout_minutes: 5 },
+  { id: 2, name: 'search', owner_team: 't', priority: 1, escalation_timeout_minutes: 5 },
+];
+const win = {
+  id: 7,
+  service_id: 1,
+  title: 'DB upgrade',
+  description: 'minor',
+  starts_at: '2026-01-07T02:00:00.000Z',
+  ends_at: '2026-01-07T03:00:00.000Z',
+  canceled_at: null,
+  created_at: '2026-01-06T00:00:00.000Z',
+  updated_at: '2026-01-06T00:00:00.000Z',
+  state: 'scheduled',
+};
+
+function setup(opts: { windows?: unknown[]; reply?: () => Response } = {}) {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
+  const f = (async (url: string, init?: RequestInit) => {
+    const path = url.replace('http://api', '');
+    calls.push({
+      method: init?.method ?? 'GET',
+      path,
+      ...(init?.body ? { body: JSON.parse(init.body as string) } : {}),
+    });
+    if (path === '/services') return new Response(JSON.stringify(services));
+    if (init?.method === 'POST') return opts.reply ? opts.reply() : new Response(JSON.stringify(win));
+    return new Response(JSON.stringify(opts.windows ?? [win]));
+  }) as unknown as typeof fetch;
+  let out = '';
+  let err = '';
+  const run = async (...argv: string[]) => {
+    const code = await main([...argv, '--url', 'http://api'], {}, {
+      commands: [maintenanceCommand],
+      fetch: f,
+      out: (s) => (out += s),
+      err: (s) => (err += s),
+    });
+    return { code, out, err };
+  };
+  return { run, calls };
+}
+const fail = (status: number, error: string) => () => new Response(JSON.stringify({ error }), { status });
+const goodCreate = ['maintenance', 'create', 'billing', '--title', 'DB upgrade', '--start', '2026-01-07T04:00:00+02:00', '--end', '2026-01-07T03:00:00Z'];
+
+describe('tidepool maintenance list', () => {
+  it('prints a table of all windows', async () => {
+    const { run, calls } = setup();
+    expect(await run('maintenance', 'list')).toEqual({
+      code: 0,
+      out:
+        'ID  SERVICE  TITLE       START                 END                   STATE\n' +
+        '7   Billing  DB upgrade  2026-01-07 02:00:00Z  2026-01-07 03:00:00Z  scheduled\n',
+      err: '',
+    });
+    expect(calls.map((c) => c.path)).toEqual(['/maintenance', '/services']);
+  });
+
+  it('filters by service and state', async () => {
+    const { run, calls } = setup();
+    await run('maintenance', 'list', 'billing', '--state', 'active');
+    expect(calls.map((c) => c.path)).toEqual(['/services', '/maintenance?service_id=1&state=active']);
+  });
+
+  it('prints a message when empty and the array with --json', async () => {
+    expect((await setup({ windows: [] }).run('maintenance', 'list')).out).toBe('no maintenance windows\n');
+    expect(JSON.parse((await setup().run('maintenance', 'list', '--json')).out)).toEqual([win]);
+  });
+
+  it.each([
+    [['maintenance', 'list', '--state', 'nope']],
+    [['maintenance', 'list', '--bogus']],
+    [['maintenance', 'list', 'a', 'b']],
+    [['maintenance', 'list', 'nope']],
+    [['maintenance', 'list', '--title', 'x']],
+    [['maintenance', 'wat']],
+  ])('usage error %j exits 2', async (argv) => {
+    const r = await setup().run(...argv);
+    expect(r.code).toBe(2);
+    expect(r.out).toBe('');
+  });
+});
+
+describe('tidepool maintenance create', () => {
+  it('posts normalised UTC times and prints the window', async () => {
+    const { run, calls } = setup();
+    const r = await run(...goodCreate, '--description', 'minor');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Title        DB upgrade\n');
+    expect(r.out).toContain('Start        2026-01-07 02:00:00Z\n');
+    expect(calls[1]).toEqual({
+      method: 'POST',
+      path: '/services/1/maintenance',
+      body: { title: 'DB upgrade', starts_at: '2026-01-07T02:00:00.000Z', ends_at: '2026-01-07T03:00:00.000Z', description: 'minor' },
+    });
+  });
+
+  it('--json prints the window', async () => {
+    expect(JSON.parse((await setup().run(...goodCreate, '--json')).out)).toEqual(win);
+  });
+
+  it.each([
+    ['missing title', ['maintenance', 'create', 'billing', '--start', '2026-01-07T02:00Z', '--end', '2026-01-07T03:00Z']],
+    ['missing start', ['maintenance', 'create', 'billing', '--title', 't', '--end', '2026-01-07T03:00Z']],
+    ['missing end', ['maintenance', 'create', 'billing', '--title', 't', '--start', '2026-01-07T03:00Z']],
+    ['date only', ['maintenance', 'create', 'billing', '--title', 't', '--start', '2026-01-07', '--end', '2026-01-08T00:00Z']],
+    ['free text', ['maintenance', 'create', 'billing', '--title', 't', '--start', 'tomorrow', '--end', '2026-01-08T00:00Z']],
+    ['no timezone', ['maintenance', 'create', 'billing', '--title', 't', '--start', '2026-01-07T02:00:00', '--end', '2026-01-08T00:00Z']],
+    ['end before start', ['maintenance', 'create', 'billing', '--title', 't', '--start', '2026-01-07T03:00Z', '--end', '2026-01-07T02:00Z']],
+    ['no service', ['maintenance', 'create', '--title', 't', '--start', '2026-01-07T02:00Z', '--end', '2026-01-07T03:00Z']],
+    ['unknown option', [...goodCreate, '--bogus']],
+  ])('%s exits 2 without calling the API', async (_n, argv) => {
+    const { run, calls } = setup();
+    const r = await run(...argv);
+    expect(r.code).toBe(2);
+    expect(calls).toEqual([]);
+  });
+
+  it('unknown service exits 2', async () => {
+    const r = await setup().run('maintenance', 'create', 'nope', '--title', 't', '--start', '2026-01-07T02:00Z', '--end', '2026-01-07T03:00Z');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('unknown service "nope"');
+  });
+
+  it.each([
+    [409, 'maintenance window overlaps window 3'],
+    [400, 'starts_at must not be in the past'],
+    [404, 'service 1 not found'],
+  ])('surfaces API %i', async (status, msg) => {
+    const r = await setup({ reply: fail(status, msg) }).run(...goodCreate);
+    expect(r).toEqual({ code: 1, out: '', err: `error: ${msg}\n` });
+  });
+});
+
+describe('tidepool maintenance cancel', () => {
+  it('cancels and prints a confirmation', async () => {
+    const { run, calls } = setup();
+    expect(await run('maintenance', 'cancel', '7')).toEqual({ code: 0, out: 'canceled maintenance window 7: DB upgrade\n', err: '' });
+    expect(calls).toEqual([{ method: 'POST', path: '/maintenance/7/cancel' }]);
+  });
+
+  it('--json prints the window', async () => {
+    expect(JSON.parse((await setup().run('maintenance', 'cancel', '7', '--json')).out)).toEqual(win);
+  });
+
+  it.each([['abc'], ['0'], ['1.5'], ['-1']])('rejects id %s with exit 2', async (id) => {
+    const { run, calls } = setup();
+    expect((await run('maintenance', 'cancel', id)).code).toBe(2);
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects a missing id and extra arguments', async () => {
+    expect((await setup().run('maintenance', 'cancel')).code).toBe(2);
+    expect((await setup().run('maintenance', 'cancel', '1', '2')).code).toBe(2);
+  });
+
+  it.each([
+    [404, 'maintenance window 9 not found'],
+    [409, 'maintenance window 7 is canceled and cannot be canceled'],
+  ])('surfaces API %i', async (status, msg) => {
+    const r = await setup({ reply: fail(status, msg) }).run('maintenance', 'cancel', '7');
+    expect(r).toEqual({ code: 1, out: '', err: `error: ${msg}\n` });
+  });
+});
+
+describe('tidepool maintenance', () => {
+  it('prints usage with no subcommand', async () => {
+    const r = await setup().run('maintenance');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('tidepool maintenance cancel <id>');
+  });
+});

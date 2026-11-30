@@ -106,3 +106,18 @@ export interface ActionItem {
   updated_at: string;
   completed_at: string | null;
 }
+
+export type MaintenanceState = 'scheduled' | 'active' | 'completed' | 'canceled';
+
+export interface MaintenanceWindow {
+  id: number;
+  service_id: number;
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at: string;
+  canceled_at: string | null;
+  created_at: string;
+  updated_at: string;
+  state: MaintenanceState;
+}

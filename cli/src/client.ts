@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { ActionItem, Escalation, Incident, IncidentStatus, Postmortem, Service, ServiceOnCall, Severity, SloReport, TimelineEntry } from './types.js';
+import type { ActionItem, Escalation, Incident, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, Service, ServiceOnCall, Severity, SloReport, TimelineEntry } from './types.js';
 
 export { ApiError };
 
@@ -8,6 +8,18 @@ export interface IncidentFilters {
   status?: IncidentStatus | '';
   severity?: Severity | '';
   owner?: string;
+}
+
+export interface MaintenanceFilters {
+  service_id?: number;
+  state?: MaintenanceState;
+}
+
+export interface MaintenanceInput {
+  title: string;
+  starts_at: string;
+  ends_at: string;
+  description?: string;
 }
 
 export interface NoteInput {
@@ -29,6 +41,9 @@ export interface Client {
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
   getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
   listActionItems(postmortemId: number): Promise<ActionItem[]>;
+  listMaintenance(filters?: MaintenanceFilters): Promise<MaintenanceWindow[]>;
+  createMaintenance(serviceId: number, input: MaintenanceInput): Promise<MaintenanceWindow>;
+  cancelMaintenance(id: number): Promise<MaintenanceWindow>;
 }
 
 export interface ClientOptions {
@@ -86,6 +101,21 @@ export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
     getIncidentPostmortem: (id) => request<Postmortem>(`/incidents/${id}/postmortem`),
     listActionItems: (id) => request<ActionItem[]>(`/postmortems/${id}/action-items`),
+    listMaintenance: (filters = {}) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined) params.set(key, String(value));
+      }
+      const qs = params.toString();
+      return request<MaintenanceWindow[]>(qs ? `/maintenance?${qs}` : '/maintenance');
+    },
+    createMaintenance: (serviceId, input) =>
+      request<MaintenanceWindow>(`/services/${serviceId}/maintenance`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
+    cancelMaintenance: (id) => request<MaintenanceWindow>(`/maintenance/${id}/cancel`, { method: 'POST' }),
     addNote: (id, input) =>
       request<TimelineEntry>(`/incidents/${id}/timeline`, {
         method: 'POST',

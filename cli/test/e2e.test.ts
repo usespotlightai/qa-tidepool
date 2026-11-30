@@ -192,4 +192,16 @@ describe('e2e against the real app', () => {
     expect(one.out).toMatch(/\nAlert         (none|OPEN since .*)\n$/);
     expect((await run('slo', 'nope')).code).toBe(1);
   });
+
+  it('creates, lists and cancels a maintenance window', async () => {
+    const created = await run('maintenance', 'create', 'billing', '--title', 'DB upgrade', '--start', '2026-01-07T02:00:00Z', '--end', '2026-01-07T03:00:00Z');
+    expect(created.code).toBe(0);
+    const listed = await run('maintenance', 'list', 'billing');
+    expect(listed.code).toBe(0);
+    expect(listed.out).toMatch(/\n1 +Billing +DB upgrade .* scheduled\n$/);
+    expect(await run('maintenance', 'cancel', '1')).toEqual({ code: 0, out: 'canceled maintenance window 1: DB upgrade\n', err: '' });
+    const again = await run('maintenance', 'cancel', '1');
+    expect(again.code).toBe(1);
+    expect(again.err).toContain('cannot be canceled');
+  });
 });
