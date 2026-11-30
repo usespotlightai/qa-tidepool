@@ -41,6 +41,13 @@ export interface WebhookInput {
   secret?: string;
 }
 
+export interface ReportFilters {
+  from: string;
+  to: string;
+  team?: string;
+  service_id?: number;
+}
+
 export interface NoteInput {
   body: string;
   author?: string;
@@ -71,6 +78,8 @@ export interface Client {
   resumeWebhook(id: number): Promise<WebhookSubscription>;
   listWebhookDeliveries(id: number, filters?: WebhookDeliveryFilters): Promise<WebhookDelivery[]>;
   redeliverWebhook(id: number, deliveryId: number): Promise<WebhookDelivery>;
+  /** The incidents CSV exactly as the API sent it (a leading BOM is kept). */
+  exportIncidentsCsv(filters: ReportFilters): Promise<string>;
 }
 
 export interface ClientOptions {
@@ -100,7 +109,7 @@ async function errorMessage(res: Response): Promise<string> {
 }
 
 export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client {
-  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  async function send(path: string, init?: RequestInit): Promise<Response> {
     let res: Response;
     try {
       res = await doFetch(`${baseUrl}${path}`, init);
@@ -110,6 +119,11 @@ export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client
       throw new ApiError(0, `cannot reach ${baseUrl}: ${cause}`);
     }
     if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+    return res;
+  }
+
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await send(path, init);
     try {
       return (await res.json()) as T;
     } catch {
@@ -117,7 +131,19 @@ export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client
     }
   }
 
+  async function requestText(path: string): Promise<string> {
+    const res = await send(path);
+    // res.text() would strip a leading BOM; keep the body byte for byte.
+    return new TextDecoder('utf-8', { ignoreBOM: true }).decode(await res.arrayBuffer());
+  }
+
   return {
+    exportIncidentsCsv: (filters) => {
+      const params = new URLSearchParams({ from: filters.from, to: filters.to });
+      if (filters.team !== undefined) params.set('team', filters.team);
+      if (filters.service_id !== undefined) params.set('service_id', String(filters.service_id));
+      return requestText(`/reports/incidents.csv?${params.toString()}`);
+    },
     listServices: () => request<Service[]>('/services'),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
     getSlo: () => request<SloReport[]>('/slo'),

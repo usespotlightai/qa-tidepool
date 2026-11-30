@@ -4,7 +4,7 @@ A small incident and on-call tracker for engineering teams.
 
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo`, `status`, `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) and `incidents list|show|ack|resolve|note`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo`, `status`, `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `export incidents` and `incidents list|show|ack|resolve|note`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -253,6 +253,16 @@ mail     maintenance  Migration (until 2026-01-06 04:00:00Z)  99.990%
 ```
 
 Status is `operational`, `degraded`, `outage` or `maintenance`. The uptime is the plain average of the daily values (today's partial day counts as one day); `n/a` means the API has no uptime days for the service. With a service name or id it prints a detail view that also shows the active and next scheduled maintenance. `--json` prints `{status, uptime}` as the API returned them (the full responses, even with a service argument). Times are UTC. Exit codes: `0` whenever the calls succeed, whatever the status (so an outage does not fail scripts), `1` unknown or ambiguous service (the known names are listed) or API error, `2` too many arguments or an unknown option.
+
+### tidepool export incidents
+
+Writes the incidents CSV (`GET /reports/incidents.csv`) to stdout exactly as the API sent it, so redirecting works. Errors and hints go to stderr.
+
+```
+tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>] > incidents.csv
+```
+
+`--from` and `--to` are required: `YYYY-MM-DD` (from is the start of that UTC day, to the end of it) or a full ISO-8601 date-time with a timezone. `--service` is the numeric service id. Exit codes: `0` success, `1` API error (for example a range over 366 days) or unreachable API, `2` missing or invalid flag, `--from` after `--to`, or an unknown subcommand.
 
 ### tidepool maintenance
 
