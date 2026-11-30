@@ -288,6 +288,20 @@ function applySchema(db: Db): void {
   db.exec(
     'CREATE INDEX IF NOT EXISTS idx_maintenance_service_starts ON maintenance_windows (service_id, starts_at)',
   );
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS webhook_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      url TEXT NOT NULL,
+      secret TEXT NOT NULL,
+      event_types TEXT NOT NULL,
+      service_id INTEGER REFERENCES services(id) ON DELETE CASCADE,
+      paused INTEGER NOT NULL DEFAULT 0,
+      description TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_webhook_subscriptions_service ON webhook_subscriptions (service_id)');
 }
 
 export function openDb(path: string): Db {

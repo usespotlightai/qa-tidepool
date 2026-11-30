@@ -49,6 +49,12 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /maintenance/:id`: get a maintenance window
 - `PATCH /maintenance/:id`: edit a window (scheduled: any field; active: title, description, ends_at; completed or canceled: 409)
 - `POST /maintenance/:id/cancel`: cancel a scheduled or active window (409 if already canceled or completed)
+- `POST /webhooks`: create a webhook subscription (`url`, `event_types`, optional `service_id`, `description`, `secret` of at least 16 characters; a secret is generated if omitted and returned only in this response)
+- `GET /webhooks`: list subscriptions (filters `service_id`, `paused`); the secret is never shown, only `secret_set`
+- `GET /webhooks/:id`: get a subscription
+- `PATCH /webhooks/:id`: edit `url`, `description`, `event_types`, `service_id`, `paused` or rotate `secret` (the new secret is returned once)
+- `DELETE /webhooks/:id`: delete a subscription (204)
+- `POST /webhooks/:id/pause`, `POST /webhooks/:id/resume`: pause or resume a subscription (idempotent)
 - `GET /services/:id/slo`: SLO report for a service over the last 30 days (availability, error budget, 1h and 6h burn rate, and `alert`: the open budget alert or `null`; 404 if the service is unknown)
 - `GET /slo`: the SLO report of every service, ordered by service id
 - `GET /services/:id/alerts`: the service's budget alerts, newest first, open and resolved (404 if the service is unknown)

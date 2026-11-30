@@ -14,6 +14,7 @@ import { servicesRoutes } from './routes/services.js';
 import { maintenanceRoutes } from './routes/maintenance.js';
 import { publicRoutes } from './routes/public.js';
 import { metricsRoutes } from './routes/metrics.js';
+import { webhooksRoutes } from './routes/webhooks.js';
 import { healthzRoutes } from './routes/healthz.js';
 import { rateLimit } from './rate-limit.js';
 import { version } from './version.js';
@@ -39,6 +40,7 @@ export function createApp(
   app.route('/public', publicRoutes(db, now));
   app.route('/metrics', metricsRoutes(db));
   app.route('/oncall', oncallRoutes(db, now));
+  app.route('/webhooks', webhooksRoutes(db, now));
   app.notFound((c) => c.json({ error: 'not found' }, 404));
   app.onError((err, c) => {
     if (err instanceof HTTPException) {
