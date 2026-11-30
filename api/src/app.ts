@@ -22,7 +22,7 @@ import { version } from './version.js';
 
 export function createApp(
   db: Db,
-  opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number }; sloBurnThreshold?: number; webhookFetch?: typeof fetch } = {},
+  opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number }; sloBurnThreshold?: number; webhookFetch?: typeof fetch; webhookTimeoutMs?: number } = {},
 ): Hono {
   const app = new Hono();
   const now = opts.now ?? (() => new Date());
@@ -42,7 +42,7 @@ export function createApp(
   app.route('/metrics', metricsRoutes(db));
   app.route('/oncall', oncallRoutes(db, now));
   app.route('/webhooks', webhooksRoutes(db, now, opts.webhookFetch ?? fetch));
-  app.route('/webhooks', webhookDeliveriesRoutes(db, now));
+  app.route('/webhooks', webhookDeliveriesRoutes(db, now, { timeoutMs: opts.webhookTimeoutMs }));
   app.notFound((c) => c.json({ error: 'not found' }, 404));
   app.onError((err, c) => {
     if (err instanceof HTTPException) {

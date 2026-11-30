@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import type { Db } from '../db.js';
 import { EVENT_TYPES } from '../webhook-subscriptions.js';
-import type { AttemptRow } from '../webhook-delivery.js';
+import { isLeased, type AttemptRow } from '../webhook-delivery.js';
 import type { DeliveryRow, EventRow } from '../webhook-events.js';
 
 const idSchema = z.coerce.number().int().positive();
@@ -53,7 +53,12 @@ function serialize(row: ListRow, attempts: AttemptRow[]) {
   };
 }
 
-export function webhookDeliveriesRoutes(db: Db, now: () => Date): Hono {
+export function webhookDeliveriesRoutes(
+  db: Db,
+  now: () => Date,
+  opts: { timeoutMs?: number } = {},
+): Hono {
+  const timeoutMs = opts.timeoutMs ?? 10_000;
   const app = new Hono();
 
   const subscription = (raw: string): { id: number; paused: number } | undefined => {
@@ -132,22 +137,46 @@ export function webhookDeliveriesRoutes(db: Db, now: () => Date): Hono {
     if (!old) return c.json(deliveryNotFound(c.req.param('deliveryId')), 404);
     if (sub.paused === 1) return c.json({ error: `webhook ${sub.id} is paused` }, 409);
     const ts = now().toISOString();
-    const info = db
-      .prepare(
-        `INSERT INTO webhook_deliveries (event_id, subscription_id, status, attempt_count, next_attempt_at, created_at, updated_at)
-         VALUES (?, ?, 'pending', 0, ?, ?, ?)`,
-      )
-      .run(old.event_id, sub.id, ts, ts, ts);
-    const row = findDelivery(sub.id, String(info.lastInsertRowid)) as ListRow;
+    // One transaction: pick the oldest pending delivery for this event+subscription and either take
+    // it over or insert a new row. A pending row that carries a worker lease is mid-send: re-arming it
+    // would let the next tick send it twice (and the send's result write would overwrite the change),
+    // so it is returned untouched; the running attempt already delivers the event.
+    const result = db.transaction(() => {
+      const pending = db
+        .prepare(
+          `SELECT d.id FROM webhook_deliveries d
+           WHERE d.event_id = ? AND d.subscription_id = ? AND d.status = 'pending'
+           ORDER BY d.id LIMIT 1`,
+        )
+        .get(old.event_id, sub.id) as { id: number } | undefined;
+      if (!pending) {
+        const info = db
+          .prepare(
+            `INSERT INTO webhook_deliveries (event_id, subscription_id, status, attempt_count, next_attempt_at, created_at, updated_at)
+             VALUES (?, ?, 'pending', 0, ?, ?, ?)`,
+          )
+          .run(old.event_id, sub.id, ts, ts, ts);
+        return { id: Number(info.lastInsertRowid), takenOver: false, inFlight: false };
+      }
+      const cur = findDelivery(sub.id, String(pending.id)) as ListRow;
+      if (isLeased(cur, timeoutMs)) return { id: cur.id, takenOver: true, inFlight: true };
+      db.prepare(
+        `UPDATE webhook_deliveries SET next_attempt_at = ?, updated_at = ? WHERE id = ? AND status = 'pending'`,
+      ).run(ts, ts, cur.id);
+      return { id: cur.id, takenOver: true, inFlight: false };
+    })();
+    const row = findDelivery(sub.id, String(result.id)) as ListRow;
     console.log(
       JSON.stringify({
         event: 'webhook.redelivered',
         id: row.id,
         source_delivery_id: old.id,
         subscription_id: sub.id,
+        taken_over: result.takenOver,
+        ...(result.inFlight ? { in_flight: true } : {}),
       }),
     );
-    return c.json(serialize(row, []), 201);
+    return c.json(serialize(row, attemptsFor([row.id]).get(row.id) ?? []), result.takenOver ? 200 : 201);
   });
 
   return app;

@@ -4,6 +4,7 @@ import { openDb, type Db } from '../src/db.js';
 import {
   backoffMs,
   deliverOne,
+  isLeased,
   sendDeliveryNow,
   signBody,
   type AttemptRow,
@@ -205,5 +206,20 @@ describe('sendDeliveryNow', () => {
     db.prepare('UPDATE webhook_subscriptions SET paused = 1 WHERE id = ?').run(subId);
     const res = await sendDeliveryNow(db, deliveryId, opts());
     expect(res?.delivery.status).toBe('succeeded');
+  });
+});
+
+describe('isLeased', () => {
+  const row = (status: DeliveryRow['status'], next: string | null, upd: string) => ({
+    status,
+    next_attempt_at: next,
+    updated_at: upd,
+  });
+  it('is true only for a pending row carrying a claim lease', () => {
+    const t = '2026-06-01T12:00:00.000Z';
+    expect(isLeased(row('pending', '2026-06-01T12:00:15.000Z', t), 10_000)).toBe(true);
+    expect(isLeased(row('pending', '2026-06-01T12:00:30.000Z', t), 10_000)).toBe(false);
+    expect(isLeased(row('pending', null, t), 10_000)).toBe(false);
+    expect(isLeased(row('failed', '2026-06-01T12:00:15.000Z', t), 10_000)).toBe(false);
   });
 });

@@ -18,7 +18,7 @@ const rateLimit = {
 
 const burnThreshold = positiveNumber(process.env.SLO_BURN_THRESHOLD, DEFAULT_BURN_THRESHOLD);
 
-serve({ fetch: createApp(db, { rateLimit, sloBurnThreshold: burnThreshold }).fetch, port }, (info) => {
+serve({ fetch: createApp(db, { rateLimit, sloBurnThreshold: burnThreshold, webhookTimeoutMs: positiveInt(process.env.WEBHOOK_TIMEOUT_MS, 10000) }).fetch, port }, (info) => {
   console.log(`tidepool api listening on :${info.port}`);
 });
 
