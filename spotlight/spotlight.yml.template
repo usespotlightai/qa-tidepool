@@ -13,6 +13,7 @@ permissions:
 
 env:
   SPOTLIGHT_URL: ${{ vars.SPOTLIGHT_URL }}
+  TF_VAR_spotlight_review_hook_url: ${{ vars.SPOTLIGHT_REVIEW_HOOK_URL }}
 
 jobs:
   plan:
@@ -44,7 +45,14 @@ jobs:
       - run: terraform fmt -check -recursive
       - run: terraform init -input=false
       - run: terraform validate
-      - run: terraform plan -input=false -lock=false
+      - run: terraform plan -input=false -lock=false -out=tfplan
+      - run: terraform show -json tfplan > plan.json
+      - name: Check for station regressions
+        run: >-
+          "$RUNNER_TEMP/spotlight" replay check
+          --pull-request ${{ github.event.pull_request.number }}
+          --commit ${{ github.event.pull_request.head.sha }}
+          plan.json
 
   apply:
     if: github.event_name == 'push'
