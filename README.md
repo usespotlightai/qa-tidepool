@@ -193,6 +193,10 @@ as `webhook_delivery_failed`, and worker failures as `webhook_worker_error`.
 
 A test ping (`POST /webhooks/:id/ping`) is signed and headed like any delivery, uses a fixed 10 s timeout (not `WEBHOOK_TIMEOUT_MS`) and is logged as `webhook.ping`. It adds no env vars.
 
+## Ingest service
+
+`ingest/` is a small Python service that turns Alertmanager and Grafana alert webhooks into incidents (open on firing, acknowledge and resolve on resolved). See [ingest/README.md](ingest/README.md) for configuration, run and test commands.
+
 ## CLI
 
 `tidepool` lets an on-call engineer work an incident from the terminal. It talks to the API over HTTP and has no runtime dependencies. Commands are documented one per section below.
