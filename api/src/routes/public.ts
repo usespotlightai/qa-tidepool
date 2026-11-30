@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import type { Db, MaintenanceRow } from '../db.js';
 import { activeWindowAt, maintenanceState } from '../domain/maintenance.js';
-import { dailyUptime, deriveServiceStatus } from '../domain/public-status.js';
+import { dailyUptime, deriveServiceStatus, isProbeDown } from '../domain/public-status.js';
 import { loadSloIncidents, type IncidentRow } from '../budget-alerts.js';
 import { loadMaintenanceWindows } from './maintenance.js';
 import { onInvalid } from './incidents.js';
+import { latestProbeResults } from './probes.js';
 import { listPublicUpdatesFor } from '../public-updates.js';
 
 const DAY_MS = 86_400_000;
@@ -21,7 +22,7 @@ const publicWindow = (w: MaintenanceRow | undefined) =>
 export function publicRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
-  // GET /status: derived per-service status. Three queries regardless of the number of services.
+  // GET /status: derived per-service status. Four queries regardless of the number of services.
   app.get('/status', (c) => {
     const at = now();
     const services = db.prepare('SELECT id, name FROM services ORDER BY id').all() as {
@@ -33,6 +34,12 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
       service_id: number;
       severity: string;
     }[];
+    // Latest per probe first, staleness after: an old failure behind a newer pass never counts.
+    const probeDownIds = new Set(
+      latestProbeResults(db)
+        .filter((r) => isProbeDown({ ok: r.ok === 1, checked_at: r.checked_at }, at))
+        .map((r) => r.service_id),
+    );
 
     const windowsBy = new Map<number, MaintenanceRow[]>();
     for (const w of windows) windowsBy.set(w.service_id, [...(windowsBy.get(w.service_id) ?? []), w]);
@@ -40,11 +47,18 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
     for (const i of open) severitiesBy.set(i.service_id, [...(severitiesBy.get(i.service_id) ?? []), i.severity]);
 
     const counts = { outage: 0, degraded: 0, maintenance: 0 };
+    let probeDown = 0;
     const body = services.map((s) => {
       const own = windowsBy.get(s.id) ?? [];
       const active = activeWindowAt(own, at);
       const next = own.find((w) => maintenanceState(w, at) === 'scheduled');
-      const status = deriveServiceStatus({ activeWindow: active, openSeverities: severitiesBy.get(s.id) ?? [] });
+      const down = probeDownIds.has(s.id);
+      if (down) probeDown++;
+      const status = deriveServiceStatus({
+        activeWindow: active,
+        openSeverities: severitiesBy.get(s.id) ?? [],
+        probeDown: down,
+      });
       if (status !== 'operational') counts[status]++;
       return {
         id: s.id,
@@ -54,7 +68,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
         next_maintenance: publicWindow(next),
       };
     });
-    console.log(JSON.stringify({ event: 'public.status', services: body.length, ...counts }));
+    console.log(JSON.stringify({ event: 'public.status', services: body.length, ...counts, probe_down: probeDown }));
     return c.json({ generated_at: at.toISOString(), services: body });
   });
 
