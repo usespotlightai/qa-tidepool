@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { ActionItem, Escalation, Incident, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry, WebhookCreated, WebhookEventType, WebhookSubscription } from './types.js';
+import type { ActionItem, Escalation, Incident, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -25,6 +25,12 @@ export interface MaintenanceInput {
 export interface WebhookFilters {
   service_id?: number;
   paused?: boolean;
+}
+
+export interface WebhookDeliveryFilters {
+  status?: DeliveryStatus;
+  event_type?: string;
+  limit?: number;
 }
 
 export interface WebhookInput {
@@ -63,6 +69,8 @@ export interface Client {
   createWebhook(input: WebhookInput): Promise<WebhookCreated>;
   pauseWebhook(id: number): Promise<WebhookSubscription>;
   resumeWebhook(id: number): Promise<WebhookSubscription>;
+  listWebhookDeliveries(id: number, filters?: WebhookDeliveryFilters): Promise<WebhookDelivery[]>;
+  redeliverWebhook(id: number, deliveryId: number): Promise<WebhookDelivery>;
 }
 
 export interface ClientOptions {
@@ -162,6 +170,16 @@ export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client
       }),
     pauseWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/pause`, { method: 'POST' }),
     resumeWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/resume`, { method: 'POST' }),
+    listWebhookDeliveries: (id, filters = {}) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined) params.set(key, String(value));
+      }
+      const qs = params.toString();
+      return request<WebhookDelivery[]>(qs ? `/webhooks/${id}/deliveries?${qs}` : `/webhooks/${id}/deliveries`);
+    },
+    redeliverWebhook: (id, deliveryId) =>
+      request<WebhookDelivery>(`/webhooks/${id}/deliveries/${deliveryId}/redeliver`, { method: 'POST' }),
     addNote: (id, input) =>
       request<TimelineEntry>(`/incidents/${id}/timeline`, {
         method: 'POST',
