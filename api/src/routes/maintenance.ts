@@ -7,6 +7,7 @@ import { maintenanceState, windowsOverlap, type MaintenanceState } from '../doma
 const COLUMNS =
   'id, service_id, title, description, starts_at, ends_at, canceled_at, created_at, updated_at';
 const MAX_MS = 30 * 24 * 3_600_000;
+const START_GRACE_MS = 60_000;
 const STATES = ['scheduled', 'active', 'completed', 'canceled'] as const;
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
@@ -80,8 +81,8 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       | undefined;
   const serviceExists = (id: number): boolean =>
     db.prepare('SELECT 1 FROM services WHERE id = ?').get(id) !== undefined;
-  const log = (event: string, row: MaintenanceRow) =>
-    console.log(JSON.stringify({ event, id: row.id, service_id: row.service_id }));
+  const log = (event: string, row: MaintenanceRow, extra: object = {}) =>
+    console.log(JSON.stringify({ event, id: row.id, service_id: row.service_id, ...extra }));
 
   const invalid = (message: string, path: string) => ({
     error: 'invalid request',
@@ -121,7 +122,11 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     const ends_at = canon(body.ends_at);
     const bad = checkTimes(starts_at, ends_at);
     if (bad) return c.json(bad, 400);
-    if (Date.parse(starts_at) < at.getTime()) {
+    const startOffset = at.getTime() - Date.parse(starts_at);
+    if (startOffset > START_GRACE_MS) {
+      console.log(
+        JSON.stringify({ event: 'maintenance.start_rejected', service_id: sid, start_offset_ms: startOffset }),
+      );
       return c.json(invalid('starts_at must not be in the past', 'starts_at'), 400);
     }
     const clash = overlapping(sid, starts_at, ends_at);
@@ -133,7 +138,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       )
       .run(sid, body.title, body.description, starts_at, ends_at, ts, ts);
     const row = find(Number(info.lastInsertRowid)) as MaintenanceRow;
-    log('maintenance.created', row);
+    log('maintenance.created', row, startOffset > 0 ? { start_offset_ms: startOffset } : {});
     return c.json(toApi(row, at), 201);
   });
 
@@ -175,7 +180,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     const ends_at = body.ends_at !== undefined ? canon(body.ends_at) : row.ends_at;
     const bad = checkTimes(starts_at, ends_at);
     if (bad) return c.json(bad, 400);
-    if (state === 'scheduled' && body.starts_at !== undefined && Date.parse(starts_at) < at.getTime()) {
+    if (state === 'scheduled' && body.starts_at !== undefined && at.getTime() - Date.parse(starts_at) > START_GRACE_MS) {
       return c.json(invalid('starts_at must not be in the past', 'starts_at'), 400);
     }
     if (state === 'active' && body.ends_at !== undefined && Date.parse(ends_at) <= at.getTime()) {
