@@ -161,6 +161,22 @@ export interface PublicService {
   next_maintenance: PublicMaintenanceWindow | null;
 }
 
+export interface PublicUptimeDay {
+  date: string;
+  uptime_percent: number;
+}
+
+export interface PublicServiceUptime {
+  id: number;
+  name: string;
+  days: PublicUptimeDay[];
+}
+
+export interface PublicUptime {
+  days: number;
+  services: PublicServiceUptime[];
+}
+
 export interface PublicStatus {
   generated_at: string;
   services: PublicService[];

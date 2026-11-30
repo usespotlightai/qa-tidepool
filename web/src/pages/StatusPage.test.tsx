@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { PublicIncident, PublicService, ServiceStatus } from '../api/types';
-import { makeFakeClient, makePublicIncident, makePublicService, renderWithProviders } from '../test-utils';
+import { makeFakeClient, makePublicIncident, makePublicService, makeUptime, renderWithProviders } from '../test-utils';
 import { StatusPage } from './StatusPage';
 
 function renderPage(services: PublicService[] | Promise<never>, incidents: PublicIncident[] | Promise<never> = []) {
@@ -9,9 +9,10 @@ function renderPage(services: PublicService[] | Promise<never>, incidents: Publi
     Array.isArray(services) ? Promise.resolve({ generated_at: '2026-11-30T10:00:00.000Z', services }) : services,
   );
   const getPublicIncidents = vi.fn().mockImplementation(() => (Array.isArray(incidents) ? Promise.resolve(incidents) : incidents));
-  const client = makeFakeClient({ getPublicStatus, getPublicIncidents });
+  const getPublicUptime = vi.fn().mockResolvedValue({ days: 90, services: [] });
+  const client = makeFakeClient({ getPublicStatus, getPublicIncidents, getPublicUptime });
   renderWithProviders(<StatusPage />, { client, route: '/status' });
-  return { client, getPublicStatus, getPublicIncidents };
+  return { client, getPublicStatus, getPublicIncidents, getPublicUptime };
 }
 
 const svc = (id: number, status: ServiceStatus) => makePublicService({ id, name: `svc-${id}`, status });
@@ -71,7 +72,7 @@ describe('StatusPage', () => {
     expect(document.body.textContent).not.toContain('2026-11-30T10:00');
     expect(getPublicStatus).toHaveBeenCalledTimes(1);
     for (const [name, fn] of Object.entries(client)) {
-      if (name !== 'getPublicStatus' && name !== 'getPublicIncidents') expect(fn).not.toHaveBeenCalled();
+      if (name !== 'getPublicStatus' && name !== 'getPublicIncidents' && name !== 'getPublicUptime') expect(fn).not.toHaveBeenCalled();
     }
   });
 
@@ -136,6 +137,64 @@ describe('StatusPage', () => {
       const text = document.body.textContent ?? '';
       expect(text).not.toMatch(/SEV1|bob-secret|own@secret\.io/);
       expect(text).not.toMatch(/severity|assignee|owner/i);
+    });
+  });
+
+  describe('uptime section', () => {
+    function renderWithUptime(uptime: Promise<unknown> | unknown, services = [svc(1, 'operational'), svc(2, 'degraded')]) {
+      const getPublicStatus = vi.fn().mockResolvedValue({ generated_at: '2026-11-30T10:00:00.000Z', services });
+      const getPublicUptime = vi.fn().mockImplementation(() => (uptime instanceof Promise ? uptime : Promise.resolve(uptime)));
+      renderWithProviders(<StatusPage />, { client: makeFakeClient({ getPublicStatus, getPublicUptime, getPublicIncidents: vi.fn().mockResolvedValue([]) }), route: '/status' });
+    }
+    const body = (...services: ReturnType<typeof makeUptime>[]) => ({ days: 90, services });
+
+    it('renders 90 bars per service with tooltip, average and levels', async () => {
+      renderWithUptime(body(makeUptime(1, { 0: 99.5, 1: 98, 2: 99.95 }), makeUptime(2)));
+      await screen.findAllByTestId('uptime-bar');
+      const groups = screen.getAllByRole('group');
+      expect(groups).toHaveLength(2);
+      expect(within(groups[0]!).getAllByTestId('uptime-bar')).toHaveLength(90);
+      expect(within(groups[1]!).getAllByTestId('uptime-bar')).toHaveLength(90);
+      const first = within(groups[0]!).getByLabelText('2026-09-02: 99.5% uptime');
+      expect(first).toHaveAttribute('title', '2026-09-02: 99.5% uptime');
+      expect(first).toHaveClass('uptime-warning');
+      expect(within(groups[0]!).getByLabelText('2026-09-03: 98% uptime')).toHaveClass('uptime-bad');
+      expect(within(groups[0]!).getByLabelText('2026-09-04: 99.95% uptime')).toHaveClass('uptime-warning');
+      expect(within(groups[0]!).getByLabelText('2026-09-05: 100% uptime')).toHaveClass('uptime-ok');
+      expect(screen.getByText(/90-day uptime: 99.972%/)).toBeInTheDocument();
+      expect(screen.getAllByText(/90-day uptime: 100%/)).toHaveLength(1);
+      expect(screen.getAllByText(/Solid = 100%/)).toHaveLength(2);
+    });
+
+    it('shows statuses while uptime is loading', async () => {
+      renderWithUptime(new Promise(() => {}));
+      expect(await screen.findByText('operational')).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Loading uptime');
+    });
+
+    it('keeps statuses when uptime fails', async () => {
+      renderWithUptime(Promise.reject(new Error('rate limited')));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Uptime unavailable: rate limited');
+      expect(screen.getByText('operational')).toBeInTheDocument();
+      expect(screen.getByText('degraded')).toBeInTheDocument();
+    });
+
+    it('shows only the status error when status fails and uptime resolves', async () => {
+      const client = makeFakeClient({
+        getPublicStatus: vi.fn().mockRejectedValue(new Error('boom')),
+        getPublicUptime: vi.fn().mockResolvedValue(body(makeUptime(1))),
+        getPublicIncidents: vi.fn().mockResolvedValue([]),
+      });
+      renderWithProviders(<StatusPage />, { client, route: '/status' });
+      expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+      expect(screen.queryByTestId('uptime-bar')).not.toBeInTheDocument();
+    });
+
+    it('does not render internal fields', async () => {
+      const leaky = { ...makeUptime(1), owner_team: 'platform-secret', slo_target: 99.9 };
+      renderWithUptime(body(leaky), [svc(1, 'operational')]);
+      await screen.findAllByTestId('uptime-bar');
+      expect(document.body.textContent).not.toMatch(/platform-secret|owner_team|slo_target/);
     });
   });
 });

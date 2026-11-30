@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, Service, ServiceOnCall, ServiceRotation, SloReport } from './api/types';
+import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, Service, ServiceOnCall, ServiceRotation, SloReport } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -35,6 +35,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     cancelMaintenance: notImplemented(),
     getPublicStatus: notImplemented(),
     getPublicIncidents: notImplemented(),
+    getPublicUptime: notImplemented(),
     ...overrides,
   };
 }
@@ -179,4 +180,13 @@ export function makePublicIncident(overrides: Partial<PublicIncident> = {}): Pub
     updates: [{ status: 'investigating', message: 'Looking into it', created_at: '2026-11-30T09:05:00.000Z' }],
     ...overrides,
   };
+}
+
+export function makeUptime(serviceId = 1, pctByDay: Record<number, number> = {}, name = 'api'): PublicServiceUptime {
+  const start = Date.UTC(2026, 8, 2); // 90 days ending 2026-11-30
+  const days = Array.from({ length: 90 }, (_, i) => ({
+    date: new Date(start + i * 86_400_000).toISOString().slice(0, 10),
+    uptime_percent: pctByDay[i] ?? 100,
+  }));
+  return { id: serviceId, name, days };
 }

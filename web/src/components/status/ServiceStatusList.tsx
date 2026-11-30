@@ -1,8 +1,10 @@
-import type { PublicService } from '../../api/types';
+import type { PublicService, PublicUptime } from '../../api/types';
 import { formatUtc } from '../../format';
+import type { AsyncState } from '../../useAsync';
 import { StatusBadge } from './StatusBadge';
+import { UptimeSection } from './UptimeSection';
 
-export function ServiceStatusList({ services }: { services: PublicService[] }) {
+export function ServiceStatusList({ services, uptime }: { services: PublicService[]; uptime?: AsyncState<PublicUptime> }) {
   return (
     <ul className="service-status-list">
       {services.map((s) => (
@@ -19,6 +21,7 @@ export function ServiceStatusList({ services }: { services: PublicService[] }) {
               {formatUtc(s.next_maintenance.ends_at)}
             </div>
           )}
+          {uptime?.status === 'success' && <UptimeSection uptime={uptime.data.services.find((u) => u.id === s.id)} />}
         </li>
       ))}
     </ul>
