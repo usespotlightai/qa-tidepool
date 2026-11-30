@@ -1,4 +1,4 @@
-import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry } from './types';
+import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -48,6 +48,16 @@ export interface MaintenanceInput {
 
 export type MaintenancePatch = Partial<MaintenanceInput>;
 
+export interface WebhookInput {
+  url: string;
+  event_types: WebhookEventType[];
+  service_id?: number | null;
+  description?: string;
+  secret?: string;
+}
+
+export type WebhookPatch = Partial<WebhookInput> & { paused?: boolean };
+
 export interface ApiClient {
   listServices(): Promise<Service[]>;
   getService(id: number): Promise<Service>;
@@ -73,6 +83,13 @@ export interface ApiClient {
   createMaintenance(serviceId: number, input: MaintenanceInput): Promise<MaintenanceWindow>;
   updateMaintenance(id: number, patch: MaintenancePatch): Promise<MaintenanceWindow>;
   cancelMaintenance(id: number): Promise<MaintenanceWindow>;
+  listWebhooks(): Promise<WebhookSubscription[]>;
+  getWebhook(id: number): Promise<WebhookSubscription>;
+  createWebhook(input: WebhookInput): Promise<WebhookSubscriptionWithSecret>;
+  updateWebhook(id: number, patch: WebhookPatch): Promise<WebhookSubscription>;
+  deleteWebhook(id: number): Promise<void>;
+  pauseWebhook(id: number): Promise<WebhookSubscription>;
+  resumeWebhook(id: number): Promise<WebhookSubscription>;
   getPublicStatus(): Promise<PublicStatus>;
   getPublicIncidents(): Promise<PublicIncident[]>;
   getPublicUptime(): Promise<PublicUptime>;
@@ -108,6 +125,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await doFetch(`${baseUrl}${path}`, init);
     if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+    if (res.status === 204) return undefined as T;
     return (await res.json()) as T;
   }
 
@@ -179,5 +197,22 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
         body: JSON.stringify(patch),
       }),
     cancelMaintenance: (id) => request<MaintenanceWindow>(`/maintenance/${id}/cancel`, { method: 'POST' }),
+    listWebhooks: () => request<WebhookSubscription[]>('/webhooks'),
+    getWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}`),
+    createWebhook: (input) =>
+      request<WebhookSubscriptionWithSecret>('/webhooks', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
+    updateWebhook: (id, patch) =>
+      request<WebhookSubscription>(`/webhooks/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
+      }),
+    deleteWebhook: (id) => request<void>(`/webhooks/${id}`, { method: 'DELETE' }),
+    pauseWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/pause`, { method: 'POST' }),
+    resumeWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/resume`, { method: 'POST' }),
   };
 }

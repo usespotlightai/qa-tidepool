@@ -9,6 +9,7 @@ import { makeFakeClient, makeIncident, makePostmortem, makePublicService, makeSe
 function renderApp(route: string) {
   const client = makeFakeClient({
     listServices: vi.fn().mockResolvedValue([makeService()]),
+    listWebhooks: vi.fn().mockResolvedValue([]),
     getSlo: vi.fn().mockResolvedValue([makeSlo()]),
     getPublicIncidents: vi.fn().mockResolvedValue([]),
     getPublicStatus: vi.fn().mockResolvedValue({ generated_at: '2026-11-30T10:00:00.000Z', services: [makePublicService()] }),
@@ -77,5 +78,11 @@ describe('App', () => {
   it('renders the postmortem page', async () => {
     renderApp('/incidents/7/postmortem');
     expect(await screen.findByRole('heading', { name: 'Postmortem' })).toBeInTheDocument();
+  });
+
+  it('navigates to notifications from the nav', async () => {
+    renderApp('/incidents');
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Notifications' }));
+    expect(await screen.findByRole('heading', { name: 'Notifications' })).toBeInTheDocument();
   });
 });
