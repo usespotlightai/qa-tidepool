@@ -55,6 +55,22 @@ docker run -d --network tidepool -e TIDEPOOL_API_URL=http://api:3000 -v $PWD/pro
 - probe: no listener and no healthcheck. Reads the JSON config at `PROBE_CONFIG` (default `/etc/probe/config.json`, mounted). Distroless image, non-root, no shell.
 - Neither image adds authentication to the API (a known gap): keep them on a private network.
 
+### Compose and smoke test
+
+`docker-compose.yml` runs the whole stack (api, web, ingest, probe) with named volumes for the api and ingest databases:
+
+```
+docker compose up -d --build --wait
+docker compose down -v      # stop and delete the volumes
+```
+
+- Host ports: api 3000, ingest 8080, web 8081 (the SPA, with `/api/*` proxied to the api). The probe has no port.
+- The probe reads `deploy/compose/probe.json` (5 s interval; it checks the api and web `/healthz`, plus one probe expecting status 418 that is always down) and reports as `service_id` 1, so it needs a service with id 1. The probe starts before that service exists, so its first cycles get 404 and are dropped; this is expected and later cycles succeed.
+- `scripts/smoke.sh` (bash, curl and jq only) checks the stack end to end: creates a service, sends an Alertmanager firing payload to ingest twice (one incident), sends resolved (incident resolved), waits for probe results in `GET /probes`, checks `GET /public/status` lists the service, and calls web `/api/health`. It prints `FAILED at step: ...` and exits non-zero on failure.
+- It starts the stack itself if the api is not answering and tears it down (`down -v`) only in that case. Env: `API_URL`, `INGEST_URL`, `WEB_URL`, `SMOKE_TIMEOUT` (seconds, default 60), `SMOKE_NO_UP=1` (use a running stack; never start or stop it). It needs a fresh api volume, so the new service gets id 1; otherwise it tells you to run `docker compose down -v`.
+- `/public/status` is not probe-derived yet, so the script does not assert a down status.
+- The API has no authentication (a known gap): the published ports are for local use only.
+
 ## Pages and endpoints
 
 Web routes (`web/src/App.tsx`):
