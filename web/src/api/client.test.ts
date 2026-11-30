@@ -13,6 +13,13 @@ describe('api client', () => {
     expect(JSON.stringify(f.mock.calls[0]?.[1] ?? {}).toLowerCase()).not.toContain('authorization');
   });
 
+  it('requests public uptime without credentials', async () => {
+    const f = stub(200, { days: 90, services: [] });
+    await createApiClient({ fetch: f }).getPublicUptime();
+    expect(f.mock.calls[0]?.[0]).toBe('/api/public/uptime');
+    expect(new Headers(f.mock.calls[0]?.[1]?.headers).has('authorization')).toBe(false);
+  });
+
   it('requests public status without credentials', async () => {
     const f = stub(200, { generated_at: 'x', services: [] });
     await createApiClient({ fetch: f }).getPublicStatus();
