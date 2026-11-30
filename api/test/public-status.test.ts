@@ -1,0 +1,190 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+
+type S = {
+  id: number;
+  name: string;
+  status: string;
+  active_maintenance: Record<string, string> | null;
+  next_maintenance: Record<string, string> | null;
+};
+type Body = { generated_at: string; services: S[] };
+
+const HOUR = 3_600_000;
+let now: Date;
+let app: Hono;
+let db: Db;
+const at = (h: number): string => new Date(Date.UTC(2026, 5, 1, 12) + h * HOUR).toISOString();
+const json = (method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const mkSvc = async (name: string) =>
+  ((await (await json('POST', '/services', { name, owner_team: 'secret-team' })).json()) as { id: number }).id;
+const window = async (service: number, s: number, e: number, title = 'Upgrade') =>
+  (await (await json('POST', `/services/${service}/maintenance`, { title, starts_at: at(s), ends_at: at(e) })).json()) as {
+    id: number;
+  };
+const incident = (service: number, severity: string) =>
+  json('POST', '/incidents', { service_id: service, title: 'x', severity });
+const status = async (): Promise<Body> => (await app.request('/public/status')).json() as Promise<Body>;
+
+beforeEach(() => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  now = new Date(at(0));
+  db = openDb(':memory:');
+  app = createApp(db, { now: () => now });
+});
+
+describe('GET /public/status', () => {
+  it('returns an empty list for an empty system', async () => {
+    const res = await app.request('/public/status');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ generated_at: at(0), services: [] });
+  });
+
+  it('derives each status', async () => {
+    const [op, deg, out, maint, sev4] = [
+      await mkSvc('op'),
+      await mkSvc('deg'),
+      await mkSvc('out'),
+      await mkSvc('maint'),
+      await mkSvc('sev4'),
+    ];
+    await incident(deg, 'SEV3');
+    await incident(out, 'SEV1');
+    await incident(sev4, 'SEV4');
+    await window(maint, 0, 1);
+    const body = await status();
+    expect(body.services.map((s) => [s.id, s.status])).toEqual([
+      [op, 'operational'],
+      [deg, 'degraded'],
+      [out, 'outage'],
+      [maint, 'maintenance'],
+      [sev4, 'operational'],
+    ]);
+  });
+
+  it('orders by id and reports generated_at from the clock', async () => {
+    await mkSvc('z');
+    await mkSvc('a');
+    const body = await status();
+    expect(body.generated_at).toBe(at(0));
+    expect(body.services.map((s) => s.name)).toEqual(['z', 'a']);
+  });
+
+  it('active window beats an open SEV1 and exposes only public window fields', async () => {
+    const s = await mkSvc('a');
+    await incident(s, 'SEV1');
+    await window(s, 0, 2, 'Now');
+    await window(s, 3, 4, 'Later');
+    const [svc] = (await status()).services;
+    expect(svc?.status).toBe('maintenance');
+    expect(svc?.active_maintenance?.title).toBe('Now');
+    expect(svc?.next_maintenance?.title).toBe('Later');
+  });
+
+  it('ignores resolved incidents', async () => {
+    const s = await mkSvc('a');
+    const i = (await (await incident(s, 'SEV1')).json()) as { id: number };
+    await json('POST', `/incidents/${i.id}/acknowledge`, {});
+    await json('POST', `/incidents/${i.id}/resolve`, {});
+    expect((await status()).services[0]?.status).toBe('operational');
+  });
+
+  it('ignores canceled windows', async () => {
+    const s = await mkSvc('a');
+    const active = await window(s, 0, 2);
+    await json('POST', `/maintenance/${active.id}/cancel`);
+    const later = await window(s, 3, 4);
+    await json('POST', `/maintenance/${later.id}/cancel`);
+    expect((await status()).services[0]).toMatchObject({
+      status: 'operational',
+      active_maintenance: null,
+      next_maintenance: null,
+    });
+  });
+
+  it('treats a window ending exactly now as over', async () => {
+    const s = await mkSvc('a');
+    await window(s, 0, 1);
+    now = new Date(at(1));
+    expect((await status()).services[0]).toMatchObject({
+      status: 'operational',
+      active_maintenance: null,
+      next_maintenance: null,
+    });
+  });
+
+  it('next_maintenance is the earliest scheduled window', async () => {
+    const s = await mkSvc('a');
+    await window(s, 5, 6, 'Second');
+    await window(s, 2, 3, 'First');
+    const [svc] = (await status()).services;
+    expect(svc?.next_maintenance?.title).toBe('First');
+    expect(svc?.active_maintenance).toBeNull();
+  });
+
+  it('exposes exactly the public keys', async () => {
+    const s = await mkSvc('a');
+    await incident(s, 'SEV2');
+    await window(s, 0, 1);
+    await window(s, 2, 3);
+    const body = await status();
+    expect(Object.keys(body).sort()).toEqual(['generated_at', 'services']);
+    const svc = body.services[0] as S;
+    expect(Object.keys(svc).sort()).toEqual(['active_maintenance', 'id', 'name', 'next_maintenance', 'status']);
+    const win = ['description', 'ends_at', 'starts_at', 'title'];
+    expect(Object.keys(svc.active_maintenance ?? {}).sort()).toEqual(win);
+    expect(Object.keys(svc.next_maintenance ?? {}).sort()).toEqual(win);
+    const text = JSON.stringify(body);
+    for (const k of ['owner_team', 'secret-team', 'priority', 'slo_target', 'severity', 'SEV']) {
+      expect(text).not.toContain(k);
+    }
+  });
+
+  it('uses a fixed number of queries', async () => {
+    const count = async (): Promise<number> => {
+      const spy = vi.spyOn(db, 'prepare');
+      await app.request('/public/status');
+      const n = spy.mock.calls.length;
+      spy.mockRestore();
+      return n;
+    };
+    const first = await mkSvc('a');
+    const one = await count();
+    for (let i = 0; i < 4; i++) {
+      const s = await mkSvc(`s${i}`);
+      await incident(s, 'SEV2');
+      await window(s, 1 + i * 2, 2 + i * 2);
+    }
+    await window(first, 0, 1);
+    expect(await count()).toBe(one);
+  });
+
+  it('logs one summary line per request', async () => {
+    const log = vi.spyOn(console, 'log');
+    log.mockClear();
+    const s = await mkSvc('a');
+    await incident(s, 'SEV1');
+    log.mockClear();
+    await app.request('/public/status');
+    expect(log).toHaveBeenCalledWith(
+      JSON.stringify({ event: 'public.status', services: 1, outage: 1, degraded: 0, maintenance: 0 }),
+    );
+  });
+
+  it('is rate limited like other routes', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const limited = createApp(openDb(':memory:'), { now: () => now, rateLimit: { max: 2, windowMs: 60000 } });
+    expect((await limited.request('/public/status')).status).toBe(200);
+    expect((await limited.request('/public/status')).status).toBe(200);
+    const res = await limited.request('/public/status');
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('60');
+  });
+});
