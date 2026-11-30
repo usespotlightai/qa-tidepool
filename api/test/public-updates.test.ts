@@ -88,7 +88,7 @@ describe('public updates', () => {
 
   it.each(['POST', 'GET'])('%s returns 404 naming the incident', async (method) => {
     for (const id of ['9999', 'abc']) {
-      const res = await send(method, url(id), { status: 'identified', message: 'm' });
+      const res = await send(method, url(id), method === 'POST' ? { status: 'identified', message: 'm' } : undefined);
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({ error: `incident ${id} not found` });
     }
