@@ -2,9 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import type { Db } from '../db.js';
-import { computeWeeklyVolume, type VolumeIncident } from '../domain/volume.js';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { loadVolume, parseRange } from '../reports.js';
 
 const querySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
@@ -27,34 +25,12 @@ export function reportsVolumeRoutes(db: Db, now: () => Date): Hono {
 
   app.get('/', zValidator('query', querySchema, onInvalid), (c) => {
     const q = c.req.valid('query');
-    const toMs = q.to === undefined ? now().getTime() : Date.parse(q.to);
-    const fromMs = q.from === undefined ? toMs - 30 * DAY_MS : Date.parse(q.from);
-    if (fromMs > toMs) return c.json({ error: 'from must not be after to' }, 400);
-    // Stored created_at is toISOString() (UTC, Z, ms), so compare normalised strings.
-    const from = new Date(fromMs).toISOString();
-    const to = new Date(toMs).toISOString();
-
-    const params: Array<string | number> = [from, to];
-    let filters = '';
-    if (q.team !== undefined) {
-      filters += ' AND s.owner_team = ?';
-      params.push(q.team);
-    }
-    if (q.service_id !== undefined) {
-      filters += ' AND i.service_id = ?';
-      params.push(q.service_id);
-    }
-    const incidents = db
-      .prepare(
-        `SELECT i.created_at, i.severity FROM incidents i
-         JOIN services s ON s.id = i.service_id
-         WHERE i.created_at >= ? AND i.created_at <= ?${filters}`,
-      )
-      .all(...params) as VolumeIncident[];
-
-    const weeks = computeWeeklyVolume(incidents, fromMs, toMs);
+    const range = parseRange(q, now(), 30);
+    if ('error' in range) return c.json({ error: range.error }, 400);
+    const { from, to } = range;
+    const { weeks, total } = loadVolume(db, range, { team: q.team, serviceId: q.service_id });
     console.log(
-      `reports/volume from=${from} to=${to} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} weeks=${weeks.length} total=${incidents.length}`,
+      `reports/volume from=${from} to=${to} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} weeks=${weeks.length} total=${total}`,
     );
     return c.json({ from, to, weeks });
   });
