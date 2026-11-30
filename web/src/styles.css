@@ -43,3 +43,8 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd
 .status-maintenance { background: #dbeafe; color: #1e3a8a; }
 .service-status-list { list-style: none; padding: 0; }
 .service-status-list li { padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
+.public-incidents { list-style: none; padding: 0; }
+.public-incidents > li { padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
+.incident-investigating, .incident-identified { background: #fee2e2; color: #7f1d1d; }
+.incident-monitoring { background: #fef3c7; color: #78350f; }
+.incident-resolved { background: #d7f5dd; color: #14532d; }

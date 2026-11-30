@@ -6,6 +6,13 @@ function stub(status: number, body: unknown) {
 }
 
 describe('api client', () => {
+  it('requests public incidents without credentials', async () => {
+    const f = vi.fn().mockResolvedValue(new Response('[]', { status: 200 }));
+    await createApiClient({ fetch: f }).getPublicIncidents();
+    expect(f.mock.calls[0]?.[0]).toBe('/api/public/incidents');
+    expect(JSON.stringify(f.mock.calls[0]?.[1] ?? {}).toLowerCase()).not.toContain('authorization');
+  });
+
   it('requests public status without credentials', async () => {
     const f = stub(200, { generated_at: 'x', services: [] });
     await createApiClient({ fetch: f }).getPublicStatus();
