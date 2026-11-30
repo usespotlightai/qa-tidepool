@@ -4,12 +4,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from './App';
 import { ApiProvider } from './api/ApiContext';
-import { makeFakeClient, makeIncident, makePostmortem, makeService, makeSlo } from './test-utils';
+import { makeFakeClient, makeIncident, makePostmortem, makePublicService, makeService, makeSlo } from './test-utils';
 
 function renderApp(route: string) {
   const client = makeFakeClient({
     listServices: vi.fn().mockResolvedValue([makeService()]),
     getSlo: vi.fn().mockResolvedValue([makeSlo()]),
+    getPublicStatus: vi.fn().mockResolvedValue({ generated_at: '2026-11-30T10:00:00.000Z', services: [makePublicService()] }),
     listIncidents: vi.fn().mockResolvedValue([makeIncident({ title: 'Boom' })]),
     getIncident: vi.fn().mockResolvedValue(makeIncident({ id: 7, title: 'Boom' })),
     listTimeline: vi.fn().mockResolvedValue([]),
@@ -26,6 +27,22 @@ function renderApp(route: string) {
 }
 
 describe('App', () => {
+  it('renders /status without the internal nav', async () => {
+    renderApp('/status');
+    expect(await screen.findByRole('heading', { name: 'Tidepool status' })).toBeInTheDocument();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    for (const n of ['Incidents', 'Services', 'Action items', 'SLO']) {
+      expect(screen.queryByRole('link', { name: n })).not.toBeInTheDocument();
+    }
+  });
+
+  it('shows the internal nav on /incidents', async () => {
+    renderApp('/incidents');
+    for (const n of ['Incidents', 'Services', 'Action items', 'SLO']) {
+      expect(screen.getByRole('link', { name: n })).toBeInTheDocument();
+    }
+  });
+
   it('redirects / to the incident list', async () => {
     renderApp('/');
     expect(await screen.findByRole('heading', { name: 'Incidents' })).toBeInTheDocument();

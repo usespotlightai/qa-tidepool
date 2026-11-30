@@ -1,4 +1,4 @@
-import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry } from './types';
+import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicStatus, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -73,6 +73,7 @@ export interface ApiClient {
   createMaintenance(serviceId: number, input: MaintenanceInput): Promise<MaintenanceWindow>;
   updateMaintenance(id: number, patch: MaintenancePatch): Promise<MaintenanceWindow>;
   cancelMaintenance(id: number): Promise<MaintenanceWindow>;
+  getPublicStatus(): Promise<PublicStatus>;
 }
 
 export interface ClientOptions {
@@ -127,6 +128,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
     getSlo: () => request<SloReport[]>('/slo'),
+    getPublicStatus: () => request<PublicStatus>('/public/status'),
     addNote: (id, input) =>
       request<TimelineEntry>(`/incidents/${id}/timeline`, {
         method: 'POST',

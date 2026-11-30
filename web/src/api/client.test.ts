@@ -6,6 +6,14 @@ function stub(status: number, body: unknown) {
 }
 
 describe('api client', () => {
+  it('requests public status without credentials', async () => {
+    const f = stub(200, { generated_at: 'x', services: [] });
+    await createApiClient({ fetch: f }).getPublicStatus();
+    expect(f.mock.calls[0]?.[0]).toBe('/api/public/status');
+    const headers = new Headers(f.mock.calls[0]?.[1]?.headers);
+    expect(headers.has('authorization')).toBe(false);
+  });
+
   it('requests the rotation and on-call paths', async () => {
     const f = stub(200, {});
     const client = createApiClient({ fetch: f });

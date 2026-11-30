@@ -33,3 +33,13 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd
 .budget.over .budget-text { font-weight: bold; color: #a00; }
 .budget-text { font-size: 0.8rem; }
 .badge.alert { background: #f8c9c9; font-weight: bold; }
+
+.status-page { max-width: 720px; margin: 0 auto; padding: 1rem; }
+.status-banner { padding: 0.75rem 1rem; border-radius: 4px; font-weight: 600; }
+.status-badge { padding: 0.1rem 0.5rem; border-radius: 4px; font-size: 0.85em; }
+.status-operational { background: #d7f5dd; color: #14532d; }
+.status-degraded { background: #fef3c7; color: #78350f; }
+.status-outage { background: #fee2e2; color: #7f1d1d; }
+.status-maintenance { background: #dbeafe; color: #1e3a8a; }
+.service-status-list { list-style: none; padding: 0; }
+.service-status-list li { padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
