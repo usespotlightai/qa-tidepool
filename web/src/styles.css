@@ -15,6 +15,10 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd
 .sev-SEV4 { background: #d6e4f0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .volume-chart text { font-size: 11px; fill: #333; }
+.volume-chart rect.sev-SEV1 { fill: #f8c9c9; }
+.volume-chart rect.sev-SEV2 { fill: #fbdcb4; }
+.volume-chart rect.sev-SEV3 { fill: #fbf0b4; }
+.volume-chart rect.sev-SEV4 { fill: #d6e4f0; }
 .volume-chart rect.sev-SEV1, .volume-chart rect.sev-SEV2, .volume-chart rect.sev-SEV3, .volume-chart rect.sev-SEV4 { stroke: #333; stroke-width: 1; }
 .volume-legend { list-style: none; display: flex; gap: 1rem; padding: 0; }
 .volume-legend .swatch { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.3rem; border: 1px solid #333; vertical-align: middle; }
