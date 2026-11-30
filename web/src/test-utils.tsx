@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicService, Service, ServiceOnCall, ServiceRotation, SloReport } from './api/types';
+import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, Service, ServiceOnCall, ServiceRotation, SloReport } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -34,6 +34,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     updateMaintenance: notImplemented(),
     cancelMaintenance: notImplemented(),
     getPublicStatus: notImplemented(),
+    getPublicIncidents: notImplemented(),
     ...overrides,
   };
 }
@@ -165,4 +166,17 @@ export function makeMaintenance(overrides: Partial<MaintenanceWindow> = {}): Mai
 
 export function makePublicService(overrides: Partial<PublicService> = {}): PublicService {
   return { id: 1, name: 'api', status: 'operational', active_maintenance: null, next_maintenance: null, ...overrides };
+}
+
+export function makePublicIncident(overrides: Partial<PublicIncident> = {}): PublicIncident {
+  return {
+    id: 1,
+    service_id: 1,
+    service_name: 'api',
+    title: 'Elevated errors',
+    status: 'investigating',
+    started_at: '2026-11-30T09:00:00.000Z',
+    updates: [{ status: 'investigating', message: 'Looking into it', created_at: '2026-11-30T09:05:00.000Z' }],
+    ...overrides,
+  };
 }

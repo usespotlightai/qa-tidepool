@@ -165,3 +165,21 @@ export interface PublicStatus {
   generated_at: string;
   services: PublicService[];
 }
+
+export type PublicIncidentStatus = 'investigating' | 'identified' | 'monitoring' | 'resolved';
+
+export interface PublicIncidentUpdate {
+  status: PublicIncidentStatus;
+  message: string;
+  created_at: string;
+}
+
+export interface PublicIncident {
+  id: number;
+  service_id: number;
+  service_name: string;
+  title: string;
+  status: PublicIncidentStatus;
+  started_at: string;
+  updates: PublicIncidentUpdate[];
+}
