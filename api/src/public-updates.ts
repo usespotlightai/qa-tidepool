@@ -35,6 +35,15 @@ export function listPublicUpdates(db: Db, incidentId: number): PublicUpdateRow[]
     .all(incidentId) as PublicUpdateRow[];
 }
 
+// One query for many incidents (no N+1); same id ordering as listPublicUpdates.
+export function listPublicUpdatesFor(db: Db, incidentIds: number[]): PublicUpdateRow[] {
+  if (incidentIds.length === 0) return [];
+  const marks = incidentIds.map(() => '?').join(', ');
+  return db
+    .prepare(`SELECT ${COLUMNS} FROM incident_updates WHERE incident_id IN (${marks}) ORDER BY id ASC`)
+    .all(...incidentIds) as PublicUpdateRow[];
+}
+
 export function latestPublicStatus(db: Db, incidentId: number): PublicUpdateStatus | null {
   const row = db
     .prepare('SELECT status FROM incident_updates WHERE incident_id = ? ORDER BY id DESC LIMIT 1')
