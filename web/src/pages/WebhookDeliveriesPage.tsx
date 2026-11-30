@@ -166,8 +166,12 @@ function DeliveryLog({ sub, onStale }: { sub: WebhookSubscription; onStale: () =
     setActionError(null);
     try {
       const created = await api.redeliverWebhook(sub.id, delivery.id);
-      // The new delivery is the newest; it only belongs in the list if the filter admits pending.
-      if (filter === '' || filter === created.status) setItems((prev) => [created, ...prev]);
+      // A taken-over pending delivery (200) is already listed: replace it in place. A new delivery is
+      // the newest and only belongs in the list if the filter admits pending.
+      setItems((prev) => {
+        if (prev.some((i) => i.id === created.id)) return prev.map((i) => (i.id === created.id ? created : i));
+        return filter === '' || filter === created.status ? [created, ...prev] : prev;
+      });
     } catch (err) {
       setActionError(message(err));
       if (err instanceof ApiError && err.status === 409) onStale();

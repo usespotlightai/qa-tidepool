@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
 import { pingEventData, recordEvent, type DeliveryRow } from '../src/webhook-events.js';
 import { startWebhookWorker } from '../src/webhook-worker.js';
@@ -155,5 +156,27 @@ describe('startWebhookWorker', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('sends the event exactly once when a pending retry is taken over by redeliver', async () => {
+    const id = record();
+    fetchMock.mockImplementationOnce(async () => new Response('no', { status: 500 }));
+    const w = start();
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(status(id)).toBe('pending');
+    const retryAt = (db.prepare('SELECT next_attempt_at AS n FROM webhook_deliveries WHERE id = ?').get(id) as { n: string }).n;
+    expect(Date.parse(retryAt)).toBeGreaterThan(clock);
+    const app = createApp(db, { now: () => new Date(clock) });
+    const res = await app.request(`/webhooks/${subId}/deliveries/${id}/redeliver`, { method: 'POST' });
+    expect(res.status).toBe(200);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(status(id)).toBe('succeeded');
+    clock = Date.parse(retryAt) + 1000;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((db.prepare('SELECT COUNT(*) AS n FROM webhook_deliveries').get() as { n: number }).n).toBe(1);
+    w.stop();
   });
 });

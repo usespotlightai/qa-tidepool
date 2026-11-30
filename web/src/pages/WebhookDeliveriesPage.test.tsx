@@ -132,6 +132,16 @@ describe('WebhookDeliveriesPage', () => {
     expect(within(screen.getAllByRole('listitem')[0]!).getByText('pending')).toBeInTheDocument();
   });
 
+  it('replaces a taken-over pending delivery in place instead of duplicating it', async () => {
+    const pending = makeDelivery({ id: 3, status: 'pending', attempt_count: 1, next_attempt_at: '2026-11-30T14:00:00.000Z' });
+    const redeliver = vi.fn().mockResolvedValue({ ...pending, next_attempt_at: '2026-11-30T12:00:00.000Z' });
+    setup({ listWebhookDeliveries: vi.fn().mockResolvedValue([pending]), redeliverWebhook: redeliver });
+    await userEvent.click(await screen.findByRole('button', { name: 'Redeliver delivery 3' }));
+    await waitFor(() => expect(redeliver).toHaveBeenCalledWith(1, 3));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Redeliver delivery 3' })).toHaveLength(1));
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  });
+
   it('disables redeliver with a hint while paused', async () => {
     setup({
       getWebhook: vi.fn().mockResolvedValue(makeWebhook({ paused: true })),

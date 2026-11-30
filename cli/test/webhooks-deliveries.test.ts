@@ -148,10 +148,15 @@ describe('tidepool webhooks deliveries', () => {
 });
 
 describe('tidepool webhooks redeliver', () => {
-  it('POSTs and prints the new delivery id', async () => {
+  it('POSTs and prints the delivery id', async () => {
     const { run, calls } = setup();
     expect(await run('webhooks', 'redeliver', '3', '2')).toEqual({ code: 0, out: '42\n', err: '' });
     expect(calls).toEqual([{ method: 'POST', path: '/webhooks/3/deliveries/2/redeliver' }]);
+  });
+
+  it('prints the id of a taken-over delivery (200)', async () => {
+    const reply = () => new Response(JSON.stringify(delivery(7, { status: 'pending', attempt_count: 1 })), { status: 200 });
+    expect(await setup({ reply }).run('webhooks', 'redeliver', '3', '2')).toEqual({ code: 0, out: '7\n', err: '' });
   });
 
   it('--json prints the response', async () => {
