@@ -104,3 +104,70 @@ describe('runEscalations', () => {
     expect(runEscalations(seed({ people: [] }).db, at(100))).toBe(0);
   });
 });
+
+describe('incident.escalated events', () => {
+  const events = (db: Db): { type: string; service_id: number; payload: string; created_at: string }[] =>
+    db.prepare('SELECT * FROM webhook_events ORDER BY id').all() as never;
+  const sub = (db: Db, types: string[], serviceId: number | null = null, paused = 0): void => {
+    db.prepare(
+      `INSERT INTO webhook_subscriptions (url, secret, event_types, service_id, paused, created_at, updated_at)
+       VALUES ('https://example.com/h', 'secretsecretsecret', ?, ?, ?, ?, ?)`,
+    ).run(JSON.stringify(types), serviceId, paused, T0, T0);
+  };
+  const deliveries = (db: Db): number =>
+    (db.prepare("SELECT COUNT(*) AS n FROM webhook_deliveries WHERE status = 'pending'").get() as { n: number }).n;
+
+  it('records one event with the updated incident and escalation, and none on repeat', () => {
+    const { db, id } = seed();
+    runEscalations(db, at(15));
+    runEscalations(db, at(15));
+    const ev = events(db);
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ type: 'incident.escalated', created_at: at(15).toISOString() });
+    const payload = JSON.parse(ev[0]?.payload ?? '{}') as {
+      incident: Record<string, unknown>;
+      escalation: unknown;
+    };
+    expect(ev[0]?.service_id).toBe(payload.incident.service_id);
+    expect(payload.incident).toMatchObject({
+      id,
+      title: 'down',
+      status: 'triggered',
+      assignee: 'Bob',
+      acknowledged_at: null,
+      resolved_at: null,
+    });
+    expect(payload.escalation).toEqual({ from_name: 'Ann', to_name: 'Bob' });
+  });
+
+  it('records a second event for the next level', () => {
+    const { db } = seed();
+    runEscalations(db, at(15));
+    runEscalations(db, at(30));
+    const ev = events(db);
+    expect(ev).toHaveLength(2);
+    expect(JSON.parse(ev[1]?.payload ?? '{}')).toMatchObject({ escalation: { from_name: 'Bob', to_name: 'Cy' } });
+  });
+
+  it('records nothing for an acknowledged incident or one without a rotation', () => {
+    const a = seed();
+    a.db.prepare("UPDATE incidents SET status = 'acknowledged'").run();
+    runEscalations(a.db, at(15));
+    expect(events(a.db)).toHaveLength(0);
+    const b = seed({ people: [] });
+    runEscalations(b.db, at(15));
+    expect(events(b.db)).toHaveLength(0);
+  });
+
+  it('creates pending deliveries only for matching subscribers', () => {
+    const { db } = seed();
+    sub(db, ['incident.escalated']);
+    sub(db, ['incident.escalated'], 1);
+    sub(db, ['incident.created']);
+    sub(db, ['incident.escalated'], null, 1);
+    db.prepare("INSERT INTO services (name, owner_team) VALUES ('other', 'pay')").run();
+    sub(db, ['incident.escalated'], 2);
+    runEscalations(db, at(15));
+    expect(deliveries(db)).toBe(2);
+  });
+});
