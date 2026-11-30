@@ -30,6 +30,7 @@
 
 ## Reports
 - `GET /reports/response-times` (`from`, `to` default last 30 days, `team`, `service_id`): MTTA/MTTR per service and per team (pooled samples), median and nearest-rank p90 in seconds, over incidents created in `[from, to]`, with each service's own maintenance time subtracted from every sample.
+- `GET /reports/volume`: `{from, to, weeks: [{week_start, total, by_severity: {SEV1..SEV4}}]}`. Query `from`/`to` (ISO-8601 with offset; default `to` = now from the injected clock, `from` = `to` - 30 days; 400 if `from` > `to` or invalid), optional `team` (exact `owner_team`) and `service_id`. Counts incidents with `created_at` in [from, to] inclusive, by UTC Monday-start week (`week_start` = Monday `YYYY-MM-DD`), one entry per overlapping week, zero-filled, oldest first. Unknown `team`/`service_id` gives 200 with zeros.
 
 ## Rules
 - TypeScript strict mode everywhere. No `any`.

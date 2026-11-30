@@ -35,6 +35,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /healthz`: health check
 - `GET /metrics`: incident metrics
 - Reports: `GET /reports/response-times`: MTTA/MTTR (median, p90) per service and team over `from`/`to`, excluding maintenance time
+- `GET /reports/volume`: incident counts by severity per UTC Monday-start week, zero-filled (`from`, `to`, `team`, `service_id`; 400 on bad input or `from` after `to`)
 - `GET /public/status`: unauthenticated derived service status and maintenance (rate limited)
 - `GET /public/incidents`: unauthenticated list of incidents with at least one public update that are unresolved or were resolved in the last 90 days, newest first, with their public updates (optional `service_id` filter; rate limited). The internal incident `title` is shown publicly by design, so write titles accordingly
 - `GET /public/uptime`: unauthenticated daily uptime per service for the last 90 UTC days, oldest first (rate limited)
