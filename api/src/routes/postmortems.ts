@@ -12,8 +12,7 @@ import {
 } from '../domain/postmortem.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
-
-const idSchema = z.object({ id: z.coerce.number().int().positive() });
+import { parseId, parseJson } from '../validation.js';
 
 const patchSchema = z
   .strictObject({
@@ -40,9 +39,9 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     db.prepare('SELECT * FROM postmortems WHERE id = ?').get(id) as PostmortemRow | undefined;
 
   app.post('/incidents/:id/postmortem', (c) => {
-    const parsed = idSchema.safeParse(c.req.param());
-    const incident = parsed.success
-      ? (db.prepare('SELECT * FROM incidents WHERE id = ?').get(parsed.data.id) as IncidentRow | undefined)
+    const incidentIdParam = parseId(c.req.param('id'));
+    const incident = incidentIdParam !== undefined
+      ? (db.prepare('SELECT * FROM incidents WHERE id = ?').get(incidentIdParam) as IncidentRow | undefined)
       : undefined;
     if (!incident) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     if (incident.status !== 'resolved') {
@@ -82,12 +81,12 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
   });
 
   app.get('/incidents/:id/postmortem', (c) => {
-    const parsed = idSchema.safeParse(c.req.param());
+    const parsedId = parseId(c.req.param('id'));
     const rawId = c.req.param('id');
     const incidentExists =
-      parsed.success && db.prepare('SELECT id FROM incidents WHERE id = ?').get(parsed.data.id) !== undefined;
-    if (!parsed.success || !incidentExists) return c.json({ error: `incident ${rawId} not found` }, 404);
-    const row = db.prepare('SELECT * FROM postmortems WHERE incident_id = ?').get(parsed.data.id) as
+      parsedId !== undefined && db.prepare('SELECT id FROM incidents WHERE id = ?').get(parsedId) !== undefined;
+    if (parsedId === undefined || !incidentExists) return c.json({ error: `incident ${rawId} not found` }, 404);
+    const row = db.prepare('SELECT * FROM postmortems WHERE incident_id = ?').get(parsedId) as
       | PostmortemRow
       | undefined;
     if (!row) return c.json({ error: `postmortem for incident ${rawId} not found` }, 404);
@@ -95,26 +94,23 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
   });
 
   app.get('/postmortems/:id', (c) => {
-    const parsed = idSchema.safeParse(c.req.param());
-    const row = parsed.success ? findPostmortem(parsed.data.id) : undefined;
+    const id = parseId(c.req.param('id'));
+    const row = id === undefined ? undefined : findPostmortem(id);
     if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
     return c.json({ ...serialize(row), action_items: listActionItems(db, row.id) });
   });
 
   app.patch('/postmortems/:id', async (c) => {
-    const parsedId = idSchema.safeParse(c.req.param());
-    const row = parsedId.success ? findPostmortem(parsedId.data.id) : undefined;
+    const id = parseId(c.req.param('id'));
+    const row = id === undefined ? undefined : findPostmortem(id);
     if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
     const editRejected = () => {
       console.log(`postmortem.edit_rejected postmortem_id=${row.id} reason=published`);
       return c.json({ error: 'postmortem is published' }, 409);
     };
     if (!isEditable(row)) return editRejected();
-    const raw: unknown = await c.req.json().catch(() => undefined);
-    const parsed = patchSchema.safeParse(raw);
-    if (!parsed.success) {
-      return c.json({ error: 'invalid request', issues: parsed.error.issues }, 400);
-    }
+    const parsed = await parseJson(c, patchSchema);
+    if (!parsed.ok) return parsed.response;
     const v = parsed.data;
     // The row was read before awaiting the body; a publish may have landed since.
     const result = db
@@ -136,8 +132,8 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
   for (const action of Object.keys(TRANSITIONS) as TransitionAction[]) {
     const { from, to } = TRANSITIONS[action];
     app.post(`/postmortems/:id/${action}`, (c) => {
-      const parsedId = idSchema.safeParse(c.req.param());
-      const row = parsedId.success ? findPostmortem(parsedId.data.id) : undefined;
+      const id = parseId(c.req.param('id'));
+      const row = id === undefined ? undefined : findPostmortem(id);
       if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
       const illegal = () => {
         rejectMove(row.id, action, 'illegal_move');

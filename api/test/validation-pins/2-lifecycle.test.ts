@@ -14,19 +14,33 @@ beforeEach(async () => {
 
 describe("POST /services/:id/maintenance", () => {
   it("empty body", async () => {
-    // DIVERGES: Hono's HTTPException body {error} with no issues; hand-rolled body parsers answer malformed JSON with {error:'invalid request', issues}.
     const res = await send(app, "POST", "/services/1/maintenance", { raw: "" });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "Malformed JSON in request body"
+      "error": "invalid request",
+      "issues": [
+        {
+          "expected": "object",
+          "code": "invalid_type",
+          "path": [],
+          "message": "Invalid input: expected object, received undefined"
+        }
+      ]
     });
   });
   it("malformed JSON", async () => {
-    // DIVERGES: Hono's HTTPException body {error} with no issues; hand-rolled body parsers answer malformed JSON with {error:'invalid request', issues}.
     const res = await send(app, "POST", "/services/1/maintenance", { raw: "{" });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "Malformed JSON in request body"
+      "error": "invalid request",
+      "issues": [
+        {
+          "expected": "object",
+          "code": "invalid_type",
+          "path": [],
+          "message": "Invalid input: expected object, received undefined"
+        }
+      ]
     });
   });
   it("empty object", async () => {
@@ -541,19 +555,33 @@ describe("GET /maintenance/:id", () => {
 
 describe("PATCH /maintenance/:id", () => {
   it("empty body", async () => {
-    // DIVERGES: Hono's HTTPException body {error} with no issues; hand-rolled body parsers answer malformed JSON with {error:'invalid request', issues}.
     const res = await send(app, "PATCH", "/maintenance/1", { raw: "" });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "Malformed JSON in request body"
+      "error": "invalid request",
+      "issues": [
+        {
+          "expected": "object",
+          "code": "invalid_type",
+          "path": [],
+          "message": "Invalid input: expected object, received undefined"
+        }
+      ]
     });
   });
   it("malformed JSON", async () => {
-    // DIVERGES: Hono's HTTPException body {error} with no issues; hand-rolled body parsers answer malformed JSON with {error:'invalid request', issues}.
     const res = await send(app, "PATCH", "/maintenance/1", { raw: "{" });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "Malformed JSON in request body"
+      "error": "invalid request",
+      "issues": [
+        {
+          "expected": "object",
+          "code": "invalid_type",
+          "path": [],
+          "message": "Invalid input: expected object, received undefined"
+        }
+      ]
     });
   });
   it("empty object", async () => {
