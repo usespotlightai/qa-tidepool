@@ -62,3 +62,14 @@ Logs go to stderr: `probe cycle`, `report ok accepted=N`, `report failed retry=t
 `report rejected dropped=N status=...`, `buffer overflow dropped=N`. The probe has no
 listener or metrics. To alert on a dead probe, alert API-side on no results for a
 (probe, service_id) for more than 3 intervals.
+
+## Docker
+
+```
+docker build -t tidepool-probe probe/   # from the repo root
+docker run -d -e TIDEPOOL_API_URL=http://api:3000 -v $PWD/probe.json:/etc/probe/config.json:ro tidepool-probe
+```
+
+The image is distroless (`static-debian12:nonroot`) with the static binary as entrypoint. The config
+is read from `PROBE_CONFIG` (default `/etc/probe/config.json`); mount it read-only. There is no
+healthcheck, since the probe has no listener.
