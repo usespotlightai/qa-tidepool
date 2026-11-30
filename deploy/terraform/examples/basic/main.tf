@@ -1,0 +1,23 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+module "tidepool" {
+  source = "../.."
+
+  name               = "tidepool"
+  vpc_id             = "vpc-0123456789abcdef0"
+  public_subnet_ids  = ["subnet-0aaaaaaaaaaaaaaa1", "subnet-0aaaaaaaaaaaaaaa2"]
+  private_subnet_ids = ["subnet-0bbbbbbbbbbbbbbb1", "subnet-0bbbbbbbbbbbbbbb2"]
+
+  image_api    = "123456789012.dkr.ecr.us-east-1.amazonaws.com/tidepool-api:latest"
+  image_web    = "123456789012.dkr.ecr.us-east-1.amazonaws.com/tidepool-web:latest"
+  image_ingest = "123456789012.dkr.ecr.us-east-1.amazonaws.com/tidepool-ingest:latest"
+  image_probe  = "123456789012.dkr.ecr.us-east-1.amazonaws.com/tidepool-probe:latest"
+
+  probe_config_json = jsonencode({
+    probes = []
+  })
+
+  tags = { project = "tidepool" }
+}
