@@ -28,7 +28,13 @@ const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'frida
 
 const rotationSchema = z.object({
   people: z
-    .array(z.object({ name: z.string().trim().min(1), email: z.string().trim().email() }))
+    .array(z.object({ name: z.string().trim().min(1), email: z.string().trim().email(),
+        phone: z
+          .string()
+          .trim()
+          .regex(/^\+[1-9]\d{6,14}$/, { message: 'must be E.164, e.g. +14155550123' })
+          .nullish(),
+      }))
     .min(1)
     .max(50)
     .refine((ps) => new Set(ps.map((p) => p.email.toLowerCase())).size === ps.length, {

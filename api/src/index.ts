@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { openDb } from './db.js';
 import { startEscalationWorker } from './escalation-worker.js';
+import { logSmsSender } from './sms.js';
 import { startBudgetAlertWorker } from './budget-alert-worker.js';
 import { startMaintenanceWorker } from './maintenance-worker.js';
 import { startWebhookWorker } from './webhook-worker.js';
@@ -23,7 +24,7 @@ serve({ fetch: createApp(db, { rateLimit, sloBurnThreshold: burnThreshold, webho
 });
 
 const tickMs = nonNegativeInt(process.env.ESCALATION_TICK_MS, 30000);
-const worker = tickMs > 0 ? startEscalationWorker(db, { intervalMs: tickMs }) : undefined;
+const worker = tickMs > 0 ? startEscalationWorker(db, { intervalMs: tickMs, sms: logSmsSender }) : undefined;
 console.log(
   worker
     ? `escalation worker started (interval ${tickMs}ms)`
