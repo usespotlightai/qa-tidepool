@@ -13,6 +13,10 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd
 .sev-SEV2 { background: #fbdcb4; }
 .sev-SEV3 { background: #fbf0b4; }
 .status-resolved { background: #cdeccd; }
+.maint-scheduled { background: #cfe0f8; }
+.maint-active { background: #fbdcb4; }
+.maint-completed { background: #cdeccd; }
+.maint-canceled { background: #ddd; color: #555; }
 [role='alert'] { color: #a11; }
 .timeline { list-style: none; padding: 0; }
 .timeline-entry { padding: 0.5rem 0.75rem; border-left: 3px solid #ccc; margin-bottom: 0.5rem; }

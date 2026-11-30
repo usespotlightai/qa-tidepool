@@ -1,4 +1,4 @@
-import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, Postmortem, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry } from './types';
+import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -39,6 +39,15 @@ export interface PostmortemEdit {
   root_cause?: string;
 }
 
+export interface MaintenanceInput {
+  title: string;
+  description?: string;
+  starts_at: string;
+  ends_at: string;
+}
+
+export type MaintenancePatch = Partial<MaintenanceInput>;
+
 export interface ApiClient {
   listServices(): Promise<Service[]>;
   getService(id: number): Promise<Service>;
@@ -60,6 +69,10 @@ export interface ApiClient {
   returnPostmortem(id: number): Promise<Postmortem>;
   publishPostmortem(id: number): Promise<Postmortem>;
   getSlo(): Promise<SloReport[]>;
+  listMaintenance(serviceId: number): Promise<MaintenanceWindow[]>;
+  createMaintenance(serviceId: number, input: MaintenanceInput): Promise<MaintenanceWindow>;
+  updateMaintenance(id: number, patch: MaintenancePatch): Promise<MaintenanceWindow>;
+  cancelMaintenance(id: number): Promise<MaintenanceWindow>;
 }
 
 export interface ClientOptions {
@@ -71,6 +84,12 @@ async function errorMessage(res: Response): Promise<string> {
   try {
     const data: unknown = await res.json();
     if (typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string') {
+      if ('issues' in data && Array.isArray(data.issues)) {
+        const messages = data.issues.flatMap((issue: unknown) =>
+          typeof issue === 'object' && issue !== null && 'message' in issue && typeof issue.message === 'string' ? [issue.message] : [],
+        );
+        if (messages.length > 0) return `${data.error}: ${messages.join('; ')}`;
+      }
       return data.error;
     }
   } catch {
@@ -140,5 +159,19 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     submitPostmortem: (id) => request<Postmortem>(`/postmortems/${id}/submit`, { method: 'POST' }),
     returnPostmortem: (id) => request<Postmortem>(`/postmortems/${id}/return`, { method: 'POST' }),
     publishPostmortem: (id) => request<Postmortem>(`/postmortems/${id}/publish`, { method: 'POST' }),
+    listMaintenance: (serviceId) => request<MaintenanceWindow[]>(`/services/${serviceId}/maintenance`),
+    createMaintenance: (serviceId, input) =>
+      request<MaintenanceWindow>(`/services/${serviceId}/maintenance`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
+    updateMaintenance: (id, patch) =>
+      request<MaintenanceWindow>(`/maintenance/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
+      }),
+    cancelMaintenance: (id) => request<MaintenanceWindow>(`/maintenance/${id}/cancel`, { method: 'POST' }),
   };
 }
