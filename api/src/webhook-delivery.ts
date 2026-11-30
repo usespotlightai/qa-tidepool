@@ -55,6 +55,18 @@ function claim(db: Db, id: number, opts: Pick<DeliveryOptions, 'now' | 'timeoutM
   return res.changes === 1;
 }
 
+// True when a pending row carries a claim() lease, i.e. a send is (or was just) in flight. A lease
+// always has next_attempt_at - updated_at == timeoutMs + LEASE_GRACE_MS; a retry backoff has a gap of
+// at least BASE_BACKOFF_MS. Limit: a timeout where timeoutMs + grace equals a backoff step
+// (30s * 2^n, e.g. 25s, 55s) makes a pending retry look leased. Absent at the default 10s timeout.
+export function isLeased(
+  row: Pick<DeliveryRow, 'status' | 'next_attempt_at' | 'updated_at'>,
+  timeoutMs: number,
+): boolean {
+  if (row.status !== 'pending' || row.next_attempt_at === null) return false;
+  return Date.parse(row.next_attempt_at) - Date.parse(row.updated_at) === timeoutMs + LEASE_GRACE_MS;
+}
+
 export function dueDeliveryIds(db: Db, now: Date, limit: number): number[] {
   const rows = db
     .prepare(
