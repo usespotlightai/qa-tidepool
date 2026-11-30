@@ -29,7 +29,11 @@ const create = async (extra: Record<string, unknown> = {}): Promise<IncidentRow>
     ...extra,
   });
   expect(res.status).toBe(201);
-  return (await res.json()) as IncidentRow;
+  // severity_capped_from is creation-only; drop it so the row compares equal to GET.
+  const { severity_capped_from: _capped, ...row } = (await res.json()) as IncidentRow & {
+    severity_capped_from: string | null;
+  };
+  return row;
 };
 
 const list = async (query = ''): Promise<IncidentRow[]> => {

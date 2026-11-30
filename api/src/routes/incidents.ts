@@ -8,12 +8,16 @@ import { severitySchema, statusSchema } from '../domain/types.js';
 import { currentServiceOnCall } from '../domain/service-oncall.js';
 import { loadServiceRotation } from '../service-rotations.js';
 import { loadRotation } from './oncall.js';
+import { activeWindowAt } from '../domain/maintenance.js';
+import { loadMaintenanceWindows } from './maintenance.js';
+import { addTimelineEntry } from '../timeline.js';
 
 const createSchema = z.object({
   service_id: z.number().int().positive(),
   title: z.string().trim().min(1),
   severity: severitySchema,
   assignee: z.string().trim().min(1).optional(),
+  force_severity: z.boolean().default(false),
 });
 
 // Strict: status, timestamps and id are rejected as unrecognized keys (400).
@@ -68,7 +72,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       | undefined;
 
   app.post('/', zValidator('json', createSchema, onInvalid), (c) => {
-    const { service_id, title, severity, assignee } = c.req.valid('json');
+    const { service_id, title, severity, assignee, force_severity } = c.req.valid('json');
     const service = db
       .prepare('SELECT id, owner_team FROM services WHERE id = ?')
       .get(service_id) as { id: number; owner_team: string } | undefined;
@@ -88,13 +92,39 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
         assigned = (rotation && currentOnCall(rotation, at)?.person) || null;
       }
     }
-    const info = db
-      .prepare(
-        `INSERT INTO incidents (service_id, title, severity, status, created_at, assignee)
-         VALUES (?, ?, ?, 'triggered', ?, ?)`,
-      )
-      .run(service_id, title, severity, at.toISOString(), assigned);
-    return c.json(find(Number(info.lastInsertRowid)), 201);
+    // New SEV1/SEV2 incidents on a service in planned maintenance are stored as SEV3
+    // unless force_severity is set. PATCH is never capped.
+    const window =
+      (severity === 'SEV1' || severity === 'SEV2') && !force_severity
+        ? activeWindowAt(loadMaintenanceWindows(db, { serviceId: service_id }), at)
+        : undefined;
+    const stored = window ? 'SEV3' : severity;
+    const id = db.transaction(() => {
+      const info = db
+        .prepare(
+          `INSERT INTO incidents (service_id, title, severity, status, created_at, assignee)
+           VALUES (?, ?, ?, 'triggered', ?, ?)`,
+        )
+        .run(service_id, title, stored, at.toISOString(), assigned);
+      const newId = Number(info.lastInsertRowid);
+      if (window) {
+        addTimelineEntry(
+          db,
+          newId,
+          'note',
+          `Severity capped from ${severity} to SEV3: service is in planned maintenance`,
+          undefined,
+          at,
+        );
+      }
+      return newId;
+    })();
+    if (window) {
+      console.info(
+        `severity cap applied incident=${id} service=${service_id} from=${severity} window=${window.id}`,
+      );
+    }
+    return c.json({ ...find(id), severity_capped_from: window ? severity : null }, 201);
   });
 
   app.get('/', zValidator('query', listQuerySchema, onInvalid), (c) => {
