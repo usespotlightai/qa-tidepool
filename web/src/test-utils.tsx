@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Incident, Postmortem, Service, ServiceOnCall, ServiceRotation, SloReport } from './api/types';
+import type { ActionItem, Incident, MaintenanceWindow, Postmortem, Service, ServiceOnCall, ServiceRotation, SloReport } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -29,6 +29,10 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     returnPostmortem: notImplemented(),
     publishPostmortem: notImplemented(),
     getSlo: notImplemented(),
+    listMaintenance: notImplemented(),
+    createMaintenance: notImplemented(),
+    updateMaintenance: notImplemented(),
+    cancelMaintenance: notImplemented(),
     ...overrides,
   };
 }
@@ -138,6 +142,22 @@ export function makeSlo(overrides: Partial<SloReport> = {}): SloReport {
     error_budget: { total_seconds: 2592, used_seconds: 1092, remaining_seconds: 1500 },
     burn_rate: { '1h': 1.5, '6h': 0.5 },
     alert: null,
+    ...overrides,
+  };
+}
+
+export function makeMaintenance(overrides: Partial<MaintenanceWindow> = {}): MaintenanceWindow {
+  return {
+    id: 1,
+    service_id: 1,
+    title: 'DB upgrade',
+    description: '',
+    starts_at: '2026-12-01T02:00:00.000Z',
+    ends_at: '2026-12-01T04:00:00.000Z',
+    canceled_at: null,
+    created_at: '2026-11-30T10:00:00.000Z',
+    updated_at: '2026-11-30T10:00:00.000Z',
+    state: 'scheduled',
     ...overrides,
   };
 }

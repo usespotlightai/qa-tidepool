@@ -182,4 +182,38 @@ describe('api client', () => {
     const c409 = createApiClient({ fetch: stub(409, { error: 'postmortem is published' }) });
     await expect(c409.updatePostmortem(1, {})).rejects.toMatchObject({ status: 409, message: 'postmortem is published' });
   });
+  it('calls the maintenance endpoints', async () => {
+    const f = stub(200, {});
+    const client = createApiClient({ fetch: f });
+    const input = { title: 't', description: 'd', starts_at: '2026-12-01T02:00:00.000Z', ends_at: '2026-12-01T03:00:00.000Z' };
+    await client.listMaintenance(5);
+    await client.createMaintenance(5, input);
+    await client.updateMaintenance(9, { title: 'x' });
+    await client.cancelMaintenance(9);
+    expect(f.mock.calls[0]).toEqual(['/api/services/5/maintenance', undefined]);
+    expect(f.mock.calls[1]).toEqual([
+      '/api/services/5/maintenance',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) },
+    ]);
+    expect(f.mock.calls[2]).toEqual([
+      '/api/maintenance/9',
+      { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'x' }) },
+    ]);
+    expect(f.mock.calls[3]).toEqual(['/api/maintenance/9/cancel', { method: 'POST' }]);
+  });
+
+  it('includes zod issue messages in a 400 error', async () => {
+    const client = createApiClient({
+      fetch: stub(400, { error: 'invalid request', issues: [{ message: 'a is bad' }, { message: 'b is bad' }] }),
+    });
+    await expect(client.listMaintenance(1)).rejects.toMatchObject({ status: 400, message: 'invalid request: a is bad; b is bad' });
+  });
+
+  it('keeps the plain error for a 400 without issues and for a 409', async () => {
+    await expect(createApiClient({ fetch: stub(400, { error: 'invalid request' }) }).listMaintenance(1)).rejects.toMatchObject({ message: 'invalid request' });
+    await expect(createApiClient({ fetch: stub(409, { error: 'maintenance window overlaps window 3' }) }).listMaintenance(1)).rejects.toMatchObject({
+      status: 409,
+      message: 'maintenance window overlaps window 3',
+    });
+  });
 });
