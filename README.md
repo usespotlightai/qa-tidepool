@@ -4,7 +4,7 @@ A small incident and on-call tracker for engineering teams.
 
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo`, `status`, `maintenance list|create|cancel` and `incidents list|show|ack|resolve|note`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo`, `status`, `maintenance list|create|cancel`, `webhooks list|create|pause|resume` (the create destination is `--target`, since `--url` is the API base) and `incidents list|show|ack|resolve|note`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 

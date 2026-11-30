@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { ActionItem, Escalation, Incident, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry } from './types.js';
+import type { ActionItem, Escalation, Incident, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry, WebhookCreated, WebhookEventType, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -20,6 +20,19 @@ export interface MaintenanceInput {
   starts_at: string;
   ends_at: string;
   description?: string;
+}
+
+export interface WebhookFilters {
+  service_id?: number;
+  paused?: boolean;
+}
+
+export interface WebhookInput {
+  url: string;
+  event_types: WebhookEventType[];
+  service_id?: number;
+  description?: string;
+  secret?: string;
 }
 
 export interface NoteInput {
@@ -46,6 +59,10 @@ export interface Client {
   listMaintenance(filters?: MaintenanceFilters): Promise<MaintenanceWindow[]>;
   createMaintenance(serviceId: number, input: MaintenanceInput): Promise<MaintenanceWindow>;
   cancelMaintenance(id: number): Promise<MaintenanceWindow>;
+  listWebhooks(filters?: WebhookFilters): Promise<WebhookSubscription[]>;
+  createWebhook(input: WebhookInput): Promise<WebhookCreated>;
+  pauseWebhook(id: number): Promise<WebhookSubscription>;
+  resumeWebhook(id: number): Promise<WebhookSubscription>;
 }
 
 export interface ClientOptions {
@@ -53,11 +70,20 @@ export interface ClientOptions {
   fetch: typeof fetch;
 }
 
+/** `: path message` for the first validation issue of a 400, or ''. */
+function issueDetail(data: object): string {
+  if (!('issues' in data) || !Array.isArray(data.issues)) return '';
+  const issue: unknown = data.issues[0];
+  if (typeof issue !== 'object' || issue === null || !('message' in issue) || typeof issue.message !== 'string') return '';
+  const path = 'path' in issue && Array.isArray(issue.path) ? issue.path.join('.') : '';
+  return `: ${path ? `${path} ` : ''}${issue.message}`;
+}
+
 async function errorMessage(res: Response): Promise<string> {
   try {
     const data: unknown = await res.json();
     if (typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string') {
-      return data.error;
+      return data.error + issueDetail(data);
     }
   } catch {
     // body was not JSON; fall through
@@ -120,6 +146,22 @@ export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client
         body: JSON.stringify(input),
       }),
     cancelMaintenance: (id) => request<MaintenanceWindow>(`/maintenance/${id}/cancel`, { method: 'POST' }),
+    listWebhooks: (filters = {}) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined) params.set(key, String(value));
+      }
+      const qs = params.toString();
+      return request<WebhookSubscription[]>(qs ? `/webhooks?${qs}` : '/webhooks');
+    },
+    createWebhook: (input) =>
+      request<WebhookCreated>('/webhooks', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
+    pauseWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/pause`, { method: 'POST' }),
+    resumeWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/resume`, { method: 'POST' }),
     addNote: (id, input) =>
       request<TimelineEntry>(`/incidents/${id}/timeline`, {
         method: 'POST',

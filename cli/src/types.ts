@@ -155,3 +155,28 @@ export interface PublicUptime {
   days: number;
   services: { id: number; name: string; days: UptimeDay[] }[];
 }
+
+export const WEBHOOK_EVENT_TYPES = [
+  'incident.created',
+  'incident.acknowledged',
+  'incident.resolved',
+  'incident.escalated',
+  'budget.alert',
+  'maintenance.started',
+] as const;
+export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
+
+export interface WebhookSubscription {
+  id: number;
+  url: string;
+  event_types: WebhookEventType[];
+  service_id: number | null;
+  paused: boolean;
+  description: string;
+  secret_set: true;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The create response is the only one that carries the secret. */
+export type WebhookCreated = WebhookSubscription & { secret: string };
