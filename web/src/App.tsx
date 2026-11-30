@@ -7,6 +7,7 @@ import { PostmortemPage } from './pages/PostmortemPage';
 import { ServiceDetailPage } from './pages/ServiceDetailPage';
 import { ServicesPage } from './pages/ServicesPage';
 import { SloPage } from './pages/SloPage';
+import { StatusPage } from './pages/StatusPage';
 
 export function AppRoutes() {
   return (
@@ -21,6 +22,7 @@ export function AppRoutes() {
         <Route path="/services/:id" element={<ServiceDetailPage />} />
         <Route path="/slo" element={<SloPage />} />
       </Route>
+      <Route path="/status" element={<StatusPage />} />
     </Routes>
   );
 }
