@@ -1,8 +1,15 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
+import { zValidator } from '@hono/zod-validator';
 import type { Db, MaintenanceRow } from '../db.js';
 import { activeWindowAt, maintenanceState } from '../domain/maintenance.js';
 import { deriveServiceStatus } from '../domain/public-status.js';
 import { loadMaintenanceWindows } from './maintenance.js';
+import { onInvalid } from './incidents.js';
+import { listPublicUpdatesFor } from '../public-updates.js';
+
+const DAY_MS = 86_400_000;
+const incidentsQuerySchema = z.object({ service_id: z.coerce.number().int().positive().optional() });
 
 // Only these fields of a window are public; never spread a row (it carries ids and canceled_at).
 const publicWindow = (w: MaintenanceRow | undefined) =>
@@ -46,6 +53,50 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
     });
     console.log(JSON.stringify({ event: 'public.status', services: body.length, ...counts }));
     return c.json({ generated_at: at.toISOString(), services: body });
+  });
+
+  // GET /incidents: incidents with a public update that are open or resolved within 90 days.
+  // Two queries regardless of the number of incidents. Visibility follows the internal status;
+  // the latest public status is only displayed.
+  app.get('/incidents', zValidator('query', incidentsQuerySchema, onInvalid), (c) => {
+    const { service_id } = c.req.valid('query');
+    const cutoff = new Date(now().getTime() - 90 * DAY_MS).toISOString();
+    const params: (string | number)[] = [cutoff];
+    let filter = '';
+    if (service_id !== undefined) {
+      filter = ' AND i.service_id = ?';
+      params.push(service_id);
+    }
+    const rows = db
+      .prepare(
+        `SELECT i.id, i.service_id, s.name AS service_name, i.title, i.created_at
+         FROM incidents i JOIN services s ON s.id = i.service_id
+         WHERE EXISTS (SELECT 1 FROM incident_updates u WHERE u.incident_id = i.id)
+           AND (i.status != 'resolved' OR i.resolved_at >= ?)${filter}
+         ORDER BY i.created_at DESC, i.id DESC`,
+      )
+      .all(...params) as { id: number; service_id: number; service_name: string; title: string; created_at: string }[];
+
+    const updatesBy = new Map<number, { status: string; message: string; created_at: string }[]>();
+    for (const u of listPublicUpdatesFor(db, rows.map((r) => r.id))) {
+      const list = updatesBy.get(u.incident_id) ?? [];
+      list.push({ status: u.status, message: u.message, created_at: u.created_at });
+      updatesBy.set(u.incident_id, list);
+    }
+    const incidents = rows.map((r) => {
+      const updates = updatesBy.get(r.id) ?? [];
+      return {
+        id: r.id,
+        service_id: r.service_id,
+        service_name: r.service_name,
+        title: r.title,
+        status: updates[updates.length - 1]?.status,
+        started_at: r.created_at,
+        updates,
+      };
+    });
+    console.log(JSON.stringify({ event: 'public.incidents', count: incidents.length, service_id: service_id ?? null }));
+    return c.json({ incidents });
   });
 
   return app;
