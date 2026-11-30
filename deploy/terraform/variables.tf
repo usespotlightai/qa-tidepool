@@ -1,0 +1,173 @@
+variable "name" {
+  type        = string
+  description = "Name prefix for all resources (used in ALB and target group names, which are limited to 32 characters)."
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{0,22}[a-z0-9]$", var.name))
+    error_message = "name must be 2-24 characters: lowercase letters, digits and hyphens, starting with a letter and not ending with a hyphen."
+  }
+}
+
+variable "vpc_id" {
+  type        = string
+  description = "ID of the existing VPC to deploy into."
+}
+
+variable "public_subnet_ids" {
+  type        = list(string)
+  description = "Public subnets for the ALB (at least 2, in different AZs)."
+
+  validation {
+    condition     = length(var.public_subnet_ids) >= 2
+    error_message = "public_subnet_ids needs at least 2 subnets."
+  }
+}
+
+variable "private_subnet_ids" {
+  type        = list(string)
+  description = "Private subnets for the tasks and EFS mount targets (at least 2). They need a route to ECR and CloudWatch Logs (NAT or VPC endpoints)."
+
+  validation {
+    condition     = length(var.private_subnet_ids) >= 2
+    error_message = "private_subnet_ids needs at least 2 subnets."
+  }
+}
+
+variable "image_api" {
+  type        = string
+  description = "Full image URI for the api container."
+}
+
+variable "image_web" {
+  type        = string
+  description = "Full image URI for the web container."
+}
+
+variable "image_ingest" {
+  type        = string
+  description = "Full image URI for the ingest container."
+}
+
+variable "image_probe" {
+  type        = string
+  description = "Full image URI for the probe container."
+}
+
+variable "certificate_arn" {
+  type        = string
+  description = "ACM certificate ARN. When set, an HTTPS listener is created and HTTP redirects to it."
+  default     = null
+}
+
+variable "api_cpu" {
+  type        = number
+  description = "Fargate CPU units for api."
+  default     = 256
+
+  validation {
+    condition     = contains([256, 512, 1024, 2048, 4096], var.api_cpu)
+    error_message = "api_cpu must be a valid Fargate value: 256, 512, 1024, 2048 or 4096."
+  }
+}
+
+variable "api_memory" {
+  type        = number
+  description = "Fargate memory (MiB) for api; must be a valid combination with api_cpu."
+  default     = 512
+}
+
+variable "web_cpu" {
+  type        = number
+  description = "Fargate CPU units for web."
+  default     = 256
+
+  validation {
+    condition     = contains([256, 512, 1024, 2048, 4096], var.web_cpu)
+    error_message = "web_cpu must be a valid Fargate value: 256, 512, 1024, 2048 or 4096."
+  }
+}
+
+variable "web_memory" {
+  type        = number
+  description = "Fargate memory (MiB) for web; must be a valid combination with web_cpu."
+  default     = 512
+}
+
+variable "ingest_cpu" {
+  type        = number
+  description = "Fargate CPU units for ingest."
+  default     = 256
+
+  validation {
+    condition     = contains([256, 512, 1024, 2048, 4096], var.ingest_cpu)
+    error_message = "ingest_cpu must be a valid Fargate value: 256, 512, 1024, 2048 or 4096."
+  }
+}
+
+variable "ingest_memory" {
+  type        = number
+  description = "Fargate memory (MiB) for ingest; must be a valid combination with ingest_cpu."
+  default     = 512
+}
+
+variable "probe_cpu" {
+  type        = number
+  description = "Fargate CPU units for probe."
+  default     = 256
+
+  validation {
+    condition     = contains([256, 512, 1024, 2048, 4096], var.probe_cpu)
+    error_message = "probe_cpu must be a valid Fargate value: 256, 512, 1024, 2048 or 4096."
+  }
+}
+
+variable "probe_memory" {
+  type        = number
+  description = "Fargate memory (MiB) for probe; must be a valid combination with probe_cpu."
+  default     = 512
+}
+
+variable "probe_config_json" {
+  type        = string
+  description = "JSON probe configuration, passed to the probe task as the PROBE_CONFIG_JSON env var."
+
+  validation {
+    condition     = can(jsondecode(var.probe_config_json))
+    error_message = "probe_config_json must be valid JSON."
+  }
+}
+
+variable "ingest_default_service_id" {
+  type        = number
+  description = "Value for INGEST_DEFAULT_SERVICE_ID. Omitted from the task when null."
+  default     = null
+}
+
+variable "ingest_health_check_path" {
+  type        = string
+  description = "ALB health check path for ingest. Not part of the shared contract; confirm what the ingest service serves."
+  default     = "/healthz"
+}
+
+variable "service_discovery_namespace" {
+  type        = string
+  description = "Cloud Map private DNS namespace. Defaults to \"<name>.local\"."
+  default     = null
+}
+
+variable "log_retention_days" {
+  type        = number
+  description = "CloudWatch log retention in days."
+  default     = 30
+
+  validation {
+    condition     = contains([1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653], var.log_retention_days)
+    error_message = "log_retention_days must be a value CloudWatch Logs accepts (e.g. 7, 14, 30, 90, 365)."
+  }
+}
+
+variable "tags" {
+  type        = map(string)
+  description = "Tags applied to all resources."
+  default     = {}
+}
