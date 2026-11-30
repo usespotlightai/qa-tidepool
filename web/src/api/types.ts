@@ -199,3 +199,29 @@ export interface PublicIncident {
   started_at: string;
   updates: PublicIncidentUpdate[];
 }
+
+export const WEBHOOK_EVENT_TYPES = [
+  'incident.created',
+  'incident.acknowledged',
+  'incident.resolved',
+  'incident.escalated',
+  'budget.alert',
+  'maintenance.started',
+] as const;
+
+export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
+
+export interface WebhookSubscription {
+  id: number;
+  url: string;
+  event_types: WebhookEventType[];
+  service_id: number | null;
+  paused: boolean;
+  description: string;
+  secret_set: true;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Returned once by create, and by PATCH when a secret is sent. */
+export type WebhookSubscriptionWithSecret = WebhookSubscription & { secret: string };

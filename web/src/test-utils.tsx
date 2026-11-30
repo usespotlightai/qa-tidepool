@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, Service, ServiceOnCall, ServiceRotation, SloReport } from './api/types';
+import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, Service, ServiceOnCall, ServiceRotation, SloReport, WebhookSubscription } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -33,6 +33,13 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     createMaintenance: notImplemented(),
     updateMaintenance: notImplemented(),
     cancelMaintenance: notImplemented(),
+    listWebhooks: notImplemented(),
+    getWebhook: notImplemented(),
+    createWebhook: notImplemented(),
+    updateWebhook: notImplemented(),
+    deleteWebhook: notImplemented(),
+    pauseWebhook: notImplemented(),
+    resumeWebhook: notImplemented(),
     getPublicStatus: notImplemented(),
     getPublicIncidents: notImplemented(),
     getPublicUptime: notImplemented(),
@@ -189,4 +196,19 @@ export function makeUptime(serviceId = 1, pctByDay: Record<number, number> = {},
     uptime_percent: pctByDay[i] ?? 100,
   }));
   return { id: serviceId, name, days };
+}
+
+export function makeWebhook(overrides: Partial<WebhookSubscription> = {}): WebhookSubscription {
+  return {
+    id: 1,
+    url: 'https://example.com/hook',
+    event_types: ['incident.created'],
+    service_id: null,
+    paused: false,
+    description: '',
+    secret_set: true,
+    created_at: '2026-11-30T10:00:00.000Z',
+    updated_at: '2026-11-30T10:00:00.000Z',
+    ...overrides,
+  };
 }

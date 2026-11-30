@@ -55,3 +55,5 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd
 .uptime-warning { height: 75%; background: repeating-linear-gradient(45deg, #78350f, #78350f 2px, #fef3c7 2px, #fef3c7 4px); }
 .uptime-bad { height: 50%; background: radial-gradient(#7f1d1d 1px, #fee2e2 1px) 0 0 / 3px 3px; border-top: 2px solid #7f1d1d; }
 .uptime-text { font-size: 0.85rem; margin-top: 0.25rem; }
+.badge.webhook-paused { background: #fde3a7; }
+.secret-callout code { word-break: break-all; }
