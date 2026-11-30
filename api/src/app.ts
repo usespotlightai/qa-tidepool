@@ -14,6 +14,7 @@ import { servicesRoutes } from './routes/services.js';
 import { maintenanceRoutes } from './routes/maintenance.js';
 import { publicRoutes } from './routes/public.js';
 import { metricsRoutes } from './routes/metrics.js';
+import { reportsResponseTimesRoutes } from './routes/reports-response-times.js';
 import { webhooksRoutes } from './routes/webhooks.js';
 import { webhookDeliveriesRoutes } from './routes/webhook-deliveries.js';
 import { healthzRoutes } from './routes/healthz.js';
@@ -40,6 +41,7 @@ export function createApp(
   app.route('/', maintenanceRoutes(db, now));
   app.route('/public', publicRoutes(db, now));
   app.route('/metrics', metricsRoutes(db));
+  app.route('/reports/response-times', reportsResponseTimesRoutes(db, now));
   app.route('/oncall', oncallRoutes(db, now));
   app.route('/webhooks', webhooksRoutes(db, now, opts.webhookFetch ?? fetch));
   app.route('/webhooks', webhookDeliveriesRoutes(db, now));
