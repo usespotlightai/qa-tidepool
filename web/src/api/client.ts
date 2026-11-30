@@ -1,4 +1,4 @@
-import type { DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
+import type { DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -63,6 +63,25 @@ export interface DeliveryFilters {
   before?: number;
 }
 
+export interface ReportFilters {
+  from?: string;
+  to?: string;
+  team?: string;
+}
+
+function reportQuery(filters: ReportFilters): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '') params.set(key, value);
+  }
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export function incidentsCsvUrl(from: string, to: string, team?: string, baseUrl = '/api'): string {
+  return `${baseUrl}/reports/incidents.csv${reportQuery({ from, to, team })}`;
+}
+
 export interface ApiClient {
   listServices(): Promise<Service[]>;
   getService(id: number): Promise<Service>;
@@ -98,6 +117,8 @@ export interface ApiClient {
   listWebhookDeliveries(id: number, filters?: DeliveryFilters): Promise<WebhookDelivery[]>;
   redeliverWebhook(id: number, deliveryId: number): Promise<WebhookDelivery>;
   pingWebhook(id: number): Promise<WebhookPingResult>;
+  getResponseTimes(filters?: ReportFilters): Promise<ResponseTimesReport>;
+  getVolume(filters?: ReportFilters): Promise<VolumeReport>;
   getPublicStatus(): Promise<PublicStatus>;
   getPublicIncidents(): Promise<PublicIncident[]>;
   getPublicUptime(): Promise<PublicUptime>;
@@ -156,6 +177,8 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
     getSlo: () => request<SloReport[]>('/slo'),
+    getResponseTimes: (filters = {}) => request<ResponseTimesReport>(`/reports/response-times${reportQuery(filters)}`),
+    getVolume: (filters = {}) => request<VolumeReport>(`/reports/volume${reportQuery(filters)}`),
     getPublicStatus: () => request<PublicStatus>('/public/status'),
     getPublicIncidents: () => request<PublicIncident[]>('/public/incidents'),
     getPublicUptime: () => request<PublicUptime>('/public/uptime'),
