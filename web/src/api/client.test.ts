@@ -238,4 +238,30 @@ describe('api client', () => {
       message: 'maintenance window overlaps window 3',
     });
   });
+
+  it('calls the webhook endpoints', async () => {
+    const f = vi.fn<typeof fetch>(async () => new Response('{}', { status: 200 }));
+    const client = createApiClient({ fetch: f });
+    const json = { 'content-type': 'application/json' };
+    await client.listWebhooks();
+    await client.getWebhook(4);
+    await client.createWebhook({ url: 'https://x.test/h', event_types: ['budget.alert'] });
+    await client.updateWebhook(4, { service_id: null });
+    await client.pauseWebhook(4);
+    await client.resumeWebhook(4);
+    expect(f.mock.calls).toEqual([
+      ['/api/webhooks', undefined],
+      ['/api/webhooks/4', undefined],
+      ['/api/webhooks', { method: 'POST', headers: json, body: JSON.stringify({ url: 'https://x.test/h', event_types: ['budget.alert'] }) }],
+      ['/api/webhooks/4', { method: 'PATCH', headers: json, body: JSON.stringify({ service_id: null }) }],
+      ['/api/webhooks/4/pause', { method: 'POST' }],
+      ['/api/webhooks/4/resume', { method: 'POST' }],
+    ]);
+  });
+
+  it('resolves a 204 webhook delete without parsing a body', async () => {
+    const f = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    await expect(createApiClient({ fetch: f }).deleteWebhook(4)).resolves.toBeUndefined();
+    expect(f.mock.calls[0]).toEqual(['/api/webhooks/4', { method: 'DELETE' }]);
+  });
 });

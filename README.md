@@ -26,6 +26,7 @@ Web routes (`web/src/App.tsx`):
 - `/incidents/:id`: incident detail (status, timeline, escalations)
 - `/services`: list of services, each linked to its detail page
 - `/services/:id`: service detail (name, owner team, priority)
+- `/notifications`: manage webhook subscriptions (list, create with one-time secret, edit, pause/resume, delete)
 
 API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 
