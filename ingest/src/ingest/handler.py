@@ -29,13 +29,25 @@ def process_payload(
             try:
                 outcome = _one(source, alert, store, client, default_service_id)
             except Retryable as e:
-                log("api.error", logging.ERROR, op=e.op, status=e.status, error=e.detail,
-                    retryable=True)
+                log(
+                    "api.error",
+                    logging.ERROR,
+                    op=e.op,
+                    status=e.status,
+                    error=e.detail,
+                    retryable=True,
+                )
                 failures += 1
                 continue
             except ApiError as e:
-                log("api.error", logging.ERROR, op=e.op, status=e.status, error=e.detail,
-                    retryable=False)
+                log(
+                    "api.error",
+                    logging.ERROR,
+                    op=e.op,
+                    status=e.status,
+                    error=e.detail,
+                    retryable=False,
+                )
                 outcome = False
         if outcome:
             processed += 1
@@ -81,8 +93,13 @@ def _one(
             log("api.error", logging.ERROR, op=e.op, status=e.status, retryable=False)
             return _ignore("api_rejected", fingerprint=fp, status=e.status)
         store.record_open(fp, incident_id, service_id, source)
-        log("incident.opened", fingerprint=fp, incident_id=incident_id,
-            service_id=service_id, severity=severity)
+        log(
+            "incident.opened",
+            fingerprint=fp,
+            incident_id=incident_id,
+            service_id=service_id,
+            severity=severity,
+        )
         return True
 
     if status == "resolved":

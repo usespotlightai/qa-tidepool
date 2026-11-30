@@ -38,8 +38,13 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             try:
                 fn()
             finally:
-                log("http.request", method=self.command, path=self.path, status=self._status,
-                    duration_ms=round((time.monotonic() - start) * 1000, 1))
+                log(
+                    "http.request",
+                    method=self.command,
+                    path=self.path,
+                    status=self._status,
+                    duration_ms=round((time.monotonic() - start) * 1000, 1),
+                )
 
         def do_GET(self) -> None:
             self._timed(self._get)
@@ -90,8 +95,14 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 source, body, store, client, lock, config.default_service_id
             )
             if failures:
-                self._send(502, {"error": "tidepool api unavailable", "processed": processed,
-                                 "ignored": ignored})
+                self._send(
+                    502,
+                    {
+                        "error": "tidepool api unavailable",
+                        "processed": processed,
+                        "ignored": ignored,
+                    },
+                )
             else:
                 self._send(200, {"processed": processed, "ignored": ignored})
 
