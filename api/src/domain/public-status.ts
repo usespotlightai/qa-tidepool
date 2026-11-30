@@ -1,3 +1,6 @@
+import { mergedIntervals, type MaintenanceWindow } from './maintenance.js';
+import { downtimeMs, type SloIncident } from './slo.js';
+
 export type ServiceStatus = 'maintenance' | 'outage' | 'degraded' | 'operational';
 
 /**
@@ -13,4 +16,35 @@ export function deriveServiceStatus(input: {
   if (input.openSeverities.includes('SEV1')) return 'outage';
   if (input.openSeverities.some((s) => s === 'SEV2' || s === 'SEV3')) return 'degraded';
   return 'operational';
+}
+
+const DAY_MS = 24 * 3_600_000;
+
+export type DailyUptime = { date: string; uptime_percent: number };
+
+/**
+ * Uptime per UTC day for ONE service: `days` entries ending with the day of `now`, oldest first.
+ * Downtime is the SLO rule (SEV1/SEV2, maintenance excluded). Today counts only elapsed time; a
+ * day with no elapsed time (clock at exactly 00:00:00.000) reports 100.
+ */
+export function dailyUptime(input: {
+  incidents: SloIncident[];
+  windows: MaintenanceWindow[];
+  now: Date;
+  days: number;
+}): DailyUptime[] {
+  const { incidents, windows, now, days } = input;
+  const nowMs = now.getTime();
+  const todayStart = Math.floor(nowMs / DAY_MS) * DAY_MS;
+  const intervals = mergedIntervals(windows, now);
+  const out: DailyUptime[] = [];
+  for (let i = 0; i < days; i++) {
+    const start = todayStart - (days - 1 - i) * DAY_MS;
+    const end = Math.min(start + DAY_MS, nowMs);
+    const elapsed = end - start;
+    const down = elapsed > 0 ? downtimeMs(incidents, new Date(start), new Date(end), now, intervals) : 0;
+    const pct = down === 0 ? 100 : Math.round(100 * (1 - down / elapsed) * 1000) / 1000;
+    out.push({ date: new Date(start).toISOString().slice(0, 10), uptime_percent: pct });
+  }
+  return out;
 }
