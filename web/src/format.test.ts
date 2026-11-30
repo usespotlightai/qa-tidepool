@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration } from './format';
+import { formatDuration, formatUtc } from './format';
 
 describe('formatDuration', () => {
   it.each([
@@ -13,5 +13,11 @@ describe('formatDuration', () => {
     [44.6, '45s'],
   ])('%s -> %s', (input, out) => {
     expect(formatDuration(input)).toBe(out);
+  });
+});
+
+describe('formatUtc', () => {
+  it('formats an ISO timestamp in UTC', () => {
+    expect(formatUtc('2026-12-01T02:05:30.000Z')).toBe('2026-12-01 02:05 UTC');
   });
 });

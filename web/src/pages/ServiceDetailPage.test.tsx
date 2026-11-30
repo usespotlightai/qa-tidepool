@@ -1,15 +1,17 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../api/ApiContext';
 import { ApiError, type ApiClient } from '../api/client';
-import { makeFakeClient, makeOnCall, makeRotation, makeService } from '../test-utils';
+import userEvent from '@testing-library/user-event';
+import { makeFakeClient, makeMaintenance, makeOnCall, makeRotation, makeService } from '../test-utils';
 import { ServiceDetailPage } from './ServiceDetailPage';
 
 function setup(overrides: Partial<ApiClient> = {}, route = '/services/1') {
   const client = makeFakeClient({ getService: vi.fn().mockResolvedValue(makeService({ priority: 2 })),
     getServiceRotation: vi.fn().mockRejectedValue(new ApiError(404, 'no rotation for service')),
     getServiceOnCall: vi.fn().mockRejectedValue(new ApiError(404, 'no rotation for service')),
+    listMaintenance: vi.fn().mockResolvedValue([]),
     ...overrides });
   render(
     <ApiProvider client={client}>
@@ -96,7 +98,7 @@ describe('ServiceDetailPage', () => {
     it('shows loading inside the section while the heading is visible', async () => {
       setup({ getServiceRotation: vi.fn().mockReturnValue(new Promise(() => {})) });
       expect(await screen.findByRole('heading', { name: 'On-call' })).toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('Loading');
+      expect(within(screen.getByRole('region', { name: 'On-call' })).getByRole('status')).toHaveTextContent('Loading');
     });
 
     it.each([
@@ -114,6 +116,129 @@ describe('ServiceDetailPage', () => {
       expect(screen.getByRole('heading', { name: 'api' })).toBeInTheDocument();
       expect(screen.getByText('platform')).toBeInTheDocument();
       expect(screen.getByText('2')).toBeInTheDocument();
+    });
+  });
+  describe('maintenance section', () => {
+    const region = () => within(screen.getByRole('region', { name: 'Maintenance' }));
+
+    async function fillForm(user: ReturnType<typeof userEvent.setup>, title = 'Upgrade') {
+      await user.type(region().getByLabelText('Title'), title);
+      await user.type(region().getByLabelText('Description'), 'why');
+      await user.type(region().getByLabelText('Start (UTC)'), '2026-12-01T02:00');
+      await user.type(region().getByLabelText('End (UTC)'), '2026-12-01T04:00');
+    }
+
+    it('lists upcoming and active first, then history, with badges and cancel buttons', async () => {
+      const client = setup({
+        listMaintenance: vi.fn().mockResolvedValue([
+          makeMaintenance({ id: 1, title: 'Old', state: 'completed', starts_at: '2026-11-01T01:00:00.000Z', ends_at: '2026-11-01T02:00:00.000Z' }),
+          makeMaintenance({ id: 2, title: 'Later', description: 'big one', starts_at: '2026-12-05T01:00:00.000Z', ends_at: '2026-12-05T03:00:00.000Z' }),
+          makeMaintenance({ id: 3, title: 'Now', state: 'active', starts_at: '2026-11-30T01:00:00.000Z', ends_at: '2026-11-30T23:00:00.000Z' }),
+          makeMaintenance({ id: 4, title: 'Nope', state: 'canceled', starts_at: '2026-11-10T01:00:00.000Z', ends_at: '2026-11-10T02:00:00.000Z' }),
+        ]),
+      });
+      expect(await screen.findByRole('heading', { name: 'Upcoming and active' })).toBeInTheDocument();
+      expect(client.listMaintenance).toHaveBeenCalledWith(1);
+      const lists = region().getAllByRole('list');
+      expect(lists).toHaveLength(2);
+      const titles = (l: HTMLElement) => within(l).getAllByRole('listitem').map((li) => li.querySelector('strong')?.textContent);
+      expect(titles(lists[0] as HTMLElement)).toEqual(['Now', 'Later']);
+      expect(titles(lists[1] as HTMLElement)).toEqual(['Nope', 'Old']);
+      const later = within(lists[0] as HTMLElement).getAllByRole('listitem')[1] as HTMLElement;
+      expect(later).toHaveTextContent('big one');
+      expect(later).toHaveTextContent('2026-12-05 01:00 UTC – 2026-12-05 03:00 UTC');
+      expect(later).toHaveTextContent('scheduled');
+      expect(region().getByRole('button', { name: 'Cancel Now' })).toBeInTheDocument();
+      expect(region().getByRole('button', { name: 'Cancel Later' })).toBeInTheDocument();
+      expect(region().queryByRole('button', { name: 'Cancel Old' })).not.toBeInTheDocument();
+      expect(region().queryByRole('button', { name: 'Cancel Nope' })).not.toBeInTheDocument();
+    });
+
+    it('shows an empty state and still offers the form', async () => {
+      setup();
+      expect(await screen.findByText('No maintenance windows')).toBeInTheDocument();
+      expect(region().getByRole('button', { name: 'Schedule' })).toBeInTheDocument();
+    });
+
+    it('shows an alert when the list fails', async () => {
+      setup({ listMaintenance: vi.fn().mockRejectedValue(new Error('list broke')) });
+      await screen.findByRole('heading', { name: 'Maintenance' });
+      expect(await region().findByRole('alert')).toHaveTextContent('list broke');
+    });
+
+    it('creates a window with UTC timestamps, clears the form and refetches', async () => {
+      const user = userEvent.setup();
+      const created = makeMaintenance({ title: 'Upgrade' });
+      const listMaintenance = vi.fn().mockResolvedValueOnce([]).mockResolvedValue([created]);
+      const client = setup({ listMaintenance, createMaintenance: vi.fn().mockResolvedValue(created) });
+      await screen.findByText('No maintenance windows');
+      await fillForm(user);
+      await user.click(region().getByRole('button', { name: 'Schedule' }));
+      await waitFor(() => expect(listMaintenance).toHaveBeenCalledTimes(2));
+      expect(client.createMaintenance).toHaveBeenCalledWith(1, {
+        title: 'Upgrade',
+        description: 'why',
+        starts_at: '2026-12-01T02:00:00.000Z',
+        ends_at: '2026-12-01T04:00:00.000Z',
+      });
+      expect(await region().findByRole('button', { name: 'Cancel Upgrade' })).toBeInTheDocument();
+      expect(region().getByLabelText('Title')).toHaveValue('');
+    });
+
+    it('shows a 409 overlap message inline and keeps the values', async () => {
+      const user = userEvent.setup();
+      setup({ createMaintenance: vi.fn().mockRejectedValue(new ApiError(409, 'maintenance window overlaps window 3')) });
+      await screen.findByText('No maintenance windows');
+      await fillForm(user);
+      await user.click(region().getByRole('button', { name: 'Schedule' }));
+      expect(await region().findByRole('alert')).toHaveTextContent('maintenance window overlaps window 3');
+      expect(region().getByLabelText('Title')).toHaveValue('Upgrade');
+    });
+
+    it('shows a 400 message inline', async () => {
+      const user = userEvent.setup();
+      setup({ createMaintenance: vi.fn().mockRejectedValue(new ApiError(400, 'invalid request: starts_at must not be in the past')) });
+      await screen.findByText('No maintenance windows');
+      await fillForm(user);
+      await user.click(region().getByRole('button', { name: 'Schedule' }));
+      expect(await region().findByRole('alert')).toHaveTextContent('starts_at must not be in the past');
+    });
+
+    it('cancels after confirmation and refetches', async () => {
+      const user = userEvent.setup();
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const listMaintenance = vi.fn().mockResolvedValueOnce([makeMaintenance({ id: 7 })]).mockResolvedValue([makeMaintenance({ id: 7, state: 'canceled' })]);
+      const client = setup({ listMaintenance, cancelMaintenance: vi.fn().mockResolvedValue(makeMaintenance({ id: 7, state: 'canceled' })) });
+      await screen.findByRole('heading', { name: 'Maintenance' });
+      await user.click(await region().findByRole('button', { name: 'Cancel DB upgrade' }));
+      expect(confirm).toHaveBeenCalledWith('Cancel maintenance window "DB upgrade"?');
+      expect(client.cancelMaintenance).toHaveBeenCalledWith(7);
+      await waitFor(() => expect(listMaintenance).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(region().queryByRole('button', { name: 'Cancel DB upgrade' })).not.toBeInTheDocument());
+      confirm.mockRestore();
+    });
+
+    it('does nothing when the confirmation is declined', async () => {
+      const user = userEvent.setup();
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const client = setup({ listMaintenance: vi.fn().mockResolvedValue([makeMaintenance()]), cancelMaintenance: vi.fn() });
+      await screen.findByRole('heading', { name: 'Maintenance' });
+      await user.click(await region().findByRole('button', { name: 'Cancel DB upgrade' }));
+      expect(client.cancelMaintenance).not.toHaveBeenCalled();
+      confirm.mockRestore();
+    });
+
+    it('shows a cancel failure inline', async () => {
+      const user = userEvent.setup();
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      setup({
+        listMaintenance: vi.fn().mockResolvedValue([makeMaintenance()]),
+        cancelMaintenance: vi.fn().mockRejectedValue(new ApiError(409, 'maintenance window 1 is already canceled')),
+      });
+      await screen.findByRole('heading', { name: 'Maintenance' });
+      await user.click(await region().findByRole('button', { name: 'Cancel DB upgrade' }));
+      expect(await region().findByRole('alert')).toHaveTextContent('already canceled');
+      confirm.mockRestore();
     });
   });
 });

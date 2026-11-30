@@ -128,3 +128,18 @@ export interface SloReport {
   burn_rate: BurnRate;
   alert: BudgetAlert | null;
 }
+
+export type MaintenanceState = 'scheduled' | 'active' | 'completed' | 'canceled';
+
+export interface MaintenanceWindow {
+  id: number;
+  service_id: number;
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at: string;
+  canceled_at: string | null;
+  created_at: string;
+  updated_at: string;
+  state: MaintenanceState;
+}
