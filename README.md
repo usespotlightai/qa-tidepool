@@ -107,6 +107,12 @@ update, and the unauthenticated `/status` page and `/public` endpoints show
 service status, upcoming maintenance, 90-day uptime and public updates without
 exposing internal details.
 
+## Probe
+
+`probe/` is a small Go binary that polls HTTP endpoints and reports up/down results
+to `POST /probes/results`. See [probe/README.md](probe/README.md) for build, config and
+behavior.
+
 ## Rate limiting
 
 The API limits each client IP to `RATE_LIMIT_MAX` requests (default 100) per
