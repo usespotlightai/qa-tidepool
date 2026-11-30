@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { openDb } from './db.js';
 import { startEscalationWorker } from './escalation-worker.js';
 import { startBudgetAlertWorker } from './budget-alert-worker.js';
+import { startMaintenanceWorker } from './maintenance-worker.js';
 import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
 import { nonNegativeInt, positiveInt, positiveNumber } from './rate-limit.js';
 
@@ -37,10 +38,20 @@ console.log(
     : 'budget alert worker disabled',
 );
 
+const maintenanceTickMs = nonNegativeInt(process.env.MAINTENANCE_TICK_MS, 30000);
+const maintenanceWorker =
+  maintenanceTickMs > 0 ? startMaintenanceWorker(db, { intervalMs: maintenanceTickMs }) : undefined;
+console.log(
+  maintenanceWorker
+    ? `maintenance worker started (interval ${maintenanceTickMs}ms)`
+    : 'maintenance worker disabled',
+);
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     worker?.stop();
     budgetWorker?.stop();
+    maintenanceWorker?.stop();
     process.exit(0);
   });
 }
