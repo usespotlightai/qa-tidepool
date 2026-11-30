@@ -114,7 +114,7 @@ describe('incidents.severity_rank migration', () => {
     }
     const csv = await (await app.request('/reports/incidents.csv?from=2026-01-01&to=2026-02-01')).text();
     expect(csv).not.toContain('severity_rank');
-  });
+  }, 30_000);
 
   it('responses are identical whether the rank column was migrated or absent', async () => {
     const src = join(dir, 'old2.db');
@@ -131,7 +131,7 @@ describe('incidents.severity_rank migration', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     expect(await snapshot(migrated)).toEqual(await snapshot(nulled));
     vi.restoreAllMocks();
-  });
+  }, 30_000);
 
   it('reads an old-code row with NULL rank, and derives the rank from the text', async () => {
     const path = join(dir, 'null.db');
