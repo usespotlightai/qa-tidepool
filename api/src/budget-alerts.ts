@@ -1,4 +1,5 @@
 import type { Db } from './db.js';
+import { budgetAlertEventData, recordEvent } from './webhook-events.js';
 import { computeSlo, downtimeMs, WINDOW_DAYS, type SloIncident } from './domain/slo.js';
 import { mergedIntervals, type MaintenanceWindow } from './domain/maintenance.js';
 
@@ -145,9 +146,13 @@ export function evaluateBudgetAlerts(
       const maintenanceExcludedMs =
         downtimeMs(svcIncidents, hourAgo, now, now) - downtimeMs(svcIncidents, hourAgo, now, now, svcMaintenance);
       if (burn >= threshold && !open) {
-        db.prepare(
-          'INSERT INTO budget_alerts (service_id, triggered_at, burn_rate_1h, threshold) VALUES (?, ?, ?, ?)',
-        ).run(s.id, stamp, burn, threshold);
+        const alertId = Number(
+          db
+            .prepare('INSERT INTO budget_alerts (service_id, triggered_at, burn_rate_1h, threshold) VALUES (?, ?, ?, ?)')
+            .run(s.id, stamp, burn, threshold).lastInsertRowid,
+        );
+        const alert = db.prepare('SELECT * FROM budget_alerts WHERE id = ?').get(alertId) as BudgetAlert;
+        recordEvent(db, { type: 'budget.alert', service_id: s.id, data: budgetAlertEventData(alert) }, now);
         opened++;
         console.log(JSON.stringify({ event: 'budget_alert_opened', service_id: s.id, burn_rate_1h: burn, threshold, maintenance_excluded_ms: maintenanceExcludedMs }));
       } else if (burn < threshold && open) {
