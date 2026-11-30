@@ -225,3 +225,34 @@ export interface WebhookSubscription {
 
 /** Returned once by create, and by PATCH when a secret is sent. */
 export type WebhookSubscriptionWithSecret = WebhookSubscription & { secret: string };
+
+export type DeliveryStatus = 'pending' | 'succeeded' | 'failed';
+
+export interface WebhookAttempt {
+  id: number;
+  attempt: number;
+  started_at: string;
+  duration_ms: number;
+  status_code: number | null;
+  error: string | null;
+  succeeded: boolean;
+}
+
+export interface WebhookDelivery {
+  id: number;
+  event_id: number;
+  subscription_id: number;
+  status: DeliveryStatus;
+  attempt_count: number;
+  next_attempt_at: string | null;
+  created_at: string;
+  updated_at: string;
+  event: { id: number; type: WebhookEventType | 'webhook.ping'; created_at: string };
+  attempts: WebhookAttempt[];
+}
+
+/** The ping route returns the raw rows: no event or attempts on the delivery, and `succeeded` is 0 or 1. */
+export interface WebhookPingResult {
+  delivery: Omit<WebhookDelivery, 'event' | 'attempts'>;
+  attempt: Omit<WebhookAttempt, 'succeeded'> & { delivery_id: number; succeeded: number };
+}

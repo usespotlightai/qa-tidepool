@@ -57,3 +57,7 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd
 .uptime-text { font-size: 0.85rem; margin-top: 0.25rem; }
 .badge.webhook-paused { background: #fde3a7; }
 .secret-callout code { word-break: break-all; }
+
+.badge.delivery-pending { background: #fde3a7; }
+.badge.delivery-succeeded { background: #c9ecc9; }
+.badge.delivery-failed { background: #f8c9c9; }

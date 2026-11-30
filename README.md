@@ -26,7 +26,8 @@ Web routes (`web/src/App.tsx`):
 - `/incidents/:id`: incident detail (status, timeline, escalations)
 - `/services`: list of services, each linked to its detail page
 - `/services/:id`: service detail (name, owner team, priority)
-- `/notifications`: manage webhook subscriptions (list, create with one-time secret, edit, pause/resume, delete)
+- `/notifications`: manage webhook subscriptions (list, create with one-time secret, edit, pause/resume, delete); each row links to its deliveries
+- `/notifications/:id`: webhook delivery log (status filter, load more, attempts), redeliver, and send test ping
 
 API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 
