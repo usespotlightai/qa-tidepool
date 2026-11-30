@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+
+const HEADER = 'id,service_id,service_name,owner_team,title,severity,status,created_at,acknowledged_at,resolved_at,assignee,owner_name,owner_email';
+let app: Hono;
+let db: Db;
+
+const addService = (name: string, team: string) =>
+  Number(db.prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)').run(name, team).lastInsertRowid);
+const addIncident = (svc: number, createdAt: string, over: Record<string, string | null> = {}) => {
+  const v = { title: 't', severity: 'SEV2', status: 'triggered', acknowledged_at: null, resolved_at: null, assignee: null, owner_name: null, owner_email: null, ...over };
+  return Number(
+    db
+      .prepare(
+        'INSERT INTO incidents (service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee, owner_name, owner_email) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      )
+      .run(svc, v.title, v.severity, v.status, createdAt, v.acknowledged_at, v.resolved_at, v.assignee, v.owner_name, v.owner_email).lastInsertRowid,
+  );
+};
+const get = (qs: string) => app.request(`/reports/incidents.csv?${qs}`);
+const lines = async (qs: string) => {
+  const res = await get(qs);
+  expect(res.status).toBe(200);
+  return (await res.text()).split('\r\n').slice(0, -1);
+};
+const idsOf = async (qs: string) => (await lines(qs)).slice(1).map((l) => Number(l.split(',')[0]));
+const RANGE = 'from=2026-03-01T00:00:00Z&to=2026-03-31T23:59:59.999Z';
+
+let svcA: number;
+let svcB: number;
+beforeEach(() => {
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  db = openDb(':memory:');
+  app = createApp(db);
+  svcA = addService('checkout', 'payments');
+  svcB = addService('search', 'discovery');
+});
+
+describe('GET /reports/incidents.csv', () => {
+  it('returns csv headers with UTC dates in the filename', async () => {
+    const res = await get('from=2026-03-01T01:00:00%2B02:00&to=2026-03-10T00:30:00-02:00');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="incidents-2026-02-28_2026-03-10.csv"');
+  });
+
+  it('returns only the header row when empty', async () => {
+    expect(await (await get(RANGE)).text()).toBe(`${HEADER}\r\n`);
+  });
+
+  it('writes a full row and nulls as empty cells', async () => {
+    const id = addIncident(svcA, '2026-03-05T10:00:00.000Z', {
+      title: 'Down', severity: 'SEV1', status: 'resolved', acknowledged_at: '2026-03-05T10:05:00.000Z',
+      resolved_at: '2026-03-05T11:00:00.000Z', assignee: 'bob', owner_name: 'Ann', owner_email: 'ann@x.io',
+    });
+    const bare = addIncident(svcA, '2026-03-06T10:00:00.000Z');
+    expect(await lines(RANGE)).toEqual([
+      HEADER,
+      `${id},${svcA},checkout,payments,Down,SEV1,resolved,2026-03-05T10:00:00.000Z,2026-03-05T10:05:00.000Z,2026-03-05T11:00:00.000Z,bob,Ann,ann@x.io`,
+      `${bare},${svcA},checkout,payments,t,SEV2,triggered,2026-03-06T10:00:00.000Z,,,,,`,
+    ]);
+  });
+
+  it('quotes and guards cells end to end', async () => {
+    addIncident(svcA, '2026-03-05T10:00:00.000Z', { title: 'a, "b"\nc' });
+    addIncident(svcA, '2026-03-06T10:00:00.000Z', { title: '=HYPERLINK("x")', assignee: '@bob' });
+    const body = await (await get(RANGE)).text();
+    expect(body).toContain(',"a, ""b""\nc",');
+    expect(body).toContain(`,"'=HYPERLINK(""x"")",`);
+    expect(body).toContain(",'@bob,");
+  });
+
+  it('orders by created_at then id', async () => {
+    const late = addIncident(svcA, '2026-03-09T00:00:00.000Z');
+    const t1 = addIncident(svcA, '2026-03-05T00:00:00.000Z');
+    const t2 = addIncident(svcB, '2026-03-05T00:00:00.000Z');
+    expect(await idsOf(RANGE)).toEqual([t1, t2, late]);
+  });
+
+  it('is inclusive at both ends, with offsets normalized', async () => {
+    const before = addIncident(svcA, '2026-03-01T00:59:59.999Z');
+    const atFrom = addIncident(svcA, '2026-03-01T01:00:00.000Z');
+    const atTo = addIncident(svcA, '2026-03-02T01:00:00.000Z');
+    const after = addIncident(svcA, '2026-03-02T01:00:00.001Z');
+    expect(await idsOf('from=2026-03-01T03:00:00%2B02:00&to=2026-03-02T03:00:00%2B02:00')).toEqual([atFrom, atTo]);
+    expect([before, after]).not.toContain(atFrom);
+  });
+
+  it('filters by team, service_id and both', async () => {
+    const a = addIncident(svcA, '2026-03-05T00:00:00.000Z');
+    const b = addIncident(svcB, '2026-03-06T00:00:00.000Z');
+    expect(await idsOf(`${RANGE}&team=payments`)).toEqual([a]);
+    expect(await idsOf(`${RANGE}&team=Payments`)).toEqual([]);
+    expect(await idsOf(`${RANGE}&service_id=${svcB}`)).toEqual([b]);
+    expect(await idsOf(`${RANGE}&team=payments&service_id=${svcB}`)).toEqual([]);
+  });
+
+  it('allows exactly 366 days and rejects 1 ms more', async () => {
+    expect((await get('from=2026-01-01T00:00:00Z&to=2027-01-02T00:00:00Z')).status).toBe(200);
+    const res = await get('from=2026-01-01T00:00:00Z&to=2027-01-02T00:00:00.001Z');
+    expect(res.status).toBe(400);
+  });
+
+  it.each([
+    ['missing from', 'to=2026-03-01T00:00:00Z', 'from'],
+    ['missing to', 'from=2026-03-01T00:00:00Z', 'to'],
+    ['invalid from', 'from=nope&to=2026-03-01T00:00:00Z', 'from'],
+    ['no offset', 'from=2026-03-01T00:00:00&to=2026-03-02T00:00:00Z', 'from'],
+    ['bare date to', 'from=2026-03-01T00:00:00Z&to=2026-03-02', 'to'],
+    ['impossible date', 'from=2026-02-31T00:00:00Z&to=2026-03-02T00:00:00Z', 'from'],
+    ['from after to', 'from=2026-03-02T00:00:00Z&to=2026-03-01T00:00:00Z', 'from'],
+    ['too long', 'from=2020-01-01T00:00:00Z&to=2026-01-01T00:00:00Z', '366'],
+    ['bad service_id', `${RANGE}&service_id=abc`, 'service_id'],
+  ])('400 for %s', async (_n, qs, field) => {
+    const res = await get(qs);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toContain(field);
+  });
+});
