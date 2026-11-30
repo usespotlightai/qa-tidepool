@@ -1,0 +1,91 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { zValidator } from '@hono/zod-validator';
+import type { Db } from '../db.js';
+import { onInvalid } from './incidents.js';
+
+const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+const resultSchema = z.object({
+  probe: z.string().trim().min(1).max(100),
+  service_id: z.number().int().positive(),
+  url: z.string().url(),
+  ok: z.boolean(),
+  status_code: z.number().int().nullable(),
+  latency_ms: z.number().int().min(0),
+  error: z.string().max(500).nullable(),
+  checked_at: z.string().datetime(),
+});
+
+const batchSchema = z.object({ results: z.array(resultSchema).min(1).max(100) });
+
+type ProbeRow = {
+  probe: string;
+  service_id: number;
+  url: string;
+  ok: number;
+  status_code: number | null;
+  latency_ms: number;
+  error: string | null;
+  checked_at: string;
+  received_at: string;
+};
+
+export function probesRoutes(db: Db, now: () => Date): Hono {
+  const app = new Hono();
+
+  app.post('/results', zValidator('json', batchSchema, onInvalid), (c) => {
+    const { results } = c.req.valid('json');
+    const ids = [...new Set(results.map((r) => r.service_id))].sort((a, b) => a - b);
+    const exists = db.prepare('SELECT 1 FROM services WHERE id = ?');
+    const missing = ids.find((id) => !exists.get(id));
+    if (missing !== undefined) {
+      console.info('probe results rejected', { service_id: missing, count: results.length });
+      return c.json({ error: `service ${missing} not found` }, 404);
+    }
+    const received = now();
+    const insert = db.prepare(
+      `INSERT INTO probe_results
+         (probe, service_id, url, ok, status_code, latency_ms, error, checked_at, received_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const purge = db.prepare('DELETE FROM probe_results WHERE received_at < ?');
+    db.transaction(() => {
+      for (const r of results) {
+        insert.run(
+          r.probe,
+          r.service_id,
+          r.url,
+          r.ok ? 1 : 0,
+          r.status_code,
+          r.latency_ms,
+          r.error,
+          r.checked_at,
+          received.toISOString(),
+        );
+      }
+      purge.run(new Date(received.getTime() - RETENTION_MS).toISOString());
+    })();
+    console.info('probe results accepted', {
+      count: results.length,
+      probes: [...new Set(results.map((r) => r.probe))],
+    });
+    return c.json({ accepted: results.length }, 201);
+  });
+
+  app.get('/', (c) => {
+    const rows = db
+      .prepare(
+        `SELECT probe, service_id, url, ok, status_code, latency_ms, error, checked_at, received_at
+           FROM probe_results r
+          WHERE id = (SELECT id FROM probe_results r2
+                       WHERE r2.probe = r.probe AND r2.service_id = r.service_id
+                       ORDER BY r2.checked_at DESC, r2.id DESC LIMIT 1)
+          ORDER BY service_id, probe`,
+      )
+      .all() as ProbeRow[];
+    return c.json(rows.map((r) => ({ ...r, ok: r.ok === 1 })));
+  });
+
+  return app;
+}
