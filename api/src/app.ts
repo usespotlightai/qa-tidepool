@@ -10,6 +10,7 @@ import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
 import { sloRoutes } from './routes/slo.js';
 import { oncallRoutes } from './routes/oncall.js';
 import { servicesRoutes } from './routes/services.js';
+import { maintenanceRoutes } from './routes/maintenance.js';
 import { metricsRoutes } from './routes/metrics.js';
 import { healthzRoutes } from './routes/healthz.js';
 import { rateLimit } from './rate-limit.js';
@@ -31,6 +32,7 @@ export function createApp(
   app.route('/', postmortemsRoutes(db, now));
   app.route('/', actionItemsRoutes(db, now));
   app.route('/', sloRoutes(db, now, opts.sloBurnThreshold ?? DEFAULT_BURN_THRESHOLD));
+  app.route('/', maintenanceRoutes(db, now));
   app.route('/metrics', metricsRoutes(db));
   app.route('/oncall', oncallRoutes(db, now));
   app.notFound((c) => c.json({ error: 'not found' }, 404));

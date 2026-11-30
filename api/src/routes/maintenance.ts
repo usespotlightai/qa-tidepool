@@ -1,0 +1,210 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { zValidator } from '@hono/zod-validator';
+import type { Db, MaintenanceRow } from '../db.js';
+import { maintenanceState, windowsOverlap, type MaintenanceState } from '../domain/maintenance.js';
+
+const COLUMNS =
+  'id, service_id, title, description, starts_at, ends_at, canceled_at, created_at, updated_at';
+const MAX_MS = 30 * 24 * 3_600_000;
+const STATES = ['scheduled', 'active', 'completed', 'canceled'] as const;
+
+const idSchema = z.object({ id: z.coerce.number().int().positive() });
+const iso = z.string().datetime();
+const title = z.string().trim().min(1).max(200);
+const description = z.string().max(2000);
+
+const createSchema = z.object({
+  title,
+  description: description.default(''),
+  starts_at: iso,
+  ends_at: iso,
+});
+
+const patchSchema = z
+  .object({ title, description, starts_at: iso, ends_at: iso })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
+
+const listQuery = z.object({ state: z.enum(STATES).optional() });
+const allQuery = z.object({
+  state: z.enum(STATES).optional(),
+  service_id: z.coerce.number().int().positive().optional(),
+});
+
+type Hook = Parameters<typeof zValidator>[2];
+
+const onInvalid: Hook = (result, c) => {
+  if (!result.success) {
+    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
+  }
+  return undefined;
+};
+
+const canon = (s: string): string => new Date(s).toISOString();
+
+/**
+ * Windows overlapping `[from, to)` (`ends_at > from AND starts_at < to`), canceled ones included so
+ * callers can apply the canceled rules (see `mergedIntervals`). Ordered by `starts_at, id`.
+ * Every filter is optional.
+ */
+export function loadMaintenanceWindows(
+  db: Db,
+  opts: { serviceId?: number; from?: Date; to?: Date } = {},
+): MaintenanceRow[] {
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  if (opts.serviceId !== undefined) {
+    where.push('service_id = ?');
+    args.push(opts.serviceId);
+  }
+  if (opts.from) {
+    where.push('ends_at > ?');
+    args.push(opts.from.toISOString());
+  }
+  if (opts.to) {
+    where.push('starts_at < ?');
+    args.push(opts.to.toISOString());
+  }
+  const sql = `SELECT ${COLUMNS} FROM maintenance_windows${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY starts_at, id`;
+  return db.prepare(sql).all(...args) as MaintenanceRow[];
+}
+
+export function maintenanceRoutes(db: Db, now: () => Date): Hono {
+  const app = new Hono();
+
+  const toApi = (r: MaintenanceRow, at: Date) => ({ ...r, state: maintenanceState(r, at) });
+  const find = (id: number): MaintenanceRow | undefined =>
+    db.prepare(`SELECT ${COLUMNS} FROM maintenance_windows WHERE id = ?`).get(id) as
+      | MaintenanceRow
+      | undefined;
+  const serviceExists = (id: number): boolean =>
+    db.prepare('SELECT 1 FROM services WHERE id = ?').get(id) !== undefined;
+  const log = (event: string, row: MaintenanceRow) =>
+    console.log(JSON.stringify({ event, id: row.id, service_id: row.service_id }));
+
+  const invalid = (message: string, path: string) => ({
+    error: 'invalid request',
+    issues: [{ code: 'custom', path: [path], message }],
+  });
+
+  // Rules shared by create and edit. Returns an error body or the overlapping window id.
+  const checkTimes = (start: string, end: string) => {
+    const s = Date.parse(start);
+    const e = Date.parse(end);
+    if (e <= s) return invalid('ends_at must be after starts_at', 'ends_at');
+    if (e - s > MAX_MS) return invalid('window may not be longer than 30 days', 'ends_at');
+    return undefined;
+  };
+  const overlapping = (serviceId: number, start: string, end: string, exceptId?: number) =>
+    loadMaintenanceWindows(db, { serviceId }).find(
+      (w) => w.id !== exceptId && w.canceled_at === null && windowsOverlap(w, { starts_at: start, ends_at: end }),
+    );
+
+  const listFor = (serviceId: number | undefined, state: MaintenanceState | undefined, at: Date) =>
+    loadMaintenanceWindows(db, { serviceId })
+      .map((r) => toApi(r, at))
+      .filter((r) => !state || r.state === state);
+
+  // A non-numeric id never matches, so it is a plain 404.
+  const serviceId = (raw: string): number | undefined => {
+    const p = idSchema.safeParse({ id: raw });
+    return p.success && serviceExists(p.data.id) ? p.data.id : undefined;
+  };
+
+  app.post('/services/:id/maintenance', zValidator('json', createSchema, onInvalid), (c) => {
+    const sid = serviceId(c.req.param('id'));
+    if (sid === undefined) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
+    const body = c.req.valid('json');
+    const at = now();
+    const starts_at = canon(body.starts_at);
+    const ends_at = canon(body.ends_at);
+    const bad = checkTimes(starts_at, ends_at);
+    if (bad) return c.json(bad, 400);
+    if (Date.parse(starts_at) < at.getTime()) {
+      return c.json(invalid('starts_at must not be in the past', 'starts_at'), 400);
+    }
+    const clash = overlapping(sid, starts_at, ends_at);
+    if (clash) return c.json({ error: `maintenance window overlaps window ${clash.id}` }, 409);
+    const ts = at.toISOString();
+    const info = db
+      .prepare(
+        'INSERT INTO maintenance_windows (service_id, title, description, starts_at, ends_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(sid, body.title, body.description, starts_at, ends_at, ts, ts);
+    const row = find(Number(info.lastInsertRowid)) as MaintenanceRow;
+    log('maintenance.created', row);
+    return c.json(toApi(row, at), 201);
+  });
+
+  app.get('/services/:id/maintenance', zValidator('query', listQuery, onInvalid), (c) => {
+    const sid = serviceId(c.req.param('id'));
+    if (sid === undefined) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
+    return c.json(listFor(sid, c.req.valid('query').state, now()));
+  });
+
+  app.get('/maintenance', zValidator('query', allQuery, onInvalid), (c) => {
+    const q = c.req.valid('query');
+    return c.json(listFor(q.service_id, q.state, now()));
+  });
+
+  const findParam = (raw: string): MaintenanceRow | undefined => {
+    const p = idSchema.safeParse({ id: raw });
+    return p.success ? find(p.data.id) : undefined;
+  };
+  const notFound = (raw: string) => ({ error: `maintenance window ${raw} not found` });
+
+  app.get('/maintenance/:id', (c) => {
+    const row = findParam(c.req.param('id'));
+    return row ? c.json(toApi(row, now())) : c.json(notFound(c.req.param('id')), 404);
+  });
+
+  app.patch('/maintenance/:id', zValidator('json', patchSchema, onInvalid), (c) => {
+    const row = findParam(c.req.param('id'));
+    if (!row) return c.json(notFound(c.req.param('id')), 404);
+    const body = c.req.valid('json');
+    const at = now();
+    const state = maintenanceState(row, at);
+    if (state === 'completed' || state === 'canceled') {
+      return c.json({ error: `maintenance window ${row.id} is ${state} and cannot be edited` }, 409);
+    }
+    if (state === 'active' && body.starts_at !== undefined) {
+      return c.json({ error: `maintenance window ${row.id} is active; starts_at cannot be changed` }, 409);
+    }
+    const starts_at = body.starts_at !== undefined ? canon(body.starts_at) : row.starts_at;
+    const ends_at = body.ends_at !== undefined ? canon(body.ends_at) : row.ends_at;
+    const bad = checkTimes(starts_at, ends_at);
+    if (bad) return c.json(bad, 400);
+    if (state === 'scheduled' && body.starts_at !== undefined && Date.parse(starts_at) < at.getTime()) {
+      return c.json(invalid('starts_at must not be in the past', 'starts_at'), 400);
+    }
+    if (state === 'active' && body.ends_at !== undefined && Date.parse(ends_at) <= at.getTime()) {
+      return c.json(invalid('ends_at must be after now for an active window', 'ends_at'), 400);
+    }
+    const clash = overlapping(row.service_id, starts_at, ends_at, row.id);
+    if (clash) return c.json({ error: `maintenance window overlaps window ${clash.id}` }, 409);
+    db.prepare(
+      'UPDATE maintenance_windows SET title = ?, description = ?, starts_at = ?, ends_at = ?, updated_at = ? WHERE id = ?',
+    ).run(body.title ?? row.title, body.description ?? row.description, starts_at, ends_at, at.toISOString(), row.id);
+    const updated = find(row.id) as MaintenanceRow;
+    log('maintenance.updated', updated);
+    return c.json(toApi(updated, at));
+  });
+
+  app.post('/maintenance/:id/cancel', (c) => {
+    const row = findParam(c.req.param('id'));
+    if (!row) return c.json(notFound(c.req.param('id')), 404);
+    const at = now();
+    const state = maintenanceState(row, at);
+    if (state === 'canceled' || state === 'completed') {
+      return c.json({ error: `maintenance window ${row.id} is ${state} and cannot be canceled` }, 409);
+    }
+    const ts = at.toISOString();
+    db.prepare('UPDATE maintenance_windows SET canceled_at = ?, updated_at = ? WHERE id = ?').run(ts, ts, row.id);
+    const updated = find(row.id) as MaintenanceRow;
+    log('maintenance.canceled', updated);
+    return c.json(toApi(updated, at));
+  });
+
+  return app;
+}
