@@ -69,6 +69,16 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /oncall/:team`: get a team's rotation
 - `POST /oncall/:team/rotation`: set a team's rotation
 
+## Planned maintenance and public status
+
+A service can have scheduled maintenance windows. Time inside a window is not
+counted as SLO downtime (the 30-day denominator is unchanged), and a SEV1 or
+SEV2 incident created on a service during an active window is capped to SEV3
+unless `force_severity` is set. Incidents become public once they have a public
+update, and the unauthenticated `/status` page and `/public` endpoints show
+service status, upcoming maintenance, 90-day uptime and public updates without
+exposing internal details.
+
 ## Rate limiting
 
 The API limits each client IP to `RATE_LIMIT_MAX` requests (default 100) per
