@@ -321,6 +321,23 @@ function applySchema(db: Db): void {
     'CREATE INDEX IF NOT EXISTS idx_maintenance_service_starts ON maintenance_windows (service_id, starts_at)',
   );
   db.exec(`
+    CREATE TABLE IF NOT EXISTS probe_results (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      probe TEXT NOT NULL,
+      service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+      url TEXT NOT NULL,
+      ok INTEGER NOT NULL CHECK (ok IN (0, 1)),
+      status_code INTEGER,
+      latency_ms INTEGER NOT NULL,
+      error TEXT,
+      checked_at TEXT NOT NULL,
+      received_at TEXT NOT NULL
+    )
+  `);
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_probe_results_key ON probe_results (probe, service_id, checked_at)',
+  );
+  db.exec(`
     CREATE TABLE IF NOT EXISTS webhook_subscriptions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       url TEXT NOT NULL,
