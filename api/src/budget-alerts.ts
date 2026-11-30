@@ -1,5 +1,6 @@
 import type { Db } from './db.js';
-import { computeSlo, WINDOW_DAYS, type SloIncident } from './domain/slo.js';
+import { computeSlo, downtimeMs, WINDOW_DAYS, type SloIncident } from './domain/slo.js';
+import { mergedIntervals, type MaintenanceWindow } from './domain/maintenance.js';
 
 export const DEFAULT_BURN_THRESHOLD = 14.4;
 
@@ -18,8 +19,8 @@ const DAY_MS = 24 * 3_600_000;
 
 // SEV1/SEV2 incidents whose interval can touch the window. Timestamps are toISOString()
 // text, so string comparison is chronological; computeSlo clips exactly.
-export function loadSloIncidents(db: Db, at: Date, serviceId?: number): IncidentRow[] {
-  const windowStart = new Date(at.getTime() - WINDOW_DAYS * DAY_MS).toISOString();
+export function loadSloIncidents(db: Db, at: Date, serviceId?: number, from?: Date): IncidentRow[] {
+  const windowStart = (from ?? new Date(at.getTime() - WINDOW_DAYS * DAY_MS)).toISOString();
   const params: (string | number)[] = [at.toISOString(), windowStart];
   let sql = `SELECT service_id, severity, created_at, resolved_at FROM incidents
     WHERE severity IN ('SEV1', 'SEV2') AND created_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)`;
@@ -28,6 +29,66 @@ export function loadSloIncidents(db: Db, at: Date, serviceId?: number): Incident
     params.push(serviceId);
   }
   return db.prepare(sql).all(...params) as IncidentRow[];
+}
+
+// Merged maintenance intervals that happened by `at`, per service, from one query. `from`
+// defaults to the start of the 30-day SLO window ending at `at`. Services without windows have
+// no entry.
+export function loadMaintenanceIntervals(
+  db: Db,
+  at: Date,
+  serviceId?: number,
+  from?: Date,
+): Map<number, [number, number][]> {
+  const start = (from ?? new Date(at.getTime() - WINDOW_DAYS * DAY_MS)).toISOString();
+  const params: (string | number)[] = [at.toISOString(), start];
+  let sql = `SELECT id, service_id, starts_at, ends_at, canceled_at FROM maintenance_windows
+    WHERE starts_at < ? AND ends_at > ?`;
+  if (serviceId !== undefined) {
+    sql += ' AND service_id = ?';
+    params.push(serviceId);
+  }
+  const grouped = new Map<number, MaintenanceWindow[]>();
+  for (const w of db.prepare(sql).all(...params) as MaintenanceWindow[]) {
+    const list = grouped.get(w.service_id);
+    if (list) list.push(w);
+    else grouped.set(w.service_id, [w]);
+  }
+  const out = new Map<number, [number, number][]>();
+  for (const [id, list] of grouped) out.set(id, mergedIntervals(list, at));
+  return out;
+}
+
+/**
+ * Downtime in ms per service (every service has an entry) for `[start, end)`, with each
+ * service's maintenance excluded. Unresolved incidents run to `now`; maintenance never extends
+ * past `now`.
+ */
+export function downtimeByService(
+  db: Db,
+  start: Date,
+  end: Date,
+  now: Date,
+  serviceId?: number,
+): Map<number, number> {
+  const lookupEnd = end.getTime() < now.getTime() ? end : now;
+  const incidents = new Map<number, IncidentRow[]>();
+  for (const i of loadSloIncidents(db, lookupEnd, serviceId, start)) {
+    const list = incidents.get(i.service_id);
+    if (list) list.push(i);
+    else incidents.set(i.service_id, [i]);
+  }
+  const maintenance = loadMaintenanceIntervals(db, lookupEnd, serviceId, start);
+  const ids = (
+    serviceId === undefined
+      ? db.prepare('SELECT id FROM services ORDER BY id').all()
+      : db.prepare('SELECT id FROM services WHERE id = ?').all(serviceId)
+  ) as { id: number }[];
+  const out = new Map<number, number>();
+  for (const { id } of ids) {
+    out.set(id, downtimeMs(incidents.get(id) ?? [], start, end, now, maintenance.get(id) ?? []));
+  }
+  return out;
 }
 
 export function getOpenAlert(db: Db, serviceId: number): BudgetAlert | null {
@@ -67,21 +128,32 @@ export function evaluateBudgetAlerts(
       if (list) list.push(i);
       else byService.set(i.service_id, [i]);
     }
+    const maintenance = loadMaintenanceIntervals(db, now, serviceId);
     let opened = 0;
     let resolved = 0;
     for (const s of services) {
-      const burn = computeSlo({ target: s.slo_target, incidents: byService.get(s.id) ?? [], now }).burn_rate_1h;
+      const svcIncidents = byService.get(s.id) ?? [];
+      const svcMaintenance = maintenance.get(s.id) ?? [];
+      const burn = computeSlo({
+        target: s.slo_target,
+        incidents: svcIncidents,
+        now,
+        maintenance: svcMaintenance,
+      }).burn_rate_1h;
       const open = getOpenAlert(db, s.id);
+      const hourAgo = new Date(now.getTime() - 3_600_000);
+      const maintenanceExcludedMs =
+        downtimeMs(svcIncidents, hourAgo, now, now) - downtimeMs(svcIncidents, hourAgo, now, now, svcMaintenance);
       if (burn >= threshold && !open) {
         db.prepare(
           'INSERT INTO budget_alerts (service_id, triggered_at, burn_rate_1h, threshold) VALUES (?, ?, ?, ?)',
         ).run(s.id, stamp, burn, threshold);
         opened++;
-        console.log(JSON.stringify({ event: 'budget_alert_opened', service_id: s.id, burn_rate_1h: burn, threshold }));
+        console.log(JSON.stringify({ event: 'budget_alert_opened', service_id: s.id, burn_rate_1h: burn, threshold, maintenance_excluded_ms: maintenanceExcludedMs }));
       } else if (burn < threshold && open) {
         db.prepare('UPDATE budget_alerts SET resolved_at = ? WHERE id = ?').run(stamp, open.id);
         resolved++;
-        console.log(JSON.stringify({ event: 'budget_alert_resolved', service_id: s.id, burn_rate_1h: burn, threshold }));
+        console.log(JSON.stringify({ event: 'budget_alert_resolved', service_id: s.id, burn_rate_1h: burn, threshold, maintenance_excluded_ms: maintenanceExcludedMs }));
       }
     }
     return { opened, resolved };

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
-import { evaluateBudgetAlerts } from '../src/budget-alerts.js';
+import { downtimeByService, evaluateBudgetAlerts } from '../src/budget-alerts.js';
 import { openDb, type Db } from '../src/db.js';
 
 const NOW = new Date('2026-06-30T12:00:00.000Z');
@@ -121,5 +121,85 @@ describe('alert API', () => {
   it('returns 404 for unknown or non-numeric service ids', async () => {
     expect((await app.request('/services/99/alerts')).status).toBe(404);
     expect((await app.request('/services/abc/alerts')).status).toBe(404);
+  });
+});
+
+describe('maintenance windows', () => {
+  const window = (serviceId: number, start: number, end: number, canceled: number | null = null): number =>
+    Number(
+      db
+        .prepare(
+          `INSERT INTO maintenance_windows (service_id, title, starts_at, ends_at, canceled_at, created_at, updated_at)
+           VALUES (?, 'w', ?, ?, ?, ?, ?)`,
+        )
+        .run(serviceId, iso(start), iso(end), canceled === null ? null : iso(canceled), iso(-30 * 24 * HOUR), iso(-30 * 24 * HOUR))
+        .lastInsertRowid,
+    );
+
+  it('resolves an open alert once a window covers the outage', () => {
+    const a = service('a');
+    outage(a, -30 * MIN, null);
+    expect(evaluateBudgetAlerts(db, clock, 14.4).opened).toBe(1);
+    window(a, -2 * HOUR, HOUR);
+    expect(evaluateBudgetAlerts(db, clock, 14.4)).toEqual({ opened: 0, resolved: 1 });
+  });
+
+  it('does not open an alert while a window covers the outage', () => {
+    const a = service('a');
+    window(a, -2 * HOUR, HOUR);
+    outage(a, -30 * MIN, null);
+    expect(evaluateBudgetAlerts(db, clock, 14.4)).toEqual({ opened: 0, resolved: 0 });
+  });
+
+  it('ignores canceled-before-start and future windows, honours cancel-while-active', async () => {
+    const a = service('a');
+    outage(a, -30 * MIN, null);
+    window(a, -2 * HOUR, HOUR, -3 * HOUR);
+    window(a, HOUR, 2 * HOUR);
+    expect(evaluateBudgetAlerts(db, clock, 14.4).opened).toBe(1);
+    window(a, -25 * MIN, 2 * HOUR, -20 * MIN);
+    const r = await get(`/services/${a}/slo`);
+    expect(r.error_budget.used_seconds).toBeCloseTo(25 * 60, 6);
+  });
+
+  it('GET /slo and GET /services/:id/slo agree; services without windows are unchanged', async () => {
+    const a = service('a');
+    const b = service('b');
+    outage(a, -30 * MIN, null);
+    outage(b, -30 * MIN, null);
+    window(a, -2 * HOUR, HOUR);
+    const all = await get('/slo');
+    expect(all[0]).toEqual(await get(`/services/${a}/slo`));
+    expect(all[1]).toEqual(await get(`/services/${b}/slo`));
+    expect(all[0].error_budget.used_seconds).toBe(0);
+    expect(all[0].burn_rate['1h']).toBe(0);
+    expect(all[1].error_budget.used_seconds).toBeCloseTo(30 * 60, 6);
+  });
+
+  it('GET /slo runs a constant number of window queries', async () => {
+    for (let i = 0; i < 4; i++) window(service(`s${i}`), -2 * HOUR, HOUR);
+    const seen: string[] = [];
+    const orig = db.prepare.bind(db);
+    (db as any).prepare = (sql: string) => {
+      seen.push(sql);
+      return orig(sql);
+    };
+    await app.request('/slo');
+    (db as any).prepare = orig;
+    expect(seen.filter((q) => q.includes('maintenance_windows')).length).toBeLessThanOrEqual(2);
+  });
+
+  it('downtimeByService returns per-service downtime for a range, maintenance excluded', () => {
+    const a = service('a');
+    const b = service('b');
+    const c = service('c');
+    outage(a, -3 * HOUR, -2 * HOUR);
+    outage(b, -3 * HOUR, -2 * HOUR);
+    window(b, -150 * MIN, -2 * HOUR);
+    const m = downtimeByService(db, new Date(NOW.getTime() - 4 * HOUR), new Date(NOW.getTime() - HOUR), clock);
+    expect(m.get(a)).toBe(HOUR);
+    expect(m.get(b)).toBe(30 * MIN);
+    expect(m.get(c)).toBe(0);
+    expect(downtimeByService(db, new Date(NOW.getTime() - 4 * HOUR), clock, clock, a).size).toBe(1);
   });
 });
