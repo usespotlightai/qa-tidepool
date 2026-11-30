@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { ActionItem, Escalation, Incident, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
+import type { ActionItem, Escalation, Incident, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -48,6 +48,12 @@ export interface ReportFilters {
   service_id?: number;
 }
 
+export interface WeeklyReportFilters {
+  from?: string;
+  to?: string;
+  team?: string;
+}
+
 export interface NoteInput {
   body: string;
   author?: string;
@@ -80,6 +86,7 @@ export interface Client {
   redeliverWebhook(id: number, deliveryId: number): Promise<WebhookDelivery>;
   /** The incidents CSV exactly as the API sent it (a leading BOM is kept). */
   exportIncidentsCsv(filters: ReportFilters): Promise<string>;
+  getWeeklyReport(filters?: WeeklyReportFilters): Promise<WeeklyReport>;
 }
 
 export interface ClientOptions {
@@ -143,6 +150,14 @@ export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client
       if (filters.team !== undefined) params.set('team', filters.team);
       if (filters.service_id !== undefined) params.set('service_id', String(filters.service_id));
       return requestText(`/reports/incidents.csv?${params.toString()}`);
+    },
+    getWeeklyReport: (filters = {}) => {
+      const params = new URLSearchParams();
+      if (filters.from !== undefined) params.set('from', filters.from);
+      if (filters.to !== undefined) params.set('to', filters.to);
+      if (filters.team !== undefined) params.set('team', filters.team);
+      const qs = params.toString();
+      return request<WeeklyReport>(qs ? `/reports/weekly?${qs}` : '/reports/weekly');
     },
     listServices: () => request<Service[]>('/services'),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),

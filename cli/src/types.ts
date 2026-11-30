@@ -205,3 +205,49 @@ export interface WebhookDelivery {
   event: { id: number; type: WebhookEventType | 'webhook.ping'; created_at: string };
   attempts: WebhookAttempt[];
 }
+
+export interface DurationStats {
+  count: number;
+  median_seconds: number | null;
+  p90_seconds: number | null;
+}
+
+export interface WeeklyReport {
+  from: string;
+  to: string;
+  team: string | null;
+  response_times: {
+    services: Array<{
+      service_id: number;
+      service_name: string;
+      owner_team: string;
+      incident_count: number;
+      mtta: DurationStats;
+      mttr: DurationStats;
+    }>;
+    teams: unknown[];
+  };
+  volume: { weeks: Array<{ week_start: string; total: number; by_severity: Record<Severity, number> }> };
+  slo: Array<{
+    service_id: number;
+    service_name: string;
+    owner_team: string;
+    slo_target: number;
+    availability_percent: number;
+    budget_remaining_seconds: number;
+  }>;
+  action_items: {
+    open_count: number;
+    overdue_count: number;
+    items: Array<{
+      id: number;
+      title: string;
+      owner_email: string | null;
+      due_date: string | null;
+      overdue: boolean;
+      incident_id: number;
+      service_id: number;
+      service_name: string;
+    }>;
+  };
+}
