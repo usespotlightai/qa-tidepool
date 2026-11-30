@@ -70,4 +70,35 @@ describe('draftTimeline', () => {
     expect(out.map((e) => e.kind)).toEqual(['status_change', 'note', 'escalation', 'status_change']);
     expect(out[3]?.text).toBe('Incident resolved');
   });
+
+  describe('acknowledgement', () => {
+    const acked = { ...incident, acknowledged_at: '2026-01-01T00:10:00.000Z' };
+    const ack = { at: '2026-01-01T00:10:00.000Z', kind: 'status_change', text: 'Incident acknowledged' };
+
+    it('adds it between creation and resolution', () => {
+      expect(draftTimeline(acked, [], []).map((e) => e.text)).toEqual([
+        'Incident created (triggered)', 'Incident acknowledged', 'Incident resolved',
+      ]);
+      expect(draftTimeline(acked, [], [])[1]).toEqual(ack);
+    });
+
+    it('adds nothing when acknowledged_at is null', () => {
+      expect(draftTimeline(incident, [], []).map((e) => e.text)).toEqual([
+        'Incident created (triggered)', 'Incident resolved',
+      ]);
+    });
+
+    it('skips it when a status_change is at that time or mentions acknowledged', () => {
+      const byTime = draftTimeline(acked, [tl(1, 'status_change', 'ack', acked.acknowledged_at as string)], []);
+      expect(byTime.map((e) => e.text)).toEqual(['Incident created (triggered)', 'ack', 'Incident resolved']);
+      const byText = draftTimeline(acked, [tl(1, 'status_change', 'Acknowledged', '2026-01-01T00:11:00.000Z')], []);
+      expect(byText.map((e) => e.text)).toEqual(['Incident created (triggered)', 'Acknowledged', 'Incident resolved']);
+    });
+
+    it('sorts after creation and before timeline rows at the same instant', () => {
+      const t = incident.created_at;
+      const out = draftTimeline({ ...acked, acknowledged_at: t }, [tl(1, 'note', 'n', t)], []);
+      expect(out.map((e) => e.text)).toEqual(['Incident created (triggered)', 'Incident acknowledged', 'n', 'Incident resolved']);
+    });
+  });
 });

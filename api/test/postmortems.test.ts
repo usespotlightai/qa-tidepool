@@ -57,6 +57,7 @@ describe('POST /incidents/:id/postmortem', () => {
     };
     expect(pm.timeline.map((e) => [e.kind, e.text])).toEqual([
       ['status_change', 'Incident created (triggered)'],
+      ['status_change', 'Incident acknowledged'],
       ['escalation', 'Escalated from Ann to Bob'],
       ['note', 'looking'],
       ['status_change', 'Incident resolved'],
