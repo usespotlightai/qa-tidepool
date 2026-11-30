@@ -28,6 +28,9 @@
 8. Maintenance windows and public status: maintenance windows, severity cap, public incident updates and the `/public` endpoints (see Domain). SLO change: downtime = merged SEV1/SEV2 intervals minus the merged maintenance intervals of the same service, for the 30-day window and for the 1h/6h burn lookbacks. Maintenance counts when the window is active or completed (non-canceled), and a window canceled while active excludes only up to `canceled_at`; a canceled window that never started excludes nothing. Availability and the budget still use the full 30-day window length as denominator. Web: `/status` renders outside the internal Layout (no internal nav; its own header); `/services/:id` gets a Maintenance section (list, schedule, cancel). CLI: `tidepool maintenance list|create|cancel`, `tidepool status [--json]`.
 9. Outbound webhooks: subscriptions with signed, retried deliveries of incident, budget and maintenance events, and a delivery log (see "Webhook subscription / event / delivery"). The subscription CRUD comes first; events, delivery, the worker and the delivery-log routes follow.
 
+## Reports
+- `GET /reports/response-times` (`from`, `to` default last 30 days, `team`, `service_id`): MTTA/MTTR per service and per team (pooled samples), median and nearest-rank p90 in seconds, over incidents created in `[from, to]`, with each service's own maintenance time subtracted from every sample.
+
 ## Rules
 - TypeScript strict mode everywhere. No `any`.
 - Every endpoint has tests.
