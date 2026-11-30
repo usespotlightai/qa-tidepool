@@ -4,6 +4,7 @@ import type { IncidentStatus } from './domain/types.js';
 import { addEscalation, listEscalations } from './escalations.js';
 import { loadServiceRotation } from './service-rotations.js';
 import { addTimelineEntry } from './timeline.js';
+import { incidentEventData, recordEvent, type IncidentInput } from './webhook-events.js';
 
 type IncidentRow = {
   id: number;
@@ -69,6 +70,20 @@ function escalateOne(db: Db, id: number, now: Date): boolean {
     'escalation',
     `Escalated from ${from} to ${target.name} after ${service.m} ${minutes(service.m)} without acknowledgement`,
     undefined,
+    now,
+  );
+  const updated = db
+    .prepare(
+      'SELECT id, service_id, title, severity, status, assignee, created_at, acknowledged_at, resolved_at FROM incidents WHERE id = ?',
+    )
+    .get(id) as IncidentInput;
+  recordEvent(
+    db,
+    {
+      type: 'incident.escalated',
+      service_id: updated.service_id,
+      data: incidentEventData(updated, { from_name: from, to_name: target.name }),
+    },
     now,
   );
   return true;
