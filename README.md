@@ -49,7 +49,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /services/:id/slo`: SLO report for a service over the last 30 days (availability, error budget, 1h and 6h burn rate, and `alert`: the open budget alert or `null`; 404 if the service is unknown)
 - `GET /slo`: the SLO report of every service, ordered by service id
 - `GET /services/:id/alerts`: the service's budget alerts, newest first, open and resolved (404 if the service is unknown)
-- `POST /incidents`: create an incident; unless an assignee is given, it is assigned to the service's current on-call person (falling back to the team rotation)
+- `POST /incidents`: create an incident; unless an assignee is given, it is assigned to the service's current on-call person (falling back to the team rotation); optional `force_severity` (boolean, default false): while the service is in an active maintenance window, SEV1/SEV2 are stored as SEV3 unless `force_severity` is true, the response carries `severity_capped_from` (the requested severity, else null) and a timeline note is added
 - `GET /incidents`: list incidents (filters include status, severity, owner)
 - `GET /incidents/:id`: get an incident
 - `PATCH /incidents/:id`: update an incident
