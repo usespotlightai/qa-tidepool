@@ -40,6 +40,105 @@ beforeEach(() => {
   app = createApp(db, { now: () => now });
 });
 
+const MIN = 60_000;
+const probe = async (service: number, ok: boolean, ageMs = 0, name = 'p1') => {
+  const res = await json('POST', '/probes/results', {
+    results: [
+      {
+        probe: name,
+        service_id: service,
+        url: 'https://secret.example/health',
+        ok,
+        status_code: ok ? 200 : 500,
+        latency_ms: 123,
+        error: ok ? null : 'boom-error',
+        checked_at: new Date(now.getTime() - ageMs).toISOString(),
+      },
+    ],
+  });
+  expect(res.status).toBe(201);
+};
+const statusOf = async (id: number): Promise<string | undefined> =>
+  (await status()).services.find((s) => s.id === id)?.status;
+
+describe('GET /public/status with probes', () => {
+  it('fresh failing probe -> degraded; no results -> operational', async () => {
+    const a = await mkSvc('a');
+    const b = await mkSvc('b');
+    await probe(a, false, MIN);
+    expect(await statusOf(a)).toBe('degraded');
+    expect(await statusOf(b)).toBe('operational');
+  });
+
+  it('stale failing probe is ignored; exactly 3 min still counts', async () => {
+    const a = await mkSvc('a');
+    await probe(a, false, 3 * MIN + 1);
+    expect(await statusOf(a)).toBe('operational');
+    const b = await mkSvc('b');
+    await probe(b, false, 3 * MIN);
+    expect(await statusOf(b)).toBe('degraded');
+  });
+
+  it('maintenance wins, SEV1 wins', async () => {
+    const m = await mkSvc('m');
+    const o = await mkSvc('o');
+    await probe(m, false);
+    await probe(o, false);
+    await window(m, 0, 1);
+    await incident(o, 'SEV1');
+    expect(await statusOf(m)).toBe('maintenance');
+    expect(await statusOf(o)).toBe('outage');
+  });
+
+  it('passing probe does not override an open SEV3', async () => {
+    const a = await mkSvc('a');
+    await incident(a, 'SEV3');
+    await probe(a, true);
+    expect(await statusOf(a)).toBe('degraded');
+  });
+
+  it('one failing probe among several is enough', async () => {
+    const a = await mkSvc('a');
+    await probe(a, true, 0, 'good');
+    await probe(a, false, 0, 'bad');
+    expect(await statusOf(a)).toBe('degraded');
+  });
+
+  it('latest result wins: old failure then newer pass is operational', async () => {
+    const a = await mkSvc('a');
+    await probe(a, false, 2 * MIN);
+    await probe(a, true, MIN);
+    expect(await statusOf(a)).toBe('operational');
+  });
+
+  it('exposes no probe fields and leaves uptime unchanged', async () => {
+    const a = await mkSvc('a');
+    const before = await (await app.request('/public/uptime')).text();
+    await probe(a, false);
+    const text = JSON.stringify(await status());
+    for (const k of ['secret.example', 'boom-error', 'latency', 'probe', '123']) expect(text).not.toContain(k);
+    expect(Object.keys((await status()).services[0] as S).sort()).toEqual([
+      'active_maintenance',
+      'id',
+      'name',
+      'next_maintenance',
+      'status',
+    ]);
+    expect(await (await app.request('/public/uptime')).text()).toBe(before);
+  });
+
+  it('logs probe_down count', async () => {
+    const log = vi.spyOn(console, 'log');
+    const a = await mkSvc('a');
+    await probe(a, false);
+    log.mockClear();
+    await app.request('/public/status');
+    expect(log).toHaveBeenCalledWith(
+      JSON.stringify({ event: 'public.status', services: 1, outage: 0, degraded: 1, maintenance: 0, probe_down: 1 }),
+    );
+  });
+});
+
 describe('GET /public/status', () => {
   it('returns an empty list for an empty system', async () => {
     const res = await app.request('/public/status');
@@ -174,7 +273,7 @@ describe('GET /public/status', () => {
     log.mockClear();
     await app.request('/public/status');
     expect(log).toHaveBeenCalledWith(
-      JSON.stringify({ event: 'public.status', services: 1, outage: 1, degraded: 0, maintenance: 0 }),
+      JSON.stringify({ event: 'public.status', services: 1, outage: 1, degraded: 0, maintenance: 0, probe_down: 0 }),
     );
   });
 

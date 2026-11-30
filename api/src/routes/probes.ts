@@ -31,6 +31,20 @@ type ProbeRow = {
   received_at: string;
 };
 
+/** Latest result per (probe, service_id), by checked_at then id. */
+export function latestProbeResults(db: Db): ProbeRow[] {
+  return db
+    .prepare(
+      `SELECT probe, service_id, url, ok, status_code, latency_ms, error, checked_at, received_at
+           FROM probe_results r
+          WHERE id = (SELECT id FROM probe_results r2
+                       WHERE r2.probe = r.probe AND r2.service_id = r.service_id
+                       ORDER BY r2.checked_at DESC, r2.id DESC LIMIT 1)
+          ORDER BY service_id, probe`,
+    )
+    .all() as ProbeRow[];
+}
+
 export function probesRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
@@ -74,16 +88,7 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
   });
 
   app.get('/', (c) => {
-    const rows = db
-      .prepare(
-        `SELECT probe, service_id, url, ok, status_code, latency_ms, error, checked_at, received_at
-           FROM probe_results r
-          WHERE id = (SELECT id FROM probe_results r2
-                       WHERE r2.probe = r.probe AND r2.service_id = r.service_id
-                       ORDER BY r2.checked_at DESC, r2.id DESC LIMIT 1)
-          ORDER BY service_id, probe`,
-      )
-      .all() as ProbeRow[];
+    const rows = latestProbeResults(db);
     return c.json(rows.map((r) => ({ ...r, ok: r.ok === 1 })));
   });
 

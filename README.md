@@ -61,7 +61,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /reports/weekly`: combined response times, volume, current 30-day SLO budget per service and open action items (`from`, `to` default last 7 days, `team`; 400 on bad input or `from` after `to`)
 - `POST /probes/results`: record a batch of 1-100 probe results (`probe`, `service_id`, `url`, `ok`, `status_code`, `latency_ms`, `error`, `checked_at`); 201 `{accepted}`, 400 on a bad body, 404 naming an unknown service id (nothing stored). No auth (private network); rows older than 7 days are deleted on insert
 - `GET /probes`: latest result per (probe, service_id), ordered by `service_id` then `probe`, with `received_at`
-- `GET /public/status`: unauthenticated derived service status and maintenance (rate limited)
+- `GET /public/status`: unauthenticated derived service status and maintenance (rate limited); a probe failing within the last 3 minutes makes a service `degraded`
 - `GET /public/incidents`: unauthenticated list of incidents with at least one public update that are unresolved or were resolved in the last 90 days, newest first, with their public updates (optional `service_id` filter; rate limited). The internal incident `title` is shown publicly by design, so write titles accordingly
 - `GET /public/uptime`: unauthenticated daily uptime per service for the last 90 UTC days, oldest first (rate limited)
 - `POST /services`: create a service (returns `slo_target`, always 99.9 at creation, and returns `escalation_timeout_minutes`, always 15 at creation)
