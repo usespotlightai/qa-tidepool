@@ -10,6 +10,7 @@ function renderApp(route: string) {
   const client = makeFakeClient({
     listServices: vi.fn().mockResolvedValue([makeService()]),
     getSlo: vi.fn().mockResolvedValue([makeSlo()]),
+    getPublicIncidents: vi.fn().mockResolvedValue([]),
     getPublicStatus: vi.fn().mockResolvedValue({ generated_at: '2026-11-30T10:00:00.000Z', services: [makePublicService()] }),
     listIncidents: vi.fn().mockResolvedValue([makeIncident({ title: 'Boom' })]),
     getIncident: vi.fn().mockResolvedValue(makeIncident({ id: 7, title: 'Boom' })),

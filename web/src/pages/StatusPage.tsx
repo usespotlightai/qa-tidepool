@@ -1,5 +1,6 @@
 import { useApi } from '../api/ApiContext';
 import { AsyncView } from '../components/AsyncView';
+import { PublicIncidentsSection } from '../components/status/PublicIncidentsSection';
 import { ServiceStatusList } from '../components/status/ServiceStatusList';
 import { StatusBanner } from '../components/status/StatusBanner';
 import { useAsync } from '../useAsync';
@@ -19,10 +20,10 @@ export function StatusPage() {
             <>
               <StatusBanner services={status.services} />
               <ServiceStatusList services={status.services} />
-              {/* Follow-up sections (uptime, incident updates) are added here. */}
             </>
           )}
         </AsyncView>
+        <PublicIncidentsSection />
       </main>
     </div>
   );
