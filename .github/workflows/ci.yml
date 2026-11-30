@@ -13,7 +13,43 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    # paths-filter lists PR files through the API on pull_request events
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      node: ${{ steps.f.outputs.node }}
+      python: ${{ steps.f.outputs.python }}
+      go: ${{ steps.f.outputs.go }}
+      terraform: ${{ steps.f.outputs.terraform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: f
+        with:
+          filters: |
+            node:
+              - 'api/**'
+              - 'web/**'
+              - 'cli/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - '.github/workflows/ci.yml'
+            python:
+              - 'ingest/**'
+              - '.github/workflows/ci.yml'
+            go:
+              - 'probe/**'
+              - '.github/workflows/ci.yml'
+            terraform:
+              - 'deploy/terraform/**'
+              - '.github/workflows/ci.yml'
+
   check:
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,3 +61,89 @@ jobs:
       - run: npm run build -w cli
       - run: npm run typecheck
       - run: npm test
+
+  python:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: ingest/pyproject.toml
+      - run: pip install -e "ingest[dev]"
+      - run: ruff check .
+        working-directory: ingest
+      - run: ruff format --check .
+        working-directory: ingest
+      - run: pytest
+        working-directory: ingest
+
+  go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          # probe is stdlib-only and has no go.sum, so key the cache on go.mod
+          cache-dependency-path: probe/go.mod
+      - run: go vet ./...
+        working-directory: probe
+      - name: gofmt
+        working-directory: probe
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then
+            echo "Unformatted files:"
+            echo "$out"
+            exit 1
+          fi
+      - run: go test ./... -race
+        working-directory: probe
+
+  terraform:
+    needs: changes
+    if: needs.changes.outputs.terraform == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Create plugin cache dir
+        run: |
+          mkdir -p "$HOME/.terraform.d/plugin-cache"
+          echo "TF_PLUGIN_CACHE_DIR=$HOME/.terraform.d/plugin-cache" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.terraform.d/plugin-cache
+          key: tf-plugins-${{ runner.os }}-${{ hashFiles('deploy/terraform/**/.terraform.lock.hcl') }}
+          restore-keys: |
+            tf-plugins-${{ runner.os }}-
+      - run: terraform fmt -check -recursive
+        working-directory: deploy/terraform
+      - run: terraform init -backend=false -input=false
+        working-directory: deploy/terraform
+      - run: terraform validate
+        working-directory: deploy/terraform
+      - run: terraform init -backend=false -input=false
+        working-directory: deploy/terraform/examples/basic
+      - run: terraform validate
+        working-directory: deploy/terraform/examples/basic
+
+  ci-ok:
+    needs: [changes, check, python, go, terraform]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any job failed or was cancelled
+        run: |
+          echo '${{ toJSON(needs.*.result) }}'
+          if [ '${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}' = 'true' ]; then
+            exit 1
+          fi

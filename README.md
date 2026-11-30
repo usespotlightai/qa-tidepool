@@ -37,6 +37,24 @@ docker run -d --network tidepool -p 8081:80 -e API_UPSTREAM=http://api:3000 tide
 - web: nginx on port 80 serves the SPA and proxies `/api/*` to `API_UPSTREAM` (default `http://api:3000`) with the prefix stripped. nginx resolves that host at startup, so the api name must resolve before web starts. `GET /healthz` on web does not depend on the api.
 - The API has no authentication (a known gap): do not expose it publicly.
 
+### ingest and probe images
+
+Build contexts are the service directories:
+
+```
+docker build -t tidepool-ingest ingest/
+docker build -t tidepool-probe probe/
+```
+
+```
+docker run -d --network tidepool -v ingest-data:/data -e TIDEPOOL_API_URL=http://api:3000 tidepool-ingest
+docker run -d --network tidepool -e TIDEPOOL_API_URL=http://api:3000 -v $PWD/probe.json:/etc/probe/config.json:ro tidepool-probe
+```
+
+- ingest: listens on `INGEST_PORT` (default 8080), keeps its SQLite file at `INGEST_DB_PATH` (default `/data/ingest.sqlite`; mount a volume on `/data`). `TIDEPOOL_API_URL` is required; the container exits at startup without it. Runs as non-root and has a `/healthz` healthcheck.
+- probe: no listener and no healthcheck. Reads the JSON config at `PROBE_CONFIG` (default `/etc/probe/config.json`, mounted). Distroless image, non-root, no shell.
+- Neither image adds authentication to the API (a known gap): keep them on a private network.
+
 ## Pages and endpoints
 
 Web routes (`web/src/App.tsx`):
@@ -59,6 +77,8 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /reports/volume`: incident counts by severity per UTC Monday-start week, zero-filled (`from`, `to`, `team`, `service_id`; 400 on bad input or `from` after `to`)
 - `GET /reports/incidents.csv`: CSV export of incidents created in `from`..`to` (ISO-8601 with offset, both required, max 366 days; optional `team`, `service_id`), ordered by `created_at` then `id`
 - `GET /reports/weekly`: combined response times, volume, current 30-day SLO budget per service and open action items (`from`, `to` default last 7 days, `team`; 400 on bad input or `from` after `to`)
+- `POST /probes/results`: record a batch of 1-100 probe results (`probe`, `service_id`, `url`, `ok`, `status_code`, `latency_ms`, `error`, `checked_at`); 201 `{accepted}`, 400 on a bad body, 404 naming an unknown service id (nothing stored). No auth (private network); rows older than 7 days are deleted on insert
+- `GET /probes`: latest result per (probe, service_id), ordered by `service_id` then `probe`, with `received_at`
 - `GET /public/status`: unauthenticated derived service status and maintenance (rate limited)
 - `GET /public/incidents`: unauthenticated list of incidents with at least one public update that are unresolved or were resolved in the last 90 days, newest first, with their public updates (optional `service_id` filter; rate limited). The internal incident `title` is shown publicly by design, so write titles accordingly
 - `GET /public/uptime`: unauthenticated daily uptime per service for the last 90 UTC days, oldest first (rate limited)
