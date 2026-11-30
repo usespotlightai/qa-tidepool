@@ -6,6 +6,7 @@ resource "spotlight_line" "core_review" {
 
   repository {
     name  = local.repository
+    image = local.runner_image
     setup = local.setup_command
   }
 
