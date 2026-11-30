@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, Service, ServiceOnCall, ServiceRotation, SloReport, WebhookSubscription } from './api/types';
+import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, Service, ServiceOnCall, ServiceRotation, SloReport, WebhookAttempt, WebhookDelivery, WebhookSubscription } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -40,6 +40,9 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     deleteWebhook: notImplemented(),
     pauseWebhook: notImplemented(),
     resumeWebhook: notImplemented(),
+    listWebhookDeliveries: notImplemented(),
+    redeliverWebhook: notImplemented(),
+    pingWebhook: notImplemented(),
     getPublicStatus: notImplemented(),
     getPublicIncidents: notImplemented(),
     getPublicUptime: notImplemented(),
@@ -209,6 +212,35 @@ export function makeWebhook(overrides: Partial<WebhookSubscription> = {}): Webho
     secret_set: true,
     created_at: '2026-11-30T10:00:00.000Z',
     updated_at: '2026-11-30T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+export function makeAttempt(overrides: Partial<WebhookAttempt> = {}): WebhookAttempt {
+  return {
+    id: 1,
+    attempt: 1,
+    started_at: '2026-11-30T10:00:00.000Z',
+    duration_ms: 120,
+    status_code: 200,
+    error: null,
+    succeeded: true,
+    ...overrides,
+  };
+}
+
+export function makeDelivery(overrides: Partial<WebhookDelivery> = {}): WebhookDelivery {
+  return {
+    id: 1,
+    event_id: 5,
+    subscription_id: 1,
+    status: 'succeeded',
+    attempt_count: 1,
+    next_attempt_at: null,
+    created_at: '2026-11-30T10:00:00.000Z',
+    updated_at: '2026-11-30T10:00:00.000Z',
+    event: { id: 5, type: 'incident.created', created_at: '2026-11-30T10:00:00.000Z' },
+    attempts: [],
     ...overrides,
   };
 }

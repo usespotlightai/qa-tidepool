@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError, type WebhookInput } from '../api/client';
 import { WEBHOOK_EVENT_TYPES, type Service, type WebhookEventType, type WebhookSubscription } from '../api/types';
@@ -163,6 +164,9 @@ function SubscriptionRow({ sub, serviceName, services, busy, onTogglePause, onDe
           <button type="button" aria-label={`${sub.paused ? 'Resume' : 'Pause'} ${sub.url}`} disabled={busy} onClick={onTogglePause}>
             {sub.paused ? 'Resume' : 'Pause'}
           </button>
+          <Link to={`/notifications/${sub.id}`} aria-label={`Deliveries ${sub.url}`}>
+            Deliveries
+          </Link>
           <button type="button" aria-label={`Edit ${sub.url}`} onClick={() => setEditing((v) => !v)}>
             Edit
           </button>
