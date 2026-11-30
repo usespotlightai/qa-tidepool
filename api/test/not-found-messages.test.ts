@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { openDb } from '../src/db.js';
 
 // A 404 must name the missing resource and its id, e.g. `incident 12 not found`.
 // The catch-all unknown-route handler in app.ts has no resource, so it is exempt.
@@ -16,5 +18,18 @@ describe('404 messages', () => {
         });
     }
     expect(offenders).toEqual([]);
+  });
+
+  it.each(['POST', 'GET'])('public-updates %s names the incident', async (method) => {
+    const app = createApp(openDb(':memory:'));
+    for (const id of ['9999', 'abc']) {
+      const res = await app.request(`/incidents/${id}/public-updates`, {
+        method,
+        headers: { 'content-type': 'application/json' },
+        body: method === 'POST' ? JSON.stringify({ status: 'identified', message: 'm' }) : undefined,
+      });
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { error: string }).error).toContain(`incident ${id}`);
+    }
   });
 });
