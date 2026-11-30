@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
-import type { ActionItemListRow, ActionItemRow, Db } from '../db.js';
-import { isOverdue } from '../domain/action-items.js';
+import type { ActionItemRow, Db } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
+import { queryActionItems } from '../reports.js';
 import { onInvalid, TITLE_LIMIT } from './incidents.js';
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
@@ -46,37 +46,12 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
   app.get('/action-items', zValidator('query', listQuerySchema, onInvalid), (c) => {
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
-    const where: string[] = [];
-    const params: (string | number)[] = [];
-    if (q.overdue === true) {
-      where.push("ai.status = 'open' AND ai.due_date < ?");
-      params.push(today);
-    }
-    if (q.status !== undefined) {
-      where.push('ai.status = ?');
-      params.push(q.status);
-    }
-    if (q.owner !== undefined) {
-      where.push('LOWER(ai.owner_email) = LOWER(?)');
-      params.push(q.owner);
-    }
-    if (q.service_id !== undefined) {
-      where.push('i.service_id = ?');
-      params.push(q.service_id);
-    }
-    const rows = db
-      .prepare(
-        `SELECT ai.*, pm.incident_id AS incident_id, i.service_id AS service_id, s.name AS service_name
-         FROM action_items ai
-         JOIN postmortems pm ON pm.id = ai.postmortem_id
-         JOIN incidents i ON i.id = pm.incident_id
-         JOIN services s ON s.id = i.service_id
-         ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''}
-         ORDER BY ai.due_date, ai.id`,
-      )
-      .all(...params) as Omit<ActionItemListRow, 'overdue'>[];
-    const items: ActionItemListRow[] = rows.map((r) => ({ ...r, overdue: isOverdue(r, today) }));
-    const result = q.overdue === false ? items.filter((r) => !r.overdue) : items;
+    const result = queryActionItems(db, today, {
+      overdue: q.overdue,
+      status: q.status,
+      owner: q.owner,
+      serviceId: q.service_id,
+    });
     console.log(
       `action_items.listed count=${result.length} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'}`,
     );
