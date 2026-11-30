@@ -127,6 +127,13 @@ the default) and resolves when it drops below. One alert is recorded per crossin
 evaluates every `BUDGET_ALERT_TICK_MS` (default 30000; `0` disables it), and the SLO
 endpoints evaluate on read. Opens and resolves are logged as JSON (`budget_alert_opened`,
 `budget_alert_resolved`); worker failures as `budget_alert_worker_error`.
+A `maintenance.started` webhook event is emitted when a maintenance window becomes active
+(`starts_at <= now < ends_at`). A worker checks every `MAINTENANCE_TICK_MS` (default 30000; `0`
+disables it); it assumes a single instance, and events can fire up to one tick late. Each window
+fires at most once, tracked by `started_event_at`. Windows canceled before they start, or that
+elapsed entirely unobserved, emit nothing, and windows already active or past when the column
+was migrated never fire. Editing a scheduled window's `starts_at` moves the event with it. Emits are
+logged as JSON (`maintenance_started_emitted`); worker failures as `maintenance_worker_error`.
 SLO downtime excludes the service's maintenance windows (active or completed; canceled only up to `canceled_at`), for the 30-day window and the burn rates.
 
 ## CLI
