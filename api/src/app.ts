@@ -21,6 +21,7 @@ import { webhooksRoutes } from './routes/webhooks.js';
 import { webhookDeliveriesRoutes } from './routes/webhook-deliveries.js';
 import { healthzRoutes } from './routes/healthz.js';
 import { reportsIncidentsCsvRoutes } from './routes/reports-incidents-csv.js';
+import { probesRoutes } from './routes/probes.js';
 import { rateLimit } from './rate-limit.js';
 import { version } from './version.js';
 
@@ -48,6 +49,7 @@ export function createApp(
   app.route('/reports/volume', reportsVolumeRoutes(db, now));
   app.route('/reports/incidents.csv', reportsIncidentsCsvRoutes(db));
   app.route('/reports/weekly', reportsWeeklyRoutes(db, now));
+  app.route('/probes', probesRoutes(db, now));
   app.route('/oncall', oncallRoutes(db, now));
   app.route('/webhooks', webhooksRoutes(db, now, opts.webhookFetch ?? fetch));
   app.route('/webhooks', webhookDeliveriesRoutes(db, now, { timeoutMs: opts.webhookTimeoutMs }));
