@@ -34,6 +34,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /metrics`: incident metrics
 - `GET /public/status`: unauthenticated derived service status and maintenance (rate limited)
 - `GET /public/incidents`: unauthenticated list of incidents with at least one public update that are unresolved or were resolved in the last 90 days, newest first, with their public updates (optional `service_id` filter; rate limited). The internal incident `title` is shown publicly by design, so write titles accordingly
+- `GET /public/uptime`: unauthenticated daily uptime per service for the last 90 UTC days, oldest first (rate limited)
 - `POST /services`: create a service (returns `slo_target`, always 99.9 at creation, and returns `escalation_timeout_minutes`, always 15 at creation)
 - `GET /services`: list services (each includes `escalation_timeout_minutes`)
 - `GET /services/:id`: get a service (includes `escalation_timeout_minutes`)

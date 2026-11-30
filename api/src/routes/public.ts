@@ -3,13 +3,16 @@ import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import type { Db, MaintenanceRow } from '../db.js';
 import { activeWindowAt, maintenanceState } from '../domain/maintenance.js';
-import { deriveServiceStatus } from '../domain/public-status.js';
+import { dailyUptime, deriveServiceStatus } from '../domain/public-status.js';
+import { loadSloIncidents, type IncidentRow } from '../budget-alerts.js';
 import { loadMaintenanceWindows } from './maintenance.js';
 import { onInvalid } from './incidents.js';
 import { listPublicUpdatesFor } from '../public-updates.js';
 
 const DAY_MS = 86_400_000;
 const incidentsQuerySchema = z.object({ service_id: z.coerce.number().int().positive().optional() });
+
+const UPTIME_DAYS = 90;
 
 // Only these fields of a window are public; never spread a row (it carries ids and canceled_at).
 const publicWindow = (w: MaintenanceRow | undefined) =>
@@ -97,6 +100,35 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
     });
     console.log(JSON.stringify({ event: 'public.incidents', count: incidents.length, service_id: service_id ?? null }));
     return c.json({ incidents });
+  });
+
+  // GET /uptime: daily uptime for the last 90 UTC days. Incidents and windows load once for the range.
+  app.get('/uptime', (c) => {
+    const at = now();
+    const from = new Date(Math.floor(at.getTime() / DAY_MS) * DAY_MS - (UPTIME_DAYS - 1) * DAY_MS);
+    const services = db.prepare('SELECT id, name FROM services ORDER BY id').all() as {
+      id: number;
+      name: string;
+    }[];
+    const incidents = loadSloIncidents(db, at, undefined, from);
+    const windows = loadMaintenanceWindows(db, { from, to: at });
+    const incidentsBy = new Map<number, IncidentRow[]>();
+    for (const i of incidents) incidentsBy.set(i.service_id, [...(incidentsBy.get(i.service_id) ?? []), i]);
+    const windowsBy = new Map<number, MaintenanceRow[]>();
+    for (const w of windows) windowsBy.set(w.service_id, [...(windowsBy.get(w.service_id) ?? []), w]);
+
+    const body = services.map((s) => ({
+      id: s.id,
+      name: s.name,
+      days: dailyUptime({
+        incidents: incidentsBy.get(s.id) ?? [],
+        windows: windowsBy.get(s.id) ?? [],
+        now: at,
+        days: UPTIME_DAYS,
+      }),
+    }));
+    console.log(JSON.stringify({ event: 'public.uptime', services: body.length, days: UPTIME_DAYS }));
+    return c.json({ days: UPTIME_DAYS, services: body });
   });
 
   return app;
