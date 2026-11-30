@@ -4,7 +4,7 @@ A small incident and on-call tracker for engineering teams.
 
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo` and `incidents list|show|ack|resolve|note`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo`, `maintenance list|create|cancel` and `incidents list|show|ack|resolve|note`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -189,6 +189,24 @@ search   99.900%  99.500%       over by 23m 28s  20.00x   n/a      ALERT
 ```
 
 With a service name or id it prints a detail view: target, window, availability, budget used/total/remaining (or `over budget by ...`), burn rates and the open alert, if any. `n/a` means the burn rate is undefined (a 100% target). `--json` prints the API object (or array). Exit codes: `0` ok, `1` unknown or ambiguous service (the known names are listed) or API error, `2` too many arguments or an unknown option.
+
+### tidepool maintenance
+
+List, create and cancel maintenance windows.
+
+```
+tidepool maintenance list [service] [--state scheduled|active|completed|canceled] [--json]
+tidepool maintenance create <service> --title <t> --start <iso> --end <iso> [--description <d>] [--json]
+tidepool maintenance cancel <id> [--json]
+```
+
+```
+$ tidepool maintenance list
+ID  SERVICE  TITLE       START                 END                   STATE
+7   Billing  DB upgrade  2026-01-07 02:00:00Z  2026-01-07 03:00:00Z  scheduled
+```
+
+`--start` and `--end` must be ISO-8601 date-times with a timezone (`2026-01-07T02:00:00Z` or `+02:00`); date-only values are rejected, as is an end that is not after the start. Rules about the past and overlapping windows are enforced by the API, and its message is printed. `--json` prints the API object (or array). Exit codes: `0` ok, `1` API error (unknown window, overlap, already canceled; `error: <message>`), `2` usage error (unknown option or service, bad `--state`, bad id or time, missing argument).
 
 ### tidepool incidents list
 
