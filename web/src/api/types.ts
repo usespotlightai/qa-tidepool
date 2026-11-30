@@ -256,3 +256,44 @@ export interface WebhookPingResult {
   delivery: Omit<WebhookDelivery, 'event' | 'attempts'>;
   attempt: Omit<WebhookAttempt, 'succeeded'> & { delivery_id: number; succeeded: number };
 }
+
+export interface DurationStats {
+  count: number;
+  median_seconds: number | null;
+  p90_seconds: number | null;
+}
+
+export interface ServiceResponseTimes {
+  service_id: number;
+  service_name: string;
+  owner_team: string;
+  incident_count: number;
+  mtta: DurationStats;
+  mttr: DurationStats;
+}
+
+export interface TeamResponseTimes {
+  team: string;
+  incident_count: number;
+  mtta: DurationStats;
+  mttr: DurationStats;
+}
+
+export interface ResponseTimesReport {
+  from: string;
+  to: string;
+  services: ServiceResponseTimes[];
+  teams: TeamResponseTimes[];
+}
+
+export interface VolumeWeek {
+  week_start: string;
+  total: number;
+  by_severity: Record<Severity, number>;
+}
+
+export interface VolumeReport {
+  from: string;
+  to: string;
+  weeks: VolumeWeek[];
+}

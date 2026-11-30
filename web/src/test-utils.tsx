@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, Service, ServiceOnCall, ServiceRotation, SloReport, WebhookAttempt, WebhookDelivery, WebhookSubscription } from './api/types';
+import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, SloReport, WebhookAttempt, WebhookDelivery, WebhookSubscription } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -43,6 +43,8 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     listWebhookDeliveries: notImplemented(),
     redeliverWebhook: notImplemented(),
     pingWebhook: notImplemented(),
+    getResponseTimes: notImplemented(),
+    getVolume: notImplemented(),
     getPublicStatus: notImplemented(),
     getPublicIncidents: notImplemented(),
     getPublicUptime: notImplemented(),
@@ -241,6 +243,44 @@ export function makeDelivery(overrides: Partial<WebhookDelivery> = {}): WebhookD
     updated_at: '2026-11-30T10:00:00.000Z',
     event: { id: 5, type: 'incident.created', created_at: '2026-11-30T10:00:00.000Z' },
     attempts: [],
+    ...overrides,
+  };
+}
+
+export function makeResponseTimes(overrides: Partial<ResponseTimesReport> = {}): ResponseTimesReport {
+  return {
+    from: '2026-11-01T00:00:00.000Z',
+    to: '2026-11-30T23:59:59.999Z',
+    services: [
+      {
+        service_id: 1,
+        service_name: 'api',
+        owner_team: 'platform',
+        incident_count: 4,
+        mtta: { count: 4, median_seconds: 750, p90_seconds: 3900 },
+        mttr: { count: 3, median_seconds: 3600, p90_seconds: null },
+      },
+    ],
+    teams: [
+      {
+        team: 'platform',
+        incident_count: 4,
+        mtta: { count: 4, median_seconds: 90, p90_seconds: 120 },
+        mttr: { count: 3, median_seconds: null, p90_seconds: null },
+      },
+    ],
+    ...overrides,
+  };
+}
+
+export function makeVolume(overrides: Partial<VolumeReport> = {}): VolumeReport {
+  return {
+    from: '2026-11-01T00:00:00.000Z',
+    to: '2026-11-30T23:59:59.999Z',
+    weeks: [
+      { week_start: '2026-11-02', total: 4, by_severity: { SEV1: 3, SEV2: 1, SEV3: 0, SEV4: 0 } },
+      { week_start: '2026-11-09', total: 2, by_severity: { SEV1: 0, SEV2: 0, SEV3: 1, SEV4: 1 } },
+    ],
     ...overrides,
   };
 }

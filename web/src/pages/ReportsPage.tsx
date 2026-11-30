@@ -1,0 +1,169 @@
+import { useState } from 'react';
+import { useApi } from '../api/ApiContext';
+import { incidentsCsvUrl } from '../api/client';
+import type { DurationStats } from '../api/types';
+import { AsyncView } from '../components/AsyncView';
+import { VolumeChart } from '../components/VolumeChart';
+import { formatOptionalDuration } from '../format';
+import { useAsync } from '../useAsync';
+
+const DAY_MS = 86_400_000;
+const MAX_DAYS = 366;
+const HINT = `Choose a range of at most ${MAX_DAYS} days with From on or before To.`;
+
+function isoDate(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function isValidRange(from: string, to: string): boolean {
+  const f = Date.parse(`${from}T00:00:00.000Z`);
+  const t = Date.parse(`${to}T00:00:00.000Z`);
+  if (Number.isNaN(f) || Number.isNaN(t) || f > t) return false;
+  return (t - f) / DAY_MS + 1 <= MAX_DAYS;
+}
+
+function StatCells({ mtta, mttr }: { mtta: DurationStats; mttr: DurationStats }) {
+  return (
+    <>
+      <td>{formatOptionalDuration(mtta.median_seconds)}</td>
+      <td>{formatOptionalDuration(mtta.p90_seconds)}</td>
+      <td>{formatOptionalDuration(mttr.median_seconds)}</td>
+      <td>{formatOptionalDuration(mttr.p90_seconds)}</td>
+    </>
+  );
+}
+
+function StatHeads() {
+  return (
+    <>
+      <th>MTTA median</th>
+      <th>MTTA p90</th>
+      <th>MTTR median</th>
+      <th>MTTR p90</th>
+    </>
+  );
+}
+
+function ReportsData({ fromIso, toIso, team }: { fromIso: string; toIso: string; team: string }) {
+  const api = useApi();
+  const state = useAsync(async () => {
+    const filters = { from: fromIso, to: toIso, team };
+    const [times, volume] = await Promise.all([api.getResponseTimes(filters), api.getVolume(filters)]);
+    return { times, volume };
+  }, [api, fromIso, toIso, team]);
+
+  return (
+    <AsyncView
+      state={state}
+      isEmpty={(d) => d.times.services.length === 0 && d.volume.weeks.every((w) => w.total === 0)}
+      emptyText="No incidents in this range."
+    >
+      {({ times, volume }) => (
+        <>
+          <h2>Response times</h2>
+          <p>Maintenance time is excluded from MTTA and MTTR.</p>
+          <table>
+            <caption>Services</caption>
+            <thead>
+              <tr>
+                <th>Service</th>
+                <th>Team</th>
+                <th>Incidents</th>
+                <StatHeads />
+              </tr>
+            </thead>
+            <tbody>
+              {times.services.map((s) => (
+                <tr key={s.service_id}>
+                  <td>{s.service_name}</td>
+                  <td>{s.owner_team}</td>
+                  <td>{s.incident_count}</td>
+                  <StatCells mtta={s.mtta} mttr={s.mttr} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <table>
+            <caption>Teams</caption>
+            <thead>
+              <tr>
+                <th>Team</th>
+                <th>Incidents</th>
+                <StatHeads />
+              </tr>
+            </thead>
+            <tbody>
+              {times.teams.map((t) => (
+                <tr key={t.team}>
+                  <td>{t.team}</td>
+                  <td>{t.incident_count}</td>
+                  <StatCells mtta={t.mtta} mttr={t.mttr} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h2>Weekly volume</h2>
+          <VolumeChart weeks={volume.weeks} />
+        </>
+      )}
+    </AsyncView>
+  );
+}
+
+export function ReportsPage() {
+  const api = useApi();
+  const [defaults] = useState(() => {
+    const today = Date.parse(`${isoDate(Date.now())}T00:00:00.000Z`);
+    return { from: isoDate(today - 30 * DAY_MS), to: isoDate(today) };
+  });
+  const [from, setFrom] = useState(defaults.from);
+  const [to, setTo] = useState(defaults.to);
+  const [team, setTeam] = useState('');
+  const services = useAsync(() => api.listServices(), [api]);
+  const teams = services.status === 'success' ? [...new Set(services.data.map((s) => s.owner_team))].sort() : [];
+
+  const valid = isValidRange(from, to);
+  const fromIso = `${from}T00:00:00.000Z`;
+  const toIso = `${to}T23:59:59.999Z`;
+
+  return (
+    <section>
+      <h1>Reports</h1>
+      <div className="report-controls">
+        <label>
+          From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label>
+          To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        </label>
+        <label>
+          Team{' '}
+          <select value={team} onChange={(e) => setTeam(e.target.value)}>
+            <option value="">All teams</option>
+            {teams.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        {valid ? (
+          <a href={incidentsCsvUrl(fromIso, toIso, team)} download>
+            Download CSV
+          </a>
+        ) : (
+          <a role="link" aria-disabled="true" aria-describedby="csv-hint">
+            Download CSV
+          </a>
+        )}
+      </div>
+      <p>Dates are UTC days; both ends included.</p>
+      {!valid && (
+        <p id="csv-hint" role="alert">
+          {HINT}
+        </p>
+      )}
+      {valid && <ReportsData fromIso={fromIso} toIso={toIso} team={team} />}
+    </section>
+  );
+}

@@ -1,0 +1,119 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeFakeClient, makeResponseTimes, makeService, makeVolume, renderWithProviders } from '../test-utils';
+import { ReportsPage } from './ReportsPage';
+
+const DEFAULT_FROM = '2026-10-31T00:00:00.000Z';
+const DEFAULT_TO = '2026-11-30T23:59:59.999Z';
+
+function setup(overrides: Parameters<typeof makeFakeClient>[0] = {}) {
+  const client = makeFakeClient({
+    listServices: vi.fn().mockResolvedValue([
+      makeService({ owner_team: 'platform' }),
+      makeService({ id: 2, owner_team: 'data' }),
+      makeService({ id: 3, owner_team: 'platform' }),
+    ]),
+    getResponseTimes: vi.fn().mockResolvedValue(makeResponseTimes()),
+    getVolume: vi.fn().mockResolvedValue(makeVolume()),
+    ...overrides,
+  });
+  renderWithProviders(<ReportsPage />, { client });
+  return client;
+}
+
+const csv = () => screen.getByRole('link', { name: 'Download CSV' });
+const setDates = (from: string, to: string) => {
+  fireEvent.change(screen.getByLabelText('From'), { target: { value: from } });
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: to } });
+};
+
+describe('ReportsPage', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-30T15:00:00.000Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('renders rows with formatted durations and n/a', async () => {
+    const client = setup();
+    const row = (await screen.findByRole('cell', { name: 'api' })).closest('tr') as HTMLElement;
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['api', 'platform', '4', '12m 30s', '1h 5m', '1h', 'n/a']);
+    const teamRow = within(screen.getByRole('table', { name: 'Teams' })).getAllByRole('row')[1] as HTMLElement;
+    expect(within(teamRow).getAllByRole('cell').map((c) => c.textContent)).toEqual(['platform', '4', '1m 30s', '2m', 'n/a', 'n/a']);
+    expect(screen.getByText('Maintenance time is excluded from MTTA and MTTR.')).toBeInTheDocument();
+    expect(client.getResponseTimes).toHaveBeenCalledWith({ from: DEFAULT_FROM, to: DEFAULT_TO, team: '' });
+    expect(client.getVolume).toHaveBeenCalledWith({ from: DEFAULT_FROM, to: DEFAULT_TO, team: '' });
+    expect(screen.getByTestId('week-2026-11-02')).toBeInTheDocument();
+  });
+
+  it('builds the team select from distinct owner teams and refetches on change', async () => {
+    const client = setup();
+    await screen.findByRole('cell', { name: 'api' });
+    const select = screen.getByLabelText('Team');
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['All teams', 'data', 'platform']);
+    fireEvent.change(select, { target: { value: 'data' } });
+    await vi.waitFor(() => expect(client.getResponseTimes).toHaveBeenCalledTimes(2));
+    expect(client.getResponseTimes).toHaveBeenLastCalledWith({ from: DEFAULT_FROM, to: DEFAULT_TO, team: 'data' });
+    expect(client.getVolume).toHaveBeenCalledTimes(2);
+    const url = new URL(csv().getAttribute('href') ?? '', 'http://x');
+    expect(url.searchParams.get('team')).toBe('data');
+  });
+
+  it('updates the CSV link with the range', async () => {
+    const client = setup();
+    await screen.findByRole('cell', { name: 'api' });
+    expect(csv()).toHaveAttribute('download');
+    expect(csv()).toHaveAttribute(
+      'href',
+      `/api/reports/incidents.csv?from=${encodeURIComponent(DEFAULT_FROM)}&to=${encodeURIComponent(DEFAULT_TO)}`,
+    );
+    setDates('2026-11-02', '2026-11-08');
+    expect(csv()).toHaveAttribute(
+      'href',
+      `/api/reports/incidents.csv?from=${encodeURIComponent('2026-11-02T00:00:00.000Z')}&to=${encodeURIComponent('2026-11-08T23:59:59.999Z')}`,
+    );
+    await vi.waitFor(() => expect(client.getVolume).toHaveBeenLastCalledWith({ from: '2026-11-02T00:00:00.000Z', to: '2026-11-08T23:59:59.999Z', team: '' }));
+  });
+
+  it('shows an error', async () => {
+    setup({ getResponseTimes: vi.fn().mockRejectedValue(new Error('boom')) });
+    expect(await screen.findByText('boom')).toHaveAttribute('role', 'alert');
+  });
+
+  it('shows the empty state', async () => {
+    setup({
+      getResponseTimes: vi.fn().mockResolvedValue(makeResponseTimes({ services: [], teams: [] })),
+      getVolume: vi.fn().mockResolvedValue(makeVolume({ weeks: [{ week_start: '2026-11-02', total: 0, by_severity: { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 } }] })),
+    });
+    expect(await screen.findByText('No incidents in this range.')).toBeInTheDocument();
+  });
+
+  it('does not fetch and disables CSV when from is after to', async () => {
+    const client = setup();
+    await screen.findByRole('cell', { name: 'api' });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-01' } });
+    await vi.waitFor(() => expect(client.getResponseTimes).toHaveBeenCalledTimes(2));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-10' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('at most 366 days');
+    expect(screen.getByRole('link', { name: 'Download CSV' })).not.toHaveAttribute('href');
+    expect(screen.getByRole('link', { name: 'Download CSV' })).toHaveAttribute('aria-disabled', 'true');
+    expect(client.getResponseTimes).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts exactly 366 days and rejects 367', async () => {
+    const client = setup();
+    await screen.findByRole('cell', { name: 'api' });
+    setDates('2025-11-30', '2026-11-30'); // 366 days inclusive
+    expect(csv()).toHaveAttribute('href');
+    await vi.waitFor(() => expect(client.getResponseTimes).toHaveBeenCalledTimes(2));
+    setDates('2025-11-29', '2026-11-30'); // 367
+    expect(screen.getByRole('link', { name: 'Download CSV' })).not.toHaveAttribute('href');
+    expect(client.getResponseTimes).toHaveBeenCalledTimes(2);
+  });
+
+  it('still renders when services fail to load', async () => {
+    setup({ listServices: vi.fn().mockRejectedValue(new Error('x')) });
+    await screen.findByRole('cell', { name: 'api' });
+    expect(within(screen.getByLabelText('Team')).getAllByRole('option')).toHaveLength(1);
+  });
+});
