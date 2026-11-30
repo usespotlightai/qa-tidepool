@@ -88,6 +88,22 @@ function ensureOwnerColumns(db: Db): void {
   }
 }
 
+const SEVERITY_RANK_COLUMN = 'severity_rank INTEGER CHECK (severity_rank BETWEEN 1 AND 4)';
+
+// Databases created before severity_rank existed lack the column. The text severity stays the source of
+// truth; rows written later by old code may carry a NULL rank. Idempotent: the backfill runs only in the
+// branch that adds the column.
+function ensureSeverityRank(db: Db): void {
+  const present = (db.prepare('PRAGMA table_info(incidents)').all() as { name: string }[]).some(
+    (c) => c.name === 'severity_rank',
+  );
+  if (present) return;
+  db.exec(`ALTER TABLE incidents ADD COLUMN ${SEVERITY_RANK_COLUMN}`);
+  // The CHECK on severity guarantees SEV1..SEV4, so the cast is safe.
+  const { changes } = db.prepare('UPDATE incidents SET severity_rank = CAST(substr(severity, 4) AS INTEGER)').run();
+  console.info(`migration severity_rank added backfilled=${changes}`);
+}
+
 const SERVICE_COLUMNS = {
   priority: 'priority INTEGER NOT NULL DEFAULT 3 CHECK (priority BETWEEN 1 AND 5)',
   escalation_timeout_minutes:
@@ -173,10 +189,12 @@ function applySchema(db: Db): void {
       resolved_at TEXT,
       assignee TEXT,
       ${OWNER_COLUMNS.owner_name},
-      ${OWNER_COLUMNS.owner_email}
+      ${OWNER_COLUMNS.owner_email},
+      ${SEVERITY_RANK_COLUMN}
     )
   `);
   ensureOwnerColumns(db);
+  ensureSeverityRank(db);
   // Case-insensitive owner lookups (list filter, task 3/5). After ensureOwnerColumns so old DBs have the column.
   db.exec('CREATE INDEX IF NOT EXISTS idx_incidents_owner_email ON incidents (lower(owner_email))');
   db.exec(`
