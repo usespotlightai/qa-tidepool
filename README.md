@@ -136,6 +136,24 @@ was migrated never fire. Editing a scheduled window's `starts_at` moves the even
 logged as JSON (`maintenance_started_emitted`); worker failures as `maintenance_worker_error`.
 SLO downtime excludes the service's maintenance windows (active or completed; canceled only up to `canceled_at`), for the 30-day window and the burn rates.
 
+## Webhook delivery
+
+An in-process worker sends pending webhook deliveries every `WEBHOOK_TICK_MS` (default 5000; `0`
+disables it). Each attempt is a `POST` of the event JSON with `Content-Type: application/json`,
+`User-Agent: Tidepool-Webhooks/1`, `X-Tidepool-Event`, `X-Tidepool-Delivery`,
+`X-Tidepool-Timestamp` (unix seconds) and `X-Tidepool-Signature: sha256=<hex>`. The signature is
+the lowercase hex HMAC-SHA256 of the raw request body keyed with the subscription secret, so a
+receiver verifies it by recomputing the HMAC over the bytes it received.
+
+Any 2xx succeeds. Redirects are not followed (a 3xx fails), and an attempt is aborted after
+`WEBHOOK_TIMEOUT_MS` (default 10000). A failure is retried after 30 s * 2^(attempt-1) (30 s, 1 m,
+2 m, 4 m, ...) capped at 1 h; after `WEBHOOK_MAX_ATTEMPTS` (default 6) failed attempts the
+delivery is `failed`. Every attempt is recorded in `webhook_attempts` (status code, duration,
+error). A delivery whose subscription is paused is not sent and stays pending until it is
+resumed. Deliveries are claimed with a lease so overlapping ticks never send twice; like the other
+workers this assumes a single instance. Sends are logged as `webhook_delivery`, gave-up deliveries
+as `webhook_delivery_failed`, and worker failures as `webhook_worker_error`.
+
 ## CLI
 
 `tidepool` lets an on-call engineer work an incident from the terminal. It talks to the API over HTTP and has no runtime dependencies. Commands are documented one per section below.
