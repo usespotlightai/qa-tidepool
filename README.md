@@ -32,6 +32,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /health`: liveness check with version
 - `GET /healthz`: health check
 - `GET /metrics`: incident metrics
+- `GET /public/status`: unauthenticated derived service status and maintenance (rate limited)
 - `POST /services`: create a service (returns `slo_target`, always 99.9 at creation, and returns `escalation_timeout_minutes`, always 15 at creation)
 - `GET /services`: list services (each includes `escalation_timeout_minutes`)
 - `GET /services/:id`: get a service (includes `escalation_timeout_minutes`)
