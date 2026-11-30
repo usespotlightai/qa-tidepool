@@ -13,7 +13,7 @@ export type TimelineEntry = z.infer<typeof timelineEntrySchema>;
 
 type Ranked = { entry: TimelineEntry; rank: number; id: number };
 
-// Ties on `at` sort: creation, timeline rows, escalations, resolution; then by row id.
+// Ties on `at` sort: creation, acknowledgement, timeline rows, escalations, resolution; then by row id.
 export function draftTimeline(
   incident: IncidentRow,
   timelineRows: TimelineRow[],
@@ -37,6 +37,14 @@ export function draftTimeline(
     items.push({
       entry: { at: incident.created_at, kind: 'status_change', text: 'Incident created (triggered)' },
       rank: 0,
+      id: 0,
+    });
+  }
+  const ackedAt = incident.acknowledged_at;
+  if (ackedAt && !changes.some((r) => r.created_at === ackedAt || /acknowledg/i.test(r.body))) {
+    items.push({
+      entry: { at: ackedAt, kind: 'status_change', text: 'Incident acknowledged' },
+      rank: 0.5,
       id: 0,
     });
   }
