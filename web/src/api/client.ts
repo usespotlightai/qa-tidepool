@@ -1,4 +1,4 @@
-import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, Postmortem, Service, ServiceOnCall, ServiceRotation, Severity, TimelineEntry } from './types';
+import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, Postmortem, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -59,6 +59,7 @@ export interface ApiClient {
   submitPostmortem(id: number): Promise<Postmortem>;
   returnPostmortem(id: number): Promise<Postmortem>;
   publishPostmortem(id: number): Promise<Postmortem>;
+  getSlo(): Promise<SloReport[]>;
 }
 
 export interface ClientOptions {
@@ -106,6 +107,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     resolveIncident: (id) => request<Incident>(`/incidents/${id}/resolve`, { method: 'POST' }),
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
+    getSlo: () => request<SloReport[]>('/slo'),
     addNote: (id, input) =>
       request<TimelineEntry>(`/incidents/${id}/timeline`, {
         method: 'POST',
