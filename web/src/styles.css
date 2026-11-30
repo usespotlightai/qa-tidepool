@@ -48,3 +48,10 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd
 .incident-investigating, .incident-identified { background: #fee2e2; color: #7f1d1d; }
 .incident-monitoring { background: #fef3c7; color: #78350f; }
 .incident-resolved { background: #d7f5dd; color: #14532d; }
+
+.uptime-bars { display: flex; align-items: flex-end; gap: 1px; height: 24px; margin-top: 0.4rem; }
+.uptime-bar { flex: 1 1 0; min-width: 2px; }
+.uptime-ok { height: 100%; background: #14532d; }
+.uptime-warning { height: 75%; background: repeating-linear-gradient(45deg, #78350f, #78350f 2px, #fef3c7 2px, #fef3c7 4px); }
+.uptime-bad { height: 50%; background: radial-gradient(#7f1d1d 1px, #fee2e2 1px) 0 0 / 3px 3px; border-top: 2px solid #7f1d1d; }
+.uptime-text { font-size: 0.85rem; margin-top: 0.25rem; }

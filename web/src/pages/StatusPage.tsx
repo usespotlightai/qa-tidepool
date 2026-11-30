@@ -2,12 +2,14 @@ import { useApi } from '../api/ApiContext';
 import { AsyncView } from '../components/AsyncView';
 import { PublicIncidentsSection } from '../components/status/PublicIncidentsSection';
 import { ServiceStatusList } from '../components/status/ServiceStatusList';
+import { UptimeNotice } from '../components/status/UptimeSection';
 import { StatusBanner } from '../components/status/StatusBanner';
 import { useAsync } from '../useAsync';
 
 export function StatusPage() {
   const api = useApi();
   const state = useAsync(() => api.getPublicStatus(), [api]);
+  const uptime = useAsync(() => api.getPublicUptime(), [api]);
 
   return (
     <div className="status-page">
@@ -19,7 +21,8 @@ export function StatusPage() {
           {(status) => (
             <>
               <StatusBanner services={status.services} />
-              <ServiceStatusList services={status.services} />
+              <UptimeNotice state={uptime} />
+              <ServiceStatusList services={status.services} uptime={uptime} />
             </>
           )}
         </AsyncView>
