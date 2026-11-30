@@ -1,0 +1,89 @@
+import type { Db } from './db.js';
+import { deliverOne, dueDeliveryIds } from './webhook-delivery.js';
+
+export type WebhookWorkerOptions = {
+  intervalMs: number;
+  now?: () => Date;
+  fetch?: typeof fetch;
+  timeoutMs?: number;
+  maxAttempts?: number;
+  batchSize?: number;
+  onError?: (err: unknown) => void;
+};
+
+function logError(err: unknown): void {
+  console.error(
+    JSON.stringify({
+      event: 'webhook_worker_error',
+      message: err instanceof Error ? err.message : String(err),
+    }),
+  );
+}
+
+export function startWebhookWorker(
+  db: Db,
+  {
+    intervalMs,
+    now = () => new Date(),
+    fetch: fetchFn = fetch,
+    timeoutMs = 10_000,
+    maxAttempts = 6,
+    batchSize = 50,
+    onError = logError,
+  }: WebhookWorkerOptions,
+): { stop(): void } {
+  const opts = { now, fetch: fetchFn, timeoutMs, maxAttempts };
+  let running = false;
+  let stopped = false;
+  const tick = async (): Promise<void> => {
+    if (running || stopped) return;
+    running = true;
+    try {
+      for (const id of dueDeliveryIds(db, now(), batchSize)) {
+        if (stopped) break;
+        try {
+          // Each delivery is claimed (leased) right before its own send, so overlapping ticks skip it.
+          const result = await deliverOne(db, id, opts);
+          if (!result) continue;
+          const { delivery, attempt } = result;
+          console.log(
+            JSON.stringify({
+              event: 'webhook_delivery',
+              delivery_id: delivery.id,
+              subscription_id: delivery.subscription_id,
+              attempt: attempt.attempt,
+              outcome: attempt.succeeded ? 'success' : 'failure',
+              status_code: attempt.status_code,
+            }),
+          );
+          if (delivery.status === 'failed') {
+            console.error(
+              JSON.stringify({
+                event: 'webhook_delivery_failed',
+                delivery_id: delivery.id,
+                subscription_id: delivery.subscription_id,
+                attempts: delivery.attempt_count,
+                error: attempt.error,
+              }),
+            );
+          }
+        } catch (err) {
+          onError(err);
+        }
+      }
+    } catch (err) {
+      onError(err);
+    } finally {
+      running = false;
+    }
+  };
+  void tick();
+  const timer = setInterval(() => void tick(), intervalMs);
+  timer.unref();
+  return {
+    stop: () => {
+      stopped = true;
+      clearInterval(timer);
+    },
+  };
+}
