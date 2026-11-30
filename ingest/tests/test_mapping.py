@@ -9,8 +9,16 @@ SERVICES = [{"id": 5, "name": "Payments"}]
 
 @pytest.mark.parametrize(
     ("sev", "expected"),
-    [("critical", "SEV1"), ("ERROR", "SEV2"), ("high", "SEV2"), (" warning ", "SEV3"),
-     ("info", "SEV4"), ("low", "SEV4"), ("weird", "SEV3"), (None, "SEV3")],
+    [
+        ("critical", "SEV1"),
+        ("ERROR", "SEV2"),
+        ("high", "SEV2"),
+        (" warning ", "SEV3"),
+        ("info", "SEV4"),
+        ("low", "SEV4"),
+        ("weird", "SEV3"),
+        (None, "SEV3"),
+    ],
 )
 def test_severity(sev, expected):
     labels = {} if sev is None else {"severity": sev}
