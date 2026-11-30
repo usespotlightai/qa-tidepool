@@ -69,3 +69,39 @@ describe('computeSlo', () => {
     expect(r.availability_percent).toBeLessThan(99.9);
   });
 });
+
+describe('maintenance exclusion', () => {
+  const win = (startAgo: number, endAgo: number): [number, number] => [now.getTime() - startAgo, now.getTime() - endAgo];
+  const range = (inc: SloIncident[], m: [number, number][]) => downtimeMs(inc, windowStart, now, now, m);
+
+  it('is 0 for an incident fully inside a window', () => {
+    expect(range([inc('SEV1', 50 * MIN, 20 * MIN)], [win(60 * MIN, 10 * MIN)])).toBe(0);
+  });
+  it('subtracts a partial overlap at the start and at the end', () => {
+    expect(range([inc('SEV1', 60 * MIN, 20 * MIN)], [win(70 * MIN, 40 * MIN)])).toBe(20 * MIN);
+    expect(range([inc('SEV1', 60 * MIN, 20 * MIN)], [win(30 * MIN, 10 * MIN)])).toBe(30 * MIN);
+  });
+  it('one window spanning two incidents removes both', () => {
+    const list = [inc('SEV1', 100 * MIN, 90 * MIN), inc('SEV2', 50 * MIN, 40 * MIN), inc('SEV1', 20 * MIN, 10 * MIN)];
+    expect(range(list, [win(110 * MIN, 30 * MIN)])).toBe(10 * MIN);
+  });
+  it('handles a window in the middle of an incident and several windows', () => {
+    expect(range([inc('SEV1', 100 * MIN, 0)], [win(80 * MIN, 70 * MIN), win(50 * MIN, 40 * MIN)])).toBe(80 * MIN);
+  });
+  it('a future window or no interval excludes nothing (caller supplies no interval)', () => {
+    expect(range([inc('SEV1', 60 * MIN, 20 * MIN)], [])).toBe(40 * MIN);
+  });
+  it('burn rate drops when a window covers the last hour; denominators unchanged', () => {
+    const incidents = [inc('SEV1', 40 * MIN, null)];
+    const before = computeSlo({ target: 99.9, incidents, now });
+    const after = computeSlo({ target: 99.9, incidents, now, maintenance: [win(60 * MIN, 0)] });
+    expect(before.burn_rate_1h).toBeGreaterThan(0);
+    expect(after.burn_rate_1h).toBe(0);
+    expect(after.burn_rate_6h).toBe(0);
+    expect(after.budget_used_seconds).toBe(0);
+    expect(after.availability_percent).toBe(100);
+    const partial = computeSlo({ target: 99.9, incidents, now, maintenance: [win(40 * MIN, 20 * MIN)] });
+    expect(partial.burn_rate_1h).toBeCloseTo(before.burn_rate_1h / 2, 6);
+    expect(partial.availability_percent).toBeCloseTo(100 * (1 - (20 * MIN) / (30 * DAY)), 9);
+  });
+});

@@ -18,12 +18,14 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
 // Total ms of SEV1/SEV2 downtime inside [windowStart, windowEnd]. An unresolved incident runs
-// to `now`. Overlapping intervals are merged so overlap counts once.
+// to `now`. Overlapping intervals are merged so overlap counts once. `maintenance` is a sorted,
+// merged list of [startMs, endMs] intervals (see mergedIntervals); time inside it is not downtime.
 export function downtimeMs(
   incidents: SloIncident[],
   windowStart: Date,
   windowEnd: Date,
   now: Date,
+  maintenance: [number, number][] = [],
 ): number {
   const lo = windowStart.getTime();
   const hi = windowEnd.getTime();
@@ -36,30 +38,44 @@ export function downtimeMs(
     intervals.push([start, end]);
   }
   intervals.sort((a, b) => a[0] - b[0]);
-  let total = 0;
-  let curStart = 0;
-  let curEnd = -Infinity;
+  const merged: [number, number][] = [];
   for (const [s, e] of intervals) {
-    if (s > curEnd) {
-      if (curEnd > -Infinity) total += curEnd - curStart;
-      curStart = s;
-      curEnd = e;
-    } else if (e > curEnd) {
-      curEnd = e;
-    }
+    const last = merged[merged.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
   }
-  if (curEnd > -Infinity) total += curEnd - curStart;
+  let total = 0;
+  let m = 0;
+  for (const [s, e] of merged) {
+    let cursor = s;
+    while (m < maintenance.length && maintenance[m]![1] <= cursor) m++;
+    let k = m;
+    while (k < maintenance.length && maintenance[k]![0] < e) {
+      const [ms, me] = maintenance[k]!;
+      if (ms > cursor) total += ms - cursor;
+      cursor = Math.max(cursor, me);
+      if (me >= e) break;
+      k++;
+    }
+    if (cursor < e) total += e - cursor;
+    m = k;
+  }
   return total;
 }
 
-export function computeSlo(args: { target: number; incidents: SloIncident[]; now: Date }): SloReport {
-  const { target, incidents, now } = args;
+export function computeSlo(args: {
+  target: number;
+  incidents: SloIncident[];
+  now: Date;
+  maintenance?: [number, number][];
+}): SloReport {
+  const { target, incidents, now, maintenance = [] } = args;
   const windowMs = WINDOW_DAYS * DAY_MS;
   const allowed = 1 - target / 100;
   const end = now.getTime();
-  const down = downtimeMs(incidents, new Date(end - windowMs), now, now);
+  const down = downtimeMs(incidents, new Date(end - windowMs), now, now, maintenance);
   const burn = (lookbackMs: number): number =>
-    downtimeMs(incidents, new Date(end - lookbackMs), now, now) / lookbackMs / allowed;
+    downtimeMs(incidents, new Date(end - lookbackMs), now, now, maintenance) / lookbackMs / allowed;
   const total = (windowMs / 1000) * allowed;
   return {
     window_days: WINDOW_DAYS,
