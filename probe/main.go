@@ -1,0 +1,62 @@
+// Command probe polls HTTP endpoints and reports up/down results to the
+// Tidepool API.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/usespotlightai/qa-tidepool/probe/internal/check"
+	"github.com/usespotlightai/qa-tidepool/probe/internal/config"
+	"github.com/usespotlightai/qa-tidepool/probe/internal/report"
+	"github.com/usespotlightai/qa-tidepool/probe/internal/runner"
+)
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Getenv))
+}
+
+func run(args []string, getenv func(string) string) int {
+	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
+	cfgPath := fs.String("config", getenv("PROBE_CONFIG"), "path to JSON config (default $PROBE_CONFIG)")
+	once := fs.Bool("once", false, "run a single cycle and exit non-zero if reporting failed")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+
+	cfg, err := config.Load(*cfgPath, getenv)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
+		return 2
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	r := &runner.Runner{
+		Cfg:       cfg,
+		Checker:   &check.Checker{Client: check.NewClient(), Now: time.Now},
+		Reporter:  &report.Reporter{Client: &http.Client{Timeout: 10 * time.Second}, APIURL: cfg.APIURL, BatchSize: cfg.BatchSize, MaxBuffer: report.DefaultMaxBuffer, Log: log},
+		NewTicker: runner.RealTicker,
+		Log:       log,
+	}
+	if *once {
+		if err := r.Cycle(ctx); err != nil {
+			log.Error("cycle failed", "err", err)
+			return 1
+		}
+		return 0
+	}
+	log.Info("probe started", "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds)
+	r.Run(ctx)
+	log.Info("probe stopped")
+	return 0
+}

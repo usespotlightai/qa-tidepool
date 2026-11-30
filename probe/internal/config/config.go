@@ -1,0 +1,146 @@
+// Package config loads and validates the probe configuration file.
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+)
+
+const (
+	DefaultIntervalSeconds = 30
+	DefaultTimeoutSeconds  = 5
+	DefaultBatchSize       = 100
+	// MaxBatchSize is the API's maximum number of results per batch.
+	MaxBatchSize = 100
+)
+
+// Probe is one HTTP endpoint to check.
+type Probe struct {
+	Name           string `json:"name"`
+	ServiceID      int    `json:"service_id"`
+	URL            string `json:"url"`
+	TimeoutSeconds int    `json:"timeout_seconds"`
+	// ExpectedStatus 0 means any 2xx.
+	ExpectedStatus int `json:"expected_status"`
+}
+
+// Config is the probe configuration.
+type Config struct {
+	APIURL          string  `json:"api_url"`
+	IntervalSeconds int     `json:"interval_seconds"`
+	BatchSize       int     `json:"batch_size"`
+	Probes          []Probe `json:"probes"`
+}
+
+// Load reads the JSON file at path, applies the TIDEPOOL_API_URL override and
+// defaults, and validates. All problems are reported in one error.
+func Load(path string, getenv func(string) string) (*Config, error) {
+	if path == "" {
+		return nil, errors.New("no config file: set PROBE_CONFIG or pass -config")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read config: %w", err)
+	}
+	return Parse(data, getenv)
+}
+
+// Parse is Load without the file read.
+func Parse(data []byte, getenv func(string) string) (*Config, error) {
+	var c Config
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil {
+		return nil, fmt.Errorf("parse config: %w", err)
+	}
+	if getenv != nil {
+		if v := strings.TrimSpace(getenv("TIDEPOOL_API_URL")); v != "" {
+			c.APIURL = v
+		}
+	}
+	c.APIURL = strings.TrimRight(strings.TrimSpace(c.APIURL), "/")
+	if c.IntervalSeconds == 0 {
+		c.IntervalSeconds = DefaultIntervalSeconds
+	}
+	if c.BatchSize == 0 {
+		c.BatchSize = DefaultBatchSize
+	}
+	for i := range c.Probes {
+		p := &c.Probes[i]
+		p.Name = strings.TrimSpace(p.Name)
+		if p.TimeoutSeconds == 0 {
+			p.TimeoutSeconds = DefaultTimeoutSeconds
+		}
+	}
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+func validHTTPURL(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil {
+		return false
+	}
+	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+func (c *Config) validate() error {
+	var errs []string
+	add := func(format string, a ...any) { errs = append(errs, fmt.Sprintf(format, a...)) }
+
+	if c.APIURL == "" {
+		add("api_url is required (or set TIDEPOOL_API_URL)")
+	} else if !validHTTPURL(c.APIURL) {
+		add("api_url %q must be an http or https URL", c.APIURL)
+	}
+	if c.IntervalSeconds < 0 {
+		add("interval_seconds must be > 0")
+	}
+	if c.BatchSize < 0 {
+		add("batch_size must be > 0")
+	} else if c.BatchSize > MaxBatchSize {
+		add("batch_size must be <= %d", MaxBatchSize)
+	}
+	if len(c.Probes) == 0 {
+		add("probes must contain at least one probe")
+	}
+	seen := map[string]bool{}
+	for i, p := range c.Probes {
+		label := fmt.Sprintf("probes[%d]", i)
+		if p.Name == "" {
+			add("%s: name is required", label)
+		} else {
+			label = fmt.Sprintf("probes[%d] (%s)", i, p.Name)
+			if len(p.Name) > 100 {
+				add("%s: name must be at most 100 characters", label)
+			}
+			if seen[p.Name] {
+				add("%s: duplicate name", label)
+			}
+			seen[p.Name] = true
+		}
+		if p.ServiceID <= 0 {
+			add("%s: service_id must be > 0", label)
+		}
+		if !validHTTPURL(p.URL) {
+			add("%s: url %q must be an http or https URL", label, p.URL)
+		}
+		if p.TimeoutSeconds < 0 {
+			add("%s: timeout_seconds must be > 0", label)
+		}
+		if p.ExpectedStatus != 0 && (p.ExpectedStatus < 100 || p.ExpectedStatus > 599) {
+			add("%s: expected_status must be 100-599", label)
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("invalid config:\n  - %s", strings.Join(errs, "\n  - "))
+	}
+	return nil
+}

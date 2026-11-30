@@ -1,0 +1,119 @@
+// Package check performs one HTTP probe and builds the result.
+package check
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/usespotlightai/qa-tidepool/probe/internal/config"
+)
+
+const (
+	maxErrorLen  = 500
+	maxRedirects = 5
+)
+
+// HTTPDoer is the part of *http.Client the checker needs.
+type HTTPDoer interface {
+	Do(*http.Request) (*http.Response, error)
+}
+
+// Result is one probe result, shaped as the API's POST /probes/results item.
+type Result struct {
+	Probe      string  `json:"probe"`
+	ServiceID  int     `json:"service_id"`
+	URL        string  `json:"url"`
+	OK         bool    `json:"ok"`
+	StatusCode *int    `json:"status_code"`
+	LatencyMS  int     `json:"latency_ms"`
+	Error      *string `json:"error"`
+	CheckedAt  string  `json:"checked_at"`
+}
+
+// Checker runs probes. Client and Now are injectable.
+type Checker struct {
+	Client HTTPDoer
+	Now    func() time.Time
+}
+
+// NewClient returns an HTTP client that follows at most 5 redirects.
+func NewClient() *http.Client {
+	return &http.Client{
+		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+			if len(via) > maxRedirects {
+				return fmt.Errorf("stopped after %d redirects", maxRedirects)
+			}
+			return nil
+		},
+	}
+}
+
+// Check runs one probe with its timeout.
+func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
+	start := c.Now()
+	res := Result{
+		Probe:     p.Name,
+		ServiceID: p.ServiceID,
+		URL:       p.URL,
+		CheckedAt: start.UTC().Format("2006-01-02T15:04:05.000Z"),
+	}
+	cctx, cancel := context.WithTimeout(ctx, time.Duration(p.TimeoutSeconds)*time.Second)
+	defer cancel()
+
+	var errText string
+	req, err := http.NewRequestWithContext(cctx, http.MethodGet, p.URL, nil)
+	if err != nil {
+		errText = err.Error()
+	} else if resp, err := c.Client.Do(req); err != nil {
+		errText = describe(cctx, err)
+	} else {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		code := resp.StatusCode
+		res.StatusCode = &code
+		if matches(p.ExpectedStatus, code) {
+			res.OK = true
+		} else {
+			errText = fmt.Sprintf("unexpected status %d %s", code, http.StatusText(code))
+			errText = strings.TrimSpace(errText)
+		}
+	}
+	if ms := int(c.Now().Sub(start) / time.Millisecond); ms > 0 {
+		res.LatencyMS = ms
+	}
+	if errText != "" {
+		if r := []rune(errText); len(r) > maxErrorLen {
+			errText = string(r[:maxErrorLen])
+		}
+		res.Error = &errText
+	}
+	return res
+}
+
+func matches(expected, code int) bool {
+	if expected == 0 {
+		return code >= 200 && code < 300
+	}
+	return code == expected
+}
+
+func describe(ctx context.Context, err error) string {
+	var ne net.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || ctx.Err() == context.DeadlineExceeded ||
+		(errors.As(err, &ne) && ne.Timeout()):
+		return "timeout"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "connection refused"
+	}
+	return err.Error()
+}
