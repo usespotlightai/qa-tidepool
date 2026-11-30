@@ -17,6 +17,25 @@ npm run dev -w api
 npm run dev -w web
 ```
 
+## Running with Docker
+
+The build context is the repo root (the npm workspaces share one lockfile):
+
+```
+docker build -f api/Dockerfile -t tidepool-api .
+docker build -f web/Dockerfile -t tidepool-web .
+```
+
+```
+docker network create tidepool
+docker run -d --name api --network tidepool -v tidepool-data:/data tidepool-api
+docker run -d --network tidepool -p 8081:80 -e API_UPSTREAM=http://api:3000 tidepool-web
+```
+
+- api: `PORT` (default 3000), `DB_PATH` (default `/data/tidepool.sqlite`; mount a volume on `/data`). The image runs the compiled output (`node dist/index.js`) as the non-root `node` user and has a `/healthz` healthcheck.
+- web: nginx on port 80 serves the SPA and proxies `/api/*` to `API_UPSTREAM` (default `http://api:3000`) with the prefix stripped. nginx resolves that host at startup, so the api name must resolve before web starts. `GET /healthz` on web does not depend on the api.
+- The API has no authentication (a known gap): do not expose it publicly.
+
 ## Pages and endpoints
 
 Web routes (`web/src/App.tsx`):
