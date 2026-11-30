@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { computeSlo, type SloIncident } from '../domain/slo.js';
+import { parseId } from '../validation.js';
 import {
   evaluateBudgetAlerts,
   getOpenAlert,
@@ -11,8 +12,6 @@ import {
   type IncidentRow,
   type SloService,
 } from '../budget-alerts.js';
-
-const idSchema = z.object({ id: z.coerce.number().int().positive() });
 
 export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   const app = new Hono();
@@ -58,9 +57,9 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
 
   // A non-numeric id never matches a service, so it is a plain 404.
   app.get('/services/:id/slo', (c) => {
-    const parsed = idSchema.safeParse(c.req.param());
-    const service = parsed.success
-      ? (db.prepare('SELECT id, name, slo_target FROM services WHERE id = ?').get(parsed.data.id) as
+    const id = parseId(c.req.param('id'));
+    const service = id !== undefined
+      ? (db.prepare('SELECT id, name, slo_target FROM services WHERE id = ?').get(id) as
           | SloService
           | undefined)
       : undefined;
@@ -72,10 +71,10 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   app.get('/services/:id/alerts', (c) => {
-    const parsed = idSchema.safeParse(c.req.param());
-    const exists = parsed.success && db.prepare('SELECT 1 FROM services WHERE id = ?').get(parsed.data.id);
-    if (!parsed.success || !exists) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
-    return c.json(listAlerts(db, parsed.data.id));
+    const id = parseId(c.req.param('id'));
+    const exists = id !== undefined && db.prepare('SELECT 1 FROM services WHERE id = ?').get(id);
+    if (id === undefined || !exists) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
+    return c.json(listAlerts(db, id));
   });
 
   return app;

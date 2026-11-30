@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
+import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 import type { Db, MaintenanceRow } from '../db.js';
 import { maintenanceState, windowsOverlap, type MaintenanceState } from '../domain/maintenance.js';
 
@@ -10,7 +10,6 @@ const MAX_MS = 30 * 24 * 3_600_000;
 const START_GRACE_MS = 60_000;
 const STATES = ['scheduled', 'active', 'completed', 'canceled'] as const;
 
-const idSchema = z.object({ id: z.coerce.number().int().positive() });
 const iso = z.string().datetime();
 const title = z.string().trim().min(1).max(200);
 const description = z.string().max(2000);
@@ -32,15 +31,6 @@ const allQuery = z.object({
   state: z.enum(STATES).optional(),
   service_id: z.coerce.number().int().positive().optional(),
 });
-
-type Hook = Parameters<typeof zValidator>[2];
-
-const onInvalid: Hook = (result, c) => {
-  if (!result.success) {
-    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
-  }
-  return undefined;
-};
 
 const canon = (s: string): string => new Date(s).toISOString();
 
@@ -85,7 +75,6 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     console.log(JSON.stringify({ event, id: row.id, service_id: row.service_id, ...extra }));
 
   const invalid = (message: string, path: string) => ({
-    error: 'invalid request',
     issues: [{ code: 'custom', path: [path], message }],
   });
 
@@ -109,25 +98,25 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
 
   // A non-numeric id never matches, so it is a plain 404.
   const serviceId = (raw: string): number | undefined => {
-    const p = idSchema.safeParse({ id: raw });
-    return p.success && serviceExists(p.data.id) ? p.data.id : undefined;
+    const id = parseId(raw);
+    return id !== undefined && serviceExists(id) ? id : undefined;
   };
 
-  app.post('/services/:id/maintenance', zValidator('json', createSchema, onInvalid), (c) => {
+  app.post('/services/:id/maintenance', validateJson(createSchema), (c) => {
     const sid = serviceId(c.req.param('id'));
     if (sid === undefined) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
-    const body = c.req.valid('json');
+    const body = c.get('body');
     const at = now();
     const starts_at = canon(body.starts_at);
     const ends_at = canon(body.ends_at);
     const bad = checkTimes(starts_at, ends_at);
-    if (bad) return c.json(bad, 400);
+    if (bad) return invalidRequest(c, bad.issues);
     const startOffset = at.getTime() - Date.parse(starts_at);
     if (startOffset > START_GRACE_MS) {
       console.log(
         JSON.stringify({ event: 'maintenance.start_rejected', service_id: sid, start_offset_ms: startOffset }),
       );
-      return c.json(invalid('starts_at must not be in the past', 'starts_at'), 400);
+      return invalidRequest(c, invalid('starts_at must not be in the past', 'starts_at').issues);
     }
     const clash = overlapping(sid, starts_at, ends_at);
     if (clash) return c.json({ error: `maintenance window overlaps window ${clash.id}` }, 409);
@@ -142,20 +131,20 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     return c.json(toApi(row, at), 201);
   });
 
-  app.get('/services/:id/maintenance', zValidator('query', listQuery, onInvalid), (c) => {
+  app.get('/services/:id/maintenance', validateQuery(listQuery), (c) => {
     const sid = serviceId(c.req.param('id'));
     if (sid === undefined) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     return c.json(listFor(sid, c.req.valid('query').state, now()));
   });
 
-  app.get('/maintenance', zValidator('query', allQuery, onInvalid), (c) => {
+  app.get('/maintenance', validateQuery(allQuery), (c) => {
     const q = c.req.valid('query');
     return c.json(listFor(q.service_id, q.state, now()));
   });
 
   const findParam = (raw: string): MaintenanceRow | undefined => {
-    const p = idSchema.safeParse({ id: raw });
-    return p.success ? find(p.data.id) : undefined;
+    const id = parseId(raw);
+    return id === undefined ? undefined : find(id);
   };
   const notFound = (raw: string) => ({ error: `maintenance window ${raw} not found` });
 
@@ -164,10 +153,10 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     return row ? c.json(toApi(row, now())) : c.json(notFound(c.req.param('id')), 404);
   });
 
-  app.patch('/maintenance/:id', zValidator('json', patchSchema, onInvalid), (c) => {
+  app.patch('/maintenance/:id', validateJson(patchSchema), (c) => {
     const row = findParam(c.req.param('id'));
     if (!row) return c.json(notFound(c.req.param('id')), 404);
-    const body = c.req.valid('json');
+    const body = c.get('body');
     const at = now();
     const state = maintenanceState(row, at);
     if (state === 'completed' || state === 'canceled') {
@@ -179,12 +168,12 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     const starts_at = body.starts_at !== undefined ? canon(body.starts_at) : row.starts_at;
     const ends_at = body.ends_at !== undefined ? canon(body.ends_at) : row.ends_at;
     const bad = checkTimes(starts_at, ends_at);
-    if (bad) return c.json(bad, 400);
+    if (bad) return invalidRequest(c, bad.issues);
     if (state === 'scheduled' && body.starts_at !== undefined && at.getTime() - Date.parse(starts_at) > START_GRACE_MS) {
-      return c.json(invalid('starts_at must not be in the past', 'starts_at'), 400);
+      return invalidRequest(c, invalid('starts_at must not be in the past', 'starts_at').issues);
     }
     if (state === 'active' && body.ends_at !== undefined && Date.parse(ends_at) <= at.getTime()) {
-      return c.json(invalid('ends_at must be after now for an active window', 'ends_at'), 400);
+      return invalidRequest(c, invalid('ends_at must be after now for an active window', 'ends_at').issues);
     }
     const clash = overlapping(row.service_id, starts_at, ends_at, row.id);
     if (clash) return c.json({ error: `maintenance window overlaps window ${clash.id}` }, 409);

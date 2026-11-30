@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
+import { parseId, validateJson, validateQuery } from '../validation.js';
 import type { Db, IncidentRow } from '../db.js';
 import { currentOnCall } from '../domain/oncall.js';
 import { nextStatus, type TransitionAction } from '../domain/transitions.js';
@@ -50,17 +50,6 @@ const listQuerySchema = z.object({
   owner: z.string().trim().min(1).optional(),
 });
 
-const idSchema = z.object({ id: z.coerce.number().int().positive() });
-
-type Hook = Parameters<typeof zValidator>[2];
-
-export const onInvalid: Hook = (result, c) => {
-  if (!result.success) {
-    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
-  }
-  return undefined;
-};
-
 const COLUMNS =
   'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee, owner_name, owner_email';
 
@@ -78,8 +67,8 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     );
   };
 
-  app.post('/', zValidator('json', createSchema, onInvalid), (c) => {
-    const { service_id, title, severity, assignee, force_severity } = c.req.valid('json');
+  app.post('/', validateJson(createSchema), (c) => {
+    const { service_id, title, severity, assignee, force_severity } = c.get('body');
     const service = db
       .prepare('SELECT id, owner_team FROM services WHERE id = ?')
       .get(service_id) as { id: number; owner_team: string } | undefined;
@@ -141,7 +130,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     return c.json({ ...find(id), severity_capped_from: window ? severity : null }, 201);
   });
 
-  app.get('/', zValidator('query', listQuerySchema, onInvalid), (c) => {
+  app.get('/', validateQuery(listQuerySchema), (c) => {
     const { service_id, status, severity, owner } = c.req.valid('query');
     const clauses: string[] = [];
     const params: Array<string | number> = [];
@@ -171,16 +160,16 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
 
   // A non-numeric id never matches an incident, so it is a plain 404.
   app.get('/:id', (c) => {
-    const parsed = idSchema.safeParse(c.req.param());
-    const row = parsed.success ? find(parsed.data.id) : undefined;
+    const id = parseId(c.req.param('id'));
+    const row = id === undefined ? undefined : find(id);
     return row ? c.json(row) : c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
   });
 
-  app.patch('/:id', zValidator('json', patchSchema, onInvalid), (c) => {
-    const parsed = idSchema.safeParse(c.req.param());
-    const existing = parsed.success ? find(parsed.data.id) : undefined;
+  app.patch('/:id', validateJson(patchSchema), (c) => {
+    const id = parseId(c.req.param('id'));
+    const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
-    const body = c.req.valid('json');
+    const body = c.get('body');
     const severity = body.severity ?? existing.severity;
     db.prepare(
       'UPDATE incidents SET title = ?, severity = ?, severity_rank = ?, assignee = ? WHERE id = ?',
@@ -194,11 +183,11 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     return c.json(find(existing.id));
   });
 
-  app.patch('/:id/owner', zValidator('json', ownerSchema, onInvalid), (c) => {
-    const parsed = idSchema.safeParse(c.req.param());
-    const existing = parsed.success ? find(parsed.data.id) : undefined;
+  app.patch('/:id/owner', validateJson(ownerSchema), (c) => {
+    const id = parseId(c.req.param('id'));
+    const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
-    const body = c.req.valid('json');
+    const body = c.get('body');
     db.prepare('UPDATE incidents SET owner_name = ?, owner_email = ? WHERE id = ?').run(
       body ? body.name : null,
       body ? body.email : null,
@@ -208,8 +197,8 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   const transition =(action: TransitionAction) => (c: Context) => {
-    const parsed = idSchema.safeParse(c.req.param());
-    const existing = parsed.success ? find(parsed.data.id) : undefined;
+    const id = parseId(c.req.param('id'));
+    const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     const result = nextStatus(existing.status, existing.severity, action);
     if (!result.ok) return c.json({ error: result.reason }, 409);
