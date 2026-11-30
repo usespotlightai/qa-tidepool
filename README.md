@@ -115,6 +115,7 @@ the default) and resolves when it drops below. One alert is recorded per crossin
 evaluates every `BUDGET_ALERT_TICK_MS` (default 30000; `0` disables it), and the SLO
 endpoints evaluate on read. Opens and resolves are logged as JSON (`budget_alert_opened`,
 `budget_alert_resolved`); worker failures as `budget_alert_worker_error`.
+SLO downtime excludes the service's maintenance windows (active or completed; canceled only up to `canceled_at`), for the 30-day window and the burn rates.
 
 ## CLI
 
