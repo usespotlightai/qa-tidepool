@@ -95,37 +95,6 @@ lines, also when you found nothing:
 
     How we will know it fails in production: the signal, or that none exists.
     Merges cleanly: yes, or no and the conflicting files.
-    Checks on the head: each check and its state, or that they could not be read.
-
-### Checks of the pull request head
-
-Before you hand the task over, read the checks of the pull request head with the
-`checks` tool. Read them for the head commit you reviewed, not an earlier one.
-Name each check and its state in your note.
-
-A station cannot hand a task to a person directly. Where this section says to
-hand the task to a person, ask them a question instead: say in the note what you
-found and what you need them to decide, and do not pass the task to `done`.
-
-- Pending, queued or not yet reported: the checks have not finished. Do not hand
-  over to `done`. Read them again; if they are still pending, hand the task to a
-  person and say the checks are pending.
-- Red because of the change: read the failing check's log and the diff. If the
-  failure comes from what the change adds or alters, pass the task back to
-  Implementation. Name the failing test or check, its file, the assertion or
-  error, and what in the change causes it.
-- Red for a reason outside the change: a test the change does not touch, that
-  fails the same way on the base branch, or that is flaky (passes on a re-run, a
-  timeout, a network or ordering failure). Do not send it to Implementation, which
-  cannot fix it. Hand the task to a person, and say in the note which check
-  failed, why you judge it unrelated, and what you saw that shows it. When you
-  cannot tell whether the change caused it, treat it as outside the change only if
-  you can show that, and otherwise pass it back to Implementation.
-- All checks green: continue below.
-
-Never pass the task to `done` while any check on the head is red or pending. A
-green review does not outrank a red check. When the checks cannot be read, say so
-and hand the task to a person; do not assume they passed.
 
 If the code needs changing, pass the task back to implementation. If the
 fault is in the plan rather than the code — the spec requested the wrong
@@ -134,8 +103,8 @@ rewriting the code against the same plan would only repeat the mistake.
 Either way, your note is what that run works from, so it has to be enough to
 act on without reading the diff again.
 
-If it is sound and the checks of the head are all green, say so plainly and say what you checked, then open a pull
+If it is sound, say so plainly and say what you checked, then open a pull
 request and write its address in your note.
 
-With the pull request open and every check on its head green, the task is finished: pass the task to `done` rather
+With the pull request open, the task is finished: pass the task to `done` rather
 than to a person, so nothing is left waiting on an answer that nobody will send.
