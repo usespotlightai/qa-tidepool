@@ -3,6 +3,7 @@ import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import type { Service } from '../api/types';
 import { AsyncView } from '../components/AsyncView';
+import { MaintenanceSection } from '../components/MaintenanceSection';
 import { OnCallSection } from '../components/OnCallSection';
 import { useAsync } from '../useAsync';
 
@@ -49,6 +50,7 @@ export function ServiceDetailPage() {
               <dd>{data.service.priority}</dd>
             </dl>
             <OnCallSection serviceId={data.service.id} />
+            <MaintenanceSection serviceId={data.service.id} />
           </section>
         )
       }
