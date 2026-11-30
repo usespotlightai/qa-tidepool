@@ -3,6 +3,7 @@ import { Layout } from './Layout';
 import { ActionItemsPage } from './pages/ActionItemsPage';
 import { IncidentDetailPage } from './pages/IncidentDetailPage';
 import { IncidentsPage } from './pages/IncidentsPage';
+import { WebhookDeliveriesPage } from './pages/WebhookDeliveriesPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { PostmortemPage } from './pages/PostmortemPage';
 import { ServiceDetailPage } from './pages/ServiceDetailPage';
@@ -22,6 +23,7 @@ export function AppRoutes() {
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/services/:id" element={<ServiceDetailPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/notifications/:id" element={<WebhookDeliveriesPage />} />
         <Route path="/slo" element={<SloPage />} />
       </Route>
       <Route path="/status" element={<StatusPage />} />

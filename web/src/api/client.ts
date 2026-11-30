@@ -1,4 +1,4 @@
-import type { ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
+import type { DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -58,6 +58,11 @@ export interface WebhookInput {
 
 export type WebhookPatch = Partial<WebhookInput> & { paused?: boolean };
 
+export interface DeliveryFilters {
+  status?: DeliveryStatus;
+  before?: number;
+}
+
 export interface ApiClient {
   listServices(): Promise<Service[]>;
   getService(id: number): Promise<Service>;
@@ -90,6 +95,9 @@ export interface ApiClient {
   deleteWebhook(id: number): Promise<void>;
   pauseWebhook(id: number): Promise<WebhookSubscription>;
   resumeWebhook(id: number): Promise<WebhookSubscription>;
+  listWebhookDeliveries(id: number, filters?: DeliveryFilters): Promise<WebhookDelivery[]>;
+  redeliverWebhook(id: number, deliveryId: number): Promise<WebhookDelivery>;
+  pingWebhook(id: number): Promise<WebhookPingResult>;
   getPublicStatus(): Promise<PublicStatus>;
   getPublicIncidents(): Promise<PublicIncident[]>;
   getPublicUptime(): Promise<PublicUptime>;
@@ -214,5 +222,14 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     deleteWebhook: (id) => request<void>(`/webhooks/${id}`, { method: 'DELETE' }),
     pauseWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/pause`, { method: 'POST' }),
     resumeWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/resume`, { method: 'POST' }),
+    listWebhookDeliveries: (id, filters = {}) => {
+      const params = new URLSearchParams();
+      if (filters.status !== undefined) params.set('status', filters.status);
+      if (filters.before !== undefined) params.set('before', String(filters.before));
+      const qs = params.toString();
+      return request<WebhookDelivery[]>(qs ? `/webhooks/${id}/deliveries?${qs}` : `/webhooks/${id}/deliveries`);
+    },
+    redeliverWebhook: (id, deliveryId) => request<WebhookDelivery>(`/webhooks/${id}/deliveries/${deliveryId}/redeliver`, { method: 'POST' }),
+    pingWebhook: (id) => request<WebhookPingResult>(`/webhooks/${id}/ping`, { method: 'POST' }),
   };
 }
