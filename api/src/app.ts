@@ -15,6 +15,7 @@ import { maintenanceRoutes } from './routes/maintenance.js';
 import { publicRoutes } from './routes/public.js';
 import { metricsRoutes } from './routes/metrics.js';
 import { reportsResponseTimesRoutes } from './routes/reports-response-times.js';
+import { reportsWeeklyRoutes } from './routes/reports-weekly.js';
 import { reportsVolumeRoutes } from './routes/reports-volume.js';
 import { webhooksRoutes } from './routes/webhooks.js';
 import { webhookDeliveriesRoutes } from './routes/webhook-deliveries.js';
@@ -46,6 +47,7 @@ export function createApp(
   app.route('/reports/response-times', reportsResponseTimesRoutes(db, now));
   app.route('/reports/volume', reportsVolumeRoutes(db, now));
   app.route('/reports/incidents.csv', reportsIncidentsCsvRoutes(db));
+  app.route('/reports/weekly', reportsWeeklyRoutes(db, now));
   app.route('/oncall', oncallRoutes(db, now));
   app.route('/webhooks', webhooksRoutes(db, now, opts.webhookFetch ?? fetch));
   app.route('/webhooks', webhookDeliveriesRoutes(db, now, { timeoutMs: opts.webhookTimeoutMs }));
