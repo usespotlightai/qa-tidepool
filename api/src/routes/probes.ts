@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import type { Db } from '../db.js';
-import { onInvalid } from './incidents.js';
+import { onInvalid } from '../validation.js';
 
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
