@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+import {
+  addPublicUpdate,
+  latestPublicStatus,
+  listPublicUpdates,
+  type PublicUpdateRow,
+} from '../src/public-updates.js';
+
+let app: Hono;
+let db: Db;
+let incidentId: number;
+
+const send = (method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+const url = (id: number | string = incidentId) => `/incidents/${id}/public-updates`;
+
+const makeIncident = async (): Promise<number> => {
+  const i = await send('POST', '/incidents', { service_id: 1, title: 'x', severity: 'SEV2' });
+  return ((await i.json()) as { id: number }).id;
+};
+
+beforeEach(async () => {
+  db = openDb(':memory:');
+  app = createApp(db);
+  await send('POST', '/services', { name: 'checkout', owner_team: 'payments' });
+  incidentId = await makeIncident();
+});
+
+describe('public updates', () => {
+  it('creates an update with a trimmed message', async () => {
+    const res = await send('POST', url(), { status: 'investigating', message: '  looking  ' });
+    expect(res.status).toBe(201);
+    expect((await res.json()) as PublicUpdateRow).toMatchObject({
+      incident_id: incidentId,
+      status: 'investigating',
+      message: 'looking',
+    });
+  });
+
+  it('lists oldest first, and [] when empty', async () => {
+    expect(await (await send('GET', url())).json()).toEqual([]);
+    await send('POST', url(), { status: 'investigating', message: 'a' });
+    await send('POST', url(), { status: 'identified', message: 'b' });
+    const list = (await (await send('GET', url())).json()) as PublicUpdateRow[];
+    expect(list.map((u) => u.message)).toEqual(['a', 'b']);
+  });
+
+  it.each(['investigating', 'identified', 'monitoring', 'resolved'])('accepts %s', async (status) => {
+    expect((await send('POST', url(), { status, message: 'm' })).status).toBe(201);
+  });
+
+  it('accepts 280 chars, also after trimming', async () => {
+    expect((await send('POST', url(), { status: 'resolved', message: 'a'.repeat(280) })).status).toBe(201);
+    const padded = ` ${'a'.repeat(280)} `;
+    expect((await send('POST', url(), { status: 'resolved', message: padded })).status).toBe(201);
+  });
+
+  it.each([
+    ['bad status', { status: 'nope', message: 'm' }],
+    ['missing message', { status: 'identified' }],
+    ['missing status', { message: 'm' }],
+    ['empty message', { status: 'identified', message: '' }],
+    ['blank message', { status: 'identified', message: '   ' }],
+    ['281 chars', { status: 'identified', message: 'a'.repeat(281) }],
+    ['extra key', { status: 'identified', message: 'm', author: 'x' }],
+  ])('rejects %s with 400', async (_name, body) => {
+    const res = await send('POST', url(), body);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('invalid request');
+  });
+
+  it('rejects malformed JSON with 400', async () => {
+    const res = await app.request(url(), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{nope',
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it.each(['POST', 'GET'])('%s returns 404 naming the incident', async (method) => {
+    for (const id of ['9999', 'abc']) {
+      const res = await send(method, url(id), { status: 'identified', message: 'm' });
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: `incident ${id} not found` });
+    }
+  });
+
+  it('scopes updates per incident', async () => {
+    const other = await makeIncident();
+    await send('POST', url(), { status: 'investigating', message: 'mine' });
+    expect(await (await send('GET', url(other))).json()).toEqual([]);
+  });
+
+  it('resolving the incident adds no public update', async () => {
+    await send('POST', `/incidents/${incidentId}/acknowledge`, {});
+    await send('POST', `/incidents/${incidentId}/resolve`, {});
+    expect(await (await send('GET', url())).json()).toEqual([]);
+  });
+
+  it('leaves the internal timeline unchanged', async () => {
+    const before = await (await send('GET', `/incidents/${incidentId}/timeline`)).json();
+    const count = () => (db.prepare('SELECT COUNT(*) AS n FROM incident_timeline').get() as { n: number }).n;
+    const rows = count();
+    await send('POST', url(), { status: 'investigating', message: 'a' });
+    await send('POST', url(), { status: 'resolved', message: 'b' });
+    await send('GET', url());
+    expect(await (await send('GET', `/incidents/${incidentId}/timeline`)).json()).toEqual(before);
+    expect(count()).toBe(rows);
+  });
+});
+
+describe('helpers and schema', () => {
+  it('latestPublicStatus is null when empty, else the highest id even if created_at ties', () => {
+    expect(latestPublicStatus(db, incidentId)).toBeNull();
+    const at = new Date('2026-01-01T00:00:00Z');
+    addPublicUpdate(db, incidentId, 'identified', 'a', at);
+    addPublicUpdate(db, incidentId, 'investigating', 'b', at);
+    expect(latestPublicStatus(db, incidentId)).toBe('investigating');
+    expect(listPublicUpdates(db, incidentId).map((u) => u.message)).toEqual(['a', 'b']);
+  });
+
+  it('creates the table and index', () => {
+    const names = db
+      .prepare("SELECT name FROM sqlite_master WHERE name IN ('incident_updates', 'idx_incident_updates_incident')")
+      .all() as { name: string }[];
+    expect(names).toHaveLength(2);
+  });
+});
