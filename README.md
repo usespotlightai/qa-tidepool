@@ -57,7 +57,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `DELETE /webhooks/:id`: delete a subscription (204)
 - `POST /webhooks/:id/pause`, `POST /webhooks/:id/resume`: pause or resume a subscription (idempotent)
 
-Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `webhook_events` and, in the same transaction, one pending row in `webhook_deliveries` per matching subscription (not paused, type listed, service filter null or equal). `webhook.ping` is never matched. `budget.alert` is recorded (same transaction as the alert insert) when a budget alert opens, from the worker and from SLO reads alike; resolving an alert emits nothing. Incident create, acknowledge and resolve record `incident.created`, `incident.acknowledged` and `incident.resolved` in the same transaction as the change. Nothing is sent yet and there is no worker; there are no new endpoints or env vars.
+Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `webhook_events` and, in the same transaction, one pending row in `webhook_deliveries` per matching subscription (not paused, type listed, service filter null or equal). `webhook.ping` is never matched. `budget.alert` is recorded (same transaction as the alert insert) when a budget alert opens, from the worker and from SLO reads alike; resolving an alert emits nothing. Incident create, acknowledge and resolve record `incident.created`, `incident.acknowledged` and `incident.resolved` in the same transaction as the change. The escalation path records `incident.escalated` (the incident after reassignment plus `escalation {from_name, to_name}`) in the same transaction as the escalation. Nothing is sent yet and there is no worker; there are no new endpoints or env vars.
 - `GET /services/:id/slo`: SLO report for a service over the last 30 days (availability, error budget, 1h and 6h burn rate, and `alert`: the open budget alert or `null`; 404 if the service is unknown)
 - `GET /slo`: the SLO report of every service, ordered by service id
 - `GET /services/:id/alerts`: the service's budget alerts, newest first, open and resolved (404 if the service is unknown)
@@ -111,7 +111,8 @@ which assumes exactly one trusted proxy in front of the API.
 
 An incident that is still `triggered` after its service's `escalation_timeout_minutes`
 is reassigned to the next person in the service's rotation, and each further timeout
-moves it on again; acknowledging the incident stops escalation.
+moves it on again; acknowledging the incident stops escalation. Each escalation also
+records an `incident.escalated` webhook event (see Webhook events); no new endpoints or env vars.
 
 The timeline entry reads `Escalated from Ann to Bob after 15 minutes without
 acknowledgement` for a 15-minute timeout, and `Escalated from Ann to Bob after 1 minute
