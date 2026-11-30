@@ -2,9 +2,9 @@ import { parseArgs } from 'node:util';
 import { createClient, type Client } from '../client.js';
 import type { Command, Context } from '../commands.js';
 import { ApiError, UsageError } from '../errors.js';
-import { table } from '../format.js';
+import { formatTime, table } from '../format.js';
 import { resolveService } from '../resolve.js';
-import { WEBHOOK_EVENT_TYPES, type WebhookEventType, type WebhookSubscription } from '../types.js';
+import { WEBHOOK_EVENT_TYPES, type WebhookEventType, type WebhookSubscription, type DeliveryStatus } from '../types.js';
 
 const USAGES = {
   list: 'tidepool webhooks list [--service <id|name>] [--paused] [--json]',
@@ -12,12 +12,15 @@ const USAGES = {
     'tidepool webhooks create --target <url> --events <comma list> [--service <id|name>] [--description <text>] [--secret <s>] [--json]',
   pause: 'tidepool webhooks pause <id> [--json]',
   resume: 'tidepool webhooks resume <id> [--json]',
+  deliveries:
+    'tidepool webhooks deliveries <id> [--status pending|succeeded|failed] [--event <type>] [--limit <1-200>] [--attempts] [--json]',
+  redeliver: 'tidepool webhooks redeliver <id> <delivery-id> [--json]',
 };
 type Sub = keyof typeof USAGES;
 
 const USAGE = ['Usage: tidepool webhooks <subcommand> [options]', '', ...Object.values(USAGES), ''].join('\n');
 
-type Values = { service?: string; paused?: boolean; target?: string; events?: string; description?: string; secret?: string };
+type Values = { service?: string; paused?: boolean; target?: string; events?: string; description?: string; secret?: string; status?: string; event?: string; limit?: string; attempts?: boolean };
 type Handler = (ctx: Context, client: Client, positionals: string[], json: boolean, values: Values) => Promise<number>;
 
 /** Option keys each subcommand accepts besides --json/--url (the API base, global). A new subcommand adds an entry here. */
@@ -26,8 +29,10 @@ const OPTION_KEYS: Record<Sub, string[]> = {
   create: ['target', 'events', 'service', 'description', 'secret'],
   pause: [],
   resume: [],
+  deliveries: ['status', 'event', 'limit', 'attempts'],
+  redeliver: [],
 };
-const ALL_KEYS = ['service', 'paused', 'target', 'events', 'description', 'secret'] as const;
+const ALL_KEYS = ['service', 'paused', 'target', 'events', 'description', 'secret', 'status', 'event', 'limit', 'attempts'] as const;
 
 /** API 400/404/409 messages are printed as given. */
 async function apiErrors(ctx: Context, fn: () => Promise<number>): Promise<number> {
@@ -133,6 +138,99 @@ const create: Handler = async (ctx, client, positionals, json, values) => {
   return 0;
 };
 
+const STATUSES: readonly DeliveryStatus[] = ['pending', 'succeeded', 'failed'];
+
+function parseId(raw: string | undefined, usage: string): number {
+  if (raw === undefined || !/^[1-9]\d*$/.test(raw)) throw new UsageError(`usage: ${usage} (ids must be positive integers)`);
+  return Number(raw);
+}
+
+const deliveries: Handler = async (ctx, client, positionals, json, values) => {
+  if (positionals.length !== 1) throw new UsageError(`usage: ${USAGES.deliveries} (id must be a positive integer)`);
+  const id = parseId(positionals[0], USAGES.deliveries);
+  const status = values.status;
+  if (status !== undefined && !(STATUSES as readonly string[]).includes(status)) {
+    throw new UsageError(`unknown status "${status}"; allowed: ${STATUSES.join(', ')}`);
+  }
+  const eventTypes: string[] = [...WEBHOOK_EVENT_TYPES, 'webhook.ping'];
+  if (values.event !== undefined && !eventTypes.includes(values.event)) {
+    throw new UsageError(`unknown event "${values.event}"; allowed: ${eventTypes.join(', ')}`);
+  }
+  let limit: number | undefined;
+  if (values.limit !== undefined) {
+    limit = /^\d+$/.test(values.limit) ? Number(values.limit) : NaN;
+    if (!(limit >= 1 && limit <= 200)) throw new UsageError(`--limit must be an integer from 1 to 200: "${values.limit}"`);
+  }
+  const items = await client.listWebhookDeliveries(id, {
+    ...(status !== undefined ? { status: status as DeliveryStatus } : {}),
+    ...(values.event !== undefined ? { event_type: values.event } : {}),
+    ...(limit !== undefined ? { limit } : {}),
+  });
+  if (json) {
+    ctx.out(JSON.stringify(items, null, 2) + '\n');
+    return 0;
+  }
+  if (items.length === 0) {
+    ctx.out('no deliveries\n');
+    return 0;
+  }
+  const rows = items.map((d) => {
+    const last = d.attempts[d.attempts.length - 1];
+    return {
+      id: String(d.id),
+      event: d.event.type,
+      status: d.status,
+      attempts: String(d.attempt_count),
+      code: last?.status_code != null ? String(last.status_code) : '-',
+      duration: last ? `${last.duration_ms}ms` : '-',
+      error: last?.error ?? '-',
+      time: formatTime(d.created_at),
+    };
+  });
+  const columns = [
+    { header: 'ID', key: 'id' },
+    { header: 'EVENT', key: 'event' },
+    { header: 'STATUS', key: 'status' },
+    { header: 'ATTEMPTS', key: 'attempts' },
+    { header: 'CODE', key: 'code' },
+    { header: 'DURATION', key: 'duration' },
+    { header: 'ERROR', key: 'error' },
+    { header: 'TIME', key: 'time' },
+  ] as const;
+  if (values.attempts !== true) {
+    ctx.out(table(rows, [...columns]));
+    return 0;
+  }
+  // table() output is one line per row, header first; interleave the attempt lines after each row.
+  const lines = table(rows, [...columns]).split('\n');
+  let out = lines[0] + '\n';
+  items.forEach((d, i) => {
+    out += lines[i + 1] + '\n';
+    for (const a of d.attempts) {
+      out += `  #${a.attempt} ${formatTime(a.started_at)} ${a.status_code ?? '-'} ${a.duration_ms}ms ${a.succeeded ? 'ok' : (a.error ?? 'error')}\n`;
+    }
+  });
+  ctx.out(out);
+  return 0;
+};
+
+const redeliver: Handler = async (ctx, client, positionals, json) => {
+  if (positionals.length !== 2) throw new UsageError(`usage: ${USAGES.redeliver}`);
+  const id = parseId(positionals[0], USAGES.redeliver);
+  const deliveryId = parseId(positionals[1], USAGES.redeliver);
+  try {
+    const d = await client.redeliverWebhook(id, deliveryId);
+    ctx.out(json ? JSON.stringify(d, null, 2) + '\n' : `${d.id}\n`);
+    return 0;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) {
+      ctx.err(`error: webhook ${id} is paused; resume it with "tidepool webhooks resume ${id}" and try again\n`);
+      return 1;
+    }
+    throw e;
+  }
+};
+
 function toggle(sub: 'pause' | 'resume'): Handler {
   return async (ctx, client, positionals, json) => {
     const raw = positionals[0];
@@ -146,14 +244,14 @@ function toggle(sub: 'pause' | 'resume'): Handler {
 }
 
 /** Add a subcommand: an entry here, in USAGES and in OPTION_KEYS. */
-const handlers: Record<Sub, Handler> = { list, create, pause: toggle('pause'), resume: toggle('resume') };
+const handlers: Record<Sub, Handler> = { list, create, pause: toggle('pause'), resume: toggle('resume'), deliveries, redeliver };
 
 const isSub = (s: string): s is Sub => Object.hasOwn(handlers, s);
 
 export const webhooksCommand: Command = {
   name: 'webhooks',
-  summary: 'List, create, pause and resume webhook subscriptions',
-  usage: 'tidepool webhooks <list|create|pause|resume>',
+  summary: 'List, create, pause and resume webhook subscriptions; view and redeliver deliveries',
+  usage: 'tidepool webhooks <list|create|pause|resume|deliveries|redeliver>',
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({
@@ -185,6 +283,10 @@ export const webhooksCommand: Command = {
           events: { type: 'string' },
           description: { type: 'string' },
           secret: { type: 'string' },
+          status: { type: 'string' },
+          event: { type: 'string' },
+          limit: { type: 'string' },
+          attempts: { type: 'boolean' },
         },
         allowPositionals: true,
       });
