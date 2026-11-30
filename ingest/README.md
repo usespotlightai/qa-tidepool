@@ -96,3 +96,14 @@ SIGINT stop the server gracefully and exit 0. No metrics or alerts exist yet; wa
   redelivery opens a duplicate. Closing that needs an idempotency key in the API.
 - Fingerprints are not namespaced by source; Alertmanager and Grafana fingerprints share one table.
 - The API rate limit (100 requests/min/IP) applies to ingest; a 429 is retried via 502.
+
+## Docker
+
+```
+docker build -t tidepool-ingest ingest/   # from the repo root
+docker run -d -v ingest-data:/data -e TIDEPOOL_API_URL=http://api:3000 tidepool-ingest
+```
+
+`TIDEPOOL_API_URL` is required; the container exits at startup without it. Defaults in the image:
+`INGEST_PORT=8080`, `INGEST_DB_PATH=/data/ingest.sqlite`. It runs as a non-root user and the
+`HEALTHCHECK` calls `/healthz`.
