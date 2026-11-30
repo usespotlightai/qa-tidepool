@@ -264,4 +264,19 @@ describe('api client', () => {
     await expect(createApiClient({ fetch: f }).deleteWebhook(4)).resolves.toBeUndefined();
     expect(f.mock.calls[0]).toEqual(['/api/webhooks/4', { method: 'DELETE' }]);
   });
+
+  it('calls the webhook delivery log, redeliver and ping endpoints', async () => {
+    const f = vi.fn<typeof fetch>(async () => new Response('{}', { status: 200 }));
+    const client = createApiClient({ fetch: f });
+    await client.listWebhookDeliveries(4);
+    await client.listWebhookDeliveries(4, { status: 'failed', before: 9 });
+    await client.redeliverWebhook(4, 7);
+    await client.pingWebhook(4);
+    expect(f.mock.calls).toEqual([
+      ['/api/webhooks/4/deliveries', undefined],
+      ['/api/webhooks/4/deliveries?status=failed&before=9', undefined],
+      ['/api/webhooks/4/deliveries/7/redeliver', { method: 'POST' }],
+      ['/api/webhooks/4/ping', { method: 'POST' }],
+    ]);
+  });
 });

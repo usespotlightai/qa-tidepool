@@ -35,6 +35,12 @@ describe('NotificationsPage', () => {
     expect(within(row).getByText('paused')).toBeInTheDocument();
   });
 
+  it('links each row to its delivery log', async () => {
+    setup({ listWebhooks: vi.fn().mockResolvedValue([makeWebhook({ id: 7 })]) });
+    const link = await screen.findByRole('link', { name: 'Deliveries https://example.com/hook' });
+    expect(link).toHaveAttribute('href', '/notifications/7');
+  });
+
   it('shows the empty state', async () => {
     setup();
     expect(await screen.findByText('No subscriptions yet.')).toBeInTheDocument();
