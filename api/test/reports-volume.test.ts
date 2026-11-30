@@ -22,7 +22,7 @@ const addIncident = (serviceId: number, created: string, severity = 'SEV2'): voi
   ).run(serviceId, severity, created);
 };
 
-const get = (query = ''): Promise<Response> => app.request(`/reports/volume${query}`);
+const get = async (query = ''): Promise<Response> => app.request(`/reports/volume${query}`);
 const ok = async (query = ''): Promise<Body> => {
   const res = await get(query);
   expect(res.status).toBe(200);
