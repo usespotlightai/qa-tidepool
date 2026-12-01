@@ -107,6 +107,16 @@ export interface ActionItem {
   completed_at: string | null;
 }
 
+/** The JSON contract of `GET /incidents/:id/export`. */
+export interface IncidentExport {
+  version: 1;
+  exported_at: string;
+  incident: Incident;
+  timeline: TimelineEntry[];
+  postmortem: Postmortem | null;
+  action_items: ActionItem[];
+}
+
 export type MaintenanceState = 'scheduled' | 'active' | 'completed' | 'canceled';
 
 export interface MaintenanceWindow {
