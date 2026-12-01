@@ -1,0 +1,66 @@
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+from conftest import alert, payload, post
+
+GF = "/webhooks/grafana"
+FIXTURE = json.loads((Path(__file__).parent / "grafana_no_fingerprint.json").read_text())
+
+
+def resolved(body):
+    body = copy.deepcopy(body)
+    body["status"] = "resolved"
+    for a in body["alerts"]:
+        a["status"] = "resolved"
+        a["endsAt"] = "2026-11-30T10:05:00Z"
+        a["annotations"] = {"summary": "changed"}
+    return body
+
+
+def test_firing_redelivery_and_resolve(ingest, fake):
+    assert "fingerprint" not in FIXTURE["alerts"][0]
+    assert post(ingest, GF, FIXTURE) == (200, {"processed": 1, "ignored": 0})
+    assert len(fake.incidents) == 1
+    assert post(ingest, GF, FIXTURE) == (200, {"processed": 0, "ignored": 1})
+    assert len(fake.incidents) == 1
+    assert post(ingest, GF, resolved(FIXTURE)) == (200, {"processed": 1, "ignored": 0})
+    assert fake.incidents[1]["status"] == "resolved"
+
+
+def test_derived_fingerprint_logged_once(ingest, caplog):
+    with caplog.at_level("WARNING", logger="ingest"):
+        post(ingest, GF, FIXTURE)
+    assert [r.getMessage() for r in caplog.records].count("alert.fingerprint_derived") == 1
+
+
+def test_different_labels_get_different_fingerprints(ingest, fake):
+    a, b = alert(), alert(alertname="Other")
+    del a["fingerprint"], b["fingerprint"]
+    assert post(ingest, GF, payload(a, b)) == (200, {"processed": 2, "ignored": 0})
+    assert len(fake.incidents) == 2
+
+
+@pytest.mark.parametrize("bad", [123, None, "  ", ["x"]])
+def test_wrong_type_fingerprint_is_missing(ingest, fake, bad):
+    a = alert()
+    a["fingerprint"] = bad
+    assert post(ingest, GF, payload(a)) == (200, {"processed": 1, "ignored": 0})
+    assert post(ingest, GF, payload(a)) == (200, {"processed": 0, "ignored": 1})
+    assert len(fake.incidents) == 1
+
+
+def test_real_fingerprint_unchanged(ingest, store):
+    post(ingest, GF, payload(alert("real1")))
+    assert store.get("real1").state == "open"
+
+
+def test_no_labels_no_fingerprint_ignored(ingest, fake):
+    a = alert()
+    del a["fingerprint"]
+    a["labels"] = {}
+    assert post(ingest, GF, payload(a)) == (200, {"processed": 0, "ignored": 1})
+    assert not fake.incidents
