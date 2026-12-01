@@ -2,6 +2,10 @@
 
 Shipped milestones, newest first. Links are the main PRs.
 
+## CLI import
+
+`tidepool import <file|->` creates an incident from an `export` JSON file and replays its notes.
+
 ## Polyglot services
 
 Python `ingest/` service for Alertmanager and Grafana webhooks, a Go `probe/` binary that reports to `POST /probes/results` and `GET /probes`, Dockerfiles, a Terraform ECS module and CI jobs for each language. Probe failures mark a service degraded on `/public/status`.

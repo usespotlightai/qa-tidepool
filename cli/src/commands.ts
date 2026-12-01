@@ -8,6 +8,7 @@ import { exportCommand } from './commands/export.js';
 import { reportCommand } from './commands/report.js';
 import { postmortemCommand } from './commands/postmortem.js';
 import { timelineCommand } from './commands/timeline.js';
+import { importCommand } from './commands/import.js';
 
 export type IO = {
   fetch: typeof fetch;
@@ -19,6 +20,10 @@ export type IO = {
   /** Writes a file, replacing it; injectable so tests never touch the real disk. */
   writeFile: (path: string, data: string) => Promise<void>;
   stdin: { isTTY?: boolean } & AsyncIterable<string | Uint8Array>;
+  /** Reads a file as UTF-8 text; injectable so tests never touch disk. */
+  readFile?: (path: string) => Promise<string>;
+  /** Waits for the given milliseconds; injectable so tests stay fast. */
+  sleep?: (ms: number) => Promise<void>;
 };
 
 export type Context = IO & {
@@ -40,4 +45,4 @@ export type Command = {
 };
 
 /** Commands the dispatcher knows about. Later tasks register theirs here. */
-export const commands: Command[] = [incidentsCommand, oncallCommand, sloCommand, postmortemCommand, maintenanceCommand, statusCommand, webhooksCommand, exportCommand, reportCommand, timelineCommand];
+export const commands: Command[] = [incidentsCommand, oncallCommand, sloCommand, postmortemCommand, maintenanceCommand, statusCommand, webhooksCommand, exportCommand, reportCommand, timelineCommand, importCommand];
