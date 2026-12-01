@@ -33,7 +33,7 @@ docker run -d --name api --network tidepool -v tidepool-data:/data tidepool-api
 docker run -d --network tidepool -p 8081:80 -e API_UPSTREAM=http://api:3000 tidepool-web
 ```
 
-- api: `PORT` (default 3000), `DB_PATH` (default `/data/tidepool.sqlite`; mount a volume on `/data`). The image runs the compiled output (`node dist/index.js`) as the non-root `node` user and has a `/healthz` healthcheck.
+- api: `TIDEPOOL_SECRET_KEY` (see "Secret encryption at rest"; the compose file sets a development key only), `PORT` (default 3000), `DB_PATH` (default `/data/tidepool.sqlite`; mount a volume on `/data`). The image runs the compiled output (`node dist/index.js`) as the non-root `node` user and has a `/healthz` healthcheck.
 - web: nginx on port 80 serves the SPA and proxies `/api/*` to `API_UPSTREAM` (default `http://api:3000`) with the prefix stripped. nginx resolves that host at startup, so the api name must resolve before web starts. `GET /healthz` on web does not depend on the api.
 - The API has no authentication (a known gap): do not expose it publicly.
 
@@ -226,6 +226,23 @@ error). A delivery whose subscription is paused is not sent and stays pending un
 resumed. Deliveries are claimed with a lease so overlapping ticks never send twice; like the other
 workers this assumes a single instance. Sends are logged as `webhook_delivery`, gave-up deliveries
 as `webhook_delivery_failed`, and worker failures as `webhook_worker_error`.
+
+### Secret encryption at rest
+
+Webhook secrets are stored encrypted (AES-256-GCM, random IV per value, stored as
+`enc:v1:<iv>:<tag>:<ciphertext>`). The key comes from `TIDEPOOL_SECRET_KEY`: 32 bytes, given as 64
+hex characters or as base64 (generate one with `openssl rand -base64 32`). Signatures are computed
+with the decrypted secret and are unchanged; the API still returns a secret only on create and
+rotate.
+
+- On start with a key set, any remaining plaintext secret is encrypted (idempotent) and
+  `{"event":"webhook.secrets_migrated","count":N}` is logged; `count` is 0 once migrated.
+- With no key set, the API refuses to start (`webhook.secret_key_missing`) if any webhook exists.
+  With no webhooks it starts, and `POST /webhooks` and a secret rotation return 503.
+- A wrong or changed key makes deliveries fail (attempt error, `webhook.secret_decrypt_failed` log
+  line); it never signs with a wrong secret.
+- Key rotation is out of scope. Losing the key makes stored secrets unrecoverable: rotate each
+  secret with `PATCH /webhooks/:id`.
 
 A test ping (`POST /webhooks/:id/ping`) is signed and headed like any delivery, uses a fixed 10 s timeout (not `WEBHOOK_TIMEOUT_MS`) and is logged as `webhook.ping`. It adds no env vars.
 

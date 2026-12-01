@@ -1,5 +1,6 @@
 import type { Hono } from 'hono';
 import { createApp } from '../../src/app.js';
+import { TEST_KEY } from '../secret-key.js';
 import { openDb } from '../../src/db.js';
 
 export const NOW = '2026-01-01T00:00:00.000Z';
@@ -22,7 +23,7 @@ export async function send(app: Hono, method: string, path: string, opts: Opts =
 // Seed: service 1, webhook 1, SEV1 incident 1 (resolved) with postmortem 1 (draft),
 // action item 1 and maintenance window 1 (scheduled). Everything goes through the API.
 export async function seed(): Promise<Hono> {
-  const app = createApp(openDb(':memory:'), { now: () => new Date(NOW) });
+  const app = createApp(openDb(':memory:'), { now: () => new Date(NOW), secretKey: TEST_KEY });
   await send(app, 'POST', '/services', { json: { name: 'api', owner_team: 'core' } });
   await send(app, 'POST', '/webhooks', { json: { url: 'http://localhost:9/h', event_types: ['incident.created'] } });
   await send(app, 'POST', '/incidents', { json: { service_id: 1, title: 'down', severity: 'SEV1' } });

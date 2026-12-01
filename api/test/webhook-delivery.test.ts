@@ -10,6 +10,7 @@ import {
   type AttemptRow,
   type DeliveryOptions,
 } from '../src/webhook-delivery.js';
+import { testSecrets } from './secret-key.js';
 import { eventBody, pingEventData, recordEvent, type DeliveryRow } from '../src/webhook-events.js';
 
 const SECRET = 'secretsecretsecret';
@@ -23,6 +24,7 @@ const opts = (over: Partial<DeliveryOptions> = {}): DeliveryOptions => ({
   fetch: fetchMock,
   timeoutMs: 10_000,
   maxAttempts: 6,
+  secrets: testSecrets,
   ...over,
 });
 const delivery = (): DeliveryRow =>
