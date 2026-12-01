@@ -73,6 +73,8 @@ docker compose down -v      # stop and delete the volumes
 
 ## Pages and endpoints
 
+API reference: [`api/openapi.yaml`](api/openapi.yaml) is the OpenAPI 3.1 document for every API route. `api/test/openapi.test.ts` fails when a route and the document disagree (methods and paths only; request and response schemas are not checked against live responses).
+
 Web routes (`web/src/App.tsx`):
 
 - `/`: redirects to `/incidents`
