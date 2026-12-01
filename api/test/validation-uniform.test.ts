@@ -16,6 +16,7 @@ const INVALID: Record<string, Invalid> = {
   'PUT /services/:id/rotation': { raw: '{' },
   'POST /incidents': { raw: '{' },
   'GET /incidents': { query: BAD_QUERY },
+  'GET /incidents/:id/export': { query: '?format=xml' },
   'PATCH /incidents/:id': { raw: '{' },
   'PATCH /incidents/:id/owner': { raw: '{' },
   'POST /incidents/:id/timeline': { raw: '{' },

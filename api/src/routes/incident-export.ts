@@ -1,0 +1,61 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { ActionItemRow, Db, PostmortemRow } from '../db.js';
+import { renderIncidentMarkdown, type IncidentExport } from '../domain/incident-export.js';
+import { listTimeline } from '../timeline.js';
+import { invalidRequest, parseId } from '../validation.js';
+import { findIncident } from './incidents.js';
+import { serializePostmortem } from './postmortems.js';
+
+const querySchema = z.object({ format: z.enum(['json', 'md']).default('json') });
+
+export function incidentExportRoutes(db: Db, now: () => Date): Hono {
+  const app = new Hono();
+
+  app.get('/:id/export', (c) => {
+    const rawId = c.req.param('id');
+    const id = parseId(rawId);
+    const incident = id === undefined ? undefined : findIncident(db, id);
+    // 404 wins over a bad format, so the format is checked here, not by validator middleware.
+    if (!incident) return c.json({ error: `incident ${rawId} not found` }, 404);
+
+    // `format=a&format=b` is rejected: only a single value is a valid format.
+    const queries = c.req.queries('format');
+    const parsed = querySchema.safeParse({ format: queries && queries.length === 1 ? queries[0] : queries });
+    if (!parsed.success) {
+      console.log(`incident.export_rejected incident_id=${incident.id} reason=bad_format`);
+      return invalidRequest(c, parsed.error.issues);
+    }
+    const format = parsed.data.format;
+
+    const pmRow = db.prepare('SELECT * FROM postmortems WHERE incident_id = ?').get(incident.id) as
+      | PostmortemRow
+      | undefined;
+    const postmortem = pmRow ? serializePostmortem(pmRow) : null;
+    const actionItems = pmRow
+      ? (db.prepare('SELECT * FROM action_items WHERE postmortem_id = ? ORDER BY id').all(pmRow.id) as ActionItemRow[])
+      : [];
+    const data: IncidentExport = {
+      version: 1,
+      exported_at: now().toISOString(),
+      incident,
+      timeline: listTimeline(db, incident.id),
+      postmortem,
+      action_items: actionItems,
+    };
+    console.log(
+      `incident.exported incident_id=${incident.id} format=${format} timeline=${data.timeline.length} has_postmortem=${postmortem !== null} action_items=${actionItems.length}`,
+    );
+    if (format === 'md') {
+      const svc = db.prepare('SELECT name FROM services WHERE id = ?').get(incident.service_id) as
+        | { name: string }
+        | undefined;
+      return c.body(renderIncidentMarkdown(data, svc?.name ?? null), 200, {
+        'Content-Type': 'text/markdown; charset=utf-8',
+      });
+    }
+    return c.json(data);
+  });
+
+  return app;
+}

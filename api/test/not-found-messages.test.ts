@@ -34,6 +34,17 @@ describe('404 messages', () => {
   });
 });
 
+describe('incident export 404 messages', () => {
+  it('names the incident', async () => {
+    const app = createApp(openDb(':memory:'));
+    for (const id of ['9999', 'abc']) {
+      const res = await app.request(`/incidents/${id}/export`);
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { error: string }).error).toBe(`incident ${id} not found`);
+    }
+  });
+});
+
 describe('maintenance 404 messages', () => {
   const app = createApp(openDb(':memory:'));
   const body = { title: 't', starts_at: '2099-01-01T00:00:00.000Z', ends_at: '2099-01-01T01:00:00.000Z' };
