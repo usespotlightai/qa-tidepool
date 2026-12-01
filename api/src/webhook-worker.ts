@@ -1,9 +1,11 @@
 import type { Db } from './db.js';
 import type { Resolver } from './webhook-url-guard.js';
+import type { SecretBox } from './webhook-secrets.js';
 import { deliverOne, dueDeliveryIds } from './webhook-delivery.js';
 
 export type WebhookWorkerOptions = {
   intervalMs: number;
+  secrets: SecretBox;
   now?: () => Date;
   fetch?: typeof fetch;
   resolve?: Resolver;
@@ -26,6 +28,7 @@ export function startWebhookWorker(
   db: Db,
   {
     intervalMs,
+    secrets,
     now = () => new Date(),
     fetch: fetchFn = fetch,
     resolve,
@@ -35,7 +38,7 @@ export function startWebhookWorker(
     onError = logError,
   }: WebhookWorkerOptions,
 ): { stop(): void } {
-  const opts = { now, fetch: fetchFn, timeoutMs, maxAttempts, resolve };
+  const opts = { now, fetch: fetchFn, timeoutMs, maxAttempts, resolve, secrets };
   let running = false;
   let stopped = false;
   const tick = async (): Promise<void> => {

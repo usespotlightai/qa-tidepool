@@ -7,9 +7,23 @@ import { startBudgetAlertWorker } from './budget-alert-worker.js';
 import { startMaintenanceWorker } from './maintenance-worker.js';
 import { startWebhookWorker } from './webhook-worker.js';
 import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
+import { assertKeyForExistingWebhooks, createSecretBox, migrateWebhookSecrets, parseKey } from './webhook-secrets.js';
 import { nonNegativeInt, positiveInt, positiveNumber } from './rate-limit.js';
 
 const db = openDb(process.env.DB_PATH ?? 'tidepool.sqlite');
+let secretKey: Buffer | null = null;
+try {
+  secretKey = process.env.TIDEPOOL_SECRET_KEY ? parseKey(process.env.TIDEPOOL_SECRET_KEY) : null;
+  assertKeyForExistingWebhooks(db, secretKey);
+} catch (err) {
+  console.error(JSON.stringify({ event: 'webhook.secret_key_missing', level: 'fatal' }));
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+}
+const secrets = createSecretBox(secretKey);
+if (secretKey) {
+  console.log(JSON.stringify({ event: 'webhook.secrets_migrated', count: migrateWebhookSecrets(db, secrets) }));
+}
 const port = Number(process.env.PORT ?? 3000);
 
 const rateLimit = {
@@ -19,7 +33,7 @@ const rateLimit = {
 
 const burnThreshold = positiveNumber(process.env.SLO_BURN_THRESHOLD, DEFAULT_BURN_THRESHOLD);
 
-serve({ fetch: createApp(db, { rateLimit, sloBurnThreshold: burnThreshold, webhookTimeoutMs: positiveInt(process.env.WEBHOOK_TIMEOUT_MS, 10000) }).fetch, port }, (info) => {
+serve({ fetch: createApp(db, { secretKey: secretKey ?? undefined, rateLimit, sloBurnThreshold: burnThreshold, webhookTimeoutMs: positiveInt(process.env.WEBHOOK_TIMEOUT_MS, 10000) }).fetch, port }, (info) => {
   console.log(`tidepool api listening on :${info.port}`);
 });
 
@@ -54,6 +68,7 @@ const webhookWorker =
   webhookTickMs > 0
     ? startWebhookWorker(db, {
         intervalMs: webhookTickMs,
+        secrets,
         timeoutMs: positiveInt(process.env.WEBHOOK_TIMEOUT_MS, 10000),
         maxAttempts: positiveInt(process.env.WEBHOOK_MAX_ATTEMPTS, 6),
       })
