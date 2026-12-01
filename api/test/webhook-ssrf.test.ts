@@ -5,6 +5,7 @@ import { openDb, type Db } from '../src/db.js';
 import { deliverOne, type AttemptRow, type DeliveryOptions } from '../src/webhook-delivery.js';
 import { pingEventData, recordEvent } from '../src/webhook-events.js';
 import { checkWebhookUrl } from '../src/webhook-url-guard.js';
+import { TEST_KEY, testSecrets } from './secret-key.js';
 
 beforeEach(() => {
   vi.stubEnv('TIDEPOOL_ALLOW_PRIVATE_WEBHOOKS', '0');
@@ -73,7 +74,7 @@ describe('create/update validation', () => {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   beforeEach(() => {
-    app = createApp(openDb(':memory:'));
+    app = createApp(openDb(':memory:'), { secretKey: TEST_KEY });
   });
 
   it('POST rejects a private URL with a url issue', async () => {
@@ -106,6 +107,7 @@ describe('delivery time', () => {
     fetch: fetchMock,
     timeoutMs: 10_000,
     maxAttempts: 6,
+    secrets: testSecrets,
     ...over,
   });
   const attempts = () => db.prepare('SELECT * FROM webhook_attempts').all() as AttemptRow[];
@@ -182,7 +184,7 @@ describe('delivery time', () => {
 
   it('ping records the refusal as a failed attempt', async () => {
     vi.stubEnv('TIDEPOOL_ALLOW_PRIVATE_WEBHOOKS', '1');
-    const app = createApp(openDb(':memory:'), { webhookFetch: fetchMock, webhookResolve: async () => ['192.168.0.9'] });
+    const app = createApp(openDb(':memory:'), { secretKey: TEST_KEY, webhookFetch: fetchMock, webhookResolve: async () => ['192.168.0.9'] });
     const created = await app.request('/webhooks', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
