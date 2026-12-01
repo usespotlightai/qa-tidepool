@@ -1,12 +1,10 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
 import type { ActionItemRow, Db } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
 import { queryActionItems } from '../reports.js';
-import { onInvalid, TITLE_LIMIT } from './incidents.js';
-
-const idSchema = z.object({ id: z.coerce.number().int().positive() });
+import { TITLE_LIMIT } from './incidents.js';
+import { parseId, parseJson, validateQuery } from '../validation.js';
 
 const fields = {
   title: z.string().trim().min(1).max(TITLE_LIMIT),
@@ -43,7 +41,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
   const findItem = (id: number) =>
     db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as ActionItemRow | undefined;
 
-  app.get('/action-items', zValidator('query', listQuerySchema, onInvalid), (c) => {
+  app.get('/action-items', validateQuery(listQuerySchema), (c) => {
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
     const result = queryActionItems(db, today, {
@@ -59,40 +57,38 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
   });
 
   app.post('/postmortems/:id/action-items', async (c) => {
-    const parsedId = idSchema.safeParse(c.req.param());
-    if (!parsedId.success || !postmortemExists(parsedId.data.id)) {
+    const id = parseId(c.req.param('id'));
+    if (id === undefined || !postmortemExists(id)) {
       return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
     }
-    const raw: unknown = await c.req.json().catch(() => undefined);
-    const parsed = createSchema.safeParse(raw);
-    if (!parsed.success) return c.json({ error: 'invalid request', issues: parsed.error.issues }, 400);
+    const parsed = await parseJson(c, createSchema);
+    if (!parsed.ok) return parsed.response;
     const v = parsed.data;
     const at = now().toISOString();
     const info = db
       .prepare(
         'INSERT INTO action_items (postmortem_id, title, owner_email, due_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
       )
-      .run(parsedId.data.id, v.title, v.owner_email, v.due_date, at, at);
+      .run(id, v.title, v.owner_email, v.due_date, at, at);
     const row = findItem(Number(info.lastInsertRowid)) as ActionItemRow;
     console.log(`action_item.created postmortem_id=${row.postmortem_id} action_item_id=${row.id}`);
     return c.json(row, 201);
   });
 
   app.get('/postmortems/:id/action-items', (c) => {
-    const parsedId = idSchema.safeParse(c.req.param());
-    if (!parsedId.success || !postmortemExists(parsedId.data.id)) {
+    const id = parseId(c.req.param('id'));
+    if (id === undefined || !postmortemExists(id)) {
       return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
     }
-    return c.json(listActionItems(db, parsedId.data.id));
+    return c.json(listActionItems(db, id));
   });
 
   app.patch('/action-items/:id', async (c) => {
-    const parsedId = idSchema.safeParse(c.req.param());
-    const row = parsedId.success ? findItem(parsedId.data.id) : undefined;
+    const id = parseId(c.req.param('id'));
+    const row = id === undefined ? undefined : findItem(id);
     if (!row) return c.json({ error: `action item ${c.req.param('id')} not found` }, 404);
-    const raw: unknown = await c.req.json().catch(() => undefined);
-    const parsed = patchSchema.safeParse(raw);
-    if (!parsed.success) return c.json({ error: 'invalid request', issues: parsed.error.issues }, 400);
+    const parsed = await parseJson(c, patchSchema);
+    if (!parsed.ok) return parsed.response;
     const v = parsed.data;
     const at = now().toISOString();
     const status = v.status ?? row.status;
@@ -115,8 +111,8 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
   });
 
   app.delete('/action-items/:id', (c) => {
-    const parsedId = idSchema.safeParse(c.req.param());
-    const row = parsedId.success ? findItem(parsedId.data.id) : undefined;
+    const id = parseId(c.req.param('id'));
+    const row = id === undefined ? undefined : findItem(id);
     if (!row) return c.json({ error: `action item ${c.req.param('id')} not found` }, 404);
     db.prepare('DELETE FROM action_items WHERE id = ?').run(row.id);
     console.log(`action_item.deleted postmortem_id=${row.postmortem_id} action_item_id=${row.id}`);

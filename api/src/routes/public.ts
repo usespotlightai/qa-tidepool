@@ -6,7 +6,7 @@ import { activeWindowAt, maintenanceState } from '../domain/maintenance.js';
 import { dailyUptime, deriveServiceStatus, isProbeDown } from '../domain/public-status.js';
 import { loadSloIncidents, type IncidentRow } from '../budget-alerts.js';
 import { loadMaintenanceWindows } from './maintenance.js';
-import { onInvalid } from './incidents.js';
+import { onInvalid } from '../validation.js';
 import { latestProbeResults } from './probes.js';
 import { listPublicUpdatesFor } from '../public-updates.js';
 

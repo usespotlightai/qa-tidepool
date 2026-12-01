@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
+import { validateJson } from '../validation.js';
 import type { Db } from '../db.js';
 import { currentOnCall, isValidIsoDate, type Rotation } from '../domain/oncall.js';
 
@@ -10,15 +10,6 @@ const rotationSchema = z.object({
   people: z.array(z.string().trim().min(1)).min(1),
   rotation_start: z.string().refine(isValidIsoDate, { message: 'must be a valid YYYY-MM-DD date' }),
 });
-
-type Hook = Parameters<typeof zValidator>[2];
-
-const onInvalid: Hook = (result, c) => {
-  if (!result.success) {
-    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
-  }
-  return undefined;
-};
 
 export function loadRotation(db: Db, team: string): Rotation | undefined {
   const rows = db
@@ -55,9 +46,9 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
     people.forEach((person, i) => insert.run(team, person, i, start));
   });
 
-  app.post('/:team/rotation', zValidator('json', rotationSchema, onInvalid), (c) => {
+  app.post('/:team/rotation', validateJson(rotationSchema), (c) => {
     const team = c.req.param('team');
-    const { people, rotation_start } = c.req.valid('json');
+    const { people, rotation_start } = c.get('body');
     replace(team, people, rotation_start);
     return c.json({ team, people, rotation_start });
   });
