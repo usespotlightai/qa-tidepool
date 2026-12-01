@@ -1,6 +1,4 @@
-import { Hono } from 'hono';
-import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
+import { Hono, type Context } from 'hono';
 import type { Db } from '../db.js';
 import {
   createSchema,
@@ -12,21 +10,12 @@ import {
 } from '../webhook-subscriptions.js';
 import { pingEventData, recordEvent } from '../webhook-events.js';
 import { sendDeliveryNow } from '../webhook-delivery.js';
+import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 
 const PING_TIMEOUT_MS = 10_000;
 
 const COLUMNS =
   'id, url, secret, event_types, service_id, paused, description, created_at, updated_at';
-const idSchema = z.object({ id: z.coerce.number().int().positive() });
-
-type Hook = Parameters<typeof zValidator>[2];
-
-const onInvalid: Hook = (result, c) => {
-  if (!result.success) {
-    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
-  }
-  return undefined;
-};
 
 export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch): Hono {
   const app = new Hono();
@@ -36,23 +25,21 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch): 
       | SubscriptionRow
       | undefined;
   const findParam = (raw: string): SubscriptionRow | undefined => {
-    const p = idSchema.safeParse({ id: raw });
-    return p.success ? find(p.data.id) : undefined;
+    const id = parseId(raw);
+    return id === undefined ? undefined : find(id);
   };
   const notFound = (raw: string) => ({ error: `webhook ${raw} not found` });
   const serviceExists = (id: number): boolean =>
     db.prepare('SELECT 1 FROM services WHERE id = ?').get(id) !== undefined;
-  const unknownService = (id: number) => ({
-    error: 'invalid request',
-    issues: [{ code: 'custom', path: ['service_id'], message: `service ${id} not found` }],
-  });
+  const unknownService = (c: Context, id: number) =>
+    invalidRequest(c, [{ code: 'custom', path: ['service_id'], message: `service ${id} not found` }]);
   const log = (event: string, row: SubscriptionRow) =>
     console.log(JSON.stringify({ event, id: row.id, service_id: row.service_id }));
 
-  app.post('/', zValidator('json', createSchema, onInvalid), (c) => {
-    const body = c.req.valid('json');
+  app.post('/', validateJson(createSchema), (c) => {
+    const body = c.get('body');
     if (body.service_id !== null && !serviceExists(body.service_id)) {
-      return c.json(unknownService(body.service_id), 400);
+      return unknownService(c, body.service_id);
     }
     const secret = body.secret ?? generateSecret();
     const ts = now().toISOString();
@@ -66,7 +53,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch): 
     return c.json({ ...toApi(row), secret }, 201);
   });
 
-  app.get('/', zValidator('query', listQuery, onInvalid), (c) => {
+  app.get('/', validateQuery(listQuery), (c) => {
     const q = c.req.valid('query');
     const where: string[] = [];
     const args: number[] = [];
@@ -87,12 +74,12 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch): 
     return row ? c.json(toApi(row)) : c.json(notFound(c.req.param('id')), 404);
   });
 
-  app.patch('/:id', zValidator('json', patchSchema, onInvalid), (c) => {
+  app.patch('/:id', validateJson(patchSchema), (c) => {
     const row = findParam(c.req.param('id'));
     if (!row) return c.json(notFound(c.req.param('id')), 404);
-    const body = c.req.valid('json');
+    const body = c.get('body');
     if (body.service_id !== undefined && body.service_id !== null && !serviceExists(body.service_id)) {
-      return c.json(unknownService(body.service_id), 400);
+      return unknownService(c, body.service_id);
     }
     const secret = body.secret ?? row.secret;
     db.prepare(
@@ -120,7 +107,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch): 
     return c.body(null, 204);
   });
 
-  const setPaused = (paused: boolean) => (c: import('hono').Context) => {
+  const setPaused = (paused: boolean) => (c: Context) => {
     const row = findParam(c.req.param('id') ?? '');
     if (!row) return c.json(notFound(c.req.param('id') ?? ''), 404);
     if ((row.paused === 1) === paused) return c.json(toApi(row));

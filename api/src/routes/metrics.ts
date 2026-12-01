@@ -1,12 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
 import type { Db } from '../db.js';
 import {
   computeServiceMetrics,
   type MetricsIncident,
   type MetricsService,
 } from '../domain/metrics.js';
+import { invalidRequest, validateQuery } from '../validation.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -16,23 +16,14 @@ const querySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
 });
 
-type Hook = Parameters<typeof zValidator>[2];
-
-const onInvalid: Hook = (result, c) => {
-  if (!result.success) {
-    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
-  }
-  return undefined;
-};
-
 export function metricsRoutes(db: Db): Hono {
   const app = new Hono();
 
-  app.get('/', zValidator('query', querySchema, onInvalid), (c) => {
+  app.get('/', validateQuery(querySchema), (c) => {
     const q = c.req.valid('query');
     const toMs = q.to === undefined ? Date.now() : Date.parse(q.to);
     const fromMs = q.from === undefined ? toMs - 30 * DAY_MS : Date.parse(q.from);
-    if (fromMs > toMs) return c.json({ error: 'from must not be after to' }, 400);
+    if (fromMs > toMs) return invalidRequest(c, [{ code: 'custom', path: ['from'], message: 'from must not be after to' }]);
     // Stored created_at is toISOString() (UTC, Z, ms), so compare normalised strings.
     const from = new Date(fromMs).toISOString();
     const to = new Date(toMs).toISOString();

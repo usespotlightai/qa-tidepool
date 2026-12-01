@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
 import type { Db } from '../db.js';
 import { loadVolume, parseRange } from '../reports.js';
+import { invalidRequest, validateQuery } from '../validation.js';
 
 const querySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
@@ -11,22 +11,13 @@ const querySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
 });
 
-type Hook = Parameters<typeof zValidator>[2];
-
-const onInvalid: Hook = (result, c) => {
-  if (!result.success) {
-    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
-  }
-  return undefined;
-};
-
 export function reportsVolumeRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
-  app.get('/', zValidator('query', querySchema, onInvalid), (c) => {
+  app.get('/', validateQuery(querySchema), (c) => {
     const q = c.req.valid('query');
     const range = parseRange(q, now(), 30);
-    if ('error' in range) return c.json({ error: range.error }, 400);
+    if ('issues' in range) return invalidRequest(c, range.issues);
     const { from, to } = range;
     const { weeks, total } = loadVolume(db, range, { team: q.team, serviceId: q.service_id });
     console.log(

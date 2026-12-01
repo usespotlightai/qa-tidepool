@@ -1,12 +1,11 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
 import type { Db, MaintenanceRow } from '../db.js';
 import { activeWindowAt, maintenanceState } from '../domain/maintenance.js';
 import { dailyUptime, deriveServiceStatus, isProbeDown } from '../domain/public-status.js';
 import { loadSloIncidents, type IncidentRow } from '../budget-alerts.js';
 import { loadMaintenanceWindows } from './maintenance.js';
-import { onInvalid } from '../validation.js';
+import { validateQuery } from '../validation.js';
 import { latestProbeResults } from './probes.js';
 import { listPublicUpdatesFor } from '../public-updates.js';
 
@@ -75,7 +74,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
   // GET /incidents: incidents with a public update that are open or resolved within 90 days.
   // Two queries regardless of the number of incidents. Visibility follows the internal status;
   // the latest public status is only displayed.
-  app.get('/incidents', zValidator('query', incidentsQuerySchema, onInvalid), (c) => {
+  app.get('/incidents', validateQuery(incidentsQuerySchema), (c) => {
     const { service_id } = c.req.valid('query');
     const cutoff = new Date(now().getTime() - 90 * DAY_MS).toISOString();
     const params: (string | number)[] = [cutoff];
