@@ -20,10 +20,25 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config` (default `$PROBE_CONFIG`), `-once`.
+Flags: `-config` (default `$PROBE_CONFIG`), `-once`, `-json`.
 Env: `PROBE_CONFIG`, `TIDEPOOL_API_URL` (overrides `api_url`).
 Exit codes: `0` ok, `1` reporting failed in `-once` (API unreachable or 5xx), `2` config error.
 SIGINT/SIGTERM stop it gracefully.
+
+## JSON output
+
+`-json` (or `--json`) prints each probe result to stdout as one compact JSON object per
+line (NDJSON), in config probe order, once per cycle, before reporting, so a failed
+report does not suppress it:
+
+```
+{"probe":"api-health","service_id":1,"url":"http://api:3000/health","ok":true,"status_code":200,"latency_ms":12,"error":null,"checked_at":"2026-01-02T03:04:05Z"}
+```
+
+Each line is the same object sent to `POST /probes/results` (`probe`, `service_id`, `url`, `ok`,
+`status_code`, `latency_ms`, `error`, `checked_at`; see `internal/check`). stdout carries
+only these lines; logs stay on stderr. Exit codes are unchanged. On shutdown mid-cycle,
+probes cut short ("canceled") are not printed. Without `-json`, nothing is written to stdout.
 
 ## Config
 

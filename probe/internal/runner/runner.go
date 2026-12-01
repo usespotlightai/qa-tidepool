@@ -3,6 +3,8 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"log/slog"
 	"sync"
 	"time"
@@ -24,6 +26,30 @@ type Runner struct {
 	// NewTicker returns a tick channel and its stop function; injectable.
 	NewTicker func(d time.Duration) (<-chan time.Time, func())
 	Log       *slog.Logger
+	// Out receives each result as one JSON object per line (NDJSON); nil disables.
+	Out io.Writer
+
+	outMu sync.Mutex
+}
+
+// emit writes results to Out, one compact JSON line each, in order. A write
+// failure is logged and never affects reporting.
+func (r *Runner) emit(results []check.Result) {
+	if r.Out == nil {
+		return
+	}
+	r.outMu.Lock()
+	defer r.outMu.Unlock()
+	for _, res := range results {
+		b, err := json.Marshal(res)
+		if err == nil {
+			_, err = r.Out.Write(append(b, '\n'))
+		}
+		if err != nil {
+			r.Log.Warn("json output write failed", "err", err)
+			return
+		}
+	}
 }
 
 // RealTicker is the production NewTicker.
@@ -57,6 +83,7 @@ func (r *Runner) Cycle(ctx context.Context) error {
 			}
 			done = append(done, res)
 		}
+		r.emit(done)
 		r.Reporter.Add(done)
 		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownFlushTimeout)
 		defer cancel()
@@ -71,6 +98,7 @@ func (r *Runner) Cycle(ctx context.Context) error {
 			up++
 		}
 	}
+	r.emit(results)
 	r.Reporter.Add(results)
 	r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "buffered", r.Reporter.Buffered())
 	return r.Reporter.Flush(ctx)

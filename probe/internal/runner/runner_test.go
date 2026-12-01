@@ -1,9 +1,11 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -186,5 +188,96 @@ func TestShutdownBuffersWhenAPIDown(t *testing.T) {
 	_ = r.Cycle(ctx)
 	if r.Reporter.Buffered() != 1 {
 		t.Fatalf("buffered %d, want 1", r.Reporter.Buffered())
+	}
+}
+
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("boom") }
+
+func jsonTargets(t *testing.T) []string {
+	var urls []string
+	for i := 0; i < 3; i++ {
+		s := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		t.Cleanup(s.Close)
+		urls = append(urls, s.URL)
+	}
+	return urls
+}
+
+func readLines(t *testing.T, out string) []check.Result {
+	t.Helper()
+	if out == "" || !strings.HasSuffix(out, "\n") {
+		t.Fatalf("output %q must end with newline", out)
+	}
+	var got []check.Result
+	for _, l := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+		var res check.Result
+		if err := json.Unmarshal([]byte(l), &res); err != nil {
+			t.Fatalf("line %q: %v", l, err)
+		}
+		got = append(got, res)
+	}
+	return got
+}
+
+func TestEmitOrderedLines(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	r, _ := build(t, api.URL, jsonTargets(t)...)
+	var out bytes.Buffer
+	r.Out = &out
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := readLines(t, out.String())
+	if len(got) != 3 {
+		t.Fatalf("lines %d, want 3", len(got))
+	}
+	for i, res := range got {
+		if want := fmt.Sprintf("p%c", 'a'+i); res.Probe != want {
+			t.Fatalf("line %d probe %q, want %q", i, res.Probe, want)
+		}
+	}
+}
+
+func TestEmitDespiteReportFailure(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer api.Close()
+	r, _ := build(t, api.URL, jsonTargets(t)...)
+	var out bytes.Buffer
+	r.Out = &out
+	if err := r.Cycle(context.Background()); err == nil {
+		t.Fatal("want flush error")
+	}
+	if got := readLines(t, out.String()); len(got) != 3 {
+		t.Fatalf("lines %d, want 3", len(got))
+	}
+}
+
+func TestEmitNilAndWriteFailure(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	r, _ := build(t, api.URL, jsonTargets(t)...)
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.Out = failWriter{}
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatalf("write failure changed result: %v", err)
+	}
+}
+
+func TestEmitSkipsCanceledOnShutdown(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	r, _ := build(t, api.URL, jsonTargets(t)...)
+	var out bytes.Buffer
+	r.Out = &out
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_ = r.Cycle(ctx)
+	if out.Len() != 0 {
+		t.Fatalf("canceled results printed: %q", out.String())
 	}
 }
