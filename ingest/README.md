@@ -1,12 +1,13 @@
 # Tidepool ingest
 
-Receives Prometheus Alertmanager and Grafana alert webhooks and opens, and later resolves, Tidepool
+Receives Prometheus Alertmanager, Grafana and PagerDuty alert webhooks and opens, and later resolves, Tidepool
 incidents through the existing API. Python 3.11, standard library only (no runtime dependencies).
 
 | Route | Purpose |
 | --- | --- |
 | `POST /webhooks/alertmanager` | Alertmanager v4 webhook payload |
 | `POST /webhooks/grafana` | Grafana unified alerting webhook payload |
+| `POST /webhooks/pagerduty` | PagerDuty Webhooks V3 event (`incident.triggered`, `incident.resolved`) |
 | `GET /healthz` | `{"status":"ok"}`, 503 if the local SQLite file is unusable |
 
 Webhook responses: `200 {"processed": n, "ignored": n}`; `400` for a body that is not a JSON object
@@ -49,6 +50,17 @@ Tests run a fake Tidepool API in-process and never use a real network.
   warning is logged. An alert with neither fingerprint nor labels is ignored (`no_fingerprint`), as is
   any alert with a status other than `firing`/`resolved`.
 
+### PagerDuty
+
+The body is converted into the alert shape above, so dedupe, ack-then-resolve and retries behave the same.
+
+- `incident.triggered` is `firing`, `incident.resolved` is `resolved`; the fingerprint is `pagerduty:<data.id>`. A blank or missing `data.id` is ignored (`no_fingerprint`).
+- Any other `event_type` answers `200 {"processed": 0, "ignored": 1}` and logs `alert.ignored` with `reason=unsupported_event` and the `event_type`.
+- Severity: `data.priority.summary` P1 SEV1, P2 SEV2, P3 SEV3, P4/P5 SEV4; otherwise `urgency` high SEV2, low SEV3; anything else SEV3.
+- Title is `data.title` (else `PagerDuty incident <id>`). `data.service.summary` is used as the `service` label: matched against `GET /services` names, else `INGEST_DEFAULT_SERVICE_ID`.
+- A body that is not an object with an `event` object (string `event_type`, object `data`) is `400 {"error": "body must be a PagerDuty v3 webhook event"}`.
+- Signatures are not verified (see Caveats).
+
 ### Mapping (assumed defaults)
 
 | Incident field | Source |
@@ -84,6 +96,8 @@ receivers:
 Grafana: add a contact point of type Webhook with URL `http://ingest:8080/webhooks/grafana`
 (POST, JSON).
 
+PagerDuty: add a Webhooks V3 subscription to URL `http://ingest:8080/webhooks/pagerduty` for the `incident.triggered` and `incident.resolved` events.
+
 ## Logs
 
 One JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`,
@@ -98,7 +112,8 @@ SIGINT stop the server gracefully and exit 0. No metrics or alerts exist yet; wa
 - Single instance only: dedupe uses a process-wide lock plus a local SQLite file.
 - If ingest crashes after the API created an incident but before the local row is written, the
   redelivery opens a duplicate. Closing that needs an idempotency key in the API.
-- Fingerprints are not namespaced by source; Alertmanager and Grafana fingerprints share one table.
+- PagerDuty webhook signatures (`X-PagerDuty-Signature`) are not verified; same private-network rule as above.
+- Fingerprints are not namespaced by source (PagerDuty ones carry a `pagerduty:` prefix); Alertmanager and Grafana fingerprints share one table.
 - The API rate limit (100 requests/min/IP) applies to ingest; a 429 is retried via 502.
 
 ## Docker
