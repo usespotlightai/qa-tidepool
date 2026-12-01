@@ -558,6 +558,69 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+  /incidents/{id}/export:
+    get:
+      tags:
+        - Incidents
+      summary: Export an incident with its timeline, postmortem and action items
+      operationId: exportIncident
+      parameters:
+        - *a3
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - json
+              - md
+            default: json
+      responses:
+        "200":
+          description: The export, as JSON (version 1) or Markdown
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version:
+                    type: integer
+                    enum:
+                      - 1
+                  exported_at:
+                    type: string
+                    format: date-time
+                  incident:
+                    $ref: "#/components/schemas/Incident"
+                  timeline:
+                    type: array
+                    items: *a6
+                  postmortem:
+                    nullable: true
+                    allOf:
+                      - $ref: "#/components/schemas/Postmortem"
+                  action_items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ActionItem"
+                required:
+                  - version
+                  - exported_at
+                  - incident
+                  - timeline
+                  - postmortem
+                  - action_items
+            text/markdown:
+              schema:
+                type: string
+        "400": *a4
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
   /incidents/{id}/public-updates:
     post:
       tags:

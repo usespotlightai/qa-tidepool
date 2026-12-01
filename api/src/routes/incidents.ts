@@ -50,16 +50,16 @@ const listQuerySchema = z.object({
   owner: z.string().trim().min(1).optional(),
 });
 
-const COLUMNS =
+export const COLUMNS =
   'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee, owner_name, owner_email';
+
+export const findIncident = (db: Db, id: number): IncidentRow | undefined =>
+  db.prepare(`SELECT ${COLUMNS} FROM incidents WHERE id = ?`).get(id) as IncidentRow | undefined;
 
 export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hono {
   const app = new Hono();
 
-  const find = (id: number): IncidentRow | undefined =>
-    db.prepare(`SELECT ${COLUMNS} FROM incidents WHERE id = ?`).get(id) as
-      | IncidentRow
-      | undefined;
+  const find = (id: number): IncidentRow | undefined => findIncident(db, id);
 
   const logRecorded = (event: EventRow, row: IncidentRow, deliveries: number): void => {
     console.info(

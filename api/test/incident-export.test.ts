@@ -1,0 +1,181 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+import { addTimelineEntry } from '../src/timeline.js';
+import { indentBlock, oneLine, renderIncidentMarkdown, type IncidentExport } from '../src/domain/incident-export.js';
+
+const FIXED = new Date('2030-05-06T07:08:09.000Z');
+let app: Hono;
+let db: Db;
+
+const send = (method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;
+
+const mkIncident = async (title = 'db down', resolved = false): Promise<number> => {
+  const id = (await json<{ id: number }>(await send('POST', '/incidents', { service_id: 1, title, severity: 'SEV1' }))).id;
+  if (resolved) {
+    await send('POST', `/incidents/${id}/acknowledge`);
+    await send('POST', `/incidents/${id}/resolve`);
+  }
+  return id;
+};
+
+const mkPostmortem = async (id: number): Promise<number> =>
+  (await json<{ id: number }>(await send('POST', `/incidents/${id}/postmortem`))).id;
+
+beforeEach(async () => {
+  db = openDb(':memory:');
+  app = createApp(db, { now: () => FIXED });
+  await send('POST', '/services', { name: 'checkout', owner_team: 'payments' });
+});
+
+describe('GET /incidents/:id/export json', () => {
+  it('exports an incident without a postmortem', async () => {
+    const id = await mkIncident();
+    const res = await send('GET', `/incidents/${id}/export`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    const body = await json<IncidentExport>(res);
+    expect(body.version).toBe(1);
+    expect(body.exported_at).toBe(FIXED.toISOString());
+    expect(body.postmortem).toBeNull();
+    expect(body.action_items).toEqual([]);
+    expect(body.incident).toEqual(await json(await send('GET', `/incidents/${id}`)));
+    expect(body.timeline).toEqual(await json(await send('GET', `/incidents/${id}/timeline`)));
+  });
+
+  it('?format=json is identical to no param', async () => {
+    const id = await mkIncident();
+    const a = await json(await send('GET', `/incidents/${id}/export`));
+    const b = await json(await send('GET', `/incidents/${id}/export?format=json`));
+    expect(b).toEqual(a);
+  });
+
+  it('includes the postmortem without action_items, and items ordered by id', async () => {
+    const id = await mkIncident('x', true);
+    const pm = await mkPostmortem(id);
+    // Later due date first: the order must still be by id.
+    await send('POST', `/postmortems/${pm}/action-items`, { title: 'late', owner_email: 'a@b.io', due_date: '2031-01-01' });
+    await send('POST', `/postmortems/${pm}/action-items`, { title: 'early', owner_email: 'a@b.io', due_date: '2030-01-01' });
+    const body = await json<IncidentExport>(await send('GET', `/incidents/${id}/export`));
+    expect(body.postmortem).toEqual(await json(await send('GET', `/incidents/${id}/postmortem`)));
+    expect(body.postmortem).not.toHaveProperty('action_items');
+    expect(body.action_items.map((a) => a.title)).toEqual(['late', 'early']);
+    expect(body.action_items[0]?.id).toBeLessThan(body.action_items[1]?.id ?? 0);
+  });
+
+  it('lists timeline entries in id order', async () => {
+    const id = await mkIncident();
+    addTimelineEntry(db, id, 'note', 'later-time first', undefined, new Date('2031-01-01T00:00:00Z'));
+    addTimelineEntry(db, id, 'note', 'earlier-time second', undefined, new Date('2020-01-01T00:00:00Z'));
+    const body = await json<IncidentExport>(await send('GET', `/incidents/${id}/export`));
+    const ids = body.timeline.map((e) => e.id);
+    expect(ids).toEqual([...ids].sort((x, y) => x - y));
+    expect(body.timeline.map((e) => e.body).slice(-2)).toEqual(['later-time first', 'earlier-time second']);
+  });
+});
+
+describe('GET /incidents/:id/export markdown', () => {
+  const md = async (id: number) => {
+    const res = await send('GET', `/incidents/${id}/export?format=md`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    return res.text();
+  };
+
+  it('renders empty states without a postmortem', async () => {
+    const id = await mkIncident('db down');
+    const text = await md(id);
+    expect(text).toContain(`# Incident ${id}: db down`);
+    expect(text).toContain('- Service: checkout (#1)');
+    expect(text.indexOf('## Timeline')).toBeLessThan(text.indexOf('## Postmortem'));
+    expect(text.indexOf('## Postmortem')).toBeLessThan(text.indexOf('## Action items'));
+    expect(text).toContain('_No postmortem._');
+    expect(text).toContain('_None._');
+  });
+
+  it('renders postmortem and checklist', async () => {
+    const id = await mkIncident('x', true);
+    await send('POST', `/incidents/${id}/timeline`, { body: 'looking', author: 'ana' });
+    const pm = await mkPostmortem(id);
+    await send('PATCH', `/postmortems/${pm}`, { summary: 'sum', impact: 'imp', root_cause: 'rc' });
+    const open = await json<{ id: number }>(await send('POST', `/postmortems/${pm}/action-items`, { title: 'open one', owner_email: 'a@b.io', due_date: '2030-02-03' }));
+    const done = await json<{ id: number }>(await send('POST', `/postmortems/${pm}/action-items`, { title: 'done one', owner_email: 'c@d.io', due_date: '2030-03-04' }));
+    await send('PATCH', `/action-items/${done.id}`, { status: 'done' });
+    expect(open.id).toBeLessThan(done.id);
+    const text = await md(id);
+    expect(text).toContain('[note] looking (ana)');
+    expect(text).toContain('- State: draft');
+    expect(text).toContain('- Summary: sum');
+    expect(text).toContain('- Root cause: rc');
+    expect(text).toContain('- [ ] open one (owner: a@b.io, due: 2030-02-03)');
+    expect(text).toContain('- [x] done one (owner: c@d.io, due: 2030-03-04)');
+    expect(text).not.toContain('_No postmortem._');
+  });
+
+  it('cannot be broken out of by newlines in a title or note', async () => {
+    const id = await mkIncident('t\n## Pwned\r\n# Also');
+    await send('POST', `/incidents/${id}/timeline`, { body: 'n\n# H\n- fake\n\n## Action items', author: 'a\n# x' });
+    const lines = (await md(id)).split('\n');
+    expect(lines.filter((l) => l.startsWith('# '))).toHaveLength(1);
+    for (const h of ['## Timeline', '## Postmortem', '## Action items']) {
+      expect(lines.filter((l) => l === h)).toHaveLength(1);
+    }
+    expect(lines.filter((l) => /^## Pwned/.test(l))).toEqual([]);
+    expect(lines.filter((l) => /^(- fake|# H)/.test(l))).toEqual([]);
+  });
+});
+
+describe('GET /incidents/:id/export errors', () => {
+  it.each(['9999', 'abc'])('404 names incident %s', async (id) => {
+    const res = await send('GET', `/incidents/${id}/export`);
+    expect(res.status).toBe(404);
+    expect(await json(res)).toEqual({ error: `incident ${id} not found` });
+  });
+
+  it('404 wins over a bad format', async () => {
+    expect((await send('GET', '/incidents/9999/export?format=xml')).status).toBe(404);
+  });
+
+  it.each(['xml', '', 'JSON'])('400 naming format for %j', async (f) => {
+    const id = await mkIncident();
+    const res = await send('GET', `/incidents/${id}/export?format=${f}`);
+    expect(res.status).toBe(400);
+    const body = await json<{ issues: { path: unknown[] }[] }>(res);
+    expect(body.issues[0]?.path).toEqual(['format']);
+  });
+
+  it('400 on a repeated format', async () => {
+    const id = await mkIncident();
+    expect((await send('GET', `/incidents/${id}/export?format=json&format=md`)).status).toBe(400);
+  });
+});
+
+describe('domain helpers', () => {
+  it('oneLine collapses line breaks', () => {
+    expect(oneLine('a\nb\r\nc\u2028d')).toBe('a b c d');
+  });
+  it('indentBlock indents continuation lines', () => {
+    expect(indentBlock('a\n# b\n\n- c')).toBe('a\n  # b\n\n  - c');
+  });
+  it('renders a missing service id', () => {
+    const data: IncidentExport = {
+      version: 1,
+      exported_at: 'x',
+      incident: { id: 1, service_id: 7, title: 't', severity: 'SEV3', status: 'triggered', created_at: 'c', acknowledged_at: null, resolved_at: null, assignee: null, owner_name: null, owner_email: null },
+      timeline: [],
+      postmortem: null,
+      action_items: [],
+    };
+    const text = renderIncidentMarkdown(data, null);
+    expect(text).toContain('- Service: #7');
+    expect(text).toContain('- Owner: —');
+    expect(text).toContain('_No entries._');
+  });
+});
