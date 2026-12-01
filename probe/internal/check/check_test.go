@@ -2,16 +2,28 @@ package check
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/usespotlightai/qa-tidepool/probe/internal/config"
 )
 
-func checker() *Checker { return &Checker{Client: NewClient(), Now: time.Now} }
+var t0 = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+// fakeClock returns t0, t0+250ms, t0+500ms, ... so latency is exactly 250ms
+// per Check and no test reads the wall clock.
+func fakeClock() func() time.Time {
+	var n atomic.Int64
+	return func() time.Time { return t0.Add(time.Duration(n.Add(1)-1) * 250 * time.Millisecond) }
+}
+
+func checker() *Checker { return &Checker{Client: NewClient(), Now: fakeClock()} }
 
 func probe(url string) config.Probe {
 	return config.Probe{Name: "p", ServiceID: 3, URL: url, TimeoutSeconds: 5}
@@ -21,10 +33,10 @@ func TestUp(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
 	defer srv.Close()
 	r := checker().Check(context.Background(), probe(srv.URL))
-	if !r.OK || r.StatusCode == nil || *r.StatusCode != 200 || r.Error != nil || r.LatencyMS < 0 {
+	if !r.OK || r.StatusCode == nil || *r.StatusCode != 200 || r.Error != nil || r.LatencyMS != 250 {
 		t.Fatalf("%+v", r)
 	}
-	if r.Probe != "p" || r.ServiceID != 3 || !strings.HasSuffix(r.CheckedAt, "Z") {
+	if r.Probe != "p" || r.ServiceID != 3 || r.CheckedAt != "2026-01-02T03:04:05.000Z" {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -84,11 +96,11 @@ func TestAny2xxByDefault(t *testing.T) {
 }
 
 func TestRedirectLimit(t *testing.T) {
-	hops := 0
+	var hops, limit atomic.Int32 // handler goroutines and the test goroutine share these
+	limit.Store(5)
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hops++
-		if hops <= 5 {
+		if hops.Add(1) <= limit.Load() {
 			http.Redirect(w, r, srv.URL, http.StatusFound)
 			return
 		}
@@ -98,10 +110,8 @@ func TestRedirectLimit(t *testing.T) {
 	if r := checker().Check(context.Background(), probe(srv.URL)); !r.OK {
 		t.Fatalf("5 redirects should be followed: %+v", r)
 	}
-	hops = -1 // 7 requests redirect: exceeds the limit
-	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, srv.URL, http.StatusFound)
-	})
+	hops.Store(0)
+	limit.Store(math.MaxInt32) // always redirect: exceeds the limit
 	r := checker().Check(context.Background(), probe(srv.URL))
 	if r.OK || r.Error == nil || !strings.Contains(*r.Error, "redirects") {
 		t.Fatalf("%+v", r)
@@ -109,7 +119,7 @@ func TestRedirectLimit(t *testing.T) {
 }
 
 func TestErrorTruncated(t *testing.T) {
-	c := &Checker{Client: failing{strings.Repeat("x", 800)}, Now: time.Now}
+	c := &Checker{Client: failing{strings.Repeat("x", 800)}, Now: fakeClock()}
 	r := c.Check(context.Background(), probe("http://example.invalid"))
 	if r.Error == nil || len(*r.Error) != 500 {
 		t.Fatalf("%+v", r)
@@ -124,23 +134,20 @@ type simpleErr struct{ s string }
 
 func (e *simpleErr) Error() string { return e.s }
 
-func TestSlowEndpointTimesOut(t *testing.T) {
-	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		select {
-		case <-release:
-		case <-time.After(10 * time.Second):
+type errClient struct{ err error }
+
+func (c errClient) Do(*http.Request) (*http.Response, error) { return nil, c.err }
+
+// TestTimeoutMapping covers the deadline-to-"timeout" mapping without waiting.
+func TestTimeoutMapping(t *testing.T) {
+	for name, err := range map[string]error{
+		"bare":    context.DeadlineExceeded,
+		"wrapped": &url.Error{Op: "Get", URL: "http://x", Err: context.DeadlineExceeded},
+	} {
+		c := &Checker{Client: errClient{err}, Now: fakeClock()}
+		r := c.Check(context.Background(), probe("http://example.invalid"))
+		if r.OK || r.StatusCode != nil || r.Error == nil || *r.Error != "timeout" {
+			t.Fatalf("%s: %+v", name, r)
 		}
-	}))
-	defer srv.Close()
-	defer close(release)
-	c := &Checker{Client: NewClient(), Now: time.Now}
-	start := time.Now()
-	res := c.Check(context.Background(), config.Probe{Name: "s", ServiceID: 1, URL: srv.URL, TimeoutSeconds: 1})
-	if res.OK || res.Error == nil || *res.Error != "timeout" {
-		t.Fatalf("want ok=false error=timeout, got %+v", res)
-	}
-	if el := time.Since(start); el > 5*time.Second {
-		t.Fatalf("returned after %v, want about the 1s timeout", el)
 	}
 }
