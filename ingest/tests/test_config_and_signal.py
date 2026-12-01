@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
 import os
+import select
 import signal
+import socket
 import subprocess
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
 import pytest
@@ -36,26 +38,51 @@ def test_bad_config(env):
         Config.from_env(env)
 
 
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _read_event(proc, event, timeout=10.0):
+    """Read stdout lines until the JSON log line for `event`; bounded by `timeout`.
+
+    The pipe must be unbuffered (bufsize=0) so select() sees every pending line.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([proc.stdout], [], [], remaining)[0]:
+            raise AssertionError(f"no {event!r} log line within {timeout}s")
+        line = proc.stdout.readline()
+        if not line:
+            raise AssertionError(f"process exited before logging {event!r}")
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if rec.get("event") == event:
+            return rec
+
+
 def test_sigterm_exits_cleanly(tmp_path, fake):
     src = str(Path(__file__).resolve().parents[1] / "src")
     env = {
         **os.environ,
         "PYTHONPATH": src,
         "TIDEPOOL_API_URL": fake.url,
-        "INGEST_PORT": "18089",
+        "INGEST_PORT": str(_free_port()),  # config rejects 0, so ask the OS for a free port
         "INGEST_DB_PATH": str(tmp_path / "s.sqlite"),
     }
-    proc = subprocess.Popen([sys.executable, "-m", "ingest"], env=env, stdout=subprocess.PIPE)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "ingest"], env=env, stdout=subprocess.PIPE, bufsize=0
+    )
     try:
-        for _ in range(50):
-            try:
-                urllib.request.urlopen("http://127.0.0.1:18089/healthz", timeout=1)
-                break
-            except OSError:
-                time.sleep(0.1)
+        _read_event(proc, "startup")  # signal handlers are installed before this line
         proc.send_signal(signal.SIGTERM)
-        assert proc.wait(timeout=5) == 0
+        assert proc.wait(timeout=10) == 0
         assert b'"event": "shutdown"' in proc.stdout.read()
     finally:
         if proc.poll() is None:
             proc.kill()
+        proc.stdout.close()
