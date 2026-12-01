@@ -18,6 +18,8 @@ npm run dev -w api
 npm run dev -w web
 ```
 
+On call? See [RUNBOOK.md](RUNBOOK.md) for health checks, failure modes, logs and restart steps.
+
 ## Running with Docker
 
 The build context is the repo root (the npm workspaces share one lockfile):
