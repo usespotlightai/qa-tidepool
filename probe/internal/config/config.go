@@ -135,6 +135,9 @@ func (c *Config) validate() error {
 		if p.TimeoutSeconds < 0 {
 			add("%s: timeout_seconds must be > 0", label)
 		}
+		if p.TimeoutSeconds > c.IntervalSeconds && c.IntervalSeconds > 0 {
+			add("%s: timeout_seconds (%d) must be <= interval_seconds (%d)", label, p.TimeoutSeconds, c.IntervalSeconds)
+		}
 		if p.ExpectedStatus != 0 && (p.ExpectedStatus < 100 || p.ExpectedStatus > 599) {
 			add("%s: expected_status must be 100-599", label)
 		}

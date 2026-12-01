@@ -41,7 +41,7 @@ SIGINT/SIGTERM stop it gracefully.
 
 - `interval_seconds` defaults to 30, `batch_size` to 100 (max 100, the API limit).
 - Per probe: `name` (non-empty, unique, max 100), `service_id` > 0, http/https `url`,
-  `timeout_seconds` (default 5), `expected_status` (default: any 2xx).
+  `timeout_seconds` (default 5; must be <= `interval_seconds`), `expected_status` (default: any 2xx).
 - Unknown fields and invalid values fail at startup with all problems listed.
 
 ## Behavior
@@ -49,6 +49,9 @@ SIGINT/SIGTERM stop it gracefully.
 Every interval (and once at start) each probe is fetched with GET concurrently (at most
 5 redirects followed). The results are POSTed in batches to `{api_url}/probes/results`.
 
+- Each flush is bounded to 10s, and the buffer is never locked during the network call.
+  On SIGINT/SIGTERM mid-cycle, results already collected are buffered and flushed once
+  (3s limit).
 - API unreachable or 5xx: logged, kept in an in-memory buffer (oldest dropped beyond
   1000) and retried next tick. The buffer is lost on restart.
 - API 4xx: logged and the batch is dropped (not retried). This does **not** make `-once`

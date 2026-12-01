@@ -66,3 +66,28 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTimeoutVsInterval(t *testing.T) {
+	cfg := func(interval, timeout string) string {
+		return `{"api_url":"http://a",` + interval + `"probes":[{"name":"slowpoke","service_id":1,"url":"http://x",` + timeout + `"expected_status":200}]}`
+	}
+	_, err := Parse([]byte(cfg(`"interval_seconds":10,`, `"timeout_seconds":11,`)), env(nil))
+	if err == nil {
+		t.Fatal("timeout > interval must be rejected")
+	}
+	for _, want := range []string{"slowpoke", "(11)", "(10)", "timeout_seconds", "interval_seconds"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("message %q lacks %q", err, want)
+		}
+	}
+	if _, err := Parse([]byte(cfg(`"interval_seconds":10,`, `"timeout_seconds":10,`)), env(nil)); err != nil {
+		t.Fatalf("equal must be accepted: %v", err)
+	}
+	// defaults apply: interval 30, timeout 5; a 31s timeout exceeds the default interval.
+	if _, err := Parse([]byte(cfg(``, `"timeout_seconds":31,`)), env(nil)); err == nil {
+		t.Fatal("timeout above default interval must be rejected")
+	}
+	if _, err := Parse([]byte(cfg(`"interval_seconds":3,`, ``)), env(nil)); err == nil {
+		t.Fatal("default timeout 5 above interval 3 must be rejected")
+	}
+}
