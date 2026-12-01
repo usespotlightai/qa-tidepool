@@ -1,10 +1,12 @@
 import type { Db } from './db.js';
+import type { Resolver } from './webhook-url-guard.js';
 import { deliverOne, dueDeliveryIds } from './webhook-delivery.js';
 
 export type WebhookWorkerOptions = {
   intervalMs: number;
   now?: () => Date;
   fetch?: typeof fetch;
+  resolve?: Resolver;
   timeoutMs?: number;
   maxAttempts?: number;
   batchSize?: number;
@@ -26,13 +28,14 @@ export function startWebhookWorker(
     intervalMs,
     now = () => new Date(),
     fetch: fetchFn = fetch,
+    resolve,
     timeoutMs = 10_000,
     maxAttempts = 6,
     batchSize = 50,
     onError = logError,
   }: WebhookWorkerOptions,
 ): { stop(): void } {
-  const opts = { now, fetch: fetchFn, timeoutMs, maxAttempts };
+  const opts = { now, fetch: fetchFn, timeoutMs, maxAttempts, resolve };
   let running = false;
   let stopped = false;
   const tick = async (): Promise<void> => {
@@ -54,6 +57,7 @@ export function startWebhookWorker(
               attempt: attempt.attempt,
               outcome: attempt.succeeded ? 'success' : 'failure',
               status_code: attempt.status_code,
+              ...(attempt.error?.startsWith('webhook target refused') ? { refused: true } : {}),
             }),
           );
           if (delivery.status === 'failed') {

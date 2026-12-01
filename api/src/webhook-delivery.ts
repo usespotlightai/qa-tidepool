@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { allowPrivate, assertPublicHost, type Resolver } from './webhook-url-guard.js';
 import type { Db } from './db.js';
 import { eventBody, type DeliveryRow, type EventRow } from './webhook-events.js';
 
@@ -7,6 +8,7 @@ export type DeliveryOptions = {
   fetch: typeof fetch;
   timeoutMs: number;
   maxAttempts: number;
+  resolve?: Resolver;
 };
 
 export type AttemptRow = {
@@ -106,8 +108,12 @@ async function attemptSend(
   let statusCode: number | null = null;
   let error: string | null = null;
   try {
+    if (!allowPrivate()) {
+      await assertPublicHost(new URL(delivery.url).hostname, opts.resolve);
+    }
     const res = await opts.fetch(delivery.url, {
       method: 'POST',
+      // Never follow redirects: a 3xx to a private address must not be fetched (SSRF defence).
       redirect: 'manual',
       signal: controller.signal,
       body,
