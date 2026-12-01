@@ -1,0 +1,8 @@
+{
+  "interval_seconds": 5,
+  "probes": [
+    {"name": "api-healthz", "service_id": 1, "url": "http://api:3000/healthz"},
+    {"name": "web-healthz", "service_id": 1, "url": "http://web/healthz"},
+    {"name": "web-expect-418", "service_id": 1, "url": "http://web/healthz", "expected_status": 418}
+  ]
+}
