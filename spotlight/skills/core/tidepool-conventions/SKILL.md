@@ -12,6 +12,9 @@ Rules from `SPEC.md`:
 - Every endpoint has tests. Put a new API test in `api/test/`, next to the ones
   for its neighbours, and a web test next to its component.
 - Keep pull requests small and focused.
+- Pull request titles have the form `area: summary`, in lower case, where
+  area is one of api, web, cli, ingest, probe, deploy, ci or docs. For
+  example: `api: name the resource in every 404`.
 
 Commands, from the repository root:
 

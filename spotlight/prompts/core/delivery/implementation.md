@@ -16,6 +16,13 @@ task belongs to, so push that branch and nothing else:
 
     git push -u origin HEAD
 
+After you rebase the branch, push it with this command, as a command of its
+own:
+
+    git push --force-with-lease origin HEAD
+
+Never use `--force` or `-f`.
+
 Do not open a pull request: Code Review opens it. If the spec tells you to open
 one, skip that step. When the change is pushed and its checks pass, pass the
 task to Code Review, not to a person.
