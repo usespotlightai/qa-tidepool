@@ -61,3 +61,55 @@ def map_title(labels: Mapping[str, Any], annotations: Mapping[str, Any], fingerp
         if isinstance(value, str) and value.strip():
             return value.strip()[:TITLE_LIMIT].strip()
     return f"Alert {fingerprint}"[:TITLE_LIMIT]
+
+
+_PD_STATUS = {"incident.triggered": "firing", "incident.resolved": "resolved"}
+_PD_PRIORITY = {"p1": "critical", "p2": "error", "p3": "warning", "p4": "info", "p5": "info"}
+_PD_URGENCY = {"high": "error", "low": "warning"}
+
+
+def _text(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def pagerduty_alert(body: Any) -> tuple[str, dict[str, Any] | None] | None:
+    """Convert a PagerDuty v3 webhook body into an alert dict for `process_payload`.
+
+    Returns None for a body that is not a v3 event, else (event_type, alert); the alert is None
+    for an event type that is not handled.
+    """
+    event = body.get("event") if isinstance(body, dict) else None
+    event_type = event.get("event_type") if isinstance(event, dict) else None
+    data = event.get("data") if isinstance(event, dict) else None
+    if not isinstance(event_type, str) or not isinstance(data, dict):
+        return None
+    status = _PD_STATUS.get(event_type)
+    if status is None:
+        return event_type, None
+    raw_id = data.get("id")
+    incident_id = (
+        str(raw_id) if isinstance(raw_id, int) and not isinstance(raw_id, bool) else _text(raw_id)
+    )
+    incident_id = incident_id.strip()
+    if not incident_id:
+        return event_type, {"status": status, "fingerprint": "", "labels": {}, "annotations": {}}
+    priority = data.get("priority")
+    severity = _PD_PRIORITY.get(
+        _text(priority.get("summary") if isinstance(priority, dict) else None).lower()
+    )
+    if severity is None:
+        severity = _PD_URGENCY.get(_text(data.get("urgency")).lower())
+    labels: dict[str, Any] = {}
+    if severity:
+        labels["severity"] = severity
+    service = data.get("service")
+    service_name = _text(service.get("summary") if isinstance(service, dict) else None)
+    if service_name:
+        labels["service"] = service_name
+    title = _text(data.get("title")) or f"PagerDuty incident {incident_id}"
+    return event_type, {
+        "status": status,
+        "fingerprint": f"pagerduty:{incident_id}",
+        "labels": labels,
+        "annotations": {"summary": title},
+    }

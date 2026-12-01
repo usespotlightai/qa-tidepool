@@ -9,11 +9,16 @@ from typing import Any
 from .config import Config
 from .handler import process_payload
 from .logging_ import log
+from .mapping import pagerduty_alert
 from .store import Store
 from .tidepool import TidepoolClient
 
 MAX_BODY = 1024 * 1024
-SOURCES = {"/webhooks/alertmanager": "alertmanager", "/webhooks/grafana": "grafana"}
+SOURCES = {
+    "/webhooks/alertmanager": "alertmanager",
+    "/webhooks/grafana": "grafana",
+    "/webhooks/pagerduty": "pagerduty",
+}
 
 
 def make_server(config: Config, store: Store, client: TidepoolClient) -> ThreadingHTTPServer:
@@ -86,6 +91,18 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             except ValueError:
                 self._send(400, {"error": "body is not valid JSON"})
                 return
+            if source == "pagerduty":
+                converted = pagerduty_alert(body)
+                if converted is None:
+                    self._send(400, {"error": "body must be a PagerDuty v3 webhook event"})
+                    return
+                event_type, converted_alert = converted
+                if converted_alert is None:
+                    log("webhook.received", source=source, alerts=1)
+                    log("alert.ignored", reason="unsupported_event", event_type=event_type)
+                    self._send(200, {"processed": 0, "ignored": 1})
+                    return
+                body = {"alerts": [converted_alert]}
             alerts = body.get("alerts") if isinstance(body, dict) else None
             if not isinstance(alerts, list) or not all(isinstance(a, dict) for a in alerts):
                 self._send(400, {"error": "body must be an object with an alerts array"})
