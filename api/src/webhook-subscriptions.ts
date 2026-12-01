@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { allowPrivate, checkWebhookUrl } from './webhook-url-guard.js';
 
 export const EVENT_TYPES = [
   'incident.created',
@@ -47,7 +48,12 @@ const url = z
       }
     },
     { message: 'must be an http or https URL' },
-  );
+  )
+  .superRefine((v, ctx) => {
+    if (allowPrivate()) return;
+    const msg = checkWebhookUrl(v);
+    if (msg && msg !== 'must be an http or https URL') ctx.addIssue({ code: 'custom', message: msg });
+  });
 const eventTypes = z
   .array(z.enum(EVENT_TYPES))
   .min(1)

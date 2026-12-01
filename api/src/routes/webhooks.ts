@@ -9,6 +9,7 @@ import {
   type SubscriptionRow,
 } from '../webhook-subscriptions.js';
 import { pingEventData, recordEvent } from '../webhook-events.js';
+import type { Resolver } from '../webhook-url-guard.js';
 import { sendDeliveryNow } from '../webhook-delivery.js';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 
@@ -17,7 +18,7 @@ const PING_TIMEOUT_MS = 10_000;
 const COLUMNS =
   'id, url, secret, event_types, service_id, paused, description, created_at, updated_at';
 
-export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch): Hono {
+export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, resolve?: Resolver): Hono {
   const app = new Hono();
 
   const find = (id: number): SubscriptionRow | undefined =>
@@ -148,6 +149,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch): 
       fetch: fetchFn,
       timeoutMs: PING_TIMEOUT_MS,
       maxAttempts: 1,
+      resolve,
     });
     if (!result) return c.json({ error: 'ping delivery could not be sent' }, 500);
     console.log(
