@@ -6,7 +6,7 @@ import { UsageError } from '../errors.js';
 
 const USAGE_LINE =
   'tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>]';
-const ID_USAGE_LINE = 'tidepool export <id> [--format json|md] [--out <file>]';
+const ID_USAGE_LINE = 'tidepool export <id> [--format json|md] [--out <file>]  (export one incident)';
 const USAGE = ['Usage: tidepool export <subcommand> [options]', '', USAGE_LINE, ID_USAGE_LINE, ''].join('\n');
 
 async function runIncident(ctx: Context, id: number): Promise<number> {
