@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
 import type { Db } from '../db.js';
 import { loadResponseTimes, loadSloRows, loadVolume, parseRange, queryActionItems } from '../reports.js';
+import { invalidRequest, validateQuery } from '../validation.js';
 
 const querySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
@@ -10,24 +10,15 @@ const querySchema = z.object({
   team: z.string().min(1).optional(),
 });
 
-type Hook = Parameters<typeof zValidator>[2];
-
-const onInvalid: Hook = (result, c) => {
-  if (!result.success) {
-    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
-  }
-  return undefined;
-};
-
 export function reportsWeeklyRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
-  app.get('/', zValidator('query', querySchema, onInvalid), (c) => {
+  app.get('/', validateQuery(querySchema), (c) => {
     const startedAt = performance.now();
     const q = c.req.valid('query');
     const at = now();
     const range = parseRange(q, at, 7);
-    if ('error' in range) return c.json({ error: range.error }, 400);
+    if ('issues' in range) return invalidRequest(c, range.issues);
     const { from, to } = range;
 
     const rt = loadResponseTimes(db, at, range, { team: q.team });

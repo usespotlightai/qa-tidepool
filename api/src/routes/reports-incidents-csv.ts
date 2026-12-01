@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
 import type { Db } from '../db.js';
+import { invalidRequest, validateQuery } from '../validation.js';
 import { INCIDENT_CSV_COLUMNS, INCIDENT_CSV_TEXT_COLUMNS, toCsv } from '../domain/csv.js';
 
 const MAX_RANGE_MS = 366 * 86_400_000;
@@ -21,33 +21,20 @@ const querySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
 });
 
-type Hook = Parameters<typeof zValidator>[2];
-
-const onInvalid: Hook = (result, c) => {
-  if (!result.success) {
-    const first = result.error.issues[0];
-    const field = first?.path.join('.') ?? 'query';
-    const message = first?.message ?? 'invalid';
-    return c.json(
-      { error: message.startsWith(field) ? message : `${field}: ${message}`, issues: result.error.issues },
-      400,
-    );
-  }
-  return undefined;
-};
-
 type CsvRow = Record<(typeof INCIDENT_CSV_COLUMNS)[number], string | number | null>;
 
 export function reportsIncidentsCsvRoutes(db: Db): Hono {
   const app = new Hono();
 
-  app.get('/', zValidator('query', querySchema, onInvalid), (c) => {
+  app.get('/', validateQuery(querySchema), (c) => {
     const q = c.req.valid('query');
     const from = new Date(q.from);
     const to = new Date(q.to);
-    if (from.getTime() > to.getTime()) return c.json({ error: 'from must not be after to' }, 400);
+    if (from.getTime() > to.getTime()) return invalidRequest(c, [{ code: 'custom', path: ['from'], message: 'from must not be after to' }]);
     if (to.getTime() - from.getTime() > MAX_RANGE_MS) {
-      return c.json({ error: 'range between from and to must not exceed 366 days' }, 400);
+      return invalidRequest(c, [
+        { code: 'custom', path: ['to'], message: 'range between from and to must not exceed 366 days' },
+      ]);
     }
     // created_at is stored as UTC toISOString() text, so compare against normalized values only.
     const fromIso = from.toISOString();
