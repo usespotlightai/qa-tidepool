@@ -12,6 +12,10 @@ import (
 	"github.com/usespotlightai/qa-tidepool/probe/internal/report"
 )
 
+// shutdownFlushTimeout bounds the best-effort flush made when a cycle is
+// interrupted by shutdown.
+const shutdownFlushTimeout = 3 * time.Second
+
 // Runner checks all probes each cycle and reports the results.
 type Runner struct {
 	Cfg      *config.Config
@@ -43,6 +47,22 @@ func (r *Runner) Cycle(ctx context.Context) error {
 	}
 	wg.Wait()
 	if ctx.Err() != nil {
+		// Shutdown: keep what finished before the cancel (probes cut short by
+		// it only report "canceled", which says nothing about the endpoint)
+		// and make one best-effort flush on a fresh deadline.
+		done := results[:0:0]
+		for _, res := range results {
+			if res.Error != nil && *res.Error == "canceled" {
+				continue
+			}
+			done = append(done, res)
+		}
+		r.Reporter.Add(done)
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownFlushTimeout)
+		defer cancel()
+		if err := r.Reporter.Flush(fctx); err != nil {
+			r.Log.Warn("shutdown flush failed", "buffered", r.Reporter.Buffered(), "err", err)
+		}
 		return ctx.Err()
 	}
 	up := 0

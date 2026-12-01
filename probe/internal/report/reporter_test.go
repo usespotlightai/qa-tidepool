@@ -3,12 +3,14 @@ package report
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/usespotlightai/qa-tidepool/probe/internal/check"
 )
@@ -158,5 +160,135 @@ func TestUnreachableKeepsBuffer(t *testing.T) {
 	}
 	if r.Buffered() != 4 {
 		t.Fatalf("buffered %d", r.Buffered())
+	}
+}
+
+func TestAddAndBufferedDoNotBlockDuringFlush(t *testing.T) {
+	entered := make(chan struct{}, 10)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		entered <- struct{}{}
+		<-release
+		w.WriteHeader(201)
+	}))
+	defer srv.Close()
+	defer srv.CloseClientConnections()
+	r := &Reporter{Client: srv.Client(), APIURL: srv.URL, BatchSize: 100}
+	r.Add(results(2))
+	flushed := make(chan error, 1)
+	go func() { flushed <- r.Flush(context.Background()) }()
+	<-entered // flush is now blocked inside the API call
+
+	done := make(chan int, 1)
+	go func() { r.Add(results(3)); done <- r.Buffered() }()
+	select {
+	case n := <-done:
+		if n != 5 {
+			t.Fatalf("buffered %d, want 5", n)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Add/Buffered blocked while flush in flight")
+	}
+	close(release)
+	if err := <-flushed; err != nil {
+		t.Fatal(err)
+	}
+	// the flush loop picks up what was added meanwhile; nothing is lost or left over
+	if got := r.Buffered(); got != 0 {
+		t.Fatalf("buffered %d, want 0", got)
+	}
+}
+
+func TestFlushDeadline(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { <-release }))
+	defer srv.Close()
+	defer close(release)
+	r := &Reporter{Client: srv.Client(), APIURL: srv.URL, FlushTimeout: 50 * time.Millisecond}
+	r.Add(results(2))
+	err := r.Flush(context.Background())
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("want deadline exceeded, got %v", err)
+	}
+	if r.Buffered() != 2 {
+		t.Fatalf("buffered %d, want 2 kept", r.Buffered())
+	}
+}
+
+func TestConcurrentAddFlushNoLossNoDuplicates(t *testing.T) {
+	var mu sync.Mutex
+	seen := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var body struct{ Results []check.Result }
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		mu.Lock()
+		for _, res := range body.Results {
+			seen[res.Probe]++
+		}
+		mu.Unlock()
+		w.WriteHeader(201)
+	}))
+	defer srv.Close()
+	r := &Reporter{Client: srv.Client(), APIURL: srv.URL, BatchSize: 7}
+	const total = 300
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < total; i++ {
+			r.Add([]check.Result{{Probe: "r" + strconv.Itoa(i), ServiceID: 1, URL: "http://x"}})
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 30; i++ {
+			_ = r.Flush(context.Background())
+		}
+	}()
+	wg.Wait()
+	if err := r.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != total {
+		t.Fatalf("got %d distinct results, want %d", len(seen), total)
+	}
+	for k, n := range seen {
+		if n != 1 {
+			t.Fatalf("%s sent %d times", k, n)
+		}
+	}
+	if r.Buffered() != 0 {
+		t.Fatalf("buffered %d", r.Buffered())
+	}
+}
+
+func TestOverflowDuringFlushDoesNotCorruptBuffer(t *testing.T) {
+	entered := make(chan struct{}, 10)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		entered <- struct{}{}
+		<-release
+		w.WriteHeader(201)
+	}))
+	defer srv.Close()
+	r := &Reporter{Client: srv.Client(), APIURL: srv.URL, BatchSize: 2, MaxBuffer: 4}
+	r.Add(results(2))
+	flushed := make(chan error, 1)
+	go func() { flushed <- r.Flush(context.Background()) }()
+	<-entered
+	more := results(5) // overflow trims the in-flight chunk and more
+	for i := range more {
+		more[i].Probe = "n" + strconv.Itoa(i)
+	}
+	r.Add(more)
+	close(release)
+	<-flushed
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.buf) != 0 {
+		// the flush loop continues until empty, so nothing may remain
+		t.Fatalf("left %d results", len(r.buf))
 	}
 }

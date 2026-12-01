@@ -123,3 +123,24 @@ func (f failing) Do(*http.Request) (*http.Response, error) { return nil, &simple
 type simpleErr struct{ s string }
 
 func (e *simpleErr) Error() string { return e.s }
+
+func TestSlowEndpointTimesOut(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		select {
+		case <-release:
+		case <-time.After(10 * time.Second):
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	c := &Checker{Client: NewClient(), Now: time.Now}
+	start := time.Now()
+	res := c.Check(context.Background(), config.Probe{Name: "s", ServiceID: 1, URL: srv.URL, TimeoutSeconds: 1})
+	if res.OK || res.Error == nil || *res.Error != "timeout" {
+		t.Fatalf("want ok=false error=timeout, got %+v", res)
+	}
+	if el := time.Since(start); el > 5*time.Second {
+		t.Fatalf("returned after %v, want about the 1s timeout", el)
+	}
+}

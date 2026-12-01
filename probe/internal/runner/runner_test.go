@@ -2,10 +2,13 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -94,4 +97,82 @@ func waitFor(t *testing.T, cond func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("condition not met")
+}
+
+// fakeDoer answers fast URLs at once and holds "slow" until its context ends.
+type fakeDoer struct{ fastDone chan string }
+
+func (d *fakeDoer) Do(req *http.Request) (*http.Response, error) {
+	if req.URL.Path == "/slow" {
+		<-req.Context().Done()
+		return nil, req.Context().Err()
+	}
+	d.fastDone <- req.URL.Path
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(""))}, nil
+}
+
+func TestSlowProbeDoesNotHoldUpOthers(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	r, _ := build(t, api.URL, "http://t/slow", "http://t/a", "http://t/b", "http://t/c")
+	d := &fakeDoer{fastDone: make(chan string, 3)}
+	r.Checker = &check.Checker{Client: d, Now: time.Now}
+
+	cycleDone := make(chan error, 1)
+	go func() { cycleDone <- r.Cycle(context.Background()) }()
+	for i := 0; i < 3; i++ { // all fast probes complete...
+		<-d.fastDone
+	}
+	select { // ...while the cycle is still waiting on the slow one (1s timeout)
+	case <-cycleDone:
+		t.Fatal("cycle ended before the slow probe timed out")
+	default:
+	}
+	if err := <-cycleDone; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestShutdownKeepsCollectedResults(t *testing.T) {
+	var got atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var body struct{ Results []check.Result }
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		got.Add(int32(len(body.Results)))
+		w.WriteHeader(201)
+	}))
+	defer api.Close()
+	r, _ := build(t, api.URL, "http://t/slow", "http://t/a", "http://t/b")
+	d := &fakeDoer{fastDone: make(chan string, 2)}
+	r.Checker = &check.Checker{Client: d, Now: time.Now}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cycleDone := make(chan error, 1)
+	go func() { cycleDone <- r.Cycle(ctx) }()
+	<-d.fastDone
+	<-d.fastDone
+	cancel() // slow probe is cut short; the two finished ones must survive
+	if err := <-cycleDone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("want context.Canceled, got %v", err)
+	}
+	if got.Load() != 2 {
+		t.Fatalf("flushed %d results on shutdown, want 2 (canceled probe excluded)", got.Load())
+	}
+	if r.Reporter.Buffered() != 0 {
+		t.Fatalf("buffered %d", r.Reporter.Buffered())
+	}
+}
+
+func TestShutdownBuffersWhenAPIDown(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
+	defer api.Close()
+	r, _ := build(t, api.URL, "http://t/a")
+	d := &fakeDoer{fastDone: make(chan string, 1)}
+	r.Checker = &check.Checker{Client: d, Now: time.Now}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { <-d.fastDone; cancel() }()
+	_ = r.Cycle(ctx)
+	if r.Reporter.Buffered() != 1 {
+		t.Fatalf("buffered %d, want 1", r.Reporter.Buffered())
+	}
 }
