@@ -1,0 +1,63 @@
+# Changelog
+
+Shipped milestones, newest first. Links are the main PRs.
+
+## Polyglot services
+
+Python `ingest/` service for Alertmanager and Grafana webhooks, a Go `probe/` binary that reports to `POST /probes/results` and `GET /probes`, Dockerfiles, a Terraform ECS module and CI jobs for each language. Probe failures mark a service degraded on `/public/status`.
+
+PRs: [#127](https://github.com/usespotlightai/qa-tidepool/pull/127), [#118](https://github.com/usespotlightai/qa-tidepool/pull/118), [#121](https://github.com/usespotlightai/qa-tidepool/pull/121), [#119](https://github.com/usespotlightai/qa-tidepool/pull/119), [#129](https://github.com/usespotlightai/qa-tidepool/pull/129), [#125](https://github.com/usespotlightai/qa-tidepool/pull/125), [#130](https://github.com/usespotlightai/qa-tidepool/pull/130)
+
+## Reports
+
+`/reports/response-times`, `/reports/volume`, `incidents.csv` and `/reports/weekly` endpoints, a web `/reports` page, and the CLI `export incidents` and `report` commands.
+
+PRs: [#114](https://github.com/usespotlightai/qa-tidepool/pull/114), [#112](https://github.com/usespotlightai/qa-tidepool/pull/112), [#113](https://github.com/usespotlightai/qa-tidepool/pull/113), [#126](https://github.com/usespotlightai/qa-tidepool/pull/126), [#117](https://github.com/usespotlightai/qa-tidepool/pull/117), [#116](https://github.com/usespotlightai/qa-tidepool/pull/116), [#128](https://github.com/usespotlightai/qa-tidepool/pull/128)
+
+## Webhooks
+
+Webhook subscriptions with HMAC-signed delivery, retries, a delivery log, redeliver and ping. Events are emitted for incidents, escalations, budget alerts and maintenance. Managed from the CLI and the web notifications page.
+
+PRs: [#98](https://github.com/usespotlightai/qa-tidepool/pull/98), [#100](https://github.com/usespotlightai/qa-tidepool/pull/100), [#107](https://github.com/usespotlightai/qa-tidepool/pull/107), [#105](https://github.com/usespotlightai/qa-tidepool/pull/105), [#103](https://github.com/usespotlightai/qa-tidepool/pull/103), [#104](https://github.com/usespotlightai/qa-tidepool/pull/104), [#106](https://github.com/usespotlightai/qa-tidepool/pull/106), [#108](https://github.com/usespotlightai/qa-tidepool/pull/108), [#115](https://github.com/usespotlightai/qa-tidepool/pull/115), [#109](https://github.com/usespotlightai/qa-tidepool/pull/109), [#102](https://github.com/usespotlightai/qa-tidepool/pull/102), [#110](https://github.com/usespotlightai/qa-tidepool/pull/110), [#101](https://github.com/usespotlightai/qa-tidepool/pull/101), [#111](https://github.com/usespotlightai/qa-tidepool/pull/111)
+
+## Maintenance windows and status page
+
+Maintenance windows (with a SEV3 severity cap), public status, uptime and incident updates, the public web `/status` page, and the CLI `maintenance` and `status` commands.
+
+PRs: [#84](https://github.com/usespotlightai/qa-tidepool/pull/84), [#86](https://github.com/usespotlightai/qa-tidepool/pull/86), [#87](https://github.com/usespotlightai/qa-tidepool/pull/87), [#88](https://github.com/usespotlightai/qa-tidepool/pull/88), [#92](https://github.com/usespotlightai/qa-tidepool/pull/92), [#93](https://github.com/usespotlightai/qa-tidepool/pull/93), [#94](https://github.com/usespotlightai/qa-tidepool/pull/94), [#95](https://github.com/usespotlightai/qa-tidepool/pull/95), [#97](https://github.com/usespotlightai/qa-tidepool/pull/97), [#90](https://github.com/usespotlightai/qa-tidepool/pull/90), [#96](https://github.com/usespotlightai/qa-tidepool/pull/96)
+
+## Reliability / SLOs
+
+Per-service `slo_target`, availability and burn-rate maths, SLO report endpoints, budget alerts, a web SLO page and the CLI `slo` command. Also adds postmortems and action items.
+
+PRs: [#69](https://github.com/usespotlightai/qa-tidepool/pull/69), [#73](https://github.com/usespotlightai/qa-tidepool/pull/73), [#77](https://github.com/usespotlightai/qa-tidepool/pull/77), [#79](https://github.com/usespotlightai/qa-tidepool/pull/79), [#80](https://github.com/usespotlightai/qa-tidepool/pull/80), [#70](https://github.com/usespotlightai/qa-tidepool/pull/70), [#71](https://github.com/usespotlightai/qa-tidepool/pull/71), [#72](https://github.com/usespotlightai/qa-tidepool/pull/72)
+
+## CLI
+
+The `tidepool` CLI: client, `oncall`, and `incidents` list/show/ack/resolve/note, with an e2e suite against the real API.
+
+PRs: [#61](https://github.com/usespotlightai/qa-tidepool/pull/61), [#62](https://github.com/usespotlightai/qa-tidepool/pull/62), [#64](https://github.com/usespotlightai/qa-tidepool/pull/64), [#65](https://github.com/usespotlightai/qa-tidepool/pull/65), [#66](https://github.com/usespotlightai/qa-tidepool/pull/66), [#67](https://github.com/usespotlightai/qa-tidepool/pull/67), [#68](https://github.com/usespotlightai/qa-tidepool/pull/68), [#76](https://github.com/usespotlightai/qa-tidepool/pull/76)
+
+## Escalation
+
+Escalation data model, escalation rule and runner, an in-process worker, `GET /incidents/:id/escalations` and display on the incident page.
+
+PRs: [#53](https://github.com/usespotlightai/qa-tidepool/pull/53), [#56](https://github.com/usespotlightai/qa-tidepool/pull/56), [#57](https://github.com/usespotlightai/qa-tidepool/pull/57), [#54](https://github.com/usespotlightai/qa-tidepool/pull/54), [#58](https://github.com/usespotlightai/qa-tidepool/pull/58)
+
+## On-call
+
+Rotations and `GET /oncall`, per-service rotations and on-call lookup, auto-assignment of new incidents, and an on-call section on the service page.
+
+PRs: [#7](https://github.com/usespotlightai/qa-tidepool/pull/7), [#47](https://github.com/usespotlightai/qa-tidepool/pull/47), [#49](https://github.com/usespotlightai/qa-tidepool/pull/49), [#12](https://github.com/usespotlightai/qa-tidepool/pull/12), [#51](https://github.com/usespotlightai/qa-tidepool/pull/51), [#50](https://github.com/usespotlightai/qa-tidepool/pull/50)
+
+## Incident owners
+
+Owner columns, `PATCH /incidents/:id/owner`, an owner filter on `GET /incidents`, and owner display and filtering in the web list.
+
+PRs: [#33](https://github.com/usespotlightai/qa-tidepool/pull/33), [#34](https://github.com/usespotlightai/qa-tidepool/pull/34), [#36](https://github.com/usespotlightai/qa-tidepool/pull/36), [#38](https://github.com/usespotlightai/qa-tidepool/pull/38), [#48](https://github.com/usespotlightai/qa-tidepool/pull/48)
+
+## Incidents (foundation)
+
+Services and incidents CRUD, timeline, acknowledge/resolve, MTTA/MTTR `GET /metrics`, the web app, CI, rate limiting and `/healthz`.
+
+PRs: [#2](https://github.com/usespotlightai/qa-tidepool/pull/2), [#4](https://github.com/usespotlightai/qa-tidepool/pull/4), [#8](https://github.com/usespotlightai/qa-tidepool/pull/8), [#9](https://github.com/usespotlightai/qa-tidepool/pull/9), [#10](https://github.com/usespotlightai/qa-tidepool/pull/10), [#15](https://github.com/usespotlightai/qa-tidepool/pull/15), [#17](https://github.com/usespotlightai/qa-tidepool/pull/17), [#19](https://github.com/usespotlightai/qa-tidepool/pull/19), [#20](https://github.com/usespotlightai/qa-tidepool/pull/20), [#5](https://github.com/usespotlightai/qa-tidepool/pull/5), [#41](https://github.com/usespotlightai/qa-tidepool/pull/41), [#26](https://github.com/usespotlightai/qa-tidepool/pull/26)
