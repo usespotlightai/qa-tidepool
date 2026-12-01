@@ -17,6 +17,7 @@ import { metricsRoutes } from './routes/metrics.js';
 import { reportsResponseTimesRoutes } from './routes/reports-response-times.js';
 import { reportsWeeklyRoutes } from './routes/reports-weekly.js';
 import { reportsVolumeRoutes } from './routes/reports-volume.js';
+import type { Resolver } from './webhook-url-guard.js';
 import { webhooksRoutes } from './routes/webhooks.js';
 import { webhookDeliveriesRoutes } from './routes/webhook-deliveries.js';
 import { healthzRoutes } from './routes/healthz.js';
@@ -27,7 +28,7 @@ import { version } from './version.js';
 
 export function createApp(
   db: Db,
-  opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number }; sloBurnThreshold?: number; webhookFetch?: typeof fetch; webhookTimeoutMs?: number } = {},
+  opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number }; sloBurnThreshold?: number; webhookFetch?: typeof fetch; webhookResolve?: Resolver; webhookTimeoutMs?: number } = {},
 ): Hono {
   const app = new Hono();
   const now = opts.now ?? (() => new Date());
@@ -51,7 +52,7 @@ export function createApp(
   app.route('/reports/weekly', reportsWeeklyRoutes(db, now));
   app.route('/probes', probesRoutes(db, now));
   app.route('/oncall', oncallRoutes(db, now));
-  app.route('/webhooks', webhooksRoutes(db, now, opts.webhookFetch ?? fetch));
+  app.route('/webhooks', webhooksRoutes(db, now, opts.webhookFetch ?? fetch, opts.webhookResolve));
   app.route('/webhooks', webhookDeliveriesRoutes(db, now, { timeoutMs: opts.webhookTimeoutMs }));
   app.notFound((c) => c.json({ error: 'not found' }, 404));
   app.onError((err, c) => {
