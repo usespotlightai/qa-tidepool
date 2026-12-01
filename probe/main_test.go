@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -32,16 +36,64 @@ func TestExitCodes(t *testing.T) {
 			return ""
 		}
 	}
-	if c := run([]string{"-once", "-config", cfg}, env(api.URL)); c != 0 {
+	if c := run([]string{"-once", "-config", cfg}, env(api.URL), io.Discard); c != 0 {
 		t.Fatalf("ok run: %d", c)
 	}
-	if c := run([]string{"-once", "-config", cfg}, env(bad.URL)); c != 1 {
+	if c := run([]string{"-once", "-config", cfg}, env(bad.URL), io.Discard); c != 1 {
 		t.Fatalf("5xx run: %d", c)
 	}
-	if c := run([]string{"-once", "-config", writeCfg(t, `{}`)}, env("")); c != 2 {
+	if c := run([]string{"-once", "-config", writeCfg(t, `{}`)}, env(""), io.Discard); c != 2 {
 		t.Fatalf("bad config: %d", c)
 	}
-	if c := run([]string{"-once"}, env("")); c != 2 {
+	if c := run([]string{"-once"}, env(""), io.Discard); c != 2 {
 		t.Fatalf("no config: %d", c)
+	}
+}
+
+func TestJSONFlag(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
+	defer bad.Close()
+	cfg := writeCfg(t, `{"api_url":"http://unused","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`"}]}`)
+	env := func(u string) func(string) string {
+		return func(k string) string {
+			if k == "TIDEPOOL_API_URL" {
+				return u
+			}
+			return ""
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		api  string
+		code int
+		line bool
+	}{
+		{"ok", []string{"-once", "--json"}, api.URL, 0, true},
+		{"report fails", []string{"-once", "-json"}, bad.URL, 1, true},
+		{"off", []string{"-once"}, api.URL, 0, false},
+	} {
+		var out bytes.Buffer
+		if c := run(append(tc.args, "-config", cfg), env(tc.api), &out); c != tc.code {
+			t.Fatalf("%s: exit %d, want %d", tc.name, c, tc.code)
+		}
+		if !tc.line {
+			if out.Len() != 0 {
+				t.Fatalf("%s: stdout %q, want empty", tc.name, out.String())
+			}
+			continue
+		}
+		lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+		var m map[string]any
+		if len(lines) != 1 || json.Unmarshal([]byte(lines[0]), &m) != nil || m["probe"] != "a" {
+			t.Fatalf("%s: stdout %q", tc.name, out.String())
+		}
+	}
+	if c := run([]string{"-bogus"}, env(""), io.Discard); c != 2 {
+		t.Fatalf("bad flag: %d", c)
 	}
 }

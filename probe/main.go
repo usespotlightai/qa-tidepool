@@ -6,6 +6,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -20,13 +21,14 @@ import (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Getenv))
+	os.Exit(run(os.Args[1:], os.Getenv, os.Stdout))
 }
 
-func run(args []string, getenv func(string) string) int {
+func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
 	cfgPath := fs.String("config", getenv("PROBE_CONFIG"), "path to JSON config (default $PROBE_CONFIG)")
 	once := fs.Bool("once", false, "run a single cycle and exit non-zero if reporting failed")
+	jsonOut := fs.Bool("json", false, "print each probe result as one JSON object per line on stdout")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -47,6 +49,9 @@ func run(args []string, getenv func(string) string) int {
 		Reporter:  &report.Reporter{Client: &http.Client{Timeout: 10 * time.Second}, APIURL: cfg.APIURL, BatchSize: cfg.BatchSize, MaxBuffer: report.DefaultMaxBuffer, Log: log},
 		NewTicker: runner.RealTicker,
 		Log:       log,
+	}
+	if *jsonOut {
+		r.Out = stdout
 	}
 	if *once {
 		if err := r.Cycle(ctx); err != nil {
