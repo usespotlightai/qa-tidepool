@@ -1,6 +1,6 @@
 import type { IncidentStatus } from './types.js';
 
-export type Person = { name: string; email: string };
+export type Person = { name: string; email: string; phone?: string | null };
 
 export type EscalationInput = {
   people: Person[];

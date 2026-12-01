@@ -2,6 +2,7 @@ import type { Db } from './db.js';
 import { minutes, nextEscalation } from './domain/escalation.js';
 import type { IncidentStatus } from './domain/types.js';
 import { addEscalation, listEscalations } from './escalations.js';
+import { dispatchSms, type SmsNotice, type SmsSender } from './sms.js';
 import { loadServiceRotation } from './service-rotations.js';
 import { addTimelineEntry } from './timeline.js';
 import { incidentEventData, recordEvent, type IncidentInput } from './webhook-events.js';
@@ -18,14 +19,19 @@ const COLUMNS = 'id, service_id, status, created_at, assignee';
 
 // Escalates at most one level per incident per call. The rule is re-evaluated inside the
 // transaction, so an acknowledge that raced in wins and a repeat call at the same `now` is a no-op.
-export function runEscalations(db: Db, now: Date): number {
+export function runEscalations(db: Db, now: Date, sms?: SmsSender): number {
   const ids = db.prepare("SELECT id FROM incidents WHERE status = 'triggered'").all() as {
     id: number;
   }[];
   let count = 0;
   for (const { id } of ids) {
     try {
-      if (db.transaction(() => escalateOne(db, id, now))()) count++;
+      const notice = db.transaction(() => escalateOne(db, id, now))();
+      if (notice) {
+        count++;
+        // After commit: a slow or failing send must neither hold the write lock nor undo the escalation.
+        if (sms) void dispatchSms(sms, notice);
+      }
     } catch (err) {
       console.error(`escalation failed for incident ${id}`, err);
     }
@@ -33,17 +39,17 @@ export function runEscalations(db: Db, now: Date): number {
   return count;
 }
 
-function escalateOne(db: Db, id: number, now: Date): boolean {
+function escalateOne(db: Db, id: number, now: Date): SmsNotice | null {
   const incident = db.prepare(`SELECT ${COLUMNS} FROM incidents WHERE id = ?`).get(id) as
     | IncidentRow
     | undefined;
-  if (!incident || incident.status !== 'triggered') return false;
+  if (!incident || incident.status !== 'triggered') return null;
   const rotation = loadServiceRotation(db, incident.service_id);
-  if (!rotation) return false;
+  if (!rotation) return null;
   const service = db
     .prepare('SELECT escalation_timeout_minutes AS m FROM services WHERE id = ?')
     .get(incident.service_id) as { m: number } | undefined;
-  if (!service) return false;
+  if (!service) return null;
   const escalations = listEscalations(db, id);
   const last = escalations[escalations.length - 1];
   const assignee = last ? last.to_name : incident.assignee;
@@ -59,7 +65,7 @@ function escalateOne(db: Db, id: number, now: Date): boolean {
     },
     now,
   );
-  if (!target) return false;
+  if (!target) return null;
   const lower = (assignee ?? '').toLowerCase();
   const from = rotation.people.find((p) => p.name.toLowerCase() === lower)?.name ?? assignee ?? '';
   addEscalation(db, id, { from_name: from, to_name: target.name, to_email: target.email }, now);
@@ -86,5 +92,10 @@ function escalateOne(db: Db, id: number, now: Date): boolean {
     },
     now,
   );
-  return true;
+  return {
+    incident_id: id,
+    to_name: target.name,
+    phone: target.phone ?? null,
+    body: `Tidepool: incident #${id} ${updated.title} (${updated.severity}) escalated to you`,
+  };
 }

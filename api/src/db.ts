@@ -121,6 +121,14 @@ function ensureServiceColumns(db: Db): void {
   }
 }
 
+// Databases created before SMS paging lack the optional phone column. Idempotent.
+function ensureRotationPhoneColumn(db: Db): void {
+  const present = (db.prepare('PRAGMA table_info(service_rotation_people)').all() as { name: string }[]).some(
+    (c) => c.name === 'phone',
+  );
+  if (!present) db.exec('ALTER TABLE service_rotation_people ADD COLUMN phone TEXT');
+}
+
 // Databases created before maintenance.started events lack started_event_at. When adding it, mark every
 // window already active or past so nothing fires retroactively. applySchema has no injected clock, so this
 // one-off migration uses new Date(). Idempotent: the backfill runs only in the branch that adds the column.
@@ -286,9 +294,11 @@ function applySchema(db: Db): void {
       position INTEGER NOT NULL,
       name TEXT NOT NULL,
       email TEXT NOT NULL,
+      phone TEXT,
       UNIQUE (service_id, position)
     )
   `);
+  ensureRotationPhoneColumn(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS budget_alerts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,9 +1,11 @@
 import type { Db } from './db.js';
+import type { SmsSender } from './sms.js';
 import { runEscalations } from './escalate.js';
 
 export type EscalationWorkerOptions = {
   intervalMs: number;
   now?: () => Date;
+  sms?: SmsSender;
   onError?: (err: unknown) => void;
 };
 
@@ -18,11 +20,11 @@ function logError(err: unknown): void {
 
 export function startEscalationWorker(
   db: Db,
-  { intervalMs, now = () => new Date(), onError = logError }: EscalationWorkerOptions,
+  { intervalMs, now = () => new Date(), onError = logError, sms }: EscalationWorkerOptions,
 ): { stop(): void } {
   const tick = (): void => {
     try {
-      const escalated = runEscalations(db, now());
+      const escalated = runEscalations(db, now(), sms);
       if (escalated > 0) console.log(JSON.stringify({ event: 'escalation_run', escalated }));
     } catch (err) {
       onError(err);
