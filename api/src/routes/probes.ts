@@ -1,8 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
 import type { Db } from '../db.js';
-import { onInvalid } from '../validation.js';
+import { validateJson } from '../validation.js';
 
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -48,8 +47,8 @@ export function latestProbeResults(db: Db): ProbeRow[] {
 export function probesRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
-  app.post('/results', zValidator('json', batchSchema, onInvalid), (c) => {
-    const { results } = c.req.valid('json');
+  app.post('/results', validateJson(batchSchema), (c) => {
+    const { results } = c.get('body');
     const ids = [...new Set(results.map((r) => r.service_id))].sort((a, b) => a - b);
     const exists = db.prepare('SELECT 1 FROM services WHERE id = ?');
     const missing = ids.find((id) => !exists.get(id));
