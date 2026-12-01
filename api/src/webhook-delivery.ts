@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { allowPrivate, assertPublicHost, type Resolver } from './webhook-url-guard.js';
 import type { Db } from './db.js';
+import type { SecretBox } from './webhook-secrets.js';
 import { eventBody, type DeliveryRow, type EventRow } from './webhook-events.js';
 
 export type DeliveryOptions = {
@@ -9,6 +10,7 @@ export type DeliveryOptions = {
   timeoutMs: number;
   maxAttempts: number;
   resolve?: Resolver;
+  secrets: SecretBox;
 };
 
 export type AttemptRow = {
@@ -111,6 +113,13 @@ async function attemptSend(
     if (!allowPrivate()) {
       await assertPublicHost(new URL(delivery.url).hostname, opts.resolve);
     }
+    let signature: string;
+    try {
+      signature = signBody(opts.secrets.decrypt(delivery.secret), body);
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'webhook.secret_decrypt_failed', id: delivery.subscription_id }));
+      throw err;
+    }
     const res = await opts.fetch(delivery.url, {
       method: 'POST',
       // Never follow redirects: a 3xx to a private address must not be fetched (SSRF defence).
@@ -123,7 +132,7 @@ async function attemptSend(
         'X-Tidepool-Event': event.type,
         'X-Tidepool-Delivery': String(delivery.id),
         'X-Tidepool-Timestamp': String(Math.floor(started.getTime() / 1000)),
-        'X-Tidepool-Signature': signBody(delivery.secret, body),
+        'X-Tidepool-Signature': signature,
       },
     });
     statusCode = res.status;

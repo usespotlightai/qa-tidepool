@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
+import { TEST_KEY, testSecrets } from './secret-key.js';
 import { openDb, type Db } from '../src/db.js';
 
 type Sub = Record<string, unknown> & { id: number };
@@ -24,7 +25,7 @@ const create = async (extra: Record<string, unknown> = {}): Promise<Sub> =>
 beforeEach(() => {
   now = new Date('2026-06-01T12:00:00.000Z');
   db = openDb(':memory:');
-  app = createApp(db, { now: () => now });
+  app = createApp(db, { now: () => now, secretKey: TEST_KEY });
   const ins = db.prepare("INSERT INTO services (name, owner_team) VALUES (?, 'ops')");
   svc = Number(ins.run('api').lastInsertRowid);
   svc2 = Number(ins.run('web').lastInsertRowid);
@@ -49,7 +50,8 @@ describe('POST /webhooks', () => {
     expect(got.secret).toBeUndefined();
     expect(got.secret_set).toBe(true);
     const stored = db.prepare('SELECT secret FROM webhook_subscriptions WHERE id = ?').get(body.id) as { secret: string };
-    expect(stored.secret).toBe(body.secret);
+    expect(testSecrets.decrypt(stored.secret)).toBe(body.secret);
+    expect(stored.secret).toMatch(/^enc:v1:/);
   });
 
   it('keeps a supplied secret', async () => {
@@ -130,7 +132,7 @@ describe('PATCH /webhooks/:id', () => {
     const body = (await (await call('PATCH', `/webhooks/${s.id}`, { secret: 'b'.repeat(20) })).json()) as Sub;
     expect(body.secret).toBe('b'.repeat(20));
     const row = db.prepare('SELECT secret FROM webhook_subscriptions WHERE id = ?').get(s.id) as { secret: string };
-    expect(row.secret).toBe('b'.repeat(20));
+    expect(testSecrets.decrypt(row.secret)).toBe('b'.repeat(20));
     expect(((await (await call('GET', `/webhooks/${s.id}`)).json()) as Sub).secret).toBeUndefined();
   });
 

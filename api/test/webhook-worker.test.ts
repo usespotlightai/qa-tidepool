@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
 import { pingEventData, recordEvent, type DeliveryRow } from '../src/webhook-events.js';
+import { testSecrets } from './secret-key.js';
 import { startWebhookWorker } from '../src/webhook-worker.js';
 
 const T0 = Date.parse('2026-06-01T12:00:00.000Z');
@@ -18,7 +19,7 @@ const record = (): number =>
   recordEvent(db, { type: 'incident.created', service_id: null, data: pingEventData(subId) }, new Date(clock))
     .deliveries[0]!.id;
 const start = (extra: Partial<Parameters<typeof startWebhookWorker>[1]> = {}) =>
-  startWebhookWorker(db, { intervalMs: 1000, now: () => new Date(clock), fetch: fetchMock, ...extra });
+  startWebhookWorker(db, { intervalMs: 1000, now: () => new Date(clock), fetch: fetchMock, secrets: testSecrets, ...extra });
 
 beforeEach(() => {
   vi.useFakeTimers();
