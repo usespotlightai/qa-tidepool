@@ -5,7 +5,7 @@ A small incident and on-call tracker for engineering teams.
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
 - **deploy/terraform/**: Terraform module for ECS Fargate behind an ALB (validate only, never applied from CI; see its README)
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo`, `status`, `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `export incidents|<id>` (`export <id> [--format json|md] [--out <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; status, timestamps, owner, escalations, postmortem and action items are not imported) and `incidents list|show|ack|resolve|note`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo`, `status`, `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; status, timestamps, owner, escalations, postmortem and action items are not imported) and `incidents list|show|ack|resolve|note`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -358,10 +358,10 @@ tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--s
 Exports one incident (`GET /incidents/:id/export`) with its timeline, postmortem and action items.
 
 ```
-tidepool export <id> [--format json|md] [--out <file>]
+tidepool export <id> [--format json|md] [--out|--output <file>]
 ```
 
-`--format` is `json` (default, pretty-printed) or `md` (Markdown as the API returned it). Without `--out` the document goes to stdout; with `--out` it is written to the file (replacing it) and nothing is printed. The file is only written after the API answers, so an error leaves it untouched. Exit codes: `0` success, `1` API error (for example 404), unreachable API or a file write failure, `2` bad `--format`, an unknown option, or an unknown subcommand (any id that is not a positive integer).
+`--format` is `json` (default, pretty-printed) or `md` (Markdown as the API returned it). Without `--out` the document goes to stdout; with `--out` (or its long name `--output`; giving both is a usage error) it is written to the file (replacing it) and nothing is printed. The file is only written after the API answers, so an error leaves it untouched. Exit codes: `0` success, `1` API error (for example 404), unreachable API or a file write failure, `2` bad `--format`, both `--out` and `--output`, an unknown option, or an unknown subcommand (any id that is not a positive integer).
 
 ### tidepool maintenance
 
