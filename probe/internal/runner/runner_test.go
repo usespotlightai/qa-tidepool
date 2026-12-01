@@ -18,6 +18,20 @@ import (
 	"github.com/usespotlightai/qa-tidepool/probe/internal/report"
 )
 
+var fixedNow = func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) }
+
+// recv waits for ch; the timeout is only a hang guard that fires on failure.
+func recv[T any](t *testing.T, ch <-chan T) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for event")
+		panic("unreachable")
+	}
+}
+
 func build(t *testing.T, apiURL string, targets ...string) (*Runner, chan time.Time) {
 	t.Helper()
 	cfg := &config.Config{APIURL: apiURL, IntervalSeconds: 30, BatchSize: 100}
@@ -28,7 +42,7 @@ func build(t *testing.T, apiURL string, targets ...string) (*Runner, chan time.T
 	ticks := make(chan time.Time)
 	return &Runner{
 		Cfg:       cfg,
-		Checker:   &check.Checker{Client: check.NewClient(), Now: time.Now},
+		Checker:   &check.Checker{Client: check.NewClient(), Now: fixedNow},
 		Reporter:  &report.Reporter{Client: http.DefaultClient, APIURL: apiURL, BatchSize: 100, Log: log},
 		NewTicker: func(time.Duration) (<-chan time.Time, func()) { return ticks, func() {} },
 		Log:       log,
@@ -37,8 +51,10 @@ func build(t *testing.T, apiURL string, targets ...string) (*Runner, chan time.T
 
 func TestRunImmediateThenTicksThenShutdown(t *testing.T) {
 	var posts atomic.Int32
+	posted := make(chan struct{}, 10)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		posts.Add(1)
+		posted <- struct{}{}
 		w.WriteHeader(201)
 	}))
 	defer api.Close()
@@ -50,17 +66,16 @@ func TestRunImmediateThenTicksThenShutdown(t *testing.T) {
 	done := make(chan struct{})
 	go func() { r.Run(ctx); close(done) }()
 
-	waitFor(t, func() bool { return posts.Load() == 1 }) // immediate cycle
-	ticks <- time.Now()
-	waitFor(t, func() bool { return posts.Load() == 2 })
-	ticks <- time.Now()
-	waitFor(t, func() bool { return posts.Load() == 3 })
+	recv(t, posted) // immediate cycle
+	ticks <- fixedNow()
+	recv(t, posted)
+	ticks <- fixedNow()
+	recv(t, posted)
 
 	cancel()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Run did not stop after cancel")
+	recv(t, done)
+	if n := posts.Load(); n != 3 {
+		t.Fatalf("posts %d, want 3", n)
 	}
 }
 
@@ -87,25 +102,21 @@ func TestCycleSuccess(t *testing.T) {
 	}
 }
 
-func waitFor(t *testing.T, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatal("condition not met")
+// fakeDoer answers fast URLs at once and holds "slow" until release is closed
+// or its context ends.
+type fakeDoer struct {
+	fastDone chan string
+	release  chan struct{}
 }
-
-// fakeDoer answers fast URLs at once and holds "slow" until its context ends.
-type fakeDoer struct{ fastDone chan string }
 
 func (d *fakeDoer) Do(req *http.Request) (*http.Response, error) {
 	if req.URL.Path == "/slow" {
-		<-req.Context().Done()
-		return nil, req.Context().Err()
+		select {
+		case <-d.release:
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(""))}, nil
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
 	}
 	d.fastDone <- req.URL.Path
 	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(""))}, nil
@@ -115,20 +126,21 @@ func TestSlowProbeDoesNotHoldUpOthers(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
 	defer api.Close()
 	r, _ := build(t, api.URL, "http://t/slow", "http://t/a", "http://t/b", "http://t/c")
-	d := &fakeDoer{fastDone: make(chan string, 3)}
-	r.Checker = &check.Checker{Client: d, Now: time.Now}
+	d := &fakeDoer{fastDone: make(chan string, 3), release: make(chan struct{})}
+	r.Checker = &check.Checker{Client: d, Now: fixedNow}
 
 	cycleDone := make(chan error, 1)
 	go func() { cycleDone <- r.Cycle(context.Background()) }()
 	for i := 0; i < 3; i++ { // all fast probes complete...
-		<-d.fastDone
+		recv(t, d.fastDone)
 	}
-	select { // ...while the cycle is still waiting on the slow one (1s timeout)
+	select { // ...while the cycle is still waiting on the slow one, which is held
 	case <-cycleDone:
-		t.Fatal("cycle ended before the slow probe timed out")
+		t.Fatal("cycle ended before the slow probe was released")
 	default:
 	}
-	if err := <-cycleDone; err != nil {
+	close(d.release)
+	if err := recv(t, cycleDone); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -143,16 +155,16 @@ func TestShutdownKeepsCollectedResults(t *testing.T) {
 	}))
 	defer api.Close()
 	r, _ := build(t, api.URL, "http://t/slow", "http://t/a", "http://t/b")
-	d := &fakeDoer{fastDone: make(chan string, 2)}
-	r.Checker = &check.Checker{Client: d, Now: time.Now}
+	d := &fakeDoer{fastDone: make(chan string, 2), release: make(chan struct{})}
+	r.Checker = &check.Checker{Client: d, Now: fixedNow}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cycleDone := make(chan error, 1)
 	go func() { cycleDone <- r.Cycle(ctx) }()
-	<-d.fastDone
-	<-d.fastDone
+	recv(t, d.fastDone)
+	recv(t, d.fastDone)
 	cancel() // slow probe is cut short; the two finished ones must survive
-	if err := <-cycleDone; !errors.Is(err, context.Canceled) {
+	if err := recv(t, cycleDone); !errors.Is(err, context.Canceled) {
 		t.Fatalf("want context.Canceled, got %v", err)
 	}
 	if got.Load() != 2 {
@@ -167,8 +179,8 @@ func TestShutdownBuffersWhenAPIDown(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
 	defer api.Close()
 	r, _ := build(t, api.URL, "http://t/a")
-	d := &fakeDoer{fastDone: make(chan string, 1)}
-	r.Checker = &check.Checker{Client: d, Now: time.Now}
+	d := &fakeDoer{fastDone: make(chan string, 1), release: make(chan struct{})}
+	r.Checker = &check.Checker{Client: d, Now: fixedNow}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { <-d.fastDone; cancel() }()
 	_ = r.Cycle(ctx)
