@@ -24,7 +24,7 @@ const patchSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field is required' });
 
-const serialize = (row: PostmortemRow) => ({ ...row, timeline: JSON.parse(row.timeline) as unknown });
+export const serializePostmortem = (row: PostmortemRow) => ({ ...row, timeline: JSON.parse(row.timeline) as unknown });
 
 export function postmortemsRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
@@ -73,7 +73,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       reject(incident.id, 'exists');
       return c.json({ error: 'postmortem already exists' }, 409);
     }
-    const body = serialize(row);
+    const body = serializePostmortem(row);
     console.log(
       `postmortem.created incident_id=${incident.id} postmortem_id=${row.id} timeline_entries=${(body.timeline as unknown[]).length}`,
     );
@@ -90,14 +90,14 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       | PostmortemRow
       | undefined;
     if (!row) return c.json({ error: `postmortem for incident ${rawId} not found` }, 404);
-    return c.json(serialize(row));
+    return c.json(serializePostmortem(row));
   });
 
   app.get('/postmortems/:id', (c) => {
     const id = parseId(c.req.param('id'));
     const row = id === undefined ? undefined : findPostmortem(id);
     if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
-    return c.json({ ...serialize(row), action_items: listActionItems(db, row.id) });
+    return c.json({ ...serializePostmortem(row), action_items: listActionItems(db, row.id) });
   });
 
   app.patch('/postmortems/:id', async (c) => {
@@ -126,7 +126,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       row.id,
     );
     if (result.changes === 0) return editRejected();
-    return c.json(serialize(findPostmortem(row.id) as PostmortemRow));
+    return c.json(serializePostmortem(findPostmortem(row.id) as PostmortemRow));
   });
 
   for (const action of Object.keys(TRANSITIONS) as TransitionAction[]) {
@@ -158,7 +158,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
               .run(to, at, row.id, from);
       if (info.changes === 0) return illegal();
       console.log(`postmortem.transition postmortem_id=${row.id} from=${from} to=${to}`);
-      return c.json(serialize(findPostmortem(row.id) as PostmortemRow));
+      return c.json(serializePostmortem(findPostmortem(row.id) as PostmortemRow));
     });
   }
 
