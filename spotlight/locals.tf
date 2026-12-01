@@ -5,7 +5,7 @@ locals {
   setup_command = "npm ci --ignore-scripts || npm install --ignore-scripts"
 
   # Tidepool's own runner image: the stock runner plus pip/venv, pytest, ruff, uv
-  # and Go 1.23, which ingest/ (Python) and probe/ (Go) need. The stock image has
+  # and Go 1.27.4, which ingest/ (Python) and probe/ (Go) need. The stock image has
   # Node and a bare python3 only. Built from qa-report/tidepool-runner/Dockerfile.
   runner_image = "tidepool-runner:dev"
 
