@@ -1,0 +1,2296 @@
+# Hand-maintained. api/test/openapi.test.ts fails when a route and this file disagree.
+openapi: 3.1.0
+info:
+  title: Tidepool API
+  version: 0.1.0
+  description: 'Incident management API. Every route is rate limited (429 + `Retry-After`) except `/health` and `/healthz`; unknown routes return 404 `{error: "not found"}` and unexpected failures 500 `{error: "internal error"}`. Every request body or query that fails validation returns 400 `{error: "invalid request", issues}`. Response schemas are indicative; the route-coverage test only enforces methods and paths.'
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Liveness check
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: &a18
+                    type: boolean
+                  status: &a1
+                    type: string
+                  version: *a1
+        "429": &a2
+          $ref: "#/components/responses/RateLimited"
+  /healthz:
+    get:
+      tags:
+        - Health
+      summary: Database health
+      description: Exempt from rate limiting.
+      operationId: getHealthz
+      responses:
+        "200":
+          description: Database answers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: *a1
+                  db: *a1
+        "429": *a2
+        "503":
+          description: 'Database down: `{status: "error", db: "down"}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: *a1
+                  db: *a1
+  /services:
+    post:
+      tags:
+        - Services
+      summary: Create a service
+      operationId: createService
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: *a1
+                owner_team: *a1
+              required:
+                - name
+                - owner_team
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+        "400": &a4
+          $ref: "#/components/responses/ValidationError"
+        "429": *a2
+    get:
+      tags:
+        - Services
+      summary: List services
+      operationId: listServices
+      responses:
+        "200":
+          description: Services ordered by id
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Service"
+        "429": *a2
+  /services/{id}:
+    get:
+      tags:
+        - Services
+      summary: Get a service
+      operationId: getService
+      parameters:
+        - &a3
+          $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: The service
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    patch:
+      tags:
+        - Services
+      summary: Update a service
+      description: At least one field is required.
+      operationId: updateService
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: *a1
+                owner_team: *a1
+                priority:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                escalation_timeout_minutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1440
+                slo_target:
+                  type: number
+                  minimum: 90
+                  maximum: 99.999
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+        "400": *a4
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    delete:
+      tags:
+        - Services
+      summary: Delete a service
+      operationId: deleteService
+      parameters:
+        - *a3
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`service has incidents`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /services/{id}/rotation:
+    put:
+      tags:
+        - Services
+      summary: Set the service on-call rotation
+      operationId: putServiceRotation
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceRotation"
+      responses:
+        "200":
+          description: Saved rotation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceRotation"
+        "400": *a4
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    get:
+      tags:
+        - Services
+      summary: Get the service rotation
+      operationId: getServiceRotation
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Rotation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceRotation"
+        "404":
+          description: Service not found, or `no rotation for service`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /services/{id}/on-call:
+    get:
+      tags:
+        - Services
+      summary: Who is on call for the service now
+      operationId: getServiceOnCall
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Current on-call
+          content:
+            application/json:
+              schema: &a6
+                type: object
+                additionalProperties: true
+        "404":
+          description: Service not found, `no rotation for service`, or `rotation has not started`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /incidents:
+    post:
+      tags:
+        - Incidents
+      summary: Open an incident
+      description: An unknown `service_id` is a 400 (`unknown service_id`, body `{error}`), not a 404. Without `assignee`, the service rotation then the team rotation is used. New SEV1/SEV2 incidents on a service in planned maintenance are stored as SEV3 unless `force_severity` is true; `severity_capped_from` then holds the requested severity.
+      operationId: createIncident
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                service_id: &a5
+                  type: integer
+                title: *a1
+                severity:
+                  $ref: "#/components/schemas/Severity"
+                assignee: *a1
+                force_severity:
+                  type: boolean
+                  default: false
+              required:
+                - service_id
+                - title
+                - severity
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Incident"
+                  - type: object
+                    properties:
+                      severity_capped_from:
+                        oneOf:
+                          - $ref: "#/components/schemas/Severity"
+                          - type: "null"
+        "400":
+          description: 'Validation failure (`{error, issues}`), or `{error: "unknown service_id"}`'
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ValidationError"
+                  - $ref: "#/components/schemas/Error"
+        "429": *a2
+    get:
+      tags:
+        - Incidents
+      summary: List incidents
+      description: Newest first. The `owner` filter is trimmed and matched case-insensitively against the owner email; unowned incidents never match.
+      operationId: listIncidents
+      parameters:
+        - name: service_id
+          in: query
+          required: false
+          schema: *a5
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/IncidentStatus"
+        - name: severity
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Severity"
+        - name: owner
+          in: query
+          required: false
+          schema: *a1
+          description: Owner email
+      responses:
+        "200":
+          description: Incidents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Incident"
+        "400": *a4
+        "429": *a2
+  /incidents/{id}:
+    get:
+      tags:
+        - Incidents
+      summary: Get an incident
+      operationId: getIncident
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: The incident
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    patch:
+      tags:
+        - Incidents
+      summary: Update an incident
+      description: Unknown keys (status, timestamps, id) are rejected with 400. At least one field is required. Severity is never capped here.
+      operationId: updateIncident
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: *a1
+                severity:
+                  $ref: "#/components/schemas/Severity"
+                assignee: &a19
+                  type:
+                    - string
+                    - "null"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "400": *a4
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /incidents/{id}/owner:
+    patch:
+      tags:
+        - Incidents
+      summary: Set or clear the owner
+      description: Body is `{name, email}` or `null` to clear.
+      operationId: setIncidentOwner
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  properties:
+                    name: *a1
+                    email:
+                      type: string
+                      format: email
+                  required:
+                    - name
+                    - email
+                - type: "null"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "400": *a4
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /incidents/{id}/acknowledge:
+    post:
+      tags:
+        - Incidents
+      summary: Acknowledge an incident
+      description: Records an `incident.acknowledged` webhook event.
+      operationId: acknowledgeIncident
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Acknowledged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Already acknowledged (`incident already acknowledged`) or not a legal move
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /incidents/{id}/resolve:
+    post:
+      tags:
+        - Incidents
+      summary: Resolve an incident
+      description: A non-SEV4 incident must be acknowledged first. Records an `incident.resolved` webhook event.
+      operationId: resolveIncident
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Resolved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Not acknowledged yet (non-SEV4) or already resolved (`incident already resolved`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /incidents/{id}/timeline:
+    post:
+      tags:
+        - Incidents
+      summary: Add a timeline note
+      operationId: addTimelineNote
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body: *a1
+                author: *a1
+              required:
+                - body
+      responses:
+        "201":
+          description: Created entry
+          content:
+            application/json:
+              schema: *a6
+        "400": *a4
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    get:
+      tags:
+        - Incidents
+      summary: List timeline entries
+      operationId: listTimeline
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: *a6
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /incidents/{id}/public-updates:
+    post:
+      tags:
+        - Incidents
+      summary: Post a public status update
+      operationId: addPublicUpdate
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - investigating
+                    - identified
+                    - monitoring
+                    - resolved
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 280
+              required:
+                - status
+                - message
+      responses:
+        "201":
+          description: Created update
+          content:
+            application/json:
+              schema: *a6
+        "400": *a4
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    get:
+      tags:
+        - Incidents
+      summary: List public updates
+      operationId: listPublicUpdates
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Updates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: *a6
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /incidents/{id}/escalations:
+    get:
+      tags:
+        - Incidents
+      summary: List escalations
+      operationId: listEscalations
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Escalations
+          content:
+            application/json:
+              schema:
+                type: array
+                items: *a6
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /incidents/{id}/postmortem:
+    post:
+      tags:
+        - Postmortems
+      summary: Draft a postmortem for a resolved SEV1/SEV2 incident
+      operationId: createPostmortem
+      parameters:
+        - *a3
+      responses:
+        "201":
+          description: Created, with a drafted timeline
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Postmortem"
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Incident not resolved, severity not SEV1/SEV2, or `postmortem already exists`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    get:
+      tags:
+        - Postmortems
+      summary: Get an incident's postmortem
+      operationId: getIncidentPostmortem
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: The postmortem
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Postmortem"
+        "404":
+          description: Incident or its postmortem not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /postmortems/{id}:
+    get:
+      tags:
+        - Postmortems
+      summary: Get a postmortem with its action items
+      operationId: getPostmortem
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: The postmortem
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Postmortem"
+                  - type: object
+                    properties:
+                      action_items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ActionItem"
+        "404":
+          description: Postmortem not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    patch:
+      tags:
+        - Postmortems
+      summary: Edit a postmortem
+      description: Unknown keys are rejected. A published postmortem cannot be edited (409 `postmortem is published`).
+      operationId: updatePostmortem
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                summary: *a1
+                impact: *a1
+                root_cause: *a1
+                timeline:
+                  type: array
+                  items: *a6
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Postmortem"
+        "400": *a4
+        "404":
+          description: Postmortem not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`postmortem is published`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /postmortems/{id}/submit:
+    post:
+      tags:
+        - Postmortems
+      summary: "Postmortem transition: draft to in_review"
+      operationId: submitPostmortem
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Transitioned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Postmortem"
+        "400": &a7
+          description: "Validation failure, or missing required fields on submit/publish: `{error, missing}`"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ValidationError"
+                  - type: object
+                    properties:
+                      error: *a1
+                      missing:
+                        type: array
+                        items: *a1
+                    required:
+                      - error
+                      - missing
+        "404":
+          description: Postmortem not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`cannot submit a postmortem that is <state>`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /postmortems/{id}/return:
+    post:
+      tags:
+        - Postmortems
+      summary: "Postmortem transition: in_review back to draft"
+      operationId: returnPostmortem
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Transitioned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Postmortem"
+        "404":
+          description: Postmortem not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`cannot return a postmortem that is <state>`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /postmortems/{id}/publish:
+    post:
+      tags:
+        - Postmortems
+      summary: "Postmortem transition: in_review to published"
+      operationId: publishPostmortem
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Transitioned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Postmortem"
+        "400": *a7
+        "404":
+          description: Postmortem not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`cannot publish a postmortem that is <state>`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /action-items:
+    get:
+      tags:
+        - Action items
+      summary: List action items across postmortems
+      operationId: listActionItems
+      parameters:
+        - name: overdue
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - open
+              - done
+        - name: owner
+          in: query
+          required: false
+          schema: *a1
+        - name: service_id
+          in: query
+          required: false
+          schema: *a5
+      responses:
+        "200":
+          description: Action items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActionItem"
+        "400": *a4
+        "429": *a2
+  /postmortems/{id}/action-items:
+    post:
+      tags:
+        - Action items
+      summary: Add an action item
+      operationId: createActionItem
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: &a8
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                owner_email: &a9
+                  type: string
+                  format: email
+                due_date: &a10
+                  type: string
+                  format: date
+              required:
+                - title
+                - owner_email
+                - due_date
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionItem"
+        "400": *a4
+        "404":
+          description: Postmortem not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    get:
+      tags:
+        - Action items
+      summary: List a postmortem's action items
+      operationId: listPostmortemActionItems
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Action items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActionItem"
+        "404":
+          description: Postmortem not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /action-items/{id}:
+    patch:
+      tags:
+        - Action items
+      summary: Update an action item
+      operationId: updateActionItem
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: *a8
+                owner_email: *a9
+                due_date: *a10
+                status:
+                  type: string
+                  enum:
+                    - open
+                    - done
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionItem"
+        "400": *a4
+        "404":
+          description: Action item not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    delete:
+      tags:
+        - Action items
+      summary: Delete an action item
+      operationId: deleteActionItem
+      parameters:
+        - *a3
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Action item not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /slo:
+    get:
+      tags:
+        - SLO
+      summary: SLO report for every service
+      operationId: listSlo
+      responses:
+        "200":
+          description: Reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SloReport"
+        "429": *a2
+  /services/{id}/slo:
+    get:
+      tags:
+        - SLO
+      summary: SLO report for a service
+      operationId: getServiceSlo
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SloReport"
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /services/{id}/alerts:
+    get:
+      tags:
+        - SLO
+      summary: Budget burn alerts for a service
+      operationId: listServiceAlerts
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: *a6
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /services/{id}/maintenance:
+    post:
+      tags:
+        - Maintenance
+      summary: Schedule a maintenance window
+      description: 400 when `ends_at` is not after `starts_at`, the window exceeds 30 days, or `starts_at` is more than 60 s in the past. 409 when it overlaps another non-canceled window of the service.
+      operationId: createMaintenance
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: &a13
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                description:
+                  type: string
+                  maxLength: 2000
+                starts_at: &a11
+                  type: string
+                  format: date-time
+                ends_at: *a11
+              required:
+                - title
+                - starts_at
+                - ends_at
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceWindow"
+        "400": *a4
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`maintenance window overlaps window <id>`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    get:
+      tags:
+        - Maintenance
+      summary: List a service's maintenance windows
+      operationId: listServiceMaintenance
+      parameters:
+        - *a3
+        - name: state
+          in: query
+          required: false
+          schema: &a12
+            type: string
+            enum:
+              - scheduled
+              - active
+              - completed
+              - canceled
+      responses:
+        "200":
+          description: Windows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MaintenanceWindow"
+        "400": *a4
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /maintenance:
+    get:
+      tags:
+        - Maintenance
+      summary: List maintenance windows
+      operationId: listMaintenance
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema: *a12
+        - name: service_id
+          in: query
+          required: false
+          schema: *a5
+      responses:
+        "200":
+          description: Windows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MaintenanceWindow"
+        "400": *a4
+        "429": *a2
+  /maintenance/{id}:
+    get:
+      tags:
+        - Maintenance
+      summary: Get a maintenance window
+      operationId: getMaintenance
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: The window
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceWindow"
+        "404":
+          description: Maintenance window not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    patch:
+      tags:
+        - Maintenance
+      summary: Edit a maintenance window
+      description: Completed or canceled windows (409), and `starts_at` on an active window (409), cannot be changed. Overlap is 409.
+      operationId: updateMaintenance
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: *a13
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceWindow"
+        "400": *a4
+        "404":
+          description: Maintenance window not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Not editable or overlapping
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /maintenance/{id}/cancel:
+    post:
+      tags:
+        - Maintenance
+      summary: Cancel a maintenance window
+      operationId: cancelMaintenance
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Canceled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceWindow"
+        "404":
+          description: Maintenance window not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Already canceled or completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /public/status:
+    get:
+      tags:
+        - Public
+      summary: Public per-service status
+      operationId: getPublicStatus
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  generated_at: *a11
+                  services:
+                    type: array
+                    items: *a6
+        "429": *a2
+  /public/incidents:
+    get:
+      tags:
+        - Public
+      summary: Public incidents with their public updates
+      operationId: listPublicIncidents
+      parameters:
+        - name: service_id
+          in: query
+          required: false
+          schema: *a5
+      responses:
+        "200":
+          description: Incidents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  incidents:
+                    type: array
+                    items: *a6
+        "400": *a4
+        "429": *a2
+  /public/uptime:
+    get:
+      tags:
+        - Public
+      summary: Daily uptime for the last 90 days
+      operationId: getPublicUptime
+      responses:
+        "200":
+          description: Uptime
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  days: *a5
+                  services:
+                    type: array
+                    items: *a6
+        "429": *a2
+  /metrics:
+    get:
+      tags:
+        - Reports
+      summary: Per-service incident metrics
+      operationId: getMetrics
+      parameters:
+        - &a14
+          name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: ISO-8601 with offset
+        - &a15
+          name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: ISO-8601 with offset
+        - &a16
+          name: service_id
+          in: query
+          required: false
+          schema: *a5
+      responses:
+        "200":
+          description: Metrics
+          content:
+            application/json:
+              schema: *a6
+        "400": *a4
+        "429": *a2
+  /reports/response-times:
+    get:
+      tags:
+        - Reports
+      summary: Response-time report
+      operationId: getResponseTimes
+      parameters:
+        - *a14
+        - *a15
+        - &a17
+          name: team
+          in: query
+          required: false
+          schema: *a1
+        - *a16
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema: *a6
+        "400": *a4
+        "429": *a2
+  /reports/volume:
+    get:
+      tags:
+        - Reports
+      summary: Weekly incident volume
+      operationId: getVolume
+      parameters:
+        - *a14
+        - *a15
+        - *a17
+        - *a16
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  from: *a1
+                  to: *a1
+                  weeks:
+                    type: array
+                    items: *a6
+        "400": *a4
+        "429": *a2
+  /reports/weekly:
+    get:
+      tags:
+        - Reports
+      summary: Weekly digest
+      operationId: getWeeklyReport
+      parameters:
+        - *a14
+        - *a15
+        - *a17
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema: *a6
+        "400": *a4
+        "429": *a2
+  /reports/incidents.csv:
+    get:
+      tags:
+        - Reports
+      summary: Incidents as CSV
+      description: Range is at most 366 days. `from` and `to` are required.
+      operationId: getIncidentsCsv
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          description: ISO-8601 with offset
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          description: ISO-8601 with offset
+        - *a17
+        - *a16
+      responses:
+        "200":
+          description: 'CSV attachment (`Content-Disposition: attachment; filename="incidents-<from>_<to>.csv"`)'
+          content:
+            text/csv:
+              schema: *a1
+        "400": *a4
+        "429": *a2
+  /probes/results:
+    post:
+      tags:
+        - Probes
+      summary: Submit a batch of probe results
+      operationId: postProbeResults
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                results:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    properties:
+                      probe: *a1
+                      service_id: *a5
+                      url:
+                        type: string
+                        format: uri
+                      ok: *a18
+                      status_code:
+                        type:
+                          - integer
+                          - "null"
+                      latency_ms:
+                        type: integer
+                        minimum: 0
+                      error: *a19
+                      checked_at: *a11
+                    required:
+                      - probe
+                      - service_id
+                      - url
+                      - ok
+                      - status_code
+                      - latency_ms
+                      - error
+                      - checked_at
+              required:
+                - results
+      responses:
+        "201":
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted: *a5
+        "400": *a4
+        "404":
+          description: "`service <id> not found`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /probes:
+    get:
+      tags:
+        - Probes
+      summary: Latest result per probe
+      operationId: listProbes
+      responses:
+        "200":
+          description: Results
+          content:
+            application/json:
+              schema:
+                type: array
+                items: *a6
+        "429": *a2
+  /oncall/{team}/rotation:
+    post:
+      tags:
+        - On-call
+      summary: Set a team rotation
+      operationId: putTeamRotation
+      parameters:
+        - name: team
+          in: path
+          required: true
+          schema: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                people:
+                  type: array
+                  minItems: 1
+                  items: *a1
+                rotation_start:
+                  type: string
+                  format: date
+              required:
+                - people
+                - rotation_start
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  team: *a1
+                  people:
+                    type: array
+                    items: *a1
+                  rotation_start: *a1
+        "400": *a4
+        "429": *a2
+  /oncall:
+    get:
+      tags:
+        - On-call
+      summary: Current on-call for every team
+      operationId: listOnCall
+      responses:
+        "200":
+          description: On-call
+          content:
+            application/json:
+              schema:
+                type: array
+                items: *a6
+        "429": *a2
+  /oncall/{team}:
+    get:
+      tags:
+        - On-call
+      summary: Current on-call for a team
+      operationId: getTeamOnCall
+      parameters:
+        - name: team
+          in: path
+          required: true
+          schema: *a1
+      responses:
+        "200":
+          description: On-call
+          content:
+            application/json:
+              schema: *a6
+        "404":
+          description: "`no rotation for team` or `rotation has not started`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /webhooks:
+    post:
+      tags:
+        - Webhooks
+      summary: Create a webhook subscription
+      description: "Uses `secret` if given, otherwise generates one (64 hex chars). The secret is returned only in this response; every other response carries `secret_set: true` instead. An unknown `service_id` is a 400 with an issue on `service_id`."
+      operationId: createWebhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: &a20
+                url:
+                  type: string
+                  maxLength: 2000
+                  description: http(s) URL. Rejected with 400 and an issue when it targets localhost or a private/loopback/link-local address (SSRF guard), unless `TIDEPOOL_ALLOW_PRIVATE_WEBHOOKS=1`. The host is checked again at delivery time; redirects are never followed.
+                event_types:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: "#/components/schemas/WebhookEventType"
+                service_id:
+                  type:
+                    - integer
+                    - "null"
+                description:
+                  type: string
+                  maxLength: 200
+                paused: *a18
+                secret:
+                  type: string
+                  minLength: 16
+                  description: Signing secret.
+              required:
+                - url
+                - event_types
+      responses:
+        "201":
+          description: Created, including the one-time `secret`
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Webhook"
+                  - type: object
+                    properties:
+                      secret: *a1
+                    required:
+                      - secret
+        "400": *a4
+        "429": *a2
+    get:
+      tags:
+        - Webhooks
+      summary: List webhook subscriptions
+      operationId: listWebhooks
+      parameters:
+        - name: service_id
+          in: query
+          required: false
+          schema: *a5
+        - name: paused
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+      responses:
+        "200":
+          description: Subscriptions (no secret)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Webhook"
+        "400": *a4
+        "429": *a2
+  /webhooks/{id}:
+    get:
+      tags:
+        - Webhooks
+      summary: Get a subscription
+      operationId: getWebhook
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Subscription (no secret)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "404":
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    patch:
+      tags:
+        - Webhooks
+      summary: Update a subscription or rotate its secret
+      description: Sending `secret` rotates it (logged as `webhook.secret_rotated`) and the new secret is echoed once in the response. Without `secret`, the stored one is kept and not returned. A new `url` goes through the same SSRF check as create.
+      operationId: updateWebhook
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: *a20
+      responses:
+        "200":
+          description: Updated; includes `secret` only when it was rotated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Webhook"
+                  - type: object
+                    properties:
+                      secret: *a1
+        "400": *a4
+        "404":
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    delete:
+      tags:
+        - Webhooks
+      summary: Delete a subscription
+      operationId: deleteWebhook
+      parameters:
+        - *a3
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /webhooks/{id}/pause:
+    post:
+      tags:
+        - Webhooks
+      summary: Pause a subscription
+      description: Idempotent.
+      operationId: pauseWebhook
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Subscription
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "404":
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /webhooks/{id}/resume:
+    post:
+      tags:
+        - Webhooks
+      summary: Resume a subscription
+      description: Idempotent.
+      operationId: resumeWebhook
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Subscription
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "404":
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /webhooks/{id}/ping:
+    post:
+      tags:
+        - Webhooks
+      summary: Send a test `webhook.ping` event
+      description: One delivery, one attempt, sent inline (also when paused). The delivery target is re-checked against private addresses.
+      operationId: pingWebhook
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Delivery and its attempt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  delivery: *a6
+                  attempt: *a6
+        "404":
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+        "500":
+          description: "`ping delivery could not be sent`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /webhooks/{id}/deliveries:
+    get:
+      tags:
+        - Webhooks
+      summary: List deliveries (newest first)
+      operationId: listDeliveries
+      parameters:
+        - *a3
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - pending
+              - succeeded
+              - failed
+        - name: event_type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - incident.created
+              - incident.acknowledged
+              - incident.resolved
+              - incident.escalated
+              - budget.alert
+              - maintenance.started
+              - webhook.ping
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: before
+          in: query
+          required: false
+          schema: *a5
+          description: Return deliveries with id below this
+      responses:
+        "200":
+          description: Deliveries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Delivery"
+        "400": *a4
+        "404":
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /webhooks/{id}/deliveries/{deliveryId}:
+    get:
+      tags:
+        - Webhooks
+      summary: Get a delivery
+      operationId: getDelivery
+      parameters:
+        - *a3
+        - &a21
+          name: deliveryId
+          in: path
+          required: true
+          schema: *a5
+      responses:
+        "200":
+          description: Delivery
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+        "404":
+          description: Webhook or delivery not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /webhooks/{id}/deliveries/{deliveryId}/redeliver:
+    post:
+      tags:
+        - Webhooks
+      summary: Redeliver an event
+      description: Takes over an existing pending delivery for the same event (200) or creates a new one (201). A delivery that is mid-send is returned untouched.
+      operationId: redeliver
+      parameters:
+        - *a3
+        - *a21
+      responses:
+        "200":
+          description: Existing pending delivery taken over
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+        "201":
+          description: New delivery created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+        "404":
+          description: Webhook or delivery not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`webhook <id> is paused`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+components:
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      description: Numeric id. A non-numeric or unknown id is a 404.
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    ValidationError:
+      description: Request failed validation. Same body on every route.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ValidationError"
+    RateLimited:
+      description: Rate limit exceeded (100 requests/min per client IP; `/health` and `/healthz` are exempt). Retry after the number of seconds in `Retry-After`.
+      headers:
+        Retry-After:
+          schema: *a5
+          description: Seconds until the window resets
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: *a1
+      required:
+        - error
+    ValidationError:
+      type: object
+      properties:
+        error:
+          type: string
+          const: invalid request
+        issues:
+          type: array
+          items: *a6
+          description: zod issues
+      required:
+        - error
+        - issues
+    Severity:
+      type: string
+      enum:
+        - SEV1
+        - SEV2
+        - SEV3
+        - SEV4
+    IncidentStatus:
+      type: string
+      enum:
+        - triggered
+        - acknowledged
+        - resolved
+    Service:
+      type: object
+      properties:
+        id: *a5
+        name: *a1
+        owner_team: *a1
+        priority: *a5
+        escalation_timeout_minutes: *a5
+        slo_target: &a22
+          type: number
+    ServiceRotation:
+      type: object
+      properties:
+        people:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            properties:
+              name: *a1
+              email:
+                type: string
+                format: email
+              phone:
+                type:
+                  - string
+                  - "null"
+                pattern: ^\+[1-9]\d{6,14}$
+            required:
+              - name
+              - email
+        handover_weekday:
+          type: string
+          enum:
+            - sunday
+            - monday
+            - tuesday
+            - wednesday
+            - thursday
+            - friday
+            - saturday
+        start_date:
+          type: string
+          format: date
+      required:
+        - people
+        - handover_weekday
+    Incident:
+      type: object
+      properties:
+        id: *a5
+        service_id: *a5
+        title: *a1
+        severity:
+          $ref: "#/components/schemas/Severity"
+        status:
+          $ref: "#/components/schemas/IncidentStatus"
+        created_at: *a11
+        acknowledged_at:
+          type:
+            - string
+            - "null"
+        resolved_at:
+          type:
+            - string
+            - "null"
+        assignee: *a19
+        owner_name: *a19
+        owner_email: *a19
+    Postmortem:
+      type: object
+      properties:
+        id: *a5
+        incident_id: *a5
+        state:
+          type: string
+          enum:
+            - draft
+            - in_review
+            - published
+        summary: *a19
+        impact: *a19
+        root_cause: *a19
+        timeline:
+          type: array
+          items: *a6
+        created_at: *a11
+        updated_at: *a11
+        published_at:
+          type:
+            - string
+            - "null"
+    ActionItem:
+      type: object
+      properties:
+        id: *a5
+        postmortem_id: *a5
+        title: *a1
+        owner_email: *a1
+        due_date: *a1
+        status:
+          type: string
+          enum:
+            - open
+            - done
+        completed_at:
+          type:
+            - string
+            - "null"
+        created_at: *a11
+        updated_at: *a11
+    SloReport:
+      type: object
+      properties:
+        service_id: *a5
+        service_name: *a1
+        window_days: *a5
+        slo_target: *a22
+        availability_percent: *a22
+        error_budget:
+          type: object
+          properties:
+            total_seconds: *a22
+            used_seconds: *a22
+            remaining_seconds: *a22
+        burn_rate:
+          type: object
+          properties:
+            1h: *a22
+            6h: *a22
+        alert:
+          oneOf:
+            - type: object
+              properties:
+                id: *a5
+                triggered_at: *a1
+                burn_rate_1h: *a22
+                threshold: *a22
+            - type: "null"
+    MaintenanceWindow:
+      type: object
+      properties:
+        id: *a5
+        service_id: *a5
+        title: *a1
+        description: *a1
+        starts_at: *a11
+        ends_at: *a11
+        canceled_at:
+          type:
+            - string
+            - "null"
+        created_at: *a11
+        updated_at: *a11
+        state:
+          type: string
+          enum:
+            - scheduled
+            - active
+            - completed
+            - canceled
+    WebhookEventType:
+      type: string
+      enum:
+        - incident.created
+        - incident.acknowledged
+        - incident.resolved
+        - incident.escalated
+        - budget.alert
+        - maintenance.started
+    Webhook:
+      type: object
+      properties:
+        id: *a5
+        url: *a1
+        event_types:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebhookEventType"
+        service_id:
+          type:
+            - integer
+            - "null"
+        paused: *a18
+        description: *a1
+        secret_set:
+          type: boolean
+          const: true
+        created_at: *a11
+        updated_at: *a11
+    Delivery:
+      type: object
+      properties:
+        id: *a5
+        event_id: *a5
+        subscription_id: *a5
+        status:
+          type: string
+          enum:
+            - pending
+            - succeeded
+            - failed
+        attempt_count: *a5
+        next_attempt_at:
+          type:
+            - string
+            - "null"
+        created_at: *a11
+        updated_at: *a11
+        event:
+          type: object
+          properties:
+            id: *a5
+            type: *a1
+            created_at: *a11
+        attempts:
+          type: array
+          items:
+            type: object
+            properties:
+              id: *a5
+              attempt: *a5
+              started_at: *a11
+              duration_ms: *a5
+              status_code:
+                type:
+                  - integer
+                  - "null"
+              error: *a19
+              succeeded: *a18
