@@ -54,7 +54,7 @@ describe('tidepool export <id>', () => {
     expect((await setup().run('export', '7', '--format', 'json')).outs).toEqual([PRETTY]);
   });
 
-  it.each([[['--format', 'xml']], [['--format']], [['--format', 'MD']], [['--out', '']], [['--from', '2026-01-01']]])(
+  it.each([[['--format', 'xml']], [['--format']], [['--format', 'MD']], [['--out', '']], [['--output', '']], [['--out', 'a', '--output', 'b']], [['--from', '2026-01-01']]])(
     'usage error for %j without a request',
     async (extra) => {
       const { run, urls } = setup();
@@ -67,6 +67,14 @@ describe('tidepool export <id>', () => {
   it('writes json to --out and prints nothing', async () => {
     const { run, writes } = setup();
     const r = await run('export', '7', '--out', 'f.json');
+    expect(r.code).toBe(0);
+    expect(r.outs).toEqual([]);
+    expect(writes).toEqual([['f.json', PRETTY]]);
+  });
+
+  it('writes json to --output like --out', async () => {
+    const { run, writes } = setup();
+    const r = await run('export', '7', '--output', 'f.json');
     expect(r.code).toBe(0);
     expect(r.outs).toEqual([]);
     expect(writes).toEqual([['f.json', PRETTY]]);
