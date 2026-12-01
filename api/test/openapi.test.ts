@@ -1,0 +1,84 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { Validator } from '@seriousme/openapi-schema-validator';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { createApp } from '../src/app.js';
+import { openDb } from '../src/db.js';
+
+const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
+
+type Doc = { openapi: string; paths: Record<string, Record<string, unknown>> };
+type RouteLike = { method: string; path: string };
+
+const loadDoc = (): Doc => {
+  const raw: unknown = parse(readFileSync(fileURLToPath(new URL('../openapi.yaml', import.meta.url)), 'utf8'));
+  return raw as Doc;
+};
+
+/** `GET /services/:id` -> `get /services/{id}`; middleware (`ALL`) entries are skipped. */
+export const routeKeys = (routes: readonly RouteLike[]): string[] => {
+  const keys = new Set<string>();
+  for (const r of routes) {
+    const method = r.method.toLowerCase();
+    if (!(METHODS as readonly string[]).includes(method)) continue;
+    keys.add(`${method} ${r.path.replace(/:(\w+)(\{[^}]*\})?/g, '{$1}')}`);
+  }
+  return [...keys].sort();
+};
+
+export const documentedKeys = (doc: Doc): string[] =>
+  Object.entries(doc.paths)
+    .flatMap(([path, item]) => Object.keys(item).filter((m) => (METHODS as readonly string[]).includes(m)).map((m) => `${m} ${path}`))
+    .sort();
+
+/** `missing`: registered but undocumented. `extra`: documented but not registered. */
+export function checkCoverage(routes: readonly RouteLike[], doc: Doc): { missing: string[]; extra: string[] } {
+  const real = routeKeys(routes);
+  const documented = documentedKeys(doc);
+  return {
+    missing: real.filter((k) => !documented.includes(k)),
+    extra: documented.filter((k) => !real.includes(k)),
+  };
+}
+
+const app = createApp(openDb(':memory:'), { rateLimit: { max: 100, windowMs: 60_000 } });
+const clone = (doc: Doc): Doc => structuredClone(doc);
+
+describe('openapi.yaml', () => {
+  it('documents exactly the registered routes', () => {
+    expect(checkCoverage(app.routes, loadDoc())).toEqual({ missing: [], extra: [] });
+  });
+
+  it('is a valid OpenAPI 3.1 document', async () => {
+    const doc = loadDoc();
+    expect(doc.openapi.startsWith('3.1')).toBe(true);
+    const result = await new Validator().validate(doc as unknown as Record<string, unknown>);
+    expect(result.errors).toBeFalsy();
+    expect(result.valid).toBe(true);
+  });
+
+  it('reports a removed path as missing', () => {
+    const doc = clone(loadDoc());
+    delete doc.paths['/webhooks/{id}/ping'];
+    expect(checkCoverage(app.routes, doc)).toEqual({ missing: ['post /webhooks/{id}/ping'], extra: [] });
+  });
+
+  it('reports a removed method as missing', () => {
+    const doc = clone(loadDoc());
+    delete doc.paths['/services/{id}']?.['delete'];
+    expect(checkCoverage(app.routes, doc).missing).toEqual(['delete /services/{id}']);
+  });
+
+  it('reports a documented operation with no route as extra', () => {
+    const doc = clone(loadDoc());
+    doc.paths['/nope'] = { get: {} };
+    expect(checkCoverage(app.routes, doc)).toEqual({ missing: [], extra: ['get /nope'] });
+  });
+
+  it('normalises path parameters', () => {
+    expect(routeKeys([{ method: 'GET', path: '/a/:id/b/:deliveryId{[0-9]+}' }, { method: 'ALL', path: '/*' }])).toEqual([
+      'get /a/{id}/b/{deliveryId}',
+    ]);
+  });
+});
