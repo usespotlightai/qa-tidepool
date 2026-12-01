@@ -47,7 +47,7 @@ describe('api client', () => {
   });
 
   it('lists services and parses JSON', async () => {
-    const services = [{ id: 1, name: 'api', owner_team: 'core' }];
+    const services = [{ id: 1, name: 'api', owner_team: 'core', priority: 3 }];
     const f = stub(200, services);
     const client = createApiClient({ fetch: f });
     expect(await client.listServices()).toEqual(services);
