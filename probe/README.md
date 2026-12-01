@@ -1,7 +1,7 @@
 # probe
 
 A Go binary that polls HTTP endpoints and reports up/down results to the
-Tidepool API (`POST /probes/results`). Standard library only; Go 1.23.
+Tidepool API (`POST /probes/results`). Standard library only; Go 1.27.
 
 ## Build, test, vet
 
