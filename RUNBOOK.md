@@ -1,0 +1,84 @@
+# Tidepool on-call runbook
+
+Four components: **api** (:3000), **web** (:8081 in compose, proxies `/api/*`), **ingest** (:8080), **probe** (no port).
+Commands assume the compose stack on localhost (`docker-compose.yml`). Detail lives in [README.md](README.md), [ingest/README.md](ingest/README.md), [probe/README.md](probe/README.md), [deploy/terraform/README.md](deploy/terraform/README.md).
+
+**Escalate to:** `<team/rotation: unverified, not defined anywhere in this repo>`. Fill this in.
+
+## 1. Is it healthy?
+
+| Component | Check | Healthy output |
+| --- | --- | --- |
+| api | `curl -s localhost:3000/healthz` | `{"status":"ok","db":"ok"}`; 503 `{"status":"error","db":"down"}` if SQLite is unusable |
+| api | `curl -s localhost:3000/health` | `{"ok":true,"status":"ok","version":"..."}` (the only place the version appears; there is no `/version`) |
+| web | `curl -s localhost:8081/healthz` | `ok` |
+| ingest | `curl -s localhost:8080/healthz` | `{"status":"ok"}`; 503 if its SQLite file (`INGEST_DB_PATH`, `/data/ingest.sqlite` in the image) is unusable |
+| probe | `docker compose logs --tail=20 probe` | a `probe cycle probes=N up=N down=N buffered=0` line about every `interval_seconds` (default 30), and `report ok accepted=N` |
+
+- `/health` and `/healthz` on the api are exempt from the rate limit. api, web and ingest have a Docker `HEALTHCHECK`; `docker compose ps` shows `healthy`.
+- **probe** has no listener, no healthcheck and no shell (distroless). Dead probe = no new `probe cycle` lines, or no fresh results on the api: `curl -s localhost:3000/probes` returns the latest result per (probe, service_id) with `checked_at` and `received_at`. Treat no results for more than 3 intervals as dead. There is no `GET /probes/results` (only `POST`).
+- Probe starts with `probe started probes=N interval_seconds=N`. Exit code 2 = bad config (see mode 4).
+
+## 2. Top failure modes
+
+### 1. Ingest answers 502 / logs `api.error`
+- **Symptom:** Alertmanager/Grafana report webhook failures; incidents are not opened.
+- **Confirm:** `docker compose logs ingest | grep '"event": *"api.error"'` (fields `op`, `status`, `retryable`). Then `curl -s localhost:3000/healthz`.
+- **Do:** restore the api. 5xx, 429 and unreachable are `retryable=true`: ingest records nothing and the sender retries, so redelivery is safe. 429 means the api rate limit (100 req/min per IP, `Retry-After` header) was hit; wait it out and find the noisy client. `retryable=false` (other 4xx, e.g. bad `INGEST_DEFAULT_SERVICE_ID`) is not retried: the alert is ignored with a 200, so fix the config.
+- **Escalate:** api down or DB 503 after one restart.
+
+### 2. Alerts ignored (`alert.ignored`)
+- **Symptom:** alert fires, no incident. Webhook returns 200 with `"ignored": n`.
+- **Confirm:** `docker compose logs ingest | grep alert.ignored` and read `reason`.
+- **Do:** `no_service`: add label `tidepool_service_id` (positive int) or `service` (matches a service name, case-insensitive) to the alert, or set `INGEST_DEFAULT_SERVICE_ID` and restart ingest. `no_fingerprint`: the alert has no fingerprint and no labels, so add labels. A missing or empty fingerprint is not itself an error: ingest derives `derived:<sha256>` from source plus labels and logs an `alert.fingerprint_derived` warning, so the resolve maps to the same incident. A repeated firing for an open fingerprint is ignored on purpose (`processed=0`).
+- **Escalate:** the alert owner, if labels are wrong at the source.
+
+### 3. Probe cannot report; buffer grows
+- **Symptom:** `report failed retry=true buffered=N` repeating, then `buffer overflow dropped=N`.
+- **Confirm:** `docker compose logs probe | grep -E 'report (failed|rejected)|buffer overflow'`; check the api (`/healthz`).
+- **Do:** fix the api. The probe buffers in memory up to 1000 results, drops the oldest beyond that, retries each tick, and loses the buffer on restart (so do not restart it needlessly). `report rejected dropped=N status=4xx` is not retried: 404 means the `service_id` does not exist (`curl -s localhost:3000/services`), 400 a bad payload. Fix `service_id` in the probe config.
+- **Escalate:** api owner if the api is down.
+
+### 4. A probed endpoint is down or timing out, or the probe won't start
+- **Symptom:** `probe cycle ... down=N`; `GET /probes` shows `ok:false` with an `error`. Or the probe container restarts.
+- **Confirm:** `curl -s localhost:3000/probes`; `docker compose logs probe`. A config error prints `probe: invalid config:` plus one `- ...` line per problem, and exits 2. Since #142 `timeout_seconds` must be <= `interval_seconds`, e.g. `timeout_seconds (60) must be <= interval_seconds (30)`.
+- **Do:** fix `deploy/compose/probe.json` (compose) or the config mounted at `/etc/probe/config.json`, then `docker compose up -d probe`. If the target really is down, escalate to its owner.
+
+### 5. Incident stuck, or 409 on ack/resolve
+- **Symptom:** resolve returns 409.
+- **Do:** resolving a non-SEV4 incident requires acknowledge first (`tidepool incidents ack <id>`, then `resolve`). Both transitions also return 409 when already done (`incident already acknowledged` / `incident already resolved`): that is not an error. Ingest handles both itself.
+- **Also, webhook deliveries failing:** `GET /webhooks/:id/deliveries` (add `?status=failed`) shows attempts and errors. After `WEBHOOK_MAX_ATTEMPTS` (6) a delivery is `failed`; `POST /webhooks/:id/deliveries/:deliveryId/redeliver` retries it (409 if the subscription is paused, resume it first). `POST /webhooks/:id/ping` sends a test. Private/internal target URLs are rejected by the SSRF guard unless `TIDEPOOL_ALLOW_PRIVATE_WEBHOOKS=1`. Secrets are encrypted with `TIDEPOOL_SECRET_KEY`; if the api logs `webhook.secret_key_missing` it will not start, and `webhook.secret_decrypt_failed` means the key does not match the stored data.
+
+## 3. Logs
+
+| Service | Format | Compose |
+| --- | --- | --- |
+| ingest | one JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`, `incident.resolved`, `alert.ignored`, `api.error`, `http.request`, `shutdown` (also `alert.fingerprint_derived`, `startup.failed`) | `docker compose logs -f --tail=200 ingest` |
+| probe | slog text on stderr: `probe started`, `probe cycle`, `report ok`, `report failed`, `report rejected`, `buffer overflow`, `probe stopped` | `docker compose logs -f --tail=200 probe` |
+| api | console output; JSON events `webhook_delivery`, `webhook_delivery_failed`, `webhook_worker_error`, `budget_alert_*`, `maintenance_*`, `webhook.secrets_migrated`, `webhook.secret_key_missing`; plain lines like `probe results rejected` | `docker compose logs -f --tail=200 api` |
+| web | nginx | `docker compose logs -f --tail=200 web` |
+
+ECS (`deploy/terraform/logs.tf`): CloudWatch log groups `/ecs/<name>/api`, `/ecs/<name>/web`, `/ecs/<name>/ingest`, `/ecs/<name>/probe`, kept `log_retention_days`. Tail with `aws logs tail /ecs/<name>/ingest --follow` (unverified: not run, not in the repo).
+
+## 4. Restart and rollback
+
+Compose:
+- Restart: `docker compose restart <api|web|ingest|probe>`.
+- Rebuild and redeploy: `docker compose up -d --build --wait <service>`. Probe has no healthcheck, so `--wait` only means "running".
+- Data lives in the `api-data` and `ingest-data` volumes. **Never run `docker compose down -v`**: it deletes both SQLite files (incidents, and the ingest fingerprint map).
+- Rollback: `git checkout <previous-tag-or-sha>`, then the rebuild command above. No automated rollback exists in the repo.
+- Restarting ingest or the api is safe for senders: they retry on 502. Restarting the probe loses its unsent buffer.
+
+ECS (`deploy/terraform/README.md`):
+- Force a restart: `aws ecs update-service --cluster <c> --service <s> --force-new-deployment` (unverified: not run).
+- Rollback: set the previous `image_api|web|ingest|probe` URI in the module inputs and apply from a person's terminal. Never run `terraform apply` from CI.
+- api and ingest run `desired_count = 1` with min healthy 0, so every deploy is a short outage. **Never raise the count**: SQLite is single-writer.
+- Probe config on ECS arrives as `PROBE_CONFIG_JSON`; the distroless probe image has no shell to write it to `/etc/probe/config.json` (unverified, likely a gap). If the probe won't start on ECS, check this first.
+
+## 5. Known gaps
+
+- No API authentication; the web proxy exposes `/api/*` through the ALB. Keep it on a private network.
+- Ingest and the api workers (webhooks, escalation, budget, maintenance) are single-instance. The api rate limit counters are in memory.
+- If ingest crashes after the api created an incident but before its local row is written, the redelivery opens a duplicate incident.
+- No operational metrics or alerts: the api `/metrics` route is incident statistics, not process metrics. Nothing alerts on `api.error`, `buffer overflow` or a silent probe. Terraform adds no alarms (suggested: ALB `UnHealthyHostCount`, ECS `RunningTaskCount`).
+- Probe buffer is lost on restart. Alertmanager and Grafana fingerprints share one table.
