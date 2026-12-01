@@ -128,9 +128,10 @@ def test_mixed_batch_records_good_alert(ingest, fake, store):
     assert store.get("a") is not None and store.get("b") is None
 
 
-def test_unknown_status_and_missing_fingerprint_ignored(ingest, fake):
+def test_unknown_status_and_no_fingerprint_no_labels_ignored(ingest, fake):
     no_fp = alert()
     del no_fp["fingerprint"]
+    no_fp["labels"] = {}
     out = post(ingest, AM, payload(alert(status="weird"), no_fp))
     assert out == (200, {"processed": 0, "ignored": 2})
 

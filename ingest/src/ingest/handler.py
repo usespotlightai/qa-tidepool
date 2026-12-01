@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import threading
 from typing import Any
@@ -56,6 +58,21 @@ def process_payload(
     return processed, ignored, failures
 
 
+def _fingerprint(source: str, alert: dict[str, Any], labels: dict[str, Any]) -> str | None:
+    """The alert's own fingerprint, else a stable one derived from source + labels."""
+    fp = alert.get("fingerprint")
+    fp = fp.strip() if isinstance(fp, str) else ""
+    if fp:
+        return fp
+    if not labels:
+        return None
+    canonical = json.dumps(labels, sort_keys=True, separators=(",", ":"), default=str)
+    digest = hashlib.sha256(f"{source}\n{canonical}".encode()).hexdigest()
+    fp = f"derived:{digest}"
+    log("alert.fingerprint_derived", logging.WARNING, fingerprint=fp, source=source)
+    return fp
+
+
 def _ignore(reason: str, **fields: object) -> bool:
     log("alert.ignored", reason=reason, **fields)
     return False
@@ -68,12 +85,11 @@ def _one(
     client: TidepoolClient,
     default_service_id: int | None,
 ) -> bool:
-    fp = alert.get("fingerprint")
-    fp = fp.strip() if isinstance(fp, str) else ""
-    if not fp:
+    labels = _dict(alert.get("labels"))
+    fp = _fingerprint(source, alert, labels)
+    if fp is None:
         return _ignore("no_fingerprint")
     status = alert.get("status")
-    labels = _dict(alert.get("labels"))
     annotations = _dict(alert.get("annotations"))
     row = store.get(fp)
 

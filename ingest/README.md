@@ -43,7 +43,11 @@ Tests run a fake Tidepool API in-process and never use a real network.
   triggered non-SEV4 incident). 409 "already acknowledged" / "already resolved" are tolerated. A
   resolved alert for an unknown fingerprint is ignored. A later firing of the same fingerprint opens a
   new incident.
-- Alerts without a `fingerprint`, or with a status other than `firing`/`resolved`, are ignored.
+- An alert whose `fingerprint` is missing, empty or not a string gets a derived one,
+  `derived:<sha256 of source + sorted-key JSON of labels>` (annotations and timestamps are not used, so
+  redeliveries and the later `resolved` map to the same incident), and an `alert.fingerprint_derived`
+  warning is logged. An alert with neither fingerprint nor labels is ignored (`no_fingerprint`), as is
+  any alert with a status other than `firing`/`resolved`.
 
 ### Mapping (assumed defaults)
 
