@@ -71,11 +71,19 @@ describe("GET /metrics", () => {
     });
   });
   it("from after to", async () => {
-    // DIVERGES: {error} only, no issues.
     const res = await send(app, "GET", "/metrics?from=2026-02-01T00:00:00Z&to=2026-01-01T00:00:00Z");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "from must not be after to"
+      "error": "invalid request",
+      "issues": [
+        {
+          "code": "custom",
+          "path": [
+            "from"
+          ],
+          "message": "from must not be after to"
+        }
+      ]
     });
   });
   it("service_id abc", async () => {
@@ -208,11 +216,19 @@ describe("GET /reports/volume", () => {
     });
   });
   it("from after to", async () => {
-    // DIVERGES: {error} only, no issues.
     const res = await send(app, "GET", "/reports/volume?from=2026-02-01T00:00:00Z&to=2026-01-01T00:00:00Z");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "from must not be after to"
+      "error": "invalid request",
+      "issues": [
+        {
+          "code": "custom",
+          "path": [
+            "from"
+          ],
+          "message": "from must not be after to"
+        }
+      ]
     });
   });
   it("service_id abc", async () => {
@@ -411,11 +427,19 @@ describe("GET /reports/response-times", () => {
     });
   });
   it("from after to", async () => {
-    // DIVERGES: {error} only, no issues.
     const res = await send(app, "GET", "/reports/response-times?from=2026-02-01T00:00:00Z&to=2026-01-01T00:00:00Z");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "from must not be after to"
+      "error": "invalid request",
+      "issues": [
+        {
+          "code": "custom",
+          "path": [
+            "from"
+          ],
+          "message": "from must not be after to"
+        }
+      ]
     });
   });
   it("service_id abc", async () => {
@@ -539,11 +563,10 @@ describe("GET /reports/response-times", () => {
 
 describe("GET /reports/incidents.csv", () => {
   it("no params", async () => {
-    // DIVERGES: error is '<field>: <message>' next to issues, not 'invalid request'.
     const res = await send(app, "GET", "/reports/incidents.csv");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "from is required",
+      "error": "invalid request",
       "issues": [
         {
           "expected": "string",
@@ -565,11 +588,10 @@ describe("GET /reports/incidents.csv", () => {
     });
   });
   it("missing to", async () => {
-    // DIVERGES: error is '<field>: <message>' next to issues, not 'invalid request'.
     const res = await send(app, "GET", "/reports/incidents.csv?from=2026-01-01T00:00Z");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "to is required",
+      "error": "invalid request",
       "issues": [
         {
           "expected": "string",
@@ -583,11 +605,10 @@ describe("GET /reports/incidents.csv", () => {
     });
   });
   it("missing from", async () => {
-    // DIVERGES: error is '<field>: <message>' next to issues, not 'invalid request'.
     const res = await send(app, "GET", "/reports/incidents.csv?to=2026-01-01T00:00Z");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "from is required",
+      "error": "invalid request",
       "issues": [
         {
           "expected": "string",
@@ -601,11 +622,10 @@ describe("GET /reports/incidents.csv", () => {
     });
   });
   it("from not a timestamp", async () => {
-    // DIVERGES: error is '<field>: <message>' next to issues, not 'invalid request'.
     const res = await send(app, "GET", "/reports/incidents.csv?from=yesterday&to=2026-01-01T00:00Z");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "from must be an ISO-8601 timestamp with an offset",
+      "error": "invalid request",
       "issues": [
         {
           "code": "custom",
@@ -618,11 +638,10 @@ describe("GET /reports/incidents.csv", () => {
     });
   });
   it("from without offset", async () => {
-    // DIVERGES: error is '<field>: <message>' next to issues, not 'invalid request'.
     const res = await send(app, "GET", "/reports/incidents.csv?from=2026-01-01T00:00:00&to=2026-01-02T00:00:00Z");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "from must be an ISO-8601 timestamp with an offset",
+      "error": "invalid request",
       "issues": [
         {
           "code": "custom",
@@ -635,11 +654,10 @@ describe("GET /reports/incidents.csv", () => {
     });
   });
   it("to without offset", async () => {
-    // DIVERGES: error is '<field>: <message>' next to issues, not 'invalid request'.
     const res = await send(app, "GET", "/reports/incidents.csv?from=2026-01-01T00:00:00Z&to=2026-01-02");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "to must be an ISO-8601 timestamp with an offset",
+      "error": "invalid request",
       "issues": [
         {
           "code": "custom",
@@ -652,27 +670,42 @@ describe("GET /reports/incidents.csv", () => {
     });
   });
   it("from after to", async () => {
-    // DIVERGES: {error} only, no issues.
     const res = await send(app, "GET", "/reports/incidents.csv?from=2026-02-01T00:00:00Z&to=2026-01-01T00:00:00Z");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "from must not be after to"
+      "error": "invalid request",
+      "issues": [
+        {
+          "code": "custom",
+          "path": [
+            "from"
+          ],
+          "message": "from must not be after to"
+        }
+      ]
     });
   });
   it("range over 366 days", async () => {
-    // DIVERGES: {error} only, no issues.
     const res = await send(app, "GET", "/reports/incidents.csv?from=2024-01-01T00:00:00Z&to=2026-01-01T00:00:00Z");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "range between from and to must not exceed 366 days"
+      "error": "invalid request",
+      "issues": [
+        {
+          "code": "custom",
+          "path": [
+            "to"
+          ],
+          "message": "range between from and to must not exceed 366 days"
+        }
+      ]
     });
   });
   it("blank team", async () => {
-    // DIVERGES: error is '<field>: <message>' next to issues, not 'invalid request'.
     const res = await send(app, "GET", "/reports/incidents.csv?from=2026-01-01T00:00Z&to=2026-01-02T00:00Z&team=");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "team: Too small: expected string to have >=1 characters",
+      "error": "invalid request",
       "issues": [
         {
           "origin": "string",
@@ -688,11 +721,10 @@ describe("GET /reports/incidents.csv", () => {
     });
   });
   it("service_id abc", async () => {
-    // DIVERGES: error is '<field>: <message>' next to issues, not 'invalid request'.
     const res = await send(app, "GET", "/reports/incidents.csv?from=2026-01-01T00:00Z&to=2026-01-02T00:00Z&service_id=abc");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "service_id: Invalid input: expected number, received NaN",
+      "error": "invalid request",
       "issues": [
         {
           "expected": "number",
@@ -707,11 +739,10 @@ describe("GET /reports/incidents.csv", () => {
     });
   });
   it("service_id 0", async () => {
-    // DIVERGES: error is '<field>: <message>' next to issues, not 'invalid request'.
     const res = await send(app, "GET", "/reports/incidents.csv?from=2026-01-01T00:00Z&to=2026-01-02T00:00Z&service_id=0");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "service_id: Too small: expected number to be >0",
+      "error": "invalid request",
       "issues": [
         {
           "origin": "number",

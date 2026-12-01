@@ -1,12 +1,10 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { zValidator } from '@hono/zod-validator';
 import type { Db } from '../db.js';
 import { EVENT_TYPES } from '../webhook-subscriptions.js';
+import { parseId, validateQuery } from '../validation.js';
 import { isLeased, type AttemptRow } from '../webhook-delivery.js';
 import type { DeliveryRow, EventRow } from '../webhook-events.js';
-
-const idSchema = z.coerce.number().int().positive();
 
 const listQuery = z.object({
   status: z.enum(['pending', 'succeeded', 'failed']).optional(),
@@ -14,15 +12,6 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.coerce.number().int().positive().optional(),
 });
-
-type Hook = Parameters<typeof zValidator>[2];
-
-const onInvalid: Hook = (result, c) => {
-  if (!result.success) {
-    return c.json({ error: 'invalid request', issues: result.error.issues }, 400);
-  }
-  return undefined;
-};
 
 type ListRow = DeliveryRow & { event_type: EventRow['type']; event_created_at: string };
 
@@ -62,9 +51,9 @@ export function webhookDeliveriesRoutes(
   const app = new Hono();
 
   const subscription = (raw: string): { id: number; paused: number } | undefined => {
-    const p = idSchema.safeParse(raw);
-    if (!p.success) return undefined;
-    return db.prepare('SELECT id, paused FROM webhook_subscriptions WHERE id = ?').get(p.data) as
+    const id = parseId(raw);
+    if (id === undefined) return undefined;
+    return db.prepare('SELECT id, paused FROM webhook_subscriptions WHERE id = ?').get(id) as
       | { id: number; paused: number }
       | undefined;
   };
@@ -90,14 +79,14 @@ export function webhookDeliveriesRoutes(
   };
 
   const findDelivery = (subId: number, rawDelivery: string): ListRow | undefined => {
-    const p = idSchema.safeParse(rawDelivery);
-    if (!p.success) return undefined;
+    const id = parseId(rawDelivery);
+    if (id === undefined) return undefined;
     return db
       .prepare(`SELECT ${DELIVERY_COLUMNS} ${FROM} WHERE d.id = ? AND d.subscription_id = ?`)
-      .get(p.data, subId) as ListRow | undefined;
+      .get(id, subId) as ListRow | undefined;
   };
 
-  app.get('/:id/deliveries', zValidator('query', listQuery, onInvalid), (c) => {
+  app.get('/:id/deliveries', validateQuery(listQuery), (c) => {
     const sub = subscription(c.req.param('id'));
     if (!sub) return c.json(webhookNotFound(c.req.param('id')), 404);
     const q = c.req.valid('query');

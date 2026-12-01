@@ -21,10 +21,10 @@ export function parseRange(
   q: { from?: string | undefined; to?: string | undefined },
   now: Date,
   defaultDays: number,
-): Range | { error: string } {
+): Range | { issues: object[] } {
   const toMs = q.to === undefined ? now.getTime() : Date.parse(q.to);
   const fromMs = q.from === undefined ? toMs - defaultDays * DAY_MS : Date.parse(q.from);
-  if (fromMs > toMs) return { error: 'from must not be after to' };
+  if (fromMs > toMs) return { issues: [{ code: 'custom', path: ['from'], message: 'from must not be after to' }] };
   return { fromMs, toMs, from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() };
 }
 

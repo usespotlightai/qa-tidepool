@@ -116,6 +116,8 @@ describe('GET /reports/incidents.csv', () => {
   ])('400 for %s', async (_n, qs, field) => {
     const res = await get(qs);
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: string }).error).toContain(field);
+    const body = (await res.json()) as { error: string; issues: { path: string[]; message: string }[] };
+    expect(body.error).toBe('invalid request');
+    expect(JSON.stringify(body.issues)).toContain(field);
   });
 });

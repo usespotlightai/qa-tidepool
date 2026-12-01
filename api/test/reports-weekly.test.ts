@@ -202,7 +202,7 @@ describe('parseRange', () => {
       from: '2026-11-01T00:00:00.000Z',
     });
     expect(parseRange({ from: '2026-11-03T00:00:00Z', to: '2026-11-02T00:00:00Z' }, NOW, 30)).toEqual({
-      error: 'from must not be after to',
+      issues: [{ code: 'custom', path: ['from'], message: 'from must not be after to' }],
     });
   });
 });
