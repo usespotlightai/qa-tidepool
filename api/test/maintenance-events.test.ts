@@ -110,6 +110,9 @@ describe('emitMaintenanceStarted', () => {
   });
 });
 
+// Reopens a file DB; under a loaded sandbox this has taken 5-15 s, past vitest's 5 s default.
+const SLOW_FS_TIMEOUT = 30_000;
+
 describe('started_event_at migration', () => {
   it('does not fire retroactively for active or past windows, fires future ones, and is idempotent', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'tidepool-')), 'test.db');
@@ -147,7 +150,7 @@ describe('started_event_at migration', () => {
     expect(
       (db.prepare('SELECT COUNT(*) AS n FROM maintenance_windows WHERE started_event_at IS NULL').get() as { n: number }).n,
     ).toBe(0);
-  });
+  }, SLOW_FS_TIMEOUT);
 
   it('re-running on an already migrated db leaves unstarted windows unmarked', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'tidepool-')), 'test.db');
