@@ -11,6 +11,7 @@ import {
 import { pingEventData, recordEvent } from '../webhook-events.js';
 import type { Resolver } from '../webhook-url-guard.js';
 import { sendDeliveryNow } from '../webhook-delivery.js';
+import type { SecretBox } from '../webhook-secrets.js';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 
 const PING_TIMEOUT_MS = 10_000;
@@ -18,7 +19,7 @@ const PING_TIMEOUT_MS = 10_000;
 const COLUMNS =
   'id, url, secret, event_types, service_id, paused, description, created_at, updated_at';
 
-export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, resolve?: Resolver): Hono {
+export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, secrets: SecretBox, resolve?: Resolver): Hono {
   const app = new Hono();
 
   const find = (id: number): SubscriptionRow | undefined =>
@@ -48,7 +49,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, r
       .prepare(
         'INSERT INTO webhook_subscriptions (url, secret, event_types, service_id, paused, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(body.url, secret, JSON.stringify(body.event_types), body.service_id, body.paused ? 1 : 0, body.description, ts, ts);
+      .run(body.url, secrets.encrypt(secret), JSON.stringify(body.event_types), body.service_id, body.paused ? 1 : 0, body.description, ts, ts);
     const row = find(Number(info.lastInsertRowid)) as SubscriptionRow;
     log('webhook.created', row);
     return c.json({ ...toApi(row), secret }, 201);
@@ -82,7 +83,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, r
     if (body.service_id !== undefined && body.service_id !== null && !serviceExists(body.service_id)) {
       return unknownService(c, body.service_id);
     }
-    const secret = body.secret ?? row.secret;
+    const secret = body.secret !== undefined ? secrets.encrypt(body.secret) : row.secret;
     db.prepare(
       'UPDATE webhook_subscriptions SET url = ?, secret = ?, event_types = ?, service_id = ?, paused = ?, description = ?, updated_at = ? WHERE id = ?',
     ).run(
@@ -97,7 +98,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, r
     );
     const updated = find(row.id) as SubscriptionRow;
     log(body.secret !== undefined ? 'webhook.secret_rotated' : 'webhook.updated', updated);
-    return c.json(body.secret !== undefined ? { ...toApi(updated), secret } : toApi(updated));
+    return c.json(body.secret !== undefined ? { ...toApi(updated), secret: body.secret } : toApi(updated));
   });
 
   app.delete('/:id', (c) => {
@@ -146,6 +147,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, r
     })();
     const result = await sendDeliveryNow(db, deliveryId, {
       now,
+      secrets,
       fetch: fetchFn,
       timeoutMs: PING_TIMEOUT_MS,
       maxAttempts: 1,

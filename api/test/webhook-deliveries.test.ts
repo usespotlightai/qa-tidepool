@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
+import { testSecrets } from './secret-key.js';
 import { startWebhookWorker } from '../src/webhook-worker.js';
 
 type Attempt = { attempt: number; succeeded: boolean } & Record<string, unknown>;
@@ -301,7 +302,7 @@ describe('POST /webhooks/:id/deliveries/:deliveryId/redeliver', () => {
       addAttempt(d, 1, false);
       const fresh = (await (await call('POST', `/webhooks/${sub}/deliveries/${d}/redeliver`)).json()) as Item;
       const fetchMock = vi.fn<typeof fetch>(async () => new Response('ok', { status: 200 }));
-      const w = startWebhookWorker(db, { intervalMs: 1000, now: () => now, fetch: fetchMock });
+      const w = startWebhookWorker(db, { intervalMs: 1000, now: () => now, fetch: fetchMock, secrets: testSecrets });
       for (let i = 0; i < 20; i++) await Promise.resolve();
       w.stop();
       expect(fetchMock).toHaveBeenCalledTimes(1);

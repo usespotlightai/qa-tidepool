@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
+import { TEST_KEY } from './secret-key.js';
 import { openDb, type Db } from '../src/db.js';
 
 type Sub = { id: number; secret: string };
@@ -31,7 +32,7 @@ beforeEach(() => {
   now = new Date('2026-06-01T12:00:00.000Z');
   db = openDb(':memory:');
   fetchMock = vi.fn<typeof fetch>(async () => new Response('ok', { status: 200 }));
-  app = createApp(db, { now: () => now, webhookFetch: fetchMock });
+  app = createApp(db, { now: () => now, webhookFetch: fetchMock, secretKey: TEST_KEY });
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
 });
 
