@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { main } from '../src/main.js';
+import type { TimelineEntry } from '../src/types.js';
+
+const NOW = Date.parse('2026-01-02T12:00:00Z');
+const tl = (id: number, created_at: string, author: string | null, body: string, kind: TimelineEntry['kind'] = 'note'): TimelineEntry => ({
+  id,
+  incident_id: 12,
+  kind,
+  body,
+  author,
+  created_at,
+});
+const iso = (ms: number) => new Date(ms).toISOString();
+
+function setup(o: { tl?: TimelineEntry[]; notFound?: boolean } = {}) {
+  const urls: string[] = [];
+  const outs: string[] = [];
+  const errs: string[] = [];
+  const fakeFetch = (async (input: string | URL | Request) => {
+    urls.push(new URL(String(input)).pathname);
+    if (o.notFound) return new Response(JSON.stringify({ error: 'not found' }), { status: 404 });
+    return new Response(JSON.stringify(o.tl ?? []));
+  }) as typeof fetch;
+  const run = (args: string[]) =>
+    main(['timeline', ...args], { TIDEPOOL_URL: 'http://api' }, {
+      fetch: fakeFetch,
+      out: (s) => outs.push(s),
+      err: (s) => errs.push(s),
+      now: () => NOW,
+    });
+  return { run, urls, out: () => outs.join(''), err: () => errs.join('') };
+}
+
+describe('timeline', () => {
+  it('prints entries in server order with optional author', async () => {
+    const t = setup({
+      tl: [
+        tl(1, '2026-01-01T00:09:00Z', 'ann', 'Rolling back'),
+        tl(2, '2026-01-01T00:00:00Z', null, 'triggered', 'status_change'),
+      ],
+    });
+    expect(await t.run(['12'])).toBe(0);
+    expect(t.urls).toEqual(['/incidents/12/timeline']);
+    expect(t.out()).toBe(
+      '2026-01-01T00:09:00.000Z  note  Rolling back (ann)\n2026-01-01T00:00:00.000Z  status_change  triggered\n',
+    );
+  });
+
+  it.each([
+    ['30m', 30 * 60_000],
+    ['2h', 2 * 3_600_000],
+    ['1d', 86_400_000],
+    ['2w', 2 * 604_800_000],
+  ])('--since %s includes an entry exactly at the cutoff only', async (d, ms) => {
+    const t = setup({
+      tl: [tl(1, iso(NOW - ms - 1), null, 'before'), tl(2, iso(NOW - ms), null, 'at'), tl(3, iso(NOW), null, 'now')],
+    });
+    expect(await t.run(['12', '--since', d])).toBe(0);
+    expect(t.out()).toBe(`${iso(NOW - ms)}  note  at\n${iso(NOW)}  note  now\n`);
+  });
+
+  it.each(['30', '0', '0h', '1.5h', '', 'h', '2x', '1H', '01h'])('rejects --since %j', async (d) => {
+    const t = setup();
+    expect(await t.run(['12', '--since', d])).toBe(2);
+    expect(t.err()).toContain('m, h, d or w');
+    expect(t.urls).toEqual([]);
+  });
+
+  it('rejects a negative --since (--since=-1h form)', async () => {
+    const t = setup();
+    expect(await t.run(['12', '--since=-1h'])).toBe(2);
+    expect(t.err()).toContain('m, h, d or w');
+    expect(t.urls).toEqual([]);
+  });
+
+  it('rejects --since without a value', async () => {
+    const t = setup();
+    expect(await t.run(['12', '--since'])).toBe(2);
+    expect(t.urls).toEqual([]);
+  });
+
+  it.each([[[]], [['abc']], [['0']], [['-1']], [['1.5']], [['1', '2']]])('rejects id args %j', async (args) => {
+    const t = setup();
+    expect(await t.run(args)).toBe(2);
+    expect(t.urls).toEqual([]);
+  });
+
+  it('exits 1 with the API message on 404', async () => {
+    const t = setup({ notFound: true });
+    expect(await t.run(['99'])).toBe(1);
+    expect(t.err()).toContain('not found');
+    expect(t.out()).toBe('');
+  });
+
+  it('indents continuation lines of multi-line bodies', async () => {
+    const t = setup({ tl: [tl(1, '2026-01-01T00:00:00Z', 'ann', 'one\r\ntwo\nthree')] });
+    expect(await t.run(['12'])).toBe(0);
+    expect(t.out()).toBe('2026-01-01T00:00:00.000Z  note  one\n    two\n    three (ann)\n');
+  });
+
+  it('prints nothing for an empty or fully filtered timeline', async () => {
+    const empty = setup();
+    expect(await empty.run(['12'])).toBe(0);
+    expect(empty.out()).toBe('');
+    const old = setup({ tl: [tl(1, '2020-01-01T00:00:00Z', null, 'old')] });
+    expect(await old.run(['12', '--since', '1h'])).toBe(0);
+    expect(old.out()).toBe('');
+  });
+});
