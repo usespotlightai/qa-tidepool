@@ -16,6 +16,8 @@ export type IO = {
   /** Clock in epoch milliseconds; injectable so output stays deterministic in tests. */
   now: () => number;
   /** Standard input, shaped like `process.stdin`; injectable so tests never touch the real one. */
+  /** Writes a file, replacing it; injectable so tests never touch the real disk. */
+  writeFile: (path: string, data: string) => Promise<void>;
   stdin: { isTTY?: boolean } & AsyncIterable<string | Uint8Array>;
 };
 

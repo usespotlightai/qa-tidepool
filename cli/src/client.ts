@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { ActionItem, Escalation, Incident, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
+import type { ActionItem, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -87,6 +87,9 @@ export interface Client {
   /** The incidents CSV exactly as the API sent it (a leading BOM is kept). */
   exportIncidentsCsv(filters: ReportFilters): Promise<string>;
   getWeeklyReport(filters?: WeeklyReportFilters): Promise<WeeklyReport>;
+  /** One incident's export: the parsed document for json, the Markdown text as sent for md. */
+  exportIncident(id: number, format: 'json'): Promise<IncidentExport>;
+  exportIncident(id: number, format: 'md'): Promise<string>;
 }
 
 export interface ClientOptions {
@@ -144,7 +147,15 @@ export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client
     return new TextDecoder('utf-8', { ignoreBOM: true }).decode(await res.arrayBuffer());
   }
 
+  function exportIncident(id: number, format: 'json'): Promise<IncidentExport>;
+  function exportIncident(id: number, format: 'md'): Promise<string>;
+  function exportIncident(id: number, format: 'json' | 'md'): Promise<IncidentExport | string> {
+    const path = `/incidents/${id}/export?format=${format}`;
+    return format === 'md' ? requestText(path) : request<IncidentExport>(path);
+  }
+
   return {
+    exportIncident,
     exportIncidentsCsv: (filters) => {
       const params = new URLSearchParams({ from: filters.from, to: filters.to });
       if (filters.team !== undefined) params.set('team', filters.team);

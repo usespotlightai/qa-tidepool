@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { writeFile as fsWriteFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { ApiError, UsageError } from './errors.js';
 import { commands as defaultCommands, type Command, type IO } from './commands.js';
@@ -61,6 +62,7 @@ export async function main(
   const doFetch = io.fetch ?? fetch;
   const now = io.now ?? Date.now;
   const stdin = io.stdin ?? process.stdin;
+  const writeFile = io.writeFile ?? ((path: string, data: string) => fsWriteFile(path, data, 'utf8'));
   const commands = io.commands ?? defaultCommands;
 
   let parsed;
@@ -105,7 +107,7 @@ export async function main(
   }
 
   try {
-    return await command.run({ baseUrl, env, args, argv, fetch: doFetch, out, err, now, stdin });
+    return await command.run({ baseUrl, env, args, argv, fetch: doFetch, out, err, now, stdin, writeFile });
   } catch (e) {
     return handleError(e, err);
   }

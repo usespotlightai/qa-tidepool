@@ -1,16 +1,50 @@
 import { parseArgs } from 'node:util';
 import { createClient } from '../client.js';
-import type { Command } from '../commands.js';
+import type { Command, Context } from '../commands.js';
 import { parseWhen } from '../dates.js';
 import { UsageError } from '../errors.js';
 
 const USAGE_LINE =
   'tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>]';
-const USAGE = ['Usage: tidepool export <subcommand> [options]', '', USAGE_LINE, ''].join('\n');
+const ID_USAGE_LINE = 'tidepool export <id> [--format json|md] [--out <file>]';
+const USAGE = ['Usage: tidepool export <subcommand> [options]', '', USAGE_LINE, ID_USAGE_LINE, ''].join('\n');
+
+async function runIncident(ctx: Context, id: number): Promise<number> {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: ctx.argv,
+      options: {
+        format: { type: 'string' },
+        out: { type: 'string' },
+        url: { type: 'string' },
+        help: { type: 'boolean', short: 'h' },
+        version: { type: 'boolean' },
+      },
+      allowPositionals: true,
+    });
+  } catch (e) {
+    throw new UsageError(`${e instanceof Error ? e.message : String(e)}\nusage: ${ID_USAGE_LINE}`);
+  }
+  const { values, positionals } = parsed;
+  if (positionals.length > 2) throw new UsageError(`unexpected argument "${positionals[2]}"\nusage: ${ID_USAGE_LINE}`);
+  const format = values.format ?? 'json';
+  if (format !== 'json' && format !== 'md') {
+    throw new UsageError(`--format must be json or md: "${format}"\nusage: ${ID_USAGE_LINE}`);
+  }
+  if (values.out !== undefined && values.out === '') throw new UsageError('--out must not be empty');
+  const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
+  // Fetch before writing, so an API error never truncates an existing --out file.
+  const body = format === 'md' ? await client.exportIncident(id, 'md') : `${JSON.stringify(await client.exportIncident(id, 'json'), null, 2)}\n`;
+  if (values.out !== undefined) await ctx.writeFile(values.out, body);
+  else ctx.out(body);
+  return 0;
+}
+
 export const exportCommand: Command = {
   name: 'export',
-  summary: 'Export data as CSV',
-  usage: USAGE_LINE,
+  summary: 'Export incidents as CSV, or one incident as JSON or Markdown',
+  usage: `${USAGE_LINE}\n${ID_USAGE_LINE}`,
   async run(ctx) {
     const sub = parseArgs({
       args: ctx.argv,
@@ -22,6 +56,7 @@ export const exportCommand: Command = {
       ctx.out(USAGE);
       return 0;
     }
+    if (/^[1-9]\d*$/.test(sub)) return runIncident(ctx, Number(sub));
     if (sub !== 'incidents') {
       ctx.err(`error: unknown subcommand "${sub}"\n${USAGE}`);
       return 2;
