@@ -59,6 +59,14 @@ export interface NoteInput {
   author?: string;
 }
 
+export interface IncidentInput {
+  service_id: number;
+  title: string;
+  severity: Severity;
+  assignee?: string;
+  force_severity?: boolean;
+}
+
 export interface Client {
   listServices(): Promise<Service[]>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
@@ -73,6 +81,7 @@ export interface Client {
   listTimeline(id: number): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
+  createIncident(input: IncidentInput): Promise<Incident>;
   getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
   listActionItems(postmortemId: number): Promise<ActionItem[]>;
   listMaintenance(filters?: MaintenanceFilters): Promise<MaintenanceWindow[]>;
@@ -95,6 +104,8 @@ export interface Client {
 export interface ClientOptions {
   baseUrl: string;
   fetch: typeof fetch;
+  /** Opt-in: on a 429, wait `Retry-After` seconds (1-60, 1 if absent) and retry up to `max` more times. */
+  retry429?: { sleep: (ms: number) => Promise<void>; max: number };
 }
 
 /** `: path message` for the first validation issue of a 400, or ''. */
@@ -118,18 +129,26 @@ async function errorMessage(res: Response): Promise<string> {
   return res.statusText || `Request failed with status ${res.status}`;
 }
 
-export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client {
+export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOptions): Client {
   async function send(path: string, init?: RequestInit): Promise<Response> {
-    let res: Response;
-    try {
-      res = await doFetch(`${baseUrl}${path}`, init);
-    } catch (e) {
-      const cause = e instanceof Error ? e.message : String(e);
-      // Status 0 means no HTTP response was received.
-      throw new ApiError(0, `cannot reach ${baseUrl}: ${cause}`);
+    for (let attempt = 0; ; attempt++) {
+      let res: Response;
+      try {
+        res = await doFetch(`${baseUrl}${path}`, init);
+      } catch (e) {
+        const cause = e instanceof Error ? e.message : String(e);
+        // Status 0 means no HTTP response was received.
+        throw new ApiError(0, `cannot reach ${baseUrl}: ${cause}`);
+      }
+      if (res.status === 429 && retry429 !== undefined && attempt < retry429.max) {
+        const seconds = Number(res.headers.get('retry-after'));
+        const wait = Number.isFinite(seconds) && seconds > 0 ? Math.min(Math.ceil(seconds), 60) : 1;
+        await retry429.sleep(wait * 1000);
+        continue;
+      }
+      if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+      return res;
     }
-    if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
-    return res;
   }
 
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -232,6 +251,12 @@ export function createClient({ baseUrl, fetch: doFetch }: ClientOptions): Client
     },
     redeliverWebhook: (id, deliveryId) =>
       request<WebhookDelivery>(`/webhooks/${id}/deliveries/${deliveryId}/redeliver`, { method: 'POST' }),
+    createIncident: (input) =>
+      request<Incident>('/incidents', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
     addNote: (id, input) =>
       request<TimelineEntry>(`/incidents/${id}/timeline`, {
         method: 'POST',
