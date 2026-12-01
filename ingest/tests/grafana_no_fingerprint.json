@@ -1,0 +1,34 @@
+{
+  "receiver": "tidepool",
+  "status": "firing",
+  "orgId": 1,
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "HighLatency",
+        "grafana_folder": "Prod",
+        "severity": "critical",
+        "tidepool_service_id": "1"
+      },
+      "annotations": {"summary": "Latency is high"},
+      "startsAt": "2026-11-30T10:00:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://grafana.example/alerting/grafana/abc/view",
+      "silenceURL": "https://grafana.example/alerting/silence/new?alertmanager=grafana",
+      "dashboardURL": "https://grafana.example/d/dash",
+      "panelURL": "https://grafana.example/d/dash?viewPanel=1",
+      "valueString": "[ var='A' labels={} value=950 ]",
+      "values": {"A": 950}
+    }
+  ],
+  "groupLabels": {"alertname": "HighLatency"},
+  "commonLabels": {"alertname": "HighLatency"},
+  "externalURL": "https://grafana.example/",
+  "version": "1",
+  "groupKey": "{}:{alertname=\"HighLatency\"}",
+  "truncatedAlerts": 0,
+  "title": "[FIRING:1] HighLatency Prod",
+  "state": "alerting",
+  "message": "**Firing**"
+}
