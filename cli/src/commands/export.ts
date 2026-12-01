@@ -6,7 +6,7 @@ import { UsageError } from '../errors.js';
 
 const USAGE_LINE =
   'tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>]';
-const ID_USAGE_LINE = 'tidepool export <id> [--format json|md] [--out <file>]  (export one incident)';
+const ID_USAGE_LINE = 'tidepool export <id> [--format json|md] [--out|--output <file>]  (export one incident)';
 const USAGE = ['Usage: tidepool export <subcommand> [options]', '', USAGE_LINE, ID_USAGE_LINE, ''].join('\n');
 
 async function runIncident(ctx: Context, id: number): Promise<number> {
@@ -17,6 +17,7 @@ async function runIncident(ctx: Context, id: number): Promise<number> {
       options: {
         format: { type: 'string' },
         out: { type: 'string' },
+        output: { type: 'string' },
         url: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean' },
@@ -32,11 +33,15 @@ async function runIncident(ctx: Context, id: number): Promise<number> {
   if (format !== 'json' && format !== 'md') {
     throw new UsageError(`--format must be json or md: "${format}"\nusage: ${ID_USAGE_LINE}`);
   }
-  if (values.out !== undefined && values.out === '') throw new UsageError('--out must not be empty');
+  if (values.out !== undefined && values.output !== undefined) {
+    throw new UsageError(`--out and --output are the same option; use one\nusage: ${ID_USAGE_LINE}`);
+  }
+  const outFile = values.out ?? values.output;
+  if (outFile === '') throw new UsageError(`--${values.out !== undefined ? 'out' : 'output'} must not be empty`);
   const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
   // Fetch before writing, so an API error never truncates an existing --out file.
   const body = format === 'md' ? await client.exportIncident(id, 'md') : `${JSON.stringify(await client.exportIncident(id, 'json'), null, 2)}\n`;
-  if (values.out !== undefined) await ctx.writeFile(values.out, body);
+  if (outFile !== undefined) await ctx.writeFile(outFile, body);
   else ctx.out(body);
   return 0;
 }
