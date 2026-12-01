@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
 
+// These tests reopen a file DB, so they hit disk; under a loaded sandbox they have taken 5-15 s.
+const SLOW_FS_TIMEOUT = 30_000;
 const tmpPath = (): string => join(mkdtempSync(join(tmpdir(), 'tidepool-')), 'test.db');
 
 const makeOldDb = (path: string): void => {
@@ -119,7 +121,7 @@ describe('incident owner columns', () => {
     expect(ownerColumns(again)).toEqual(['owner_name', 'owner_email']);
     expect(again.prepare('SELECT COUNT(*) AS n FROM incidents').get()).toEqual({ n: 1 });
     again.close();
-  });
+  }, SLOW_FS_TIMEOUT);
   it('creates the lower(owner_email) index on fresh and migrated DBs, once', () => {
     const indexes = (db: Db): string[] =>
       (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'incidents' AND name LIKE 'idx_%'").all() as { name: string }[]).map((r) => r.name);
