@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -98,6 +98,25 @@ describe('service name dedup migration', () => {
     expect(info).not.toHaveBeenCalledWith(expect.stringContaining('service_name_dedup'));
     db.close();
     info.mockRestore();
+  });
+
+  it('the RUNBOOK revert SQL restores the original names', () => {
+    const path = newPath();
+    makeOldDb(path);
+    const original = (() => {
+      const d = openDb(':memory:');
+      d.close();
+      return ['Checkout', 'checkout ', 'CHECKOUT', 'Checkout (2)', 'billing', ' Billing'];
+    })();
+    const db = openDb(path);
+    const runbook = readFileSync(new URL('../../RUNBOOK.md', import.meta.url), 'utf8');
+    const section = runbook.slice(runbook.indexOf('## Service name uniqueness migration'));
+    const sql = /```sql\n([\s\S]*?)```/.exec(section)?.[1];
+    expect(sql).toBeDefined();
+    db.exec(sql as string);
+    expect(names(db).map((r) => r.name)).toEqual(original);
+    expect(db.prepare('SELECT COUNT(*) AS c FROM service_name_migrations').get()).toEqual({ c: 0 });
+    db.close();
   });
 
   it('works on a fresh DB and the index rejects a raw duplicate', () => {

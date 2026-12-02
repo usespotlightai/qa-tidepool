@@ -85,15 +85,16 @@ Rollback:
 - Rolling back to the previous image does **not** undo the data: renamed services, `service_name_migrations` and the index stay. The old image starts fine and ignores them.
 - The old image has no 409 handling: a POST or PATCH that would duplicate a name hits the index and returns **500**. No duplicate is written.
 - Ids are unchanged, so incidents, rotations, probes and budget alerts keep working. Ingest on the old image resolves to the surviving row, the same one as before.
-- To revert the names (this re-allows duplicates and ingest matching the wrong service):
+- To revert the names (this re-allows duplicates and ingest matching the wrong service), drop the index **first**: restoring `checkout ` next to the surviving `Checkout` would otherwise violate the unique index and fail the whole UPDATE. The old image's startup does not recreate the index.
   ```sql
+  DROP INDEX idx_services_name_unique;
   UPDATE services SET name = (
     SELECT m.old_name FROM service_name_migrations m
     WHERE m.service_id = services.id ORDER BY m.id ASC LIMIT 1)
   WHERE id IN (SELECT service_id FROM service_name_migrations);
-  DROP INDEX idx_services_name_unique;
+  DELETE FROM service_name_migrations;
   ```
-  Also clear `DELETE FROM service_name_migrations;` if you will redeploy the new image, or the history will be recorded twice.
+  The final `DELETE` is optional, but without it the history is recorded twice if you redeploy the new image (it will dedupe again).
 - Restoring the pre-deploy file copy is the only way to an exact pre-migration DB, and it loses writes made since.
 - Redeploying the new image after a rollback is safe: the migration is idempotent.
 
