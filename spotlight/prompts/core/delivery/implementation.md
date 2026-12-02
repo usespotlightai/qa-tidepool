@@ -35,3 +35,5 @@ If the spec turns out to be wrong, or leaves out something the change depends
 on, do not improvise a different change: pass the task back to Spec, and say
 in your note what the plan got wrong or missed, so that run can put it right.
 A problem in your own code is not the spec's to fix; that stays yours.
+
+Keep the note short: what changed, what was tested, what the spec missed, in that order.
