@@ -8,6 +8,7 @@ from types import FrameType
 
 from .config import Config, ConfigError
 from .logging_ import log, setup_logging
+from .pruner import start_pruner
 from .server import make_server
 from .store import Store
 from .tidepool import TidepoolClient
@@ -21,6 +22,11 @@ def main() -> int:
         log("startup.failed", level=logging.ERROR, error=str(e))
         return 2
     store = Store(config.db_path)
+    stop_pruner: threading.Event | None = None
+    if config.retention_days:
+        stop_pruner = start_pruner(store, config.retention_days, config.prune_interval_s)
+    else:
+        log("store.prune_disabled")
     server = make_server(config, store, TidepoolClient(config.api_url))
 
     def stop(signum: int, _frame: FrameType | None) -> None:
@@ -30,9 +36,16 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    log("startup", port=server.server_address[1], api_url=config.api_url)
+    log(
+        "startup",
+        port=server.server_address[1],
+        api_url=config.api_url,
+        retention_days=config.retention_days,
+    )
     server.serve_forever()
     server.server_close()
+    if stop_pruner is not None:
+        stop_pruner.set()
     store.close()
     log("shutdown")
     return 0

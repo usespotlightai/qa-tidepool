@@ -22,6 +22,8 @@ with an `alerts` array; `413` above 1 MiB; `502` when the Tidepool API failed in
 | `INGEST_PORT` | `8080` | Listen port |
 | `INGEST_DB_PATH` | `ingest.sqlite` | SQLite file holding fingerprint -> incident |
 | `INGEST_DEFAULT_SERVICE_ID` | unset | Service used when no label maps to one |
+| `INGEST_RETENTION_DAYS` | `30` | Forget resolved fingerprints this many days after they were resolved; `0` turns pruning off |
+| `INGEST_PRUNE_INTERVAL_SECONDS` | `3600` | How often the pruner runs (it also runs once at startup) |
 
 ## Run and test
 
@@ -49,6 +51,12 @@ Tests run a fake Tidepool API in-process and never use a real network.
   redeliveries and the later `resolved` map to the same incident), and an `alert.fingerprint_derived`
   warning is logged. An alert with neither fingerprint nor labels is ignored (`no_fingerprint`), as is
   any alert with a status other than `firing`/`resolved`.
+
+- Resolved fingerprints older than `INGEST_RETENTION_DAYS` (measured from when they were resolved) are
+  deleted by a background thread, in small batches so webhooks are not blocked. Open fingerprints are
+  never pruned. After that, a firing alert with the same fingerprint opens a new incident, and a late
+  duplicate `resolved` is ignored as unknown. The SQLite file does not shrink (no `VACUUM`); freed
+  space is reused, so it stops growing.
 
 ### PagerDuty
 
@@ -101,7 +109,7 @@ PagerDuty: add a Webhooks V3 subscription to URL `http://ingest:8080/webhooks/pa
 ## Logs
 
 One JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`,
-`incident.resolved`, `alert.ignored` (`reason`), `api.error`, `http.request`, `shutdown`. SIGTERM and
+`incident.resolved`, `alert.ignored` (`reason`), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `http.request`, `shutdown`. SIGTERM and
 SIGINT stop the server gracefully and exit 0. No metrics or alerts exist yet; watch for `api.error`,
 502s and `alert.ignored` with `reason=no_service`.
 

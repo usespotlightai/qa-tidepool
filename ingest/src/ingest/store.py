@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS alert_incidents (
@@ -66,6 +66,25 @@ class Store:
                 " WHERE fingerprint = ?",
                 (_now(), fingerprint),
             )
+
+    def prune_resolved(self, older_than_days: int, batch: int = 500) -> int:
+        """Delete resolved rows not updated for `older_than_days`; open rows are never touched.
+
+        Deletes in batches and releases the guard between them so webhooks are not blocked.
+        """
+        cutoff = (datetime.now(UTC) - timedelta(days=older_than_days)).isoformat(timespec="seconds")
+        total = 0
+        while True:
+            with self._guard:
+                deleted = self._db.execute(
+                    "DELETE FROM alert_incidents WHERE rowid IN ("
+                    "SELECT rowid FROM alert_incidents"
+                    " WHERE state = 'resolved' AND updated_at < ? LIMIT ?)",
+                    (cutoff, batch),
+                ).rowcount
+            total += deleted
+            if deleted < batch:
+                return total
 
     def count(self) -> int:
         with self._guard:

@@ -148,3 +148,22 @@ def test_healthz_and_unknown_routes(ingest):
     with urllib.request.urlopen(ingest + "/healthz") as r:
         assert r.status == 200
     assert post(ingest, "/nope", {})[0] == 404
+
+
+def _age_all(store, days):
+    from datetime import UTC, datetime, timedelta
+
+    ts = (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds")
+    store._db.execute("UPDATE alert_incidents SET updated_at = ?", (ts,))
+
+
+def test_prune_forgets_resolved_but_not_open_fingerprints(ingest, fake, store):
+    post(ingest, AM, payload(alert("done"), alert("live")))
+    post(ingest, AM, payload(alert("done", status="resolved")))
+    _age_all(store, 90)
+    assert store.prune_resolved(30) == 1
+    # open fingerprint still dedupes
+    assert post(ingest, AM, payload(alert("live")))[1] == {"processed": 0, "ignored": 1}
+    # forgotten fingerprint opens a new incident
+    assert post(ingest, AM, payload(alert("done")))[1] == {"processed": 1, "ignored": 0}
+    assert len(fake.incidents) == 3
