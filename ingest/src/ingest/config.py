@@ -9,7 +9,9 @@ class ConfigError(ValueError):
     pass
 
 
-def _int(env: Mapping[str, str], name: str, default: int | None) -> int | None:
+def _int(
+    env: Mapping[str, str], name: str, default: int | None, allow_zero: bool = False
+) -> int | None:
     raw = env.get(name)
     if raw is None or raw.strip() == "":
         return default
@@ -17,8 +19,9 @@ def _int(env: Mapping[str, str], name: str, default: int | None) -> int | None:
         value = int(raw.strip())
     except ValueError:
         raise ConfigError(f"{name} must be an integer, got {raw!r}") from None
-    if value <= 0:
-        raise ConfigError(f"{name} must be positive, got {value}")
+    if value < 0 or (value == 0 and not allow_zero):
+        kind = "non-negative" if allow_zero else "positive"
+        raise ConfigError(f"{name} must be {kind}, got {value}")
     return value
 
 
@@ -28,6 +31,8 @@ class Config:
     port: int
     db_path: str
     default_service_id: int | None
+    retention_days: int | None = None
+    prune_interval_s: int = 3600
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -37,9 +42,14 @@ class Config:
             raise ConfigError("TIDEPOOL_API_URL is required")
         port = _int(env, "INGEST_PORT", 8080)
         assert port is not None
+        retention_days = _int(env, "INGEST_RETENTION_DAYS", 30, allow_zero=True)
+        prune_interval_s = _int(env, "INGEST_PRUNE_INTERVAL_SECONDS", 3600)
+        assert prune_interval_s is not None
         return cls(
             api_url=api_url,
             port=port,
             db_path=env.get("INGEST_DB_PATH") or "ingest.sqlite",
             default_service_id=_int(env, "INGEST_DEFAULT_SERVICE_ID", None),
+            retention_days=retention_days or None,
+            prune_interval_s=prune_interval_s,
         )
