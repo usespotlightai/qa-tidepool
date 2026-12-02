@@ -143,15 +143,15 @@ function ensureMaintenanceColumns(db: Db): void {
 }
 
 const TIMELINE_KIND_COLUMN =
-  "kind TEXT NOT NULL CHECK (kind IN ('note', 'status_change', 'escalation'))";
+  "kind TEXT NOT NULL CHECK (kind IN ('note', 'status_change', 'escalation', 'notification'))";
 
-// Databases created before escalations only allow note/status_change. SQLite cannot alter a
+// Databases created before escalations or notifications lack the newer kinds. SQLite cannot alter a
 // CHECK, so rebuild the table, keeping ids. Nothing references incident_timeline. Idempotent.
 function ensureTimelineKinds(db: Db): void {
   const row = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'incident_timeline'")
     .get() as { sql: string } | undefined;
-  if (!row || row.sql.includes("'escalation'")) return;
+  if (!row || row.sql.includes("'notification'")) return;
   db.transaction(() => {
     db.exec(`
       CREATE TABLE incident_timeline_new (

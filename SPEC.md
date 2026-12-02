@@ -91,5 +91,7 @@ Teams have no table: a team is the free-text `owner_team` of services, so `:team
 - Startup refuses to run if Slack channels exist and no key is set. `loadChannelsForTeam(db, box, team)` (`api/src/notification-channels.ts`) returns decrypted targets for the escalation sender; nothing is sent by the channel API.
 - Escalation notification timeline entries use kind `notification`: `Notified email channel <address> of escalation to <to_name>`, `Notified slack channel <name or "#<id>"> of escalation to <to_name>`, and on failure `Failed to notify email channel <address>: <message>` / `Failed to notify slack channel <name or "#<id>">: <message>`, never containing the webhook URL.
 
+- Sending: after an escalation to a new responder commits, `runEscalations` sends the message `Tidepool: incident #<id> <title> (<severity>) escalated to <to_name>` to every channel of the service's `owner_team`. Best effort: after commit, never throws, 10 s timeout per send (`WEBHOOK_TIMEOUT_MS`), no retries, one failing channel does not stop the others. Slack: JSON `{"text": ...}` POST, redirects not followed, 2xx = success (a 429 is a failed send). Email goes through `EmailSender`; only the log-only sender (`email_sent`, provider `log`) exists, a real mail provider is out of scope. Each send writes a `notification` timeline entry; no channels writes nothing.
+
 ## Out of scope
 Per-subscription custom headers, payload templates, secret-rotation grace periods, auth on the API, delivery-log retention/pruning.

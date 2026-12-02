@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { openDb } from './db.js';
 import { startEscalationWorker } from './escalation-worker.js';
 import { logSmsSender } from './sms.js';
+import { logEmailSender } from './email.js';
 import { startBudgetAlertWorker } from './budget-alert-worker.js';
 import { startMaintenanceWorker } from './maintenance-worker.js';
 import { startWebhookWorker } from './webhook-worker.js';
@@ -38,7 +39,11 @@ serve({ fetch: createApp(db, { secretKey: secretKey ?? undefined, rateLimit, slo
 });
 
 const tickMs = nonNegativeInt(process.env.ESCALATION_TICK_MS, 30000);
-const worker = tickMs > 0 ? startEscalationWorker(db, { intervalMs: tickMs, sms: logSmsSender }) : undefined;
+const worker = tickMs > 0 ? startEscalationWorker(db, {
+      intervalMs: tickMs,
+      sms: logSmsSender,
+      notify: { box: secrets, email: logEmailSender, timeoutMs: positiveInt(process.env.WEBHOOK_TIMEOUT_MS, 10000) },
+    }) : undefined;
 console.log(
   worker
     ? `escalation worker started (interval ${tickMs}ms)`

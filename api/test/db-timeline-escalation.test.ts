@@ -78,4 +78,38 @@ describe('incident_timeline escalation kind', () => {
     expect(addTimelineEntry(db, 1, 'escalation', 'b').kind).toBe('escalation');
     expect(() => addTimelineEntry(db, 1, 'bogus' as never, 'b')).toThrow();
   });
+
+  it('adds the notification kind to an escalation-era DB, keeping ids', () => {
+    const path = tmpPath();
+    makeOldDb(path);
+    const raw = new Database(path);
+    raw.exec(`
+      DROP TABLE incident_timeline;
+      CREATE TABLE incident_timeline (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        incident_id INTEGER NOT NULL REFERENCES incidents(id),
+        kind TEXT NOT NULL CHECK (kind IN ('note', 'status_change', 'escalation')),
+        body TEXT NOT NULL, author TEXT, created_at TEXT NOT NULL
+      );
+      INSERT INTO incident_timeline (id, incident_id, kind, body, created_at) VALUES (7, 1, 'escalation', 'e', '2026-01-01T00:01:00.000Z');
+    `);
+    raw.close();
+    const db = openDb(path);
+    expect(listTimeline(db, 1).map((r) => r.id)).toEqual([7]);
+    const n = addTimelineEntry(db, 1, 'notification', 'Notified x');
+    expect(n.kind).toBe('notification');
+    expect(n.id).toBeGreaterThan(7);
+    db.close();
+    expect(listTimeline(openDb(path), 1)).toHaveLength(2);
+  });
+
+  it('allows notification on a pre-escalation DB after migration and on new installs', () => {
+    const path = tmpPath();
+    makeOldDb(path);
+    expect(addTimelineEntry(openDb(path), 1, 'notification', 'n').kind).toBe('notification');
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO services (name, owner_team) VALUES ('s', 't')").run();
+    db.prepare("INSERT INTO incidents (service_id, title, severity, created_at) VALUES (1, 'x', 'SEV2', '2026-01-01T00:00:00.000Z')").run();
+    expect(addTimelineEntry(db, 1, 'notification', 'n').kind).toBe('notification');
+  });
 });

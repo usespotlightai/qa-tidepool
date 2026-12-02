@@ -540,6 +540,7 @@ paths:
       tags:
         - Incidents
       summary: List timeline entries
+      description: Each entry has a `kind` of `note`, `status_change`, `escalation` or `notification`. `notification` entries record best-effort sends to the owning team's channels after an escalation.
       operationId: listTimeline
       parameters:
         - *a3

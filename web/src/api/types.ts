@@ -26,7 +26,7 @@ export interface Incident {
 export interface TimelineEntry {
   id: number;
   incident_id: number;
-  kind: 'note' | 'status_change' | 'escalation';
+  kind: 'note' | 'status_change' | 'escalation' | 'notification';
   body: string;
   author: string | null;
   created_at: string;
@@ -83,7 +83,7 @@ export type PostmortemState = 'draft' | 'in_review' | 'published';
 
 export interface PostmortemTimelineEntry {
   at: string;
-  kind: 'note' | 'status_change' | 'escalation';
+  kind: 'note' | 'status_change' | 'escalation' | 'notification';
   text: string;
 }
 
