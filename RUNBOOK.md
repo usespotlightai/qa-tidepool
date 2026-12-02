@@ -75,6 +75,35 @@ ECS (`deploy/terraform/README.md`):
 - api and ingest run `desired_count = 1` with min healthy 0, so every deploy is a short outage. **Never raise the count**: SQLite is single-writer.
 - Probe config on ECS arrives as `PROBE_CONFIG_JSON`, which the probe reads directly (no file needed). Precedence: explicit `-config` flag, then non-blank `PROBE_CONFIG_JSON`, then the `PROBE_CONFIG` file. If the probe won't start, check the startup log's `config_source` and any error prefixed `PROBE_CONFIG_JSON:` (invalid JSON does not fall back to the file).
 
+## Service name uniqueness migration
+
+On startup the api renames duplicate service names (ignoring case and surrounding spaces) and creates the unique index `idx_services_name_unique`. The lowest id keeps its name; the others become `<trimmed name> (<n>)`, n from 2. Nothing is deleted or merged and ids never change. Each rename is a row in `service_name_migrations` and a log line `migration service_name_dedup renamed id=… old=… new=…`, plus a summary line with the count. Re-running is a no-op.
+
+**Before deploying**, stop the api and copy the SQLite file together with its `-wal` and `-shm` files, if they exist. `DB_PATH` is the api's database path: `/data/tidepool.sqlite` on ECS (`deploy/terraform/ecs.tf`), and the file on the `api-data` volume under compose. The default is `tidepool.sqlite`.
+
+```bash
+DB_PATH=/data/tidepool.sqlite   # use the value your api runs with
+for f in "$DB_PATH" "$DB_PATH-wal" "$DB_PATH-shm"; do [ -e "$f" ] && cp "$f" "$f.pre-name-unique"; done
+ls -l "$DB_PATH.pre-name-unique"   # confirm the backup exists
+```
+
+Rollback:
+- Rolling back to the previous image does **not** undo the data: renamed services, `service_name_migrations` and the index stay. The old image starts fine and ignores them.
+- The old image has no 409 handling: a POST or PATCH that would duplicate a name hits the index and returns **500**. No duplicate is written.
+- Ids are unchanged, so incidents, rotations, probes and budget alerts keep working. Ingest on the old image resolves to the surviving row, the same one as before.
+- To revert the names (this re-allows duplicates and ingest matching the wrong service), drop the index **first**: restoring `checkout ` next to the surviving `Checkout` would otherwise violate the unique index and fail the whole UPDATE. The old image's startup does not recreate the index.
+  ```sql
+  DROP INDEX idx_services_name_unique;
+  UPDATE services SET name = (
+    SELECT m.old_name FROM service_name_migrations m
+    WHERE m.service_id = services.id ORDER BY m.id ASC LIMIT 1)
+  WHERE id IN (SELECT service_id FROM service_name_migrations);
+  DELETE FROM service_name_migrations;
+  ```
+  The final `DELETE` is optional, but without it the history is recorded twice if you redeploy the new image (it will dedupe again).
+- Restoring the pre-deploy file copy is the only way to an exact pre-migration DB, and it loses writes made since.
+- Redeploying the new image after a rollback is safe: the migration is idempotent.
+
 ## 5. Known gaps
 
 - No API authentication; the web proxy exposes `/api/*` through the ALB. Keep it on a private network.

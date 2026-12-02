@@ -22,6 +22,11 @@ const patchSchema = createSchema
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
+const NAME_TAKEN = { error: 'service name already in use' };
+
+const isUniqueViolation = (err: unknown): boolean =>
+  err instanceof Error && (err as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE';
+
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
 
 const rotationSchema = z.object({
@@ -56,12 +61,26 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       | ServiceRow
       | undefined;
 
+  // The DB index folds ASCII case only; ingest folds all of Unicode. Compare the way ingest does too, so a
+  // name that ingest would confuse with another service is refused. The index remains the race-free guard.
+  const nameTaken = (name: string, exceptId?: number): boolean => {
+    const key = name.trim().toLowerCase();
+    const rows = db.prepare('SELECT id, name FROM services').all() as { id: number; name: string }[];
+    return rows.some((r) => r.id !== exceptId && r.name.trim().toLowerCase() === key);
+  };
+
   app.post('/', validateJson(createSchema), (c) => {
     const { name, owner_team } = c.get('body');
-    const info = db
-      .prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)')
-      .run(name, owner_team);
-    return c.json(find(Number(info.lastInsertRowid)), 201);
+    if (nameTaken(name)) return c.json(NAME_TAKEN, 409);
+    try {
+      const info = db
+        .prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)')
+        .run(name, owner_team);
+      return c.json(find(Number(info.lastInsertRowid)), 201);
+    } catch (err) {
+      if (isUniqueViolation(err)) return c.json(NAME_TAKEN, 409);
+      throw err;
+    }
   });
 
   app.get('/', (c) => {
@@ -87,16 +106,22 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const escalation_timeout_minutes =
       body.escalation_timeout_minutes ?? existing.escalation_timeout_minutes;
     const slo_target = body.slo_target ?? existing.slo_target;
-    db.prepare(
-      'UPDATE services SET name = ?, owner_team = ?, priority = ?, escalation_timeout_minutes = ?, slo_target = ? WHERE id = ?',
-    ).run(
-      name,
-      owner_team,
-      priority,
-      escalation_timeout_minutes,
-      slo_target,
-      existing.id,
-    );
+    if (body.name !== undefined && nameTaken(name, existing.id)) return c.json(NAME_TAKEN, 409);
+    try {
+      db.prepare(
+        'UPDATE services SET name = ?, owner_team = ?, priority = ?, escalation_timeout_minutes = ?, slo_target = ? WHERE id = ?',
+      ).run(
+        name,
+        owner_team,
+        priority,
+        escalation_timeout_minutes,
+        slo_target,
+        existing.id,
+      );
+    } catch (err) {
+      if (isUniqueViolation(err)) return c.json(NAME_TAKEN, 409);
+      throw err;
+    }
     return c.json(find(existing.id));
   });
 
