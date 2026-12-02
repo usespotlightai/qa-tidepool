@@ -1,0 +1,207 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+import { loadChannelsForTeam } from '../src/notification-channels.js';
+import { assertKeyForExistingWebhooks } from '../src/webhook-secrets.js';
+import { TEST_KEY, testSecrets } from './secret-key.js';
+
+type Ch = Record<string, unknown> & { id: number };
+
+const SLACK = 'https://hooks.slack.com/services/T000/B000/XXXXsecretXXXX';
+let app: Hono;
+let db: Db;
+
+const call = (method: string, path: string, body?: unknown, a: Hono = app) =>
+  a.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const email = { kind: 'email', address: 'oncall@example.com' };
+const slack = { kind: 'slack', webhook_url: SLACK, name: '#oncall' };
+
+beforeEach(() => {
+  db = openDb(':memory:');
+  app = createApp(db, { now: () => new Date('2026-06-01T12:00:00.000Z'), secretKey: TEST_KEY });
+  const ins = db.prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)');
+  ins.run('api', 'platform');
+  ins.run('web', 'growth team');
+});
+
+describe('POST /teams/:team/channels', () => {
+  it('creates an email channel', async () => {
+    const res = await call('POST', '/teams/platform/channels', email);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({
+      id: 1,
+      team: 'platform',
+      kind: 'email',
+      name: '',
+      address: 'oncall@example.com',
+      created_at: '2026-06-01T12:00:00.000Z',
+    });
+  });
+
+  it('creates a slack channel without returning the URL, and stores it encrypted', async () => {
+    const res = await call('POST', '/teams/platform/channels', slack);
+    expect(res.status).toBe(201);
+    const text = await res.text();
+    expect(text).not.toContain('hooks.slack.com');
+    expect(text).not.toContain('secret');
+    expect(JSON.parse(text)).toEqual({
+      id: 1,
+      team: 'platform',
+      kind: 'slack',
+      name: '#oncall',
+      webhook_url_set: true,
+      created_at: '2026-06-01T12:00:00.000Z',
+    });
+    const stored = (db.prepare('SELECT webhook_url FROM notification_channels').get() as { webhook_url: string }).webhook_url;
+    expect(stored).toMatch(/^enc:v1:/);
+    expect(stored).not.toContain('hooks.slack.com');
+    expect(testSecrets.decrypt(stored)).toBe(SLACK);
+  });
+
+  it('url-encoded team names work', async () => {
+    const res = await call('POST', '/teams/growth%20team/channels', email);
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as Ch).team).toBe('growth team');
+    const list = (await (await call('GET', '/teams/growth%20team/channels')).json()) as Ch[];
+    expect(list).toHaveLength(1);
+  });
+
+  it('404 for an unknown team, naming it', async () => {
+    const res = await call('POST', '/teams/nope/channels', email);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'team nope not found' });
+  });
+
+  it.each([
+    ['bad email', { kind: 'email', address: 'not-an-email' }, 'address'],
+    ['long email', { kind: 'email', address: `${'a'.repeat(250)}@example.com` }, 'address'],
+    ['long name', { ...email, name: 'x'.repeat(81) }, 'name'],
+    ['unknown kind', { kind: 'sms' }, 'kind'],
+    ['non-slack host', { kind: 'slack', webhook_url: 'https://example.com/services/T/B/x' }, 'webhook_url'],
+    ['lookalike host', { kind: 'slack', webhook_url: 'https://hooks.slack.com.evil.io/services/T/B/x' }, 'webhook_url'],
+    ['http url', { kind: 'slack', webhook_url: 'http://hooks.slack.com/services/T/B/x' }, 'webhook_url'],
+    ['wrong path', { kind: 'slack', webhook_url: 'https://hooks.slack.com/other/T/B/x' }, 'webhook_url'],
+    ['missing url', { kind: 'slack' }, 'webhook_url'],
+    ['long url', { kind: 'slack', webhook_url: `https://hooks.slack.com/services/${'a'.repeat(2000)}` }, 'webhook_url'],
+  ])('400 on %s, naming the field', async (_n, body, field) => {
+    const res = await call('POST', '/teams/platform/channels', body);
+    expect(res.status).toBe(400);
+    const issues = ((await res.json()) as { issues: { path: string[] }[] }).issues;
+    expect(issues.some((i) => i.path[0] === field)).toBe(true);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM notification_channels').get()).toEqual({ n: 0 });
+  });
+
+  it('returns the webhook missing-key response for slack without a key, stores nothing', async () => {
+    const noKey = createApp(db);
+    const res = await call('POST', '/teams/platform/channels', slack, noKey);
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { error: string }).error).toMatch(/TIDEPOOL_SECRET_KEY/);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM notification_channels').get()).toEqual({ n: 0 });
+    expect((await call('POST', '/teams/platform/channels', email, noKey)).status).toBe(201);
+  });
+});
+
+describe('GET, PATCH, DELETE', () => {
+  it('lists ordered by id, empty for no channels', async () => {
+    expect(await (await call('GET', '/teams/platform/channels')).json()).toEqual([]);
+    await call('POST', '/teams/platform/channels', email);
+    await call('POST', '/teams/platform/channels', slack);
+    await call('POST', '/teams/growth%20team/channels', email);
+    const list = (await (await call('GET', '/teams/platform/channels')).json()) as Ch[];
+    expect(list.map((c) => c.id)).toEqual([1, 2]);
+    expect(JSON.stringify(list)).not.toContain('hooks.slack.com');
+  });
+
+  it('gets one, 404 naming the id otherwise (also for another team)', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    expect(((await (await call('GET', '/teams/platform/channels/1')).json()) as Ch).id).toBe(1);
+    for (const [path] of [['/teams/platform/channels/99'], ['/teams/platform/channels/abc'], ['/teams/growth%20team/channels/1']]) {
+      const id = path!.split('/').pop();
+      for (const method of ['GET', 'PATCH', 'DELETE']) {
+        const res = await call(method, path!, method === 'PATCH' ? { name: 'x' } : undefined);
+        expect(res.status).toBe(404);
+        expect(await res.json()).toEqual({ error: `channel ${id} not found` });
+      }
+    }
+  });
+
+  it('patches name and address of email, and the url of slack', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    await call('POST', '/teams/platform/channels', slack);
+    const e = await call('PATCH', '/teams/platform/channels/1', { name: 'pager', address: 'new@example.com' });
+    expect(e.status).toBe(200);
+    expect(await e.json()).toMatchObject({ id: 1, name: 'pager', address: 'new@example.com' });
+    const newUrl = 'https://hooks.slack.com/services/T1/B1/other';
+    const s = await call('PATCH', '/teams/platform/channels/2', { webhook_url: newUrl });
+    expect(s.status).toBe(200);
+    const text = await s.text();
+    expect(text).not.toContain('hooks.slack.com');
+    expect(JSON.parse(text)).toMatchObject({ kind: 'slack', name: '#oncall', webhook_url_set: true });
+    const stored = (db.prepare('SELECT webhook_url FROM notification_channels WHERE id = 2').get() as { webhook_url: string }).webhook_url;
+    expect(stored).toMatch(/^enc:v1:/);
+    expect(testSecrets.decrypt(stored)).toBe(newUrl);
+  });
+
+  it.each([
+    ['kind change', 1, { kind: 'slack' }, 'kind'],
+    ['same kind', 1, { kind: 'email' }, 'kind'],
+    ['empty body', 1, {}, undefined],
+    ['bad address', 1, { address: 'nope' }, 'address'],
+    ['webhook_url on email', 1, { webhook_url: SLACK }, 'webhook_url'],
+    ['address on slack', 2, { address: 'a@example.com' }, 'address'],
+    ['bad url', 2, { webhook_url: 'https://example.com/services/x' }, 'webhook_url'],
+  ])('400 on patch: %s', async (_n, id, body, field) => {
+    await call('POST', '/teams/platform/channels', email);
+    await call('POST', '/teams/platform/channels', slack);
+    const res = await call('PATCH', `/teams/platform/channels/${id}`, body);
+    expect(res.status).toBe(400);
+    if (field) {
+      const issues = ((await res.json()) as { issues: { path: string[] }[] }).issues;
+      expect(issues.some((i) => i.path[0] === field)).toBe(true);
+    }
+  });
+
+  it('patching slack without a key is 503 and keeps the stored value', async () => {
+    await call('POST', '/teams/platform/channels', slack);
+    const before = db.prepare('SELECT webhook_url FROM notification_channels').get();
+    const res = await call('PATCH', '/teams/platform/channels/1', { webhook_url: SLACK }, createApp(db));
+    expect(res.status).toBe(503);
+    expect(db.prepare('SELECT webhook_url FROM notification_channels').get()).toEqual(before);
+  });
+
+  it('deletes', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    expect((await call('DELETE', '/teams/platform/channels/1')).status).toBe(204);
+    expect((await call('GET', '/teams/platform/channels/1')).status).toBe(404);
+  });
+});
+
+describe('store', () => {
+  it('loadChannelsForTeam returns decrypted targets for that team only', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    await call('POST', '/teams/platform/channels', slack);
+    await call('POST', '/teams/growth%20team/channels', email);
+    expect(loadChannelsForTeam(db, testSecrets, 'platform')).toEqual([
+      { id: 1, team: 'platform', kind: 'email', name: '', address: 'oncall@example.com' },
+      { id: 2, team: 'platform', kind: 'slack', name: '#oncall', webhook_url: SLACK },
+    ]);
+  });
+
+  it('startup refuses with slack channels and no key, allows email only', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    expect(() => assertKeyForExistingWebhooks(db, null)).not.toThrow();
+    await call('POST', '/teams/platform/channels', slack);
+    expect(() => assertKeyForExistingWebhooks(db, null)).toThrow(/Slack notification channels/);
+    expect(() => assertKeyForExistingWebhooks(db, TEST_KEY)).not.toThrow();
+  });
+
+  it('schema is idempotent on an existing db', () => {
+    db.prepare("INSERT INTO notification_channels (team, kind, created_at, updated_at) VALUES ('t', 'email', 'x', 'x')").run();
+    expect(() => db.prepare("INSERT INTO notification_channels (team, kind, created_at, updated_at) VALUES ('t', 'sms', 'x', 'x')").run()).toThrow();
+  });
+});
