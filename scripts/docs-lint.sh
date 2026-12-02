@@ -14,6 +14,10 @@ if [ "$n" -le 3 ]; then
 fi
 
 fail=0
+# Entries live directly in docs/glossary/ (WRITING.md rule 1); anywhere else under docs/ they escape the checks below.
+while IFS= read -r f; do
+  echo "$f: glossary entries belong directly in docs/glossary/"; fail=1
+done < <(find docs -name '*.md' ! -path 'docs/WRITING.md' ! -path 'docs/README.md' ! -path 'docs/glossary/README.md' ! -path 'docs/glossary/*.md' -o -path 'docs/glossary/*/*.md' | sort)
 for f in docs/glossary/*.md; do
   [ "$(basename "$f")" = README.md ] && continue
   head -1 "$f" | grep -q '^# ' || { echo "$f: first line must be '# <Term>'"; fail=1; }
