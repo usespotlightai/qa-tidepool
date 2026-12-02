@@ -97,3 +97,22 @@ func TestJSONFlag(t *testing.T) {
 		t.Fatalf("bad flag: %d", c)
 	}
 }
+
+func TestEnvJSONConfig(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	js := `{"api_url":"` + api.URL + `","probes":[{"name":"a","service_id":1,"url":"` + target.URL + `"}]}`
+	mk := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	// ECS shape: JSON plus a PROBE_CONFIG path that does not exist.
+	if c := run([]string{"-once"}, mk(map[string]string{"PROBE_CONFIG_JSON": js, "PROBE_CONFIG": "/nonexistent/config.json"}), io.Discard); c != 0 {
+		t.Fatalf("env json: %d", c)
+	}
+	if c := run([]string{"-once"}, mk(map[string]string{"PROBE_CONFIG_JSON": "{"}), io.Discard); c != 2 {
+		t.Fatalf("bad env json: %d", c)
+	}
+	if c := run([]string{"-once"}, mk(map[string]string{"PROBE_CONFIG_JSON": "  "}), io.Discard); c != 2 {
+		t.Fatalf("blank env json: %d", c)
+	}
+}

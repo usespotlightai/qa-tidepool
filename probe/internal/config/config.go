@@ -41,13 +41,38 @@ type Config struct {
 // defaults, and validates. All problems are reported in one error.
 func Load(path string, getenv func(string) string) (*Config, error) {
 	if path == "" {
-		return nil, errors.New("no config file: set PROBE_CONFIG or pass -config")
+		return nil, errors.New("no config file: set PROBE_CONFIG_JSON, set PROBE_CONFIG or pass -config")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
 	return Parse(data, getenv)
+}
+
+// Resolve picks the config source and loads it. Precedence: an explicit
+// -config flag (flagSet) wins; otherwise PROBE_CONFIG_JSON when non-blank;
+// otherwise the file named by PROBE_CONFIG. Invalid JSON is reported, never
+// replaced by a fallback to the file. source describes what was used, for
+// logging; it never contains the JSON body.
+func Resolve(flagPath string, flagSet bool, getenv func(string) string) (cfg *Config, source string, err error) {
+	if getenv == nil {
+		getenv = func(string) string { return "" }
+	}
+	if flagSet {
+		cfg, err = Load(flagPath, getenv)
+		return cfg, "file:" + flagPath, err
+	}
+	if js := strings.TrimSpace(getenv("PROBE_CONFIG_JSON")); js != "" {
+		cfg, err = Parse([]byte(js), getenv)
+		if err != nil {
+			return nil, "env:PROBE_CONFIG_JSON", fmt.Errorf("PROBE_CONFIG_JSON: %w", err)
+		}
+		return cfg, "env:PROBE_CONFIG_JSON", nil
+	}
+	path := getenv("PROBE_CONFIG")
+	cfg, err = Load(path, getenv)
+	return cfg, "file:" + path, err
 }
 
 // Parse is Load without the file read.

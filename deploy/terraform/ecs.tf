@@ -204,9 +204,9 @@ resource "aws_ecs_service" "ingest" {
 }
 
 # ---- probe ----
-# No port. The config JSON is passed as PROBE_CONFIG_JSON; the probe image's
-# entrypoint must write it to PROBE_CONFIG (/etc/probe/config.json) before
-# starting, because the probe reads its config from a file.
+# No port. The config JSON is passed as PROBE_CONFIG_JSON and the probe reads
+# it directly; no entrypoint writer is needed. PROBE_CONFIG below is only a
+# fallback: PROBE_CONFIG_JSON wins when it is non-blank.
 resource "aws_ecs_task_definition" "probe" {
   family                   = "${var.name}-probe"
   requires_compatibilities = ["FARGATE"]
