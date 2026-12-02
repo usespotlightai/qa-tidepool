@@ -27,7 +27,7 @@ resource "spotlight_line" "core_lab" {
 
   search {
     enabled         = true
-    ceiling         = 5
+    ceiling         = 10
     monthly_ceiling = 30
   }
 
