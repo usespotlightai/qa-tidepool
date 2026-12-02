@@ -45,7 +45,10 @@ export function ServiceDetailPage() {
             <h1>{data.service.name}</h1>
             <dl>
               <dt>Owner team</dt>
-              <dd>{data.service.owner_team}</dd>
+              <dd>
+                {data.service.owner_team}{' '}
+                <Link to={`/teams/${encodeURIComponent(data.service.owner_team)}/channels`}>Channels for {data.service.owner_team}</Link>
+              </dd>
               <dt>Priority</dt>
               <dd>{data.service.priority}</dd>
             </dl>

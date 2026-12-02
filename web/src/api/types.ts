@@ -297,3 +297,25 @@ export interface VolumeReport {
   to: string;
   weeks: VolumeWeek[];
 }
+
+export type ChannelKind = 'email' | 'slack';
+
+interface ChannelBase {
+  id: number;
+  team: string;
+  name: string;
+  created_at: string;
+}
+
+export interface EmailChannel extends ChannelBase {
+  kind: 'email';
+  address: string;
+}
+
+/** The Slack webhook URL is never returned by the API; `webhook_url_set` stands in for it. */
+export interface SlackChannel extends ChannelBase {
+  kind: 'slack';
+  webhook_url_set: true;
+}
+
+export type Channel = EmailChannel | SlackChannel;

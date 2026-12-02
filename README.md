@@ -85,6 +85,7 @@ Web routes (`web/src/App.tsx`):
 - `/services`: list of services, each linked to its detail page
 - `/services/:id`: service detail (name, owner team, priority)
 - `/reports`: MTTA/MTTR per service and team, weekly incident volume by severity (SVG chart), and CSV download for a UTC date range (default last 30 days, optional team)
+- `/teams/:team/channels`: list, add and remove a team's notification channels (email or Slack); reached from the owner team on the service detail page
 - `/notifications`: manage webhook subscriptions (list, create with one-time secret, edit, pause/resume, delete); each row links to its deliveries
 - `/notifications/:id`: webhook delivery log (status filter, load more, attempts), redeliver, and send test ping
 
