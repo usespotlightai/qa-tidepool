@@ -9,13 +9,9 @@ resource "spotlight_line" "core_lab" {
   repository {
     name  = local.repository
     image = local.runner_image
-    # A cold install of all three toolchains on every run.
-    setup = <<-EOT
-      npm cache clean --force
-      npm ci --ignore-scripts
-      (cd ingest && python3 -m venv .venv && .venv/bin/pip install -q --no-cache-dir -e '.[dev]')
-      (cd probe && go clean -modcache && go build ./...)
-    EOT
+    # Slow-setup fix (QA round 7): the lab's stations read and write docs and review code; none
+    # builds or tests, so the cold install of npm, pip and Go modules is gone.
+    setup = "true"
   }
 
   source {
@@ -24,7 +20,7 @@ resource "spotlight_line" "core_lab" {
   }
 
   search {
-    enabled         = false
+    enabled         = true
     ceiling         = 5
     monthly_ceiling = 30
   }
