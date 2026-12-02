@@ -35,6 +35,11 @@ describe('draftTimeline', () => {
     ]);
   });
 
+  it('ignores notification rows', () => {
+    const out = draftTimeline(incident, [tl(1, 'notification', 'Notified slack channel #a of escalation to Bob', '2026-01-01T01:00:00.000Z')], []);
+    expect(out.map((e) => e.kind)).toEqual(['status_change', 'status_change']);
+  });
+
   it('does not duplicate escalations mirrored in the timeline table', () => {
     const out = draftTimeline(
       incident,

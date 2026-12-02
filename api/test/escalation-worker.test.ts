@@ -18,7 +18,7 @@ describe('startEscalationWorker', () => {
     const db = openDb(':memory:');
     const w = startEscalationWorker(db, { intervalMs: 1000, now: () => t });
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith(db, t, undefined);
+    expect(spy).toHaveBeenCalledWith(db, t, undefined, undefined);
     vi.advanceTimersByTime(1000);
     expect(spy).toHaveBeenCalledTimes(2);
     vi.advanceTimersByTime(2000);
