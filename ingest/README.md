@@ -45,8 +45,8 @@ Tests run a fake Tidepool API in-process and never use a real network.
   resolved alert for an unknown fingerprint is ignored. A later firing of the same fingerprint opens a
   new incident.
 - An alert whose `fingerprint` is missing, empty or not a string gets a derived one,
-  `derived:<sha256 of source + sorted-key JSON of labels>` (annotations and timestamps are not used, so
-  redeliveries and the later `resolved` map to the same incident), and an `alert.fingerprint_derived`
+  `derived:<sha256 of source + sorted-key JSON of labels and generatorURL>` (annotations and timestamps
+  are not used, and generatorURL tells rules with equal labels apart, so redeliveries and the later `resolved` map to the same incident), and an `alert.fingerprint_derived`
   warning is logged. An alert with neither fingerprint nor labels is ignored (`no_fingerprint`), as is
   any alert with a status other than `firing`/`resolved`.
 

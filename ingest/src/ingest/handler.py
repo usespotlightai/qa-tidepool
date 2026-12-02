@@ -59,11 +59,12 @@ def process_payload(
 
 
 def _fingerprint(source: str, alert: dict[str, Any], labels: dict[str, Any]) -> str | None:
-    """The alert's own fingerprint, else a stable one derived from source + labels + annotations.
+    """The alert's own fingerprint, else a stable one derived from source + labels + generatorURL.
 
     Grafana rules in one folder often share every label (alertname is the rule group's), so labels
-    alone merged unrelated rules into one incident. The annotations carry the rule's summary and
-    description, which tell them apart.
+    alone merged unrelated rules into one incident. The generatorURL is the rule's view URL, which
+    tells them apart. Annotations are templated and differ between notifications and in the resolve,
+    so they are not part of the identity.
     """
     fp = alert.get("fingerprint")
     fp = fp.strip() if isinstance(fp, str) else ""
@@ -71,7 +72,8 @@ def _fingerprint(source: str, alert: dict[str, Any], labels: dict[str, Any]) -> 
         return fp
     if not labels:
         return None
-    identity = {"labels": labels, "annotations": _dict(alert.get("annotations"))}
+    generator = alert.get("generatorURL")
+    identity = {"labels": labels, "generator": generator if isinstance(generator, str) else ""}
     canonical = json.dumps(identity, sort_keys=True, separators=(",", ":"), default=str)
     digest = hashlib.sha256(f"{source}\n{canonical}".encode()).hexdigest()
     fp = f"derived:{digest}"
