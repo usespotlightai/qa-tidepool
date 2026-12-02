@@ -1,11 +1,11 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
+import { tmpDbDir } from './support/tmp-db.js';
 
-const dir = mkdtempSync(join(tmpdir(), 'tidepool-name-'));
+const dir = tmpDbDir('tidepool-name-');
 let n = 0;
 const newPath = (): string => join(dir, `db-${n++}.sqlite`);
 
