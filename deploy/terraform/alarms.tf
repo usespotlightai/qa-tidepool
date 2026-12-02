@@ -1,0 +1,116 @@
+locals {
+  alarm_actions = var.alarm_sns_topic_arn == null ? [] : [var.alarm_sns_topic_arn]
+
+  alarm_target_groups = var.enable_alarms ? {
+    web    = aws_lb_target_group.web.arn_suffix
+    ingest = aws_lb_target_group.ingest.arn_suffix
+  } : {}
+
+  alarm_services = var.enable_alarms ? {
+    api    = aws_ecs_service.api.name
+    web    = aws_ecs_service.web.name
+    ingest = aws_ecs_service.ingest.name
+    probe  = aws_ecs_service.probe.name
+  } : {}
+}
+
+# Unhealthy for 5 consecutive minutes. Rides out a rolling replacement of a task.
+resource "aws_cloudwatch_metric_alarm" "unhealthy_hosts" {
+  for_each = local.alarm_target_groups
+
+  alarm_name          = "${var.name}-unhealthy-hosts-${each.key}"
+  alarm_description   = "${each.key} has had an unhealthy target behind the ALB for 5 minutes."
+  namespace           = "AWS/ApplicationELB"
+  metric_name         = "UnHealthyHostCount"
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 5
+  datapoints_to_alarm = 5
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching" # a group with no targets is caught by the running-tasks alarm
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+  tags                = var.tags
+
+  dimensions = {
+    LoadBalancer = aws_lb.this.arn_suffix
+    TargetGroup  = each.value
+  }
+}
+
+# Running below desired for 5 consecutive minutes. api and ingest deploy with
+# minimum healthy 0%, so a deploy stops the old task first; 5 minutes rides that out.
+# Needs Container Insights, which the cluster enables.
+resource "aws_cloudwatch_metric_alarm" "running_tasks" {
+  for_each = local.alarm_services
+
+  alarm_name          = "${var.name}-running-tasks-${each.key}"
+  alarm_description   = "${each.key} has had fewer running tasks than desired for 5 minutes."
+  evaluation_periods  = 5
+  datapoints_to_alarm = 5
+  threshold           = 0
+  comparison_operator = "LessThanThreshold"
+  treat_missing_data  = "breaching" # Container Insights going silent for a dead service should alarm
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+  tags                = var.tags
+
+  metric_query {
+    id          = "e1"
+    expression  = "m1 - m2"
+    label       = "Running minus desired tasks"
+    return_data = true
+  }
+
+  metric_query {
+    id = "m1"
+    metric {
+      namespace   = "ECS/ContainerInsights"
+      metric_name = "RunningTaskCount"
+      stat        = "Minimum"
+      period      = 60
+      dimensions = {
+        ClusterName = aws_ecs_cluster.this.name
+        ServiceName = each.value
+      }
+    }
+  }
+
+  metric_query {
+    id = "m2"
+    metric {
+      namespace   = "ECS/ContainerInsights"
+      metric_name = "DesiredTaskCount"
+      stat        = "Maximum"
+      period      = 60
+      dimensions = {
+        ClusterName = aws_ecs_cluster.this.name
+        ServiceName = each.value
+      }
+    }
+  }
+}
+
+# Absolute count, not a rate: with one task per service traffic is low and a rate would flap.
+resource "aws_cloudwatch_metric_alarm" "target_5xx" {
+  count = var.enable_alarms ? 1 : 0
+
+  alarm_name          = "${var.name}-target-5xx"
+  alarm_description   = "Targets behind the ALB returned at least ${var.alarm_5xx_threshold} 5xx responses in 5 minutes."
+  namespace           = "AWS/ApplicationELB"
+  metric_name         = "HTTPCode_Target_5XX_Count"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = var.alarm_5xx_threshold
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching" # no traffic, no data
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+  tags                = var.tags
+
+  dimensions = {
+    LoadBalancer = aws_lb.this.arn_suffix
+  }
+}
