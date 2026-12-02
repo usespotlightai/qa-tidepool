@@ -2,6 +2,7 @@ import type { Db } from './db.js';
 import { minutes, nextEscalation } from './domain/escalation.js';
 import type { IncidentStatus } from './domain/types.js';
 import { addEscalation, listEscalations } from './escalations.js';
+import { dispatchChannelNotices, type ChannelNotice, type NotifyOptions } from './escalation-notify.js';
 import { dispatchSms, type SmsNotice, type SmsSender } from './sms.js';
 import { loadServiceRotation } from './service-rotations.js';
 import { addTimelineEntry } from './timeline.js';
@@ -19,18 +20,20 @@ const COLUMNS = 'id, service_id, status, created_at, assignee';
 
 // Escalates at most one level per incident per call. The rule is re-evaluated inside the
 // transaction, so an acknowledge that raced in wins and a repeat call at the same `now` is a no-op.
-export function runEscalations(db: Db, now: Date, sms?: SmsSender): number {
+export function runEscalations(db: Db, now: Date, sms?: SmsSender, notify?: NotifyOptions): number {
   const ids = db.prepare("SELECT id FROM incidents WHERE status = 'triggered'").all() as {
     id: number;
   }[];
   let count = 0;
   for (const { id } of ids) {
     try {
-      const notice = db.transaction(() => escalateOne(db, id, now))();
-      if (notice) {
+      const result = db.transaction(() => escalateOne(db, id, now))();
+      if (result) {
+        const { notice, channelNotice } = result;
         count++;
         // After commit: a slow or failing send must neither hold the write lock nor undo the escalation.
         if (sms) void dispatchSms(sms, notice);
+        if (notify) void dispatchChannelNotices(db, channelNotice, { now: () => now, ...notify });
       }
     } catch (err) {
       console.error(`escalation failed for incident ${id}`, err);
@@ -39,7 +42,7 @@ export function runEscalations(db: Db, now: Date, sms?: SmsSender): number {
   return count;
 }
 
-function escalateOne(db: Db, id: number, now: Date): SmsNotice | null {
+function escalateOne(db: Db, id: number, now: Date): { notice: SmsNotice; channelNotice: ChannelNotice } | null {
   const incident = db.prepare(`SELECT ${COLUMNS} FROM incidents WHERE id = ?`).get(id) as
     | IncidentRow
     | undefined;
@@ -93,9 +96,18 @@ function escalateOne(db: Db, id: number, now: Date): SmsNotice | null {
     now,
   );
   return {
-    incident_id: id,
-    to_name: target.name,
-    phone: target.phone ?? null,
-    body: `Tidepool: incident #${id} ${updated.title} (${updated.severity}) escalated to you`,
+    notice: {
+      incident_id: id,
+      to_name: target.name,
+      phone: target.phone ?? null,
+      body: `Tidepool: incident #${id} ${updated.title} (${updated.severity}) escalated to you`,
+    },
+    channelNotice: {
+      incident_id: id,
+      service_id: updated.service_id,
+      title: updated.title,
+      severity: updated.severity,
+      to_name: target.name,
+    },
   };
 }

@@ -22,7 +22,7 @@ export function draftTimeline(
   const items: Ranked[] = [];
   // incident_timeline escalation rows duplicate incident_escalations, which is the source of truth.
   for (const r of timelineRows) {
-    if (r.kind === 'escalation') continue;
+    if (r.kind === 'escalation' || r.kind === 'notification') continue;
     items.push({ entry: { at: r.created_at, kind: r.kind, text: r.body }, rank: 1, id: r.id });
   }
   for (const r of escalationRows) {
