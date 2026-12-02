@@ -58,7 +58,7 @@ resource "spotlight_line" "core_lab" {
     memories    = false
     tools       = []
     skills      = []
-    passes_to   = []
+    passes_to   = ["fixes"]
     ends        = false
   }
 
