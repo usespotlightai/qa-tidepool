@@ -30,7 +30,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 ### 2. Alerts ignored (`alert.ignored`)
 - **Symptom:** alert fires, no incident. Webhook returns 200 with `"ignored": n`.
 - **Confirm:** `docker compose logs ingest | grep alert.ignored` and read `reason`.
-- **Do:** `no_service`: add label `tidepool_service_id` (positive int) or `service` (matches a service name, case-insensitive) to the alert, or set `INGEST_DEFAULT_SERVICE_ID` and restart ingest. `no_fingerprint`: the alert has no fingerprint and no labels, so add labels. A missing or empty fingerprint is not itself an error: ingest derives `derived:<sha256>` from source plus labels and logs an `alert.fingerprint_derived` warning, so the resolve maps to the same incident. A repeated firing for an open fingerprint is ignored on purpose (`processed=0`).
+- **Do:** `no_service`: add label `tidepool_service_id` (positive int) or `service` (matches a service name, case-insensitive) to the alert, or set `INGEST_DEFAULT_SERVICE_ID` and restart ingest. `no_fingerprint`: the alert has no fingerprint and no labels, so add labels. A missing or empty fingerprint is not itself an error: ingest derives `derived:<sha256>` from source plus labels plus `generatorURL` and logs an `alert.fingerprint_derived` warning, so the resolve maps to the same incident. A repeated firing for an open fingerprint is ignored on purpose (`processed=0`).
 - **Escalate:** the alert owner, if labels are wrong at the source.
 
 ### 3. Probe cannot report; buffer grows
@@ -48,6 +48,12 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 - **Symptom:** resolve returns 409.
 - **Do:** resolving a non-SEV4 incident requires acknowledge first (`tidepool incidents ack <id>`, then `resolve`). Both transitions also return 409 when already done (`incident already acknowledged` / `incident already resolved`): that is not an error. Ingest handles both itself.
 - **Also, webhook deliveries failing:** `GET /webhooks/:id/deliveries` (add `?status=failed`) shows attempts and errors. After `WEBHOOK_MAX_ATTEMPTS` (6) a delivery is `failed`; `POST /webhooks/:id/deliveries/:deliveryId/redeliver` retries it (409 if the subscription is paused, resume it first). `POST /webhooks/:id/ping` sends a test. Private/internal target URLs are rejected by the SSRF guard unless `TIDEPOOL_ALLOW_PRIVATE_WEBHOOKS=1`. Secrets are encrypted with `TIDEPOOL_SECRET_KEY`; if the api logs `webhook.secret_key_missing` it will not start, and `webhook.secret_decrypt_failed` means the key does not match the stored data.
+
+### 6. One alert opens many incidents / its resolve closes nothing
+- **Symptom:** one Grafana alert opens a new incident on every notification, and the resolve closes none of them.
+- **Confirm:** `docker compose logs ingest | grep -E 'incident.opened|alert.fingerprint_derived|alert.ignored'`. Repeated `incident.opened` for one alertname, each after an `alert.fingerprint_derived` with a different fingerprint, then `alert.ignored reason=unknown_fingerprint` on the resolve.
+- **Do:** something per-notification (a templated value or timestamp) is in the derived identity. Ingest hashes source, labels and `generatorURL`, not annotations; check that the payload's `labels` and `generatorURL` are the same on every notification of the rule. Close the extra incidents by hand.
+- **After a deploy of this fix:** an alert that is firing across the deploy gets a new key, so expect one more incident for it. Close the old one by hand.
 
 ## 3. Logs
 

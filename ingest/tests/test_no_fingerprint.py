@@ -68,7 +68,31 @@ def test_no_labels_no_fingerprint_ignored(ingest, fake):
 def test_same_labels_different_rules_get_different_fingerprints(ingest, fake):
     a, b = alert(), alert()
     del a["fingerprint"], b["fingerprint"]
-    a["annotations"] = {"summary": "Disk almost full"}
-    b["annotations"] = {"summary": "Inode usage high"}
+    a["generatorURL"] = "https://grafana.example/alerting/grafana/rule-a/view"
+    b["generatorURL"] = "https://grafana.example/alerting/grafana/rule-b/view"
     assert post(ingest, GF, payload(a, b)) == (200, {"processed": 2, "ignored": 0})
     assert len(fake.incidents) == 2
+
+
+def test_changing_annotations_do_not_change_identity(ingest, fake):
+    first = copy.deepcopy(FIXTURE)
+    first["alerts"][0]["annotations"] = {"summary": "Latency 950", "valueString": "value=950"}
+    again = copy.deepcopy(FIXTURE)
+    again["alerts"][0]["annotations"] = {"summary": "Latency 1200", "valueString": "value=1200"}
+    assert post(ingest, GF, first) == (200, {"processed": 1, "ignored": 0})
+    assert post(ingest, GF, again) == (200, {"processed": 0, "ignored": 1})
+    assert len(fake.incidents) == 1
+    done = resolved(FIXTURE)
+    done["alerts"][0]["annotations"] = {"summary": "Recovered"}
+    assert post(ingest, GF, done) == (200, {"processed": 1, "ignored": 0})
+    assert fake.incidents[1]["status"] == "resolved"
+
+
+def test_missing_generator_url_falls_back_to_labels(ingest, fake):
+    a = alert()
+    del a["fingerprint"]
+    b = copy.deepcopy(a)
+    b["annotations"] = {"summary": "different"}
+    assert post(ingest, GF, payload(a)) == (200, {"processed": 1, "ignored": 0})
+    assert post(ingest, GF, payload(b)) == (200, {"processed": 0, "ignored": 1})
+    assert len(fake.incidents) == 1
