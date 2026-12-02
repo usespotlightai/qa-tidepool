@@ -17,7 +17,7 @@ resource "spotlight_line" "core_delivery" {
 
   replay_check {
     max_regressions = 0
-    ceiling         = 5
+    ceiling         = 10
     currency        = "USD"
     min_gain        = 0.1
   }
