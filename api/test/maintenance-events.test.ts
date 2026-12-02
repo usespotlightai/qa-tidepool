@@ -1,12 +1,9 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
 import { emitMaintenanceStarted } from '../src/maintenance-events.js';
+import { buildOldDb, tmpDbPath } from './support/tmp-db.js';
 
 const HOUR = 3_600_000;
 const base = Date.UTC(2026, 5, 1, 12);
@@ -110,15 +107,12 @@ describe('emitMaintenanceStarted', () => {
   });
 });
 
-// Reopens a file DB; under a loaded sandbox this has taken 5-15 s, past vitest's 5 s default.
-const SLOW_FS_TIMEOUT = 30_000;
-
 describe('started_event_at migration', () => {
   it('does not fire retroactively for active or past windows, fires future ones, and is idempotent', () => {
-    const path = join(mkdtempSync(join(tmpdir(), 'tidepool-')), 'test.db');
+    const path = tmpDbPath();
     const real = Date.now();
     const iso = (ms: number): string => new Date(real + ms).toISOString();
-    const old = new Database(path);
+    buildOldDb(path, (old) => {
     old.exec(`
       CREATE TABLE services (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, owner_team TEXT NOT NULL);
       INSERT INTO services (name, owner_team) VALUES ('checkout', 'payments');
@@ -133,7 +127,7 @@ describe('started_event_at migration', () => {
     ins.run(iso(-HOUR), iso(HOUR)); // active
     ins.run(iso(-3 * HOUR), iso(-2 * HOUR)); // past
     ins.run(iso(2 * HOUR), iso(3 * HOUR)); // future
-    old.close();
+    });
 
     const migrated = openDb(path);
     db = migrated;
@@ -150,10 +144,10 @@ describe('started_event_at migration', () => {
     expect(
       (db.prepare('SELECT COUNT(*) AS n FROM maintenance_windows WHERE started_event_at IS NULL').get() as { n: number }).n,
     ).toBe(0);
-  }, SLOW_FS_TIMEOUT);
+  });
 
   it('re-running on an already migrated db leaves unstarted windows unmarked', () => {
-    const path = join(mkdtempSync(join(tmpdir(), 'tidepool-')), 'test.db');
+    const path = tmpDbPath();
     const first = openDb(path);
     first.prepare("INSERT INTO services (name, owner_team) VALUES ('a', 't')").run();
     first

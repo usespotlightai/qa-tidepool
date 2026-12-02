@@ -1,18 +1,13 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
+import { buildOldDb, tmpDbPath } from './support/tmp-db.js';
 
-// These tests reopen a file DB, so they hit disk; under a loaded sandbox they have taken 5-15 s.
-const SLOW_FS_TIMEOUT = 30_000;
-const tmpPath = (): string => join(mkdtempSync(join(tmpdir(), 'tidepool-')), 'test.db');
+const tmpPath = tmpDbPath;
 
 const makeOldDb = (path: string): void => {
-  const old = new Database(path);
-  old.exec(`
+  buildOldDb(path, (old) => old.exec(`
     CREATE TABLE services (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, owner_team TEXT NOT NULL);
     CREATE TABLE incidents (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -28,8 +23,7 @@ const makeOldDb = (path: string): void => {
     INSERT INTO services (name, owner_team) VALUES ('checkout', 'payments');
     INSERT INTO incidents (service_id, title, severity, status, created_at, assignee)
       VALUES (1, 'db down', 'SEV2', 'triggered', '2026-01-01T00:00:00.000Z', 'alice');
-  `);
-  old.close();
+  `));
 };
 
 const ownerColumns = (db: Db): string[] =>
@@ -121,7 +115,7 @@ describe('incident owner columns', () => {
     expect(ownerColumns(again)).toEqual(['owner_name', 'owner_email']);
     expect(again.prepare('SELECT COUNT(*) AS n FROM incidents').get()).toEqual({ n: 1 });
     again.close();
-  }, SLOW_FS_TIMEOUT);
+  });
   it('creates the lower(owner_email) index on fresh and migrated DBs, once', () => {
     const indexes = (db: Db): string[] =>
       (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'incidents' AND name LIKE 'idx_%'").all() as { name: string }[]).map((r) => r.name);

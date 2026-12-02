@@ -4,6 +4,7 @@ import { openDb, type Db } from '../src/db.js';
 import { runEscalations } from '../src/escalate.js';
 import { saveServiceRotation } from '../src/service-rotations.js';
 import { logSmsSender, type SmsSender } from '../src/sms.js';
+import { buildOldDb, tmpDbPath } from './support/tmp-db.js';
 
 const T0 = '2026-01-07T12:00:00.000Z';
 const at = (min: number): Date => new Date(Date.parse(T0) + min * 60_000);
@@ -115,17 +116,13 @@ describe('rotation phone field', () => {
 });
 
 describe('phone column migration', () => {
-  it('adds phone to an old service_rotation_people table', async () => {
-    const { mkdtempSync } = await import('node:fs');
-    const { tmpdir } = await import('node:os');
-    const { join } = await import('node:path');
-    const Database = (await import('better-sqlite3')).default;
-    const path = join(mkdtempSync(join(tmpdir(), 'tidepool-')), 't.db');
-    const old = new Database(path);
-    old.exec(
-      'CREATE TABLE service_rotation_people (service_id INTEGER NOT NULL, position INTEGER NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, UNIQUE (service_id, position))',
+  it('adds phone to an old service_rotation_people table', () => {
+    const path = tmpDbPath();
+    buildOldDb(path, (old) =>
+      old.exec(
+        'CREATE TABLE service_rotation_people (service_id INTEGER NOT NULL, position INTEGER NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, UNIQUE (service_id, position))',
+      ),
     );
-    old.close();
     const db = openDb(path);
     const cols = (db.prepare('PRAGMA table_info(service_rotation_people)').all() as { name: string }[]).map((c) => c.name);
     expect(cols).toContain('phone');

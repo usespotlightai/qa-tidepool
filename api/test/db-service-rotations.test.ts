@@ -1,13 +1,12 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
 import { loadServiceRotation, saveServiceRotation } from '../src/service-rotations.js';
+import { tmpDbPath } from './support/tmp-db.js';
 
-const tmpPath = (): string => join(mkdtempSync(join(tmpdir(), 'tidepool-')), 'test.db');
+const tmpPath = tmpDbPath;
 const ppl = (...n: string[]) => n.map((x) => ({ name: x, email: `${x}@x.io` }));
 const count = (db: ReturnType<typeof openDb>, t: string): number =>
   (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n;

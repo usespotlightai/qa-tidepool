@@ -1,12 +1,11 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db.js';
 import { addTimelineEntry, listTimeline } from '../src/timeline.js';
+import { tmpDbPath } from './support/tmp-db.js';
 
-const tmpPath = (): string => join(mkdtempSync(join(tmpdir(), 'tidepool-')), 'test.db');
+const tmpPath = tmpDbPath;
 
 const makeOldDb = (path: string): void => {
   const old = new Database(path);
