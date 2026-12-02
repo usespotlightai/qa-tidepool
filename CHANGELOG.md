@@ -2,6 +2,10 @@
 
 Shipped milestones, newest first. Links are the main PRs.
 
+## Unique service names
+
+Service names are unique ignoring case and surrounding spaces, enforced by a SQLite unique index. `POST /services` and `PATCH /services/:id` answer 409 `service name already in use` on a clash. On startup, existing duplicates are renamed `<name> (<n>)` (lowest id keeps its name; nothing is deleted) and recorded in `service_name_migrations`. See RUNBOOK.md for rollback.
+
 ## CLI import
 
 `tidepool import <file|->` creates an incident from an `export` JSON file and replays its notes.
