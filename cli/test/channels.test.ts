@@ -53,7 +53,7 @@ describe('tidepool channels list', () => {
 
   it('says no channels, and --json prints the raw array', async () => {
     const { run } = setup({ list: [] });
-    expect(await run('channels', 'list', '--team', 't')).toEqual({ code: 0, out: 'no channels\n', err: '' });
+    expect(await run('channels', 'list', '--team', 't')).toEqual({ code: 0, out: 'no channels for team t; add one with tidepool channels add\n', err: '' });
     expect((await run('channels', 'list', '--team', 't', '--json')).out).toBe('[]\n');
   });
 

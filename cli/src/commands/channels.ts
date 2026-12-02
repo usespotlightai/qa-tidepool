@@ -70,7 +70,7 @@ const list: Handler = async (ctx, client, positionals, json, values) => {
   const team = requireTeam(values, USAGES.list);
   const channels = await client.listChannels(team);
   if (json) ctx.out(JSON.stringify(channels, null, 2) + '\n');
-  else if (channels.length === 0) ctx.out('no channels\n');
+  else if (channels.length === 0) ctx.out(`no channels for team ${team}; add one with tidepool channels add\n`);
   else ctx.out(channelTable(channels));
   return 0;
 };
