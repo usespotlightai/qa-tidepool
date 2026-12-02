@@ -195,6 +195,7 @@ An incident that is still `triggered` after its service's `escalation_timeout_mi
 is reassigned to the next person in the service's rotation, and each further timeout
 moves it on again; acknowledging the incident stops escalation. Each escalation also
 records an `incident.escalated` webhook event (see Webhook events); no new endpoints or env vars.
+See [Runbook: Slack notification channel](#runbook-slack-notification-channel) to notify a Slack channel.
 
 The timeline entry reads `Escalated from Ann to Bob after 15 minutes without
 acknowledgement` for a 15-minute timeout, and `Escalated from Ann to Bob after 1 minute
@@ -255,6 +256,35 @@ rotate.
   secret with `PATCH /webhooks/:id`.
 
 A test ping (`POST /webhooks/:id/ping`) is signed and headed like any delivery, uses a fixed 10 s timeout (not `WEBHOOK_TIMEOUT_MS`) and is logged as `webhook.ping`. It adds no env vars.
+
+### Runbook: Slack notification channel
+
+Escalations can post to a Slack channel owned by the service's team.
+
+1. In Slack, create an incoming webhook for the target channel (Slack app, then Incoming
+   Webhooks). The URL looks like `https://hooks.slack.com/services/...` and is a secret.
+2. Set `TIDEPOOL_SECRET_KEY` on the API first (see [Secret encryption at rest](#secret-encryption-at-rest)),
+   because the URL is stored encrypted. Without it, adding a Slack channel fails with 503, and the
+   API refuses to start if Slack channels already exist.
+3. Add the channel. The team is the service's `owner_team` name (URL-encoded in paths), and it must
+   match at least one service, or create returns 404 `team <name> not found`. The URL must be https,
+   host `hooks.slack.com`, path starting `/services/`, at most 2000 characters.
+   - CLI: `tidepool channels add --team <team> --kind slack --webhook-url <url> --name "#oncall"`
+   - Web app: the Channels page, linked as "Channels for <team>" from a service's detail page.
+   - API: `POST /teams/<team>/channels` with `{"kind":"slack","webhook_url":"<url>","name":"#oncall"}`
+4. Verify: let an incident escalate (or trigger a test one) and run `tidepool timeline <id>`. A
+   `notification` entry reads `Notified slack channel #oncall of escalation to <name>`; a failure
+   reads `Failed to notify slack channel #oncall: <reason>` (`HTTP <status>`, `timed out` or
+   `request failed`) and never shows the URL. A channel with no name is shown as `#<id>`. The log
+   lines are `notification_sent` and `notification_failed`.
+5. Rotate or remove: `tidepool channels list --team <team>` shows the ids, and
+   `tidepool channels remove --team <team> <id>` removes one. To rotate, add the new channel, then
+   remove the old one, or `PATCH /teams/<team>/channels/<id>` with a new `webhook_url` (API only; the
+   CLI has no edit command).
+6. Behaviour: sends are best effort, once per escalation, with a 10 s timeout and no retries. They
+   never delay or block an escalation, and a failing channel does not stop the others. The URL is
+   never shown again after it is added; the API returns only `webhook_url_set: true`. Email
+   channels are recorded, but only logged until a mail provider exists.
 
 ## Ingest service
 
