@@ -1,11 +1,10 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db.js';
+import { tmpDbPath } from './support/tmp-db.js';
 
-const tmpPath = (): string => join(mkdtempSync(join(tmpdir(), 'tidepool-')), 'test.db');
+const tmpPath = tmpDbPath;
 
 describe('service priority column', () => {
   it('migrates an old-schema db to priority 3, idempotently, with the range CHECK', () => {

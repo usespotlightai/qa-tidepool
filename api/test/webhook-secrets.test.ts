@@ -1,5 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -13,6 +12,7 @@ import {
   parseKey,
 } from '../src/webhook-secrets.js';
 import { TEST_KEY, testSecrets } from './secret-key.js';
+import { tmpDbDir } from './support/tmp-db.js';
 
 let db0: Db;
 const PLAIN = 'super-secret-value-123';
@@ -125,7 +125,7 @@ describe('through the API', () => {
   let dir: string;
   let db: Db;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'tidepool-secrets-'));
+    dir = tmpDbDir('tidepool-secrets-');
     db = openDb(join(dir, 'test.sqlite'));
     db0 = db;
     vi.spyOn(console, 'log').mockImplementation(() => undefined);

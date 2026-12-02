@@ -1,13 +1,13 @@
-import { copyFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
 import { SEVERITY_RANK_SQL } from '../src/domain/types.js';
+import { buildOldDb, tmpDbDir } from './support/tmp-db.js';
 
-const dir = mkdtempSync(join(tmpdir(), 'tidepool-rank-'));
+const dir = tmpDbDir('tidepool-rank-');
 const SEVS = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
 const STATUSES = ['triggered', 'acknowledged', 'resolved'];
 const COUNT = 400;
@@ -15,7 +15,7 @@ const json = { 'content-type': 'application/json' };
 
 // Pre-migration schema: owner columns present, no severity_rank.
 const makeOldDb = (path: string): void => {
-  const old = new Database(path);
+  buildOldDb(path, (old) => {
   old.exec(`
     CREATE TABLE services (
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, owner_team TEXT NOT NULL,
@@ -44,7 +44,7 @@ const makeOldDb = (path: string): void => {
     const day = String((i % 28) + 1).padStart(2, '0');
     ins.run(`inc ${i}`, SEVS[i % 4], STATUSES[i % 3], `2026-01-${day}T0${i % 10}:00:00.000Z`);
   }
-  old.close();
+  });
 };
 
 const now = () => new Date('2026-02-01T00:00:00.000Z');
@@ -114,7 +114,7 @@ describe('incidents.severity_rank migration', () => {
     }
     const csv = await (await app.request('/reports/incidents.csv?from=2026-01-01&to=2026-02-01')).text();
     expect(csv).not.toContain('severity_rank');
-  }, 30_000);
+  });
 
   it('responses are identical whether the rank column was migrated or absent', async () => {
     const src = join(dir, 'old2.db');
@@ -131,7 +131,7 @@ describe('incidents.severity_rank migration', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     expect(await snapshot(migrated)).toEqual(await snapshot(nulled));
     vi.restoreAllMocks();
-  }, 30_000);
+  });
 
   it('reads an old-code row with NULL rank, and derives the rank from the text', async () => {
     const path = join(dir, 'null.db');
