@@ -9,6 +9,13 @@ locals {
   # Node and a bare python3 only. Built from qa-report/tidepool-runner/Dockerfile.
   runner_image = "tidepool-runner:dev"
 
-  # There is no linter; typecheck and the tests of both workspaces are what CI runs.
-  check_command = "npm run typecheck && npm test"
+  # Run the checks for what the branch changed, like CI's path filters (R7-W1).
+  check_command = <<-EOT
+    set -e
+    changed=$(git diff --name-only refs/spotlight/base...HEAD)
+    if echo "$changed" | grep -qE '^(api|web|cli)/|^package(-lock)?\.json$'; then npm run typecheck && npm test; fi
+    if echo "$changed" | grep -q '^ingest/'; then (cd ingest && ruff check . && ruff format --check . && pytest -q); fi
+    if echo "$changed" | grep -q '^probe/'; then (cd probe && go vet ./... && test -z "$(gofmt -l .)" && go test ./... -race); fi
+    if echo "$changed" | grep -q '^deploy/terraform/'; then (cd deploy/terraform && terraform fmt -check -recursive && terraform init -backend=false -input=false >/dev/null && terraform validate); fi
+  EOT
 }
