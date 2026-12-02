@@ -170,6 +170,63 @@ function ensureTimelineKinds(db: Db): void {
   })();
 }
 
+// Service names must be unique ignoring case and surrounding spaces. The DB index uses SQLite lower(trim(name)):
+// trim strips only spaces and lower folds only ASCII, so non-ASCII case differences (É vs é) are NOT folded by
+// the DB. The services route also compares with JS normalisation (as ingest does) to cover that.
+// Databases created before the index may hold duplicates. The lowest id keeps its name (ingest already
+// resolves to it); every other row is renamed "<trimmed name> (<n>)", never deleted or merged, so ids and
+// everything that references them are untouched. Each rename is recorded in service_name_migrations.
+// Idempotent: once the index exists there are no duplicates, so the scan is skipped.
+// Normalise exactly as the index does, by asking SQLite.
+const dbNorm = (db: Db, name: string): string =>
+  (db.prepare('SELECT lower(trim(?)) AS n').get(name) as { n: string }).n;
+
+function ensureUniqueServiceNames(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS service_name_migrations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+      old_name TEXT NOT NULL,
+      new_name TEXT NOT NULL,
+      migrated_at TEXT NOT NULL
+    )
+  `);
+  const indexed = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_services_name_unique'")
+    .get();
+  if (!indexed) {
+    const rows = db.prepare('SELECT id, name FROM services ORDER BY id').all() as { id: number; name: string }[];
+    const taken = new Set(rows.map((r) => dbNorm(db, r.name)));
+    const seen = new Set<string>();
+    const at = new Date().toISOString();
+    const rename = db.prepare('UPDATE services SET name = ? WHERE id = ?');
+    const record = db.prepare(
+      'INSERT INTO service_name_migrations (service_id, old_name, new_name, migrated_at) VALUES (?, ?, ?, ?)',
+    );
+    let renamed = 0;
+    for (const r of rows) {
+      const key = dbNorm(db, r.name);
+      if (!seen.has(key)) {
+        seen.add(key);
+        continue;
+      }
+      const base = r.name.replace(/^ +| +$/g, '');
+      let n = 2;
+      let candidate = `${base} (${n})`;
+      while (taken.has(dbNorm(db, candidate))) candidate = `${base} (${++n})`;
+      taken.add(dbNorm(db, candidate));
+      rename.run(candidate, r.id);
+      record.run(r.id, r.name, candidate, at);
+      renamed++;
+      console.info(
+        `migration service_name_dedup renamed id=${r.id} old=${JSON.stringify(r.name)} new=${JSON.stringify(candidate)}`,
+      );
+    }
+    console.info(`migration service_name_dedup renamed=${renamed}`);
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_services_name_unique ON services (lower(trim(name)))');
+}
+
 // All schema setup runs in one transaction: on a file DB each autocommitted DDL statement costs its own
 // fsync, which made a fresh open slow enough to time out tests on slow CI disks. It also makes migration atomic.
 function applySchema(db: Db): void {
@@ -184,6 +241,7 @@ function applySchema(db: Db): void {
     )
   `);
   ensureServiceColumns(db);
+  ensureUniqueServiceNames(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS incidents (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
