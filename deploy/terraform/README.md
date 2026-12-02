@@ -13,10 +13,11 @@ A root-callable module that runs the four Tidepool containers (`api`, `web`, `in
 - Encrypted EFS with one access point each for api (`/data/tidepool.sqlite`) and ingest (`/data/ingest.sqlite`), mounted with TLS and IAM authorization.
 - IAM: an execution role (ECR pull, writes to this module's log groups) and per-service task roles. Only api and ingest have a policy (EFS mount/write on their own access point).
 - CloudWatch log groups `/ecs/<name>/<service>` with `log_retention_days`.
+- Seven CloudWatch alarms (see Alarms), unless `enable_alarms = false`.
 
 ## Required inputs
 
-`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `service_discovery_namespace`, `log_retention_days`, `tags`. See `variables.tf` and `examples/basic`.
+`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `service_discovery_namespace`, `log_retention_days`, `enable_alarms`, `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `tags`. See `variables.tf` and `examples/basic`.
 
 ## SQLite / EFS: single writer
 
@@ -35,6 +36,16 @@ SQLite is single-writer, so `api` and `ingest` run with `desired_count = 1`. Do 
 
 An ALB, Fargate tasks, EFS and CloudWatch all bill continuously. The private subnets also need NAT gateways or VPC endpoints (ECR, logs, S3) for tasks to start; those are the caller's, and are often the largest line.
 
-## Suggested alarms (caller's)
+## Alarms
 
-ALB target group `UnHealthyHostCount` for web and ingest, and ECS `RunningTaskCount` below desired. This module adds none.
+The module creates seven alarms named `<name>-*` (listed in the `alarm_names` output). Set `enable_alarms = false` to create none.
+
+**With no `alarm_sns_topic_arn` the alarms exist but notify nobody.** Pass a topic ARN that has a subscription reaching a person (email, chat or pager). The module does not create the topic. Both ALARM and OK transitions are sent to it.
+
+| Alarm | Fires when | Missing data |
+| --- | --- | --- |
+| `<name>-unhealthy-hosts-web`, `-ingest` | `UnHealthyHostCount` >= 1 for 5 consecutive minutes | not breaching |
+| `<name>-running-tasks-api`, `-web`, `-ingest`, `-probe` | running tasks minus desired tasks < 0 for 5 consecutive minutes | breaching |
+| `<name>-target-5xx` | `HTTPCode_Target_5XX_Count` >= `alarm_5xx_threshold` (default 5) in 5 minutes | not breaching |
+
+The 5-minute window rides out deploys: api and ingest stop the old task before starting the new one, so a deploy outage shorter than 5 minutes does not alarm. The running-task alarms use the `ECS/ContainerInsights` metrics, so they depend on Container Insights, which the cluster enables. The 5xx alarm uses an absolute count rather than a rate because traffic is low with one task per service.

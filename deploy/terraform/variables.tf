@@ -171,3 +171,26 @@ variable "tags" {
   description = "Tags applied to all resources."
   default     = {}
 }
+
+variable "enable_alarms" {
+  type        = bool
+  description = "Create the CloudWatch alarms. Set to false to create none."
+  default     = true
+}
+
+variable "alarm_sns_topic_arn" {
+  type        = string
+  description = "SNS topic notified when an alarm changes state (ALARM and OK). When null the alarms exist but notify nobody."
+  default     = null
+
+  validation {
+    condition     = var.alarm_sns_topic_arn == null || can(regex("^arn:aws[a-z-]*:sns:", var.alarm_sns_topic_arn))
+    error_message = "alarm_sns_topic_arn must be an SNS topic ARN."
+  }
+}
+
+variable "alarm_5xx_threshold" {
+  type        = number
+  description = "Number of 5xx responses from targets in 5 minutes that triggers the ALB 5xx alarm."
+  default     = 5
+}
