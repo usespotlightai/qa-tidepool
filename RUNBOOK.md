@@ -79,7 +79,13 @@ ECS (`deploy/terraform/README.md`):
 
 On startup the api renames duplicate service names (ignoring case and surrounding spaces) and creates the unique index `idx_services_name_unique`. The lowest id keeps its name; the others become `<trimmed name> (<n>)`, n from 2. Nothing is deleted or merged and ids never change. Each rename is a row in `service_name_migrations` and a log line `migration service_name_dedup renamed id=… old=… new=…`, plus a summary line with the count. Re-running is a no-op.
 
-**Before deploying**, copy the SQLite file while the api is stopped (e.g. `cp /data/tidepool.db /data/tidepool.db.pre-name-unique`; use the real path of your volume).
+**Before deploying**, stop the api and copy the SQLite file together with its `-wal` and `-shm` files, if they exist. `DB_PATH` is the api's database path: `/data/tidepool.sqlite` on ECS (`deploy/terraform/ecs.tf`), and the file on the `api-data` volume under compose. The default is `tidepool.sqlite`.
+
+```bash
+DB_PATH=/data/tidepool.sqlite   # use the value your api runs with
+for f in "$DB_PATH" "$DB_PATH-wal" "$DB_PATH-shm"; do [ -e "$f" ] && cp "$f" "$f.pre-name-unique"; done
+ls -l "$DB_PATH.pre-name-unique"   # confirm the backup exists
+```
 
 Rollback:
 - Rolling back to the previous image does **not** undo the data: renamed services, `service_name_migrations` and the index stay. The old image starts fine and ignores them.
