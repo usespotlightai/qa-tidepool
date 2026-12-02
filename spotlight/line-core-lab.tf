@@ -39,7 +39,7 @@ resource "spotlight_line" "core_lab" {
     memories  = false
     tools     = []
     skills    = []
-    passes_to = ["glossary", "heavy", "pricey"]
+    passes_to = ["glossary", "heavy", "pricey", "fixes"]
     ends      = false
   }
 
@@ -101,6 +101,23 @@ resource "spotlight_line" "core_lab" {
   }
 
   station {
+    key         = "fixes"
+    name        = "Fixes"
+    kind        = "work"
+    color       = "#56b98d"
+    description = "Takes the line's maintenance tasks: removes a pattern's cause and opens the pull request."
+    harness     = "claude-code"
+    prompt      = file("${path.module}/prompts/core/lab/fixes.md")
+    diffs       = true
+    decisions   = true
+    memories    = true
+    tools       = ["pull-request"]
+    skills      = []
+    passes_to   = []
+    ends        = true
+  }
+
+  station {
     key       = "completed"
     name      = "Completed"
     kind      = "completed"
@@ -114,9 +131,10 @@ resource "spotlight_line" "core_lab" {
     ends      = false
   }
 
-  # The detectors surface what they find only on a line with maintenance on.
+  # The detectors surface what they find only on a line with maintenance on. Fixes go to a
+  # general station: the Glossary station only writes entries and refused maintenance tasks.
   maintenance {
-    station = "glossary"
+    station = "fixes"
     file    = "automatic"
   }
 }
