@@ -28,7 +28,7 @@ resource "spotlight_line" "core_lab" {
   search {
     enabled         = true
     ceiling         = 10
-    monthly_ceiling = 30
+    monthly_ceiling = 60
   }
 
   station {
