@@ -86,3 +86,27 @@ def test_sigterm_exits_cleanly(tmp_path, fake):
         if proc.poll() is None:
             proc.kill()
         proc.stdout.close()
+
+
+def _env(**kw):
+    return {"TIDEPOOL_API_URL": "u", **kw}
+
+
+def test_retention_default_and_off_switch():
+    assert Config.from_env(_env()).retention_days == 30
+    assert Config.from_env(_env(INGEST_RETENTION_DAYS="")).retention_days == 30
+    assert Config.from_env(_env(INGEST_RETENTION_DAYS="0")).retention_days is None
+    assert Config.from_env(_env(INGEST_RETENTION_DAYS="7")).retention_days == 7
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"INGEST_RETENTION_DAYS": "-1"},
+        {"INGEST_RETENTION_DAYS": "abc"},
+        {"INGEST_PRUNE_INTERVAL_SECONDS": "0"},
+    ],
+)
+def test_bad_retention_config(extra):
+    with pytest.raises(ConfigError):
+        Config.from_env(_env(**extra))
