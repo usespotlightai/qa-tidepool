@@ -10,8 +10,14 @@ resource "spotlight_line" "core_lab" {
     name  = local.repository
     image = local.runner_image
     # Slow-setup fix (QA round 7): the lab's stations read and write docs and review code; none
-    # builds or tests, so the cold install of npm, pip and Go modules is gone.
-    setup = "true"
+    # builds or tests, so the cold install of npm, pip and Go modules is gone. What's left only
+    # bundles the API, web and CLI source and the OpenAPI file into 8 parts for the Heavy station (context-pressure).
+    setup = <<-EOT
+      mkdir -p .lab-bundle
+      { find api/src web/src cli/src -type f \( -name '*.ts' -o -name '*.tsx' \) ! -name '*.test.*' | sort; echo api/openapi.yaml; } | while read -r f; do printf '\n## %s\n\n' "$f"; cat "$f"; done > .lab-bundle/all.md
+      awk -v n="$(( ($(wc -l < .lab-bundle/all.md) + 7) / 8 ))" '{ print > (".lab-bundle/part-" (int((NR - 1) / n) + 1) ".md") }' .lab-bundle/all.md
+      rm .lab-bundle/all.md
+    EOT
   }
 
   source {
