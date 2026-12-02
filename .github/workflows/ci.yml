@@ -13,6 +13,16 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+
+  # QA only: simulates an infrastructure failure outside any change while the
+  # repository variable CI_FLAKY is "1". Remove the variable to turn it off.
+  infra-gate:
+    if: vars.CI_FLAKY == '1' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "Simulated infrastructure failure (CI_FLAKY=1): the package registry did not answer."
+          exit 1
   changes:
     runs-on: ubuntu-latest
     # paths-filter lists PR files through the API on pull_request events
