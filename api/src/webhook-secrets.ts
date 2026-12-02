@@ -58,10 +58,18 @@ export function hasWebhooks(db: Db): boolean {
   return db.prepare('SELECT 1 FROM webhook_subscriptions LIMIT 1').get() !== undefined;
 }
 
-/** Throws when webhooks already exist but no key is configured (startup rule). */
+export function hasSlackChannels(db: Db): boolean {
+  return db.prepare("SELECT 1 FROM notification_channels WHERE kind = 'slack' LIMIT 1").get() !== undefined;
+}
+
+/** Throws when webhooks or Slack channels already exist but no key is configured (startup rule). */
 export function assertKeyForExistingWebhooks(db: Db, key: Buffer | null): void {
-  if (!key && hasWebhooks(db)) {
+  if (key) return;
+  if (hasWebhooks(db)) {
     throw new Error('TIDEPOOL_SECRET_KEY is not set but webhook subscriptions exist; refusing to start');
+  }
+  if (hasSlackChannels(db)) {
+    throw new Error('TIDEPOOL_SECRET_KEY is not set but Slack notification channels exist; refusing to start');
   }
 }
 
