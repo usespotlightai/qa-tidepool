@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { ActionItem, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
+import type { ActionItem, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -40,6 +40,10 @@ export interface WebhookInput {
   description?: string;
   secret?: string;
 }
+
+export type ChannelInput =
+  | { kind: 'email'; address: string; name?: string }
+  | { kind: 'slack'; webhook_url: string; name?: string };
 
 export interface ReportFilters {
   from: string;
@@ -93,6 +97,9 @@ export interface Client {
   resumeWebhook(id: number): Promise<WebhookSubscription>;
   listWebhookDeliveries(id: number, filters?: WebhookDeliveryFilters): Promise<WebhookDelivery[]>;
   redeliverWebhook(id: number, deliveryId: number): Promise<WebhookDelivery>;
+  listChannels(team: string): Promise<Channel[]>;
+  createChannel(team: string, input: ChannelInput): Promise<Channel>;
+  deleteChannel(team: string, id: number): Promise<void>;
   /** The incidents CSV exactly as the API sent it (a leading BOM is kept). */
   exportIncidentsCsv(filters: ReportFilters): Promise<string>;
   getWeeklyReport(filters?: WeeklyReportFilters): Promise<WeeklyReport>;
@@ -239,6 +246,17 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
       }),
+    listChannels: (team) => request<Channel[]>(`/teams/${encodeURIComponent(team)}/channels`),
+    createChannel: (team, input) =>
+      request<Channel>(`/teams/${encodeURIComponent(team)}/channels`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
+    // DELETE answers 204 with no body, so request() (which parses JSON) does not fit.
+    deleteChannel: async (team, id) => {
+      await send(`/teams/${encodeURIComponent(team)}/channels/${id}`, { method: 'DELETE' });
+    },
     pauseWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/pause`, { method: 'POST' }),
     resumeWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/resume`, { method: 'POST' }),
     listWebhookDeliveries: (id, filters = {}) => {
