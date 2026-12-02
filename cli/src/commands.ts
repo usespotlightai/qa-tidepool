@@ -4,6 +4,7 @@ import { sloCommand } from './commands/slo.js';
 import { statusCommand } from './commands/status.js';
 import { maintenanceCommand } from './commands/maintenance.js';
 import { webhooksCommand } from './commands/webhooks.js';
+import { channelsCommand } from './commands/channels.js';
 import { exportCommand } from './commands/export.js';
 import { reportCommand } from './commands/report.js';
 import { postmortemCommand } from './commands/postmortem.js';
@@ -45,4 +46,4 @@ export type Command = {
 };
 
 /** Commands the dispatcher knows about. Later tasks register theirs here. */
-export const commands: Command[] = [incidentsCommand, oncallCommand, sloCommand, postmortemCommand, maintenanceCommand, statusCommand, webhooksCommand, exportCommand, reportCommand, timelineCommand, importCommand];
+export const commands: Command[] = [incidentsCommand, oncallCommand, sloCommand, postmortemCommand, maintenanceCommand, statusCommand, webhooksCommand, channelsCommand, exportCommand, reportCommand, timelineCommand, importCommand];
