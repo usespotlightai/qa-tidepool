@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, SloReport, WebhookAttempt, WebhookDelivery, WebhookSubscription } from './api/types';
+import type { ActionItem, Channel, EmailChannel, SlackChannel, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, SloReport, WebhookAttempt, WebhookDelivery, WebhookSubscription } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -43,6 +43,9 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     listWebhookDeliveries: notImplemented(),
     redeliverWebhook: notImplemented(),
     pingWebhook: notImplemented(),
+    listChannels: notImplemented(),
+    createChannel: notImplemented(),
+    deleteChannel: notImplemented(),
     getResponseTimes: notImplemented(),
     getVolume: notImplemented(),
     getPublicStatus: notImplemented(),
@@ -284,3 +287,13 @@ export function makeVolume(overrides: Partial<VolumeReport> = {}): VolumeReport 
     ...overrides,
   };
 }
+
+export function makeChannel(overrides: Partial<EmailChannel> = {}): EmailChannel {
+  return { id: 1, team: 'platform', kind: 'email', name: '', address: 'oncall@example.com', created_at: '2026-11-30T10:00:00.000Z', ...overrides };
+}
+
+export function makeSlackChannel(overrides: Partial<SlackChannel> = {}): SlackChannel {
+  return { id: 2, team: 'platform', kind: 'slack', name: '#oncall', webhook_url_set: true, created_at: '2026-11-30T10:00:00.000Z', ...overrides };
+}
+
+export type { Channel };

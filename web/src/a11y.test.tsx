@@ -20,6 +20,7 @@ import { ApiProvider } from './api/ApiContext';
 import type { ApiClient } from './api/client';
 import { Layout } from './Layout';
 import { ActionItemsPage } from './pages/ActionItemsPage';
+import { ChannelsPage } from './pages/ChannelsPage';
 import { IncidentDetailPage } from './pages/IncidentDetailPage';
 import { IncidentsPage } from './pages/IncidentsPage';
 import { NotificationsPage } from './pages/NotificationsPage';
@@ -30,7 +31,7 @@ import { SloPage } from './pages/SloPage';
 import { StatusPage } from './pages/StatusPage';
 import { WebhookDeliveriesPage } from './pages/WebhookDeliveriesPage';
 import {
-  makeActionItem, makeAttempt, makeDelivery, makeFakeClient, makeIncident, makeMaintenance, makeOnCall, makePostmortem,
+  makeActionItem, makeAttempt, makeChannel, makeSlackChannel, makeDelivery, makeFakeClient, makeIncident, makeMaintenance, makeOnCall, makePostmortem,
   makePublicIncident, makePublicService, makeRotation, makeService, makeSlo, makeUptime, makeWebhook, renderWithProviders,
 } from './test-utils';
 
@@ -78,6 +79,7 @@ const clientBase = (): Partial<ApiClient> => ({
   getServiceRotation: vi.fn().mockResolvedValue(makeRotation()),
   getServiceOnCall: vi.fn().mockResolvedValue(makeOnCall()),
   listMaintenance: vi.fn().mockResolvedValue([makeMaintenance(), makeMaintenance({ id: 2, title: 'Old', state: 'canceled', canceled_at: '2026-11-30T11:00:00.000Z' })]),
+  listChannels: vi.fn().mockResolvedValue([makeChannel(), makeSlackChannel()]),
   getSlo: vi.fn().mockResolvedValue([makeSlo()]),
   listWebhooks: vi.fn().mockResolvedValue([makeWebhook(), makeWebhook({ id: 2, paused: true, url: 'https://example.com/two' })]),
   getWebhook: vi.fn().mockResolvedValue(makeWebhook()),
@@ -108,6 +110,7 @@ const PAGES: PageCase[] = [
   { name: 'Services', route: '/services', path: '/services', element: <ServicesPage />, ready: () => screen.findByText('api') },
   { name: 'ServiceDetail', route: '/services/1', path: '/services/:id', element: <ServiceDetailPage />, ready: () => screen.findByText('DB upgrade') },
   { name: 'Notifications', route: '/notifications', path: '/notifications', element: <NotificationsPage />, ready: () => screen.findByText('https://example.com/two') },
+  { name: 'Channels', route: '/teams/platform/channels', path: '/teams/:team/channels', element: <ChannelsPage />, ready: () => screen.findByText('oncall@example.com') },
   { name: 'Slo', route: '/slo', path: '/slo', element: <SloPage />, ready: () => screen.findByRole('heading', { level: 1 }) },
   { name: 'Status', route: '/status', path: '/status', element: <StatusPage />, ready: () => screen.findByText('Elevated errors') },
   { name: 'WebhookDeliveries (menu closed)', route: '/notifications/1', path: '/notifications/:id', element: <WebhookDeliveriesPage />, ready: () => screen.findByLabelText('Attempts for delivery 3') },
