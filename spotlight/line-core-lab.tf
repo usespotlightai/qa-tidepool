@@ -69,7 +69,7 @@ resource "spotlight_line" "core_lab" {
     color       = "#d9775c"
     description = "Answers a question about the API from its source."
     harness     = "claude-code"
-    model       = "haiku"
+    model       = "claude-sonnet-4-5"
     effort      = "low"
     prompt      = file("${path.module}/prompts/core/lab/heavy.md")
     diffs       = false
