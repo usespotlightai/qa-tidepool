@@ -26,7 +26,7 @@ func main() {
 
 func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
-	cfgPath := fs.String("config", getenv("PROBE_CONFIG"), "path to JSON config (default $PROBE_CONFIG)")
+	cfgPath := fs.String("config", "", "path to JSON config; beats $PROBE_CONFIG_JSON and $PROBE_CONFIG (default $PROBE_CONFIG_JSON, then $PROBE_CONFIG)")
 	once := fs.Bool("once", false, "run a single cycle and exit non-zero if reporting failed")
 	jsonOut := fs.Bool("json", false, "print each probe result as one JSON object per line on stdout")
 	if err := fs.Parse(args); err != nil {
@@ -34,7 +34,14 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
-	cfg, err := config.Load(*cfgPath, getenv)
+	flagSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "config" {
+			flagSet = true
+		}
+	})
+
+	cfg, source, err := config.Resolve(*cfgPath, flagSet, getenv)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
 		return 2
@@ -60,7 +67,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		}
 		return 0
 	}
-	log.Info("probe started", "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds)
+	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds)
 	r.Run(ctx)
 	log.Info("probe stopped")
 	return 0

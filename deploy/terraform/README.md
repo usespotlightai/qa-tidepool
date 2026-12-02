@@ -24,7 +24,7 @@ SQLite is single-writer, so `api` and `ingest` run with `desired_count = 1`. Do 
 
 ## Probe config
 
-`probe_config_json` is passed as the env var `PROBE_CONFIG_JSON`, with `PROBE_CONFIG=/etc/probe/config.json`. The probe image's entrypoint must write the env var to that path before starting, because the probe reads a file. This module does not override the container command.
+`probe_config_json` is passed as the env var `PROBE_CONFIG_JSON`, with `PROBE_CONFIG=/etc/probe/config.json`. The probe reads `PROBE_CONFIG_JSON` directly, so nothing needs to write it to a file; when it is non-blank it wins over `PROBE_CONFIG`. This module does not override the container command.
 
 ## Known gaps
 
