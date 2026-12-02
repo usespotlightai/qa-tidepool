@@ -88,8 +88,8 @@ resource "spotlight_line" "core_lab" {
     color       = "#edc12b"
     description = "Reviews one file of the API."
     harness     = "claude-code"
-    model       = "haiku"
-    effort      = "low"
+    model       = "opus"
+    effort      = "high"
     prompt      = file("${path.module}/prompts/core/lab/pricey.md")
     diffs       = false
     decisions   = false
