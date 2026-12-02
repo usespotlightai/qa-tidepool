@@ -362,6 +362,19 @@ function applySchema(db: Db): void {
   `);
   db.exec('CREATE INDEX IF NOT EXISTS idx_webhook_subscriptions_service ON webhook_subscriptions (service_id)');
   db.exec(`
+    CREATE TABLE IF NOT EXISTS notification_channels (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      team TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('email', 'slack')),
+      name TEXT NOT NULL DEFAULT '',
+      address TEXT,
+      webhook_url TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_notification_channels_team ON notification_channels (team, id)');
+  db.exec(`
     CREATE TABLE IF NOT EXISTS webhook_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       type TEXT NOT NULL,

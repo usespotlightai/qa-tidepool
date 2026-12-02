@@ -20,6 +20,7 @@ import { reportsWeeklyRoutes } from './routes/reports-weekly.js';
 import { reportsVolumeRoutes } from './routes/reports-volume.js';
 import type { Resolver } from './webhook-url-guard.js';
 import { webhooksRoutes } from './routes/webhooks.js';
+import { channelsRoutes } from './routes/channels.js';
 import { webhookDeliveriesRoutes } from './routes/webhook-deliveries.js';
 import { healthzRoutes } from './routes/healthz.js';
 import { reportsIncidentsCsvRoutes } from './routes/reports-incidents-csv.js';
@@ -58,6 +59,7 @@ export function createApp(
   app.route('/oncall', oncallRoutes(db, now));
   app.route('/webhooks', webhooksRoutes(db, now, opts.webhookFetch ?? fetch, secrets, opts.webhookResolve));
   app.route('/webhooks', webhookDeliveriesRoutes(db, now, { timeoutMs: opts.webhookTimeoutMs }));
+  app.route('/teams', channelsRoutes(db, now, secrets));
   app.notFound((c) => c.json({ error: 'not found' }, 404));
   app.onError((err, c) => {
     if (err instanceof HTTPException) {

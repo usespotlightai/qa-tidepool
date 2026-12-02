@@ -1710,6 +1710,202 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+  /teams/{team}/channels:
+    post:
+      tags:
+        - Channels
+      summary: Create a notification channel for a team
+      description: "Body is `{kind: email, address, name?}` or `{kind: slack, webhook_url, name?}`. The Slack webhook URL is stored encrypted and never returned (`webhook_url_set: true` instead). 404 `team <name> not found` when no service has that `owner_team`; 503 for a Slack channel when `TIDEPOOL_SECRET_KEY` is not set."
+      operationId: createChannel
+      parameters:
+        - name: team
+          in: path
+          required: true
+          description: Team name (the `owner_team` of services), URL-encoded.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum:
+                    - email
+                    - slack
+                name:
+                  type: string
+                  maxLength: 80
+                address:
+                  type: string
+                  maxLength: 254
+                  description: Email only.
+                webhook_url:
+                  type: string
+                  maxLength: 2000
+                  description: Slack only. https, host `hooks.slack.com`, path starting `/services/`.
+              required:
+                - kind
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+        "400": *a4
+        "404":
+          description: Team not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+        "503":
+          description: TIDEPOOL_SECRET_KEY is not set (Slack channels)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    get:
+      tags:
+        - Channels
+      summary: List a team's notification channels
+      operationId: listChannels
+      parameters:
+        - name: team
+          in: path
+          required: true
+          description: Team name (the `owner_team` of services), URL-encoded.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Channels ordered by id (empty for an unknown team)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Channel"
+        "429": *a2
+  /teams/{team}/channels/{channelId}:
+    get:
+      tags:
+        - Channels
+      summary: Get a notification channel
+      operationId: getChannel
+      parameters:
+        - name: team
+          in: path
+          required: true
+          description: Team name (the `owner_team` of services), URL-encoded.
+          schema:
+            type: string
+        - name: channelId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Channel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+        "404":
+          description: Channel not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+    patch:
+      tags:
+        - Channels
+      summary: Update a notification channel
+      description: May change `name`, `address` (email only) or `webhook_url` (slack only). `kind` cannot change (400).
+      operationId: updateChannel
+      parameters:
+        - name: team
+          in: path
+          required: true
+          description: Team name (the `owner_team` of services), URL-encoded.
+          schema:
+            type: string
+        - name: channelId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                address:
+                  type: string
+                  maxLength: 254
+                webhook_url:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+        "400": *a4
+        "404":
+          description: Channel not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+        "503":
+          description: TIDEPOOL_SECRET_KEY is not set (Slack channels)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags:
+        - Channels
+      summary: Delete a notification channel
+      operationId: deleteChannel
+      parameters:
+        - name: team
+          in: path
+          required: true
+          description: Team name (the `owner_team` of services), URL-encoded.
+          schema:
+            type: string
+        - name: channelId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Channel not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
   /webhooks:
     post:
       tags:
@@ -2297,6 +2493,34 @@ components:
         - incident.escalated
         - budget.alert
         - maintenance.started
+    Channel:
+      type: object
+      description: Email channels carry `address`; Slack channels carry `webhook_url_set` and never the URL.
+      properties:
+        id:
+          type: integer
+        team:
+          type: string
+        kind:
+          type: string
+          enum:
+            - email
+            - slack
+        name:
+          type: string
+        address:
+          type: string
+        webhook_url_set:
+          type: boolean
+          const: true
+        created_at:
+          type: string
+      required:
+        - id
+        - team
+        - kind
+        - name
+        - created_at
     Webhook:
       type: object
       properties:

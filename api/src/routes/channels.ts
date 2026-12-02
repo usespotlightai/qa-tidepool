@@ -1,0 +1,86 @@
+import { Hono } from 'hono';
+import type { Db } from '../db.js';
+import {
+  COLUMNS,
+  createSchema,
+  patchSchema,
+  toApi,
+  type ChannelRow,
+} from '../notification-channels.js';
+import type { SecretBox } from '../webhook-secrets.js';
+import { invalidRequest, parseId, validateJson } from '../validation.js';
+
+export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hono {
+  const app = new Hono();
+
+  const find = (team: string, id: number): ChannelRow | undefined =>
+    db.prepare(`SELECT ${COLUMNS} FROM notification_channels WHERE id = ? AND team = ?`).get(id, team) as
+      | ChannelRow
+      | undefined;
+  const findParam = (team: string, raw: string): ChannelRow | undefined => {
+    const id = parseId(raw);
+    return id === undefined ? undefined : find(team, id);
+  };
+  const notFound = (raw: string) => ({ error: `channel ${raw} not found` });
+  const log = (event: string, row: ChannelRow) =>
+    console.log(JSON.stringify({ event, id: row.id, team: row.team, kind: row.kind }));
+
+  app.post('/:team/channels', validateJson(createSchema), (c) => {
+    const team = c.req.param('team');
+    const body = c.get('body');
+    if (db.prepare('SELECT 1 FROM services WHERE owner_team = ? LIMIT 1').get(team) === undefined) {
+      return c.json({ error: `team ${team} not found` }, 404);
+    }
+    const stored = body.kind === 'slack' ? secrets.encrypt(body.webhook_url) : null;
+    const ts = now().toISOString();
+    const info = db
+      .prepare(
+        'INSERT INTO notification_channels (team, kind, name, address, webhook_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(team, body.kind, body.name, body.kind === 'email' ? body.address : null, stored, ts, ts);
+    const row = find(team, Number(info.lastInsertRowid)) as ChannelRow;
+    log('channel.created', row);
+    return c.json(toApi(row), 201);
+  });
+
+  app.get('/:team/channels', (c) => {
+    const rows = db
+      .prepare(`SELECT ${COLUMNS} FROM notification_channels WHERE team = ? ORDER BY id`)
+      .all(c.req.param('team')) as ChannelRow[];
+    return c.json(rows.map(toApi));
+  });
+
+  app.get('/:team/channels/:channelId', (c) => {
+    const row = findParam(c.req.param('team'), c.req.param('channelId'));
+    return row ? c.json(toApi(row)) : c.json(notFound(c.req.param('channelId')), 404);
+  });
+
+  app.patch('/:team/channels/:channelId', validateJson(patchSchema), (c) => {
+    const row = findParam(c.req.param('team'), c.req.param('channelId'));
+    if (!row) return c.json(notFound(c.req.param('channelId')), 404);
+    const body = c.get('body');
+    if (row.kind === 'email' && body.webhook_url !== undefined) {
+      return invalidRequest(c, [{ code: 'custom', path: ['webhook_url'], message: 'only valid for slack channels' }]);
+    }
+    if (row.kind === 'slack' && body.address !== undefined) {
+      return invalidRequest(c, [{ code: 'custom', path: ['address'], message: 'only valid for email channels' }]);
+    }
+    const webhookUrl = body.webhook_url !== undefined ? secrets.encrypt(body.webhook_url) : row.webhook_url;
+    db.prepare(
+      'UPDATE notification_channels SET name = ?, address = ?, webhook_url = ?, updated_at = ? WHERE id = ?',
+    ).run(body.name ?? row.name, body.address ?? row.address, webhookUrl, now().toISOString(), row.id);
+    const updated = find(row.team, row.id) as ChannelRow;
+    log('channel.updated', updated);
+    return c.json(toApi(updated));
+  });
+
+  app.delete('/:team/channels/:channelId', (c) => {
+    const row = findParam(c.req.param('team'), c.req.param('channelId'));
+    if (!row) return c.json(notFound(c.req.param('channelId')), 404);
+    db.prepare('DELETE FROM notification_channels WHERE id = ?').run(row.id);
+    log('channel.deleted', row);
+    return c.body(null, 204);
+  });
+
+  return app;
+}
