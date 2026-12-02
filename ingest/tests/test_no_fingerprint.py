@@ -17,7 +17,6 @@ def resolved(body):
     for a in body["alerts"]:
         a["status"] = "resolved"
         a["endsAt"] = "2026-11-30T10:05:00Z"
-        a["annotations"] = {"summary": "changed"}
     return body
 
 
@@ -64,3 +63,12 @@ def test_no_labels_no_fingerprint_ignored(ingest, fake):
     a["labels"] = {}
     assert post(ingest, GF, payload(a)) == (200, {"processed": 0, "ignored": 1})
     assert not fake.incidents
+
+
+def test_same_labels_different_rules_get_different_fingerprints(ingest, fake):
+    a, b = alert(), alert()
+    del a["fingerprint"], b["fingerprint"]
+    a["annotations"] = {"summary": "Disk almost full"}
+    b["annotations"] = {"summary": "Inode usage high"}
+    assert post(ingest, GF, payload(a, b)) == (200, {"processed": 2, "ignored": 0})
+    assert len(fake.incidents) == 2
