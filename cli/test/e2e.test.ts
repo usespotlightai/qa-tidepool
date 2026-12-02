@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../api/src/app.js';
 import { openDb } from '../../api/src/db.js';
 import { runEscalations } from '../../api/src/escalate.js';
+import { TEST_KEY } from '../../api/test/secret-key.js';
 import { main } from '../src/main.js';
 
 const NOW = new Date('2026-01-06T00:00:00Z');
@@ -13,7 +14,7 @@ describe('e2e against the real app', () => {
 
   beforeAll(async () => {
     const db = openDb(':memory:');
-    const app = createApp(db, { now: () => NOW });
+    const app = createApp(db, { now: () => NOW, secretKey: TEST_KEY });
     const send = async (method: string, path: string, body: unknown) => {
       const res = await app.request(path, {
         method,
@@ -203,5 +204,20 @@ describe('e2e against the real app', () => {
     const again = await run('maintenance', 'cancel', '1');
     expect(again.code).toBe(1);
     expect(again.err).toContain('cannot be canceled');
+  });
+
+  it('adds, lists and removes channels without exposing the Slack URL', async () => {
+    const url = 'https://hooks.slack.com/services/T0/B0/SECRETX';
+    const email = await run('channels', 'add', '--team', 'docs', '--kind', 'email', '--address', 'docs@example.com');
+    expect(email.code).toBe(0);
+    const slack = await run('channels', 'add', '--team', 'docs', '--kind', 'slack', '--webhook-url', url, '--name', '#docs');
+    expect(slack.code).toBe(0);
+    const listed = await run('channels', 'list', '--team', 'docs');
+    expect(listed.out).toContain('docs@example.com');
+    expect(listed.out).toContain('(webhook set)');
+    expect(email.out + slack.out + listed.out + (await run('channels', 'list', '--team', 'docs', '--json')).out).not.toContain('SECRETX');
+    expect((await run('channels', 'add', '--team', 'nope', '--kind', 'email', '--address', 'a@b.co')).err).toBe('error: team nope not found\n');
+    expect(await run('channels', 'remove', '--team', 'docs', '1')).toEqual({ code: 0, out: 'removed channel 1\n', err: '' });
+    expect((await run('channels', 'remove', '--team', 'docs', '1')).code).toBe(1);
   });
 });
