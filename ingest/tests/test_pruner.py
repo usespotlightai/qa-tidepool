@@ -39,3 +39,18 @@ def test_pruner_survives_sqlite_error(store, caplog):
     assert _wait(lambda: len(calls) >= 2)
     stop.set()
     assert any(r.getMessage() == "store.prune_failed" for r in caplog.records)
+
+
+def test_pruner_survives_non_sqlite_error(store, caplog):
+    calls = []
+
+    def boom(days):
+        calls.append(days)
+        raise OSError("EFS gone")
+
+    store.prune_resolved = boom
+    caplog.set_level("WARNING", logger="ingest")
+    stop = start_pruner(store, 30, 0.01)
+    assert _wait(lambda: len(calls) >= 2)
+    stop.set()
+    assert any(r.getMessage() == "store.prune_failed" for r in caplog.records)

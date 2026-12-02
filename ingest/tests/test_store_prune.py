@@ -64,13 +64,49 @@ def test_other_thread_can_read_between_batches(store):
     for i in range(4):
         _resolved(store, f"fp{i}", 60)
     _resolved(store, "keep", 1)
+    first_delete_done = threading.Event()
+    read_done = threading.Event()
+    deletes_at_read = []
     got = []
+    real_db = store._db
+    real_guard = store._guard
+
+    class Db:
+        deletes = 0
+
+        def execute(self, sql, *args):
+            result = real_db.execute(sql, *args)
+            if sql.lstrip().startswith("DELETE"):
+                Db.deletes += 1
+                first_delete_done.set()
+            return result
+
+    class Guard:
+        def __enter__(self):
+            return real_guard.__enter__()
+
+        def __exit__(self, *a):
+            out = real_guard.__exit__(*a)
+            # guard is free now: give the reader a chance to run before the next batch
+            if first_delete_done.is_set():
+                read_done.wait(5)
+            return out
 
     def reader():
+        first_delete_done.wait(5)
         got.append(store.get("keep"))
+        deletes_at_read.append(Db.deletes)
+        read_done.set()
 
+    store._db = Db()
+    store._guard = Guard()
     t = threading.Thread(target=reader)
     t.start()
-    store.prune_resolved(30, batch=1)
+    try:
+        assert store.prune_resolved(30, batch=1) == 4
+    finally:
+        store._db = real_db
+        store._guard = real_guard
     t.join(5)
     assert got and got[0] is not None
+    assert deletes_at_read == [1]  # read completed while 3 batches were still to run

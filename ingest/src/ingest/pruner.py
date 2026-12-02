@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import sqlite3
 import threading
 import time
 
@@ -14,7 +13,7 @@ def prune_once(store: Store, retention_days: int) -> None:
     try:
         deleted = store.prune_resolved(retention_days)
         remaining = store.count()
-    except sqlite3.Error as e:
+    except Exception as e:  # any failure is logged; it must not kill the pruner thread
         log("store.prune_failed", level=logging.WARNING, error=str(e))
         return
     log(
