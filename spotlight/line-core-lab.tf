@@ -69,7 +69,7 @@ resource "spotlight_line" "core_lab" {
     color       = "#d9775c"
     description = "Answers a question about the API from its source."
     harness     = "claude-code"
-    model       = "claude-sonnet-4-5"
+    model       = "claude-haiku-4-5"
     effort      = "low"
     prompt      = file("${path.module}/prompts/core/lab/heavy.md")
     diffs       = false
@@ -112,5 +112,11 @@ resource "spotlight_line" "core_lab" {
     skills    = []
     passes_to = []
     ends      = false
+  }
+
+  # The detectors surface what they find only on a line with maintenance on.
+  maintenance {
+    station = "glossary"
+    file    = "automatic"
   }
 }
