@@ -2,6 +2,12 @@ provider "aws" {
   region = "us-east-1"
 }
 
+variable "alarm_sns_topic_arn" {
+  type        = string
+  description = "SNS topic ARN for alarm notifications (null = notify nobody)."
+  default     = null
+}
+
 module "tidepool" {
   source = "../.."
 
@@ -18,6 +24,10 @@ module "tidepool" {
   probe_config_json = jsonencode({
     probes = []
   })
+
+  # Alarms are on by default. With no topic they exist but notify nobody.
+  alarm_sns_topic_arn = var.alarm_sns_topic_arn
+  # enable_alarms     = false
 
   tags = { project = "tidepool" }
 }

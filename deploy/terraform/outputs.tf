@@ -44,3 +44,12 @@ output "security_group_ids" {
     efs    = aws_security_group.efs.id
   }
 }
+
+output "alarm_names" {
+  description = "Names of the CloudWatch alarms (empty when enable_alarms is false)."
+  value = concat(
+    [for a in aws_cloudwatch_metric_alarm.unhealthy_hosts : a.alarm_name],
+    [for a in aws_cloudwatch_metric_alarm.running_tasks : a.alarm_name],
+    aws_cloudwatch_metric_alarm.target_5xx[*].alarm_name,
+  )
+}
