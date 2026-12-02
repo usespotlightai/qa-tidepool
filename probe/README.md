@@ -20,8 +20,15 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config` (default `$PROBE_CONFIG`), `-once`, `-json`.
-Env: `PROBE_CONFIG`, `TIDEPOOL_API_URL` (overrides `api_url`).
+Flags: `-config`, `-once`, `-json`.
+Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`).
+
+Config source, first match wins:
+1. `-config <path>` given on the command line (the file).
+2. `PROBE_CONFIG_JSON`, when not blank. A blank value counts as unset.
+3. `PROBE_CONFIG` (the file).
+
+So when both env vars are set (as on ECS and in the Docker image, which bakes in `PROBE_CONFIG`), the JSON wins. Invalid JSON is an error (exit 2, prefixed `PROBE_CONFIG_JSON:`); it never falls back to the file. Validation is the same as for a file. The startup log line `probe started` has `config_source` (`env:PROBE_CONFIG_JSON` or `file:<path>`); the JSON body is never logged.
 Exit codes: `0` ok, `1` reporting failed in `-once` (API unreachable or 5xx), `2` config error.
 SIGINT/SIGTERM stop it gracefully.
 
@@ -89,5 +96,6 @@ docker run -d -e TIDEPOOL_API_URL=http://api:3000 -v $PWD/probe.json:/etc/probe/
 ```
 
 The image is distroless (`static-debian12:nonroot`) with the static binary as entrypoint. The config
-is read from `PROBE_CONFIG` (default `/etc/probe/config.json`); mount it read-only. There is no
-healthcheck, since the probe has no listener.
+is read from `PROBE_CONFIG` (default `/etc/probe/config.json`); mount it read-only. Or skip the
+mount and pass the config as `-e PROBE_CONFIG_JSON='{"api_url":...,"probes":[...]}'`, as ECS does; it
+takes precedence over `PROBE_CONFIG`. There is no healthcheck, since the probe has no listener.

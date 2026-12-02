@@ -91,3 +91,52 @@ func TestTimeoutVsInterval(t *testing.T) {
 		t.Fatal("default timeout 5 above interval 3 must be rejected")
 	}
 }
+
+func TestResolve(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "c.json")
+	fileCfg := strings.Replace(good, "http://api:3000", "http://from-file", 1)
+	if err := os.WriteFile(file, []byte(fileCfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		path    string
+		flagSet bool
+		env     map[string]string
+		api     string
+		source  string
+		errHas  []string
+	}{
+		{"json only", "", false, map[string]string{"PROBE_CONFIG_JSON": good}, "http://api:3000", "env:PROBE_CONFIG_JSON", nil},
+		{"file only via env", "", false, map[string]string{"PROBE_CONFIG": file}, "http://from-file", "file:" + file, nil},
+		{"json beats PROBE_CONFIG", "", false, map[string]string{"PROBE_CONFIG_JSON": good, "PROBE_CONFIG": "/nonexistent"}, "http://api:3000", "env:PROBE_CONFIG_JSON", nil},
+		{"flag beats json", file, true, map[string]string{"PROBE_CONFIG_JSON": good}, "http://from-file", "file:" + file, nil},
+		{"blank json falls to file", "", false, map[string]string{"PROBE_CONFIG_JSON": " \n", "PROBE_CONFIG": file}, "http://from-file", "file:" + file, nil},
+		{"blank json, no file", "", false, map[string]string{"PROBE_CONFIG_JSON": " "}, "", "", []string{"no config file", "PROBE_CONFIG_JSON"}},
+		{"invalid json no fallback", "", false, map[string]string{"PROBE_CONFIG_JSON": "{", "PROBE_CONFIG": file}, "", "", []string{"PROBE_CONFIG_JSON: parse config:"}},
+		{"validation all reported", "", false, map[string]string{"PROBE_CONFIG_JSON": `{"api_url":"http://a","batch_size":500,"probes":[]}`}, "", "", []string{"PROBE_CONFIG_JSON: invalid config:", "batch_size must be <= 100", "at least one probe"}},
+		{"api url override", "", false, map[string]string{"PROBE_CONFIG_JSON": good, "TIDEPOOL_API_URL": "http://override"}, "http://override", "env:PROBE_CONFIG_JSON", nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, src, err := Resolve(tc.path, tc.flagSet, env(tc.env))
+			if tc.errHas != nil {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				for _, s := range tc.errHas {
+					if !strings.Contains(err.Error(), s) {
+						t.Errorf("error %q missing %q", err, s)
+					}
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.APIURL != tc.api || src != tc.source {
+				t.Errorf("got api=%q source=%q", cfg.APIURL, src)
+			}
+		})
+	}
+}

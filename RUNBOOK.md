@@ -73,7 +73,7 @@ ECS (`deploy/terraform/README.md`):
 - Force a restart: `aws ecs update-service --cluster <c> --service <s> --force-new-deployment` (unverified: not run).
 - Rollback: set the previous `image_api|web|ingest|probe` URI in the module inputs and apply from a person's terminal. Never run `terraform apply` from CI.
 - api and ingest run `desired_count = 1` with min healthy 0, so every deploy is a short outage. **Never raise the count**: SQLite is single-writer.
-- Probe config on ECS arrives as `PROBE_CONFIG_JSON`; the distroless probe image has no shell to write it to `/etc/probe/config.json` (unverified, likely a gap). If the probe won't start on ECS, check this first.
+- Probe config on ECS arrives as `PROBE_CONFIG_JSON`, which the probe reads directly (no file needed). Precedence: explicit `-config` flag, then non-blank `PROBE_CONFIG_JSON`, then the `PROBE_CONFIG` file. If the probe won't start, check the startup log's `config_source` and any error prefixed `PROBE_CONFIG_JSON:` (invalid JSON does not fall back to the file).
 
 ## 5. Known gaps
 
