@@ -39,6 +39,16 @@ describe('ServiceDetailPage', () => {
     expect(client.getService).toHaveBeenCalledWith(1);
   });
 
+  it('links the owner team to its channels page', async () => {
+    setup();
+    expect(await screen.findByRole('link', { name: 'Channels for platform' })).toHaveAttribute('href', '/teams/platform/channels');
+  });
+
+  it('encodes the team name in the channels link', async () => {
+    setup({ getService: vi.fn().mockResolvedValue(makeService({ owner_team: 'data eng' })) });
+    expect(await screen.findByRole('link', { name: 'Channels for data eng' })).toHaveAttribute('href', '/teams/data%20eng/channels');
+  });
+
   it('shows not-found on a 404', async () => {
     setup({ getService: vi.fn().mockRejectedValue(new ApiError(404, 'nope')) }, '/services/9');
     expect(await screen.findByRole('heading', { name: 'Service not found' })).toBeInTheDocument();

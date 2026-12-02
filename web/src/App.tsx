@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './Layout';
 import { ActionItemsPage } from './pages/ActionItemsPage';
+import { ChannelsPage } from './pages/ChannelsPage';
 import { IncidentDetailPage } from './pages/IncidentDetailPage';
 import { IncidentsPage } from './pages/IncidentsPage';
 import { WebhookDeliveriesPage } from './pages/WebhookDeliveriesPage';
@@ -23,6 +24,7 @@ export function AppRoutes() {
         <Route path="/incidents/:id/postmortem" element={<PostmortemPage />} />
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/services/:id" element={<ServiceDetailPage />} />
+        <Route path="/teams/:team/channels" element={<ChannelsPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/notifications/:id" element={<WebhookDeliveriesPage />} />
         <Route path="/slo" element={<SloPage />} />

@@ -259,6 +259,28 @@ describe('api client', () => {
     ]);
   });
 
+  it('calls the channel endpoints with the team name encoded', async () => {
+    const f = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }));
+    const client = createApiClient({ fetch: f });
+    await client.listChannels('data eng');
+    await client.createChannel('data eng', { kind: 'email', address: 'a@example.com' });
+    expect(f.mock.calls).toEqual([
+      ['/api/teams/data%20eng/channels', undefined],
+      ['/api/teams/data%20eng/channels', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'email', address: 'a@example.com' }) }],
+    ]);
+    const g = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    await expect(createApiClient({ fetch: g }).deleteChannel('platform', 3)).resolves.toBeUndefined();
+    expect(g.mock.calls[0]).toEqual(['/api/teams/platform/channels/3', { method: 'DELETE' }]);
+  });
+
+  it('exposes issues with their path on a 400', async () => {
+    const f = stub(400, { error: 'invalid request', issues: [{ path: ['address'], message: 'must be a valid email' }] });
+    const err = await createApiClient({ fetch: f }).createChannel('platform', { kind: 'email', address: 'x' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).message).toBe('invalid request: must be a valid email');
+    expect((err as ApiError).issues).toEqual([{ path: ['address'], message: 'must be a valid email' }]);
+  });
+
   it('resolves a 204 webhook delete without parsing a body', async () => {
     const f = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
     await expect(createApiClient({ fetch: f }).deleteWebhook(4)).resolves.toBeUndefined();

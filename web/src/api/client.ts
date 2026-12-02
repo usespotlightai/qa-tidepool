@@ -1,13 +1,20 @@
-import type { DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
+import type { Channel, DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
+  readonly issues: ApiIssue[];
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, issues: ApiIssue[] = []) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.issues = issues;
   }
+}
+
+export interface ApiIssue {
+  path: (string | number)[];
+  message: string;
 }
 
 export interface IncidentFilters {
@@ -63,6 +70,10 @@ export interface DeliveryFilters {
   before?: number;
 }
 
+export type ChannelInput =
+  | { kind: 'email'; address: string; name?: string }
+  | { kind: 'slack'; webhook_url: string; name?: string };
+
 export interface ReportFilters {
   from?: string;
   to?: string;
@@ -117,6 +128,9 @@ export interface ApiClient {
   listWebhookDeliveries(id: number, filters?: DeliveryFilters): Promise<WebhookDelivery[]>;
   redeliverWebhook(id: number, deliveryId: number): Promise<WebhookDelivery>;
   pingWebhook(id: number): Promise<WebhookPingResult>;
+  listChannels(team: string): Promise<Channel[]>;
+  createChannel(team: string, input: ChannelInput): Promise<Channel>;
+  deleteChannel(team: string, id: number): Promise<void>;
   getResponseTimes(filters?: ReportFilters): Promise<ResponseTimesReport>;
   getVolume(filters?: ReportFilters): Promise<VolumeReport>;
   getPublicStatus(): Promise<PublicStatus>;
@@ -129,22 +143,27 @@ export interface ClientOptions {
   baseUrl?: string;
 }
 
-async function errorMessage(res: Response): Promise<string> {
+function parseIssues(data: unknown): ApiIssue[] {
+  if (typeof data !== 'object' || data === null || !('issues' in data) || !Array.isArray(data.issues)) return [];
+  return data.issues.flatMap((issue: unknown): ApiIssue[] => {
+    if (typeof issue !== 'object' || issue === null || !('message' in issue) || typeof issue.message !== 'string') return [];
+    const path = 'path' in issue && Array.isArray(issue.path) ? issue.path.filter((p): p is string | number => typeof p === 'string' || typeof p === 'number') : [];
+    return [{ path, message: issue.message }];
+  });
+}
+
+async function errorDetails(res: Response): Promise<{ message: string; issues: ApiIssue[] }> {
   try {
     const data: unknown = await res.json();
     if (typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string') {
-      if ('issues' in data && Array.isArray(data.issues)) {
-        const messages = data.issues.flatMap((issue: unknown) =>
-          typeof issue === 'object' && issue !== null && 'message' in issue && typeof issue.message === 'string' ? [issue.message] : [],
-        );
-        if (messages.length > 0) return `${data.error}: ${messages.join('; ')}`;
-      }
-      return data.error;
+      const issues = parseIssues(data);
+      if (issues.length > 0) return { message: `${data.error}: ${issues.map((i) => i.message).join('; ')}`, issues };
+      return { message: data.error, issues };
     }
   } catch {
     // body was not JSON; fall through
   }
-  return res.statusText || `Request failed with status ${res.status}`;
+  return { message: res.statusText || `Request failed with status ${res.status}`, issues: [] };
 }
 
 export function createApiClient(options: ClientOptions = {}): ApiClient {
@@ -153,7 +172,10 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
 
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await doFetch(`${baseUrl}${path}`, init);
-    if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+    if (!res.ok) {
+      const { message, issues } = await errorDetails(res);
+      throw new ApiError(res.status, message, issues);
+    }
     if (res.status === 204) return undefined as T;
     return (await res.json()) as T;
   }
@@ -228,6 +250,14 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
         body: JSON.stringify(patch),
       }),
     cancelMaintenance: (id) => request<MaintenanceWindow>(`/maintenance/${id}/cancel`, { method: 'POST' }),
+    listChannels: (team) => request<Channel[]>(`/teams/${encodeURIComponent(team)}/channels`),
+    createChannel: (team, input) =>
+      request<Channel>(`/teams/${encodeURIComponent(team)}/channels`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
+    deleteChannel: (team, id) => request<void>(`/teams/${encodeURIComponent(team)}/channels/${id}`, { method: 'DELETE' }),
     listWebhooks: () => request<WebhookSubscription[]>('/webhooks'),
     getWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}`),
     createWebhook: (input) =>
