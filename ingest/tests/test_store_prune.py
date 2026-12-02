@@ -70,6 +70,7 @@ def test_other_thread_can_read_between_batches(store):
     got = []
     real_db = store._db
     real_guard = store._guard
+    pruner_thread = threading.current_thread()
 
     class Db:
         deletes = 0
@@ -88,7 +89,7 @@ def test_other_thread_can_read_between_batches(store):
         def __exit__(self, *a):
             out = real_guard.__exit__(*a)
             # guard is free now: give the reader a chance to run before the next batch
-            if first_delete_done.is_set():
+            if first_delete_done.is_set() and threading.current_thread() is pruner_thread:
                 read_done.wait(5)
             return out
 
