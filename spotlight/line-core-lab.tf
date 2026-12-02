@@ -41,7 +41,7 @@ resource "spotlight_line" "core_lab" {
     memories  = false
     tools     = []
     skills    = []
-    passes_to = ["glossary", "heavy", "pricey", "fixes"]
+    passes_to = ["glossary", "heavy", "pricey", "fixes", "terms"]
     ends      = false
   }
 
@@ -93,6 +93,27 @@ resource "spotlight_line" "core_lab" {
     model       = "opus"
     effort      = "high"
     prompt      = file("${path.module}/prompts/core/lab/pricey.md")
+    diffs       = false
+    decisions   = false
+    memories    = false
+    tools       = []
+    skills      = []
+    passes_to   = []
+    ends        = false
+  }
+
+  # Ineffective memory, second try (R7-11): a fresh station gets 10 runs before a wrong memory exists,
+  # so the detector has a before/after baseline on the same setup.
+  station {
+    key         = "terms"
+    name        = "Terms"
+    kind        = "work"
+    color       = "#8a5cd9"
+    description = "Adds one term to the docs glossary (fresh station for the memory lab)."
+    harness     = "claude-code"
+    model       = "haiku"
+    effort      = "low"
+    prompt      = file("${path.module}/prompts/core/lab/glossary.md")
     diffs       = false
     decisions   = false
     memories    = false
