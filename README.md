@@ -421,7 +421,7 @@ ID  SERVICE  TITLE       START                 END                   STATE
 ### tidepool incidents list
 
 ```
-tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--assignee <name> | --unassigned] [--json]
+tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--json]
 ```
 
 - `--service` filters by service name (case-insensitive) or id.

@@ -54,7 +54,7 @@ const listQuerySchema = z.object({
   status: statusSchema.optional(),
   severity: severitySchema.optional(),
   owner: z.string().trim().min(1).optional(),
-  assignee: z.string().trim().min(1).optional(),
+  responder: z.string().trim().min(1).optional(),
   unassigned: z.literal('true').optional(),
 });
 
@@ -161,9 +161,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', validateQuery(listQuerySchema), (c) => {
-    const { service_id, status, severity, owner, assignee, unassigned } = c.req.valid('query');
-    if (assignee !== undefined && unassigned !== undefined) {
-      return c.json({ error: 'assignee and unassigned cannot be combined' }, 400);
+    const { service_id, status, severity, owner, responder, unassigned } = c.req.valid('query');
+    if (responder !== undefined && unassigned !== undefined) {
+      return c.json({ error: 'responder and unassigned cannot be combined' }, 400);
     }
     const clauses: string[] = [];
     const params: Array<string | number> = [];
@@ -184,12 +184,12 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       clauses.push('LOWER(owner_email) = LOWER(?)');
       params.push(owner);
     }
-    if (assignee !== undefined) {
+    if (responder !== undefined) {
       // NULL (unassigned) never matches.
-      clauses.push('LOWER(assignee) = LOWER(?)');
-      params.push(assignee);
+      clauses.push('LOWER(responder) = LOWER(?)');
+      params.push(responder);
     }
-    if (unassigned !== undefined) clauses.push('assignee IS NULL');
+    if (unassigned !== undefined) clauses.push('responder IS NULL');
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = db
       .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC`)
