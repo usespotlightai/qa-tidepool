@@ -92,6 +92,10 @@ describe('loadtest- service exclusion', () => {
       ((await get(`/reports/weekly${q}`)).action_items?.items ?? []).map((i) => i.service_name);
     expect(await items('')).toEqual(['alpha']);
     expect((await items('?include_loadtest=true')).sort()).toEqual(['alpha', 'loadtest-a']);
+    // the plain action-items list is not a report and keeps loadtest items
+    const res = await app.request('/action-items');
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as unknown[]).length).toBe(2);
   });
 
   it('rejects non true/false flag values', async () => {
