@@ -30,7 +30,7 @@ beforeEach(async () => {
   app = createApp(db, { now: () => new Date('2026-01-01T00:00:00Z') });
   const s = await send('POST', '/services', { name: 'checkout', owner_team: 'payments' });
   const serviceId = ((await s.json()) as { id: number }).id;
-  const i = await send('POST', '/incidents', { service_id: serviceId, title: 'x', severity: 'SEV2', assignee: 'sam' });
+  const i = await send('POST', '/incidents', { service_id: serviceId, title: 'x', severity: 'SEV2', responder: 'sam' });
   id = ((await i.json()) as IncidentRow).id;
 });
 

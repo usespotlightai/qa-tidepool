@@ -22,7 +22,7 @@ function seed(bobPhone?: string): Db {
     start_date: '2026-01-05',
   });
   db.prepare(
-    "INSERT INTO incidents (service_id, title, severity, status, created_at, assignee) VALUES (1, 'down', 'SEV2', 'triggered', ?, 'Ann')",
+    "INSERT INTO incidents (service_id, title, severity, status, created_at, responder) VALUES (1, 'down', 'SEV2', 'triggered', ?, 'Ann')",
   ).run(T0);
   return db;
 }
@@ -66,7 +66,7 @@ describe('SMS on escalation', () => {
     expect(runEscalations(db, at(15), { send })).toBe(1);
     await flush();
     expect(logged(err)).toContain('"event":"sms_failed"');
-    expect(db.prepare('SELECT assignee FROM incidents WHERE id = 1').get()).toEqual({ assignee: 'Bob' });
+    expect(db.prepare('SELECT responder FROM incidents WHERE id = 1').get()).toEqual({ responder: 'Bob' });
     vi.restoreAllMocks();
   });
 

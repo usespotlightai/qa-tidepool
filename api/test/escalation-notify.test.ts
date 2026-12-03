@@ -22,7 +22,7 @@ function seed(): { db: Db; id: number } {
     start_date: '2026-01-05',
   });
   const i = db
-    .prepare("INSERT INTO incidents (service_id, title, severity, status, created_at, assignee) VALUES (?, 'down', 'SEV2', 'triggered', ?, 'Ann')")
+    .prepare("INSERT INTO incidents (service_id, title, severity, status, created_at, responder) VALUES (?, 'down', 'SEV2', 'triggered', ?, 'Ann')")
     .run(sid, T0);
   return { db, id: Number(i.lastInsertRowid) };
 }
@@ -99,7 +99,7 @@ describe('escalation channel notifications', () => {
     const email: EmailSender = { send: () => Promise.reject(new Error('smtp down')) };
     expect(runEscalations(db, at(15), undefined, { box, email, fetch: fetchMock as unknown as typeof fetch })).toBe(1);
     await flush();
-    expect(db.prepare('SELECT assignee FROM incidents WHERE id = ?').get(id)).toEqual({ assignee: 'Bob' });
+    expect(db.prepare('SELECT responder FROM incidents WHERE id = ?').get(id)).toEqual({ responder: 'Bob' });
     expect(listEscalations(db, id)).toHaveLength(1);
     expect(listTimeline(db, id).some((t) => t.kind === 'escalation')).toBe(true);
     expect(notifications(db, id)).toEqual([

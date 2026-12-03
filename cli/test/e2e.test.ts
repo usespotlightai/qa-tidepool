@@ -41,8 +41,8 @@ describe('e2e against the real app', () => {
         { name: 'Cy Young', email: 'cy@example.com' },
       ]),
     );
-    const inc = async (key: string, service_id: number, title: string, severity: string, assignee?: string) => {
-      ids[key] = (await send('POST', '/incidents', { service_id, title, severity, assignee })).id;
+    const inc = async (key: string, service_id: number, title: string, severity: string, responder?: string) => {
+      ids[key] = (await send('POST', '/incidents', { service_id, title, severity, responder })).id;
     };
     await inc('acked', billing.id, 'Payments failing', 'SEV1', 'ann');
     await inc('unacked', billing.id, 'Checkout down', 'SEV1');
@@ -74,7 +74,7 @@ describe('e2e against the real app', () => {
     expect(code).toBe(0);
     expect(err).toBe('');
     const l = lines(out);
-    expect(l[0]).toBe('ID  SEV   STATUS     SERVICE  ASSIGNEE      AGE/CREATED  TITLE');
+    expect(l[0]).toBe('ID  SEV   STATUS     SERVICE  RESPONDER     AGE/CREATED  TITLE');
     expect(l).toHaveLength(4);
     expect(l[1]).toMatch(row(['2', 'SEV1', 'triggered', 'Billing', 'Ada Lovelace', age, 'Checkout down']));
     expect(l[2]).toMatch(row(['1', 'SEV1', 'triggered', 'Billing', 'ann', age, 'Payments failing']));
@@ -112,7 +112,7 @@ describe('e2e against the real app', () => {
         'Severity      SEV3\n' +
         'Status        triggered\n' +
         'Service       Search\n' +
-        'Assignee      Cy Young\n' +
+        'Responder      Cy Young\n' +
         'Owner         -\n' +
         'Created       2026-01-06 00:00:00Z\n' +
         'Acknowledged  -\n' +

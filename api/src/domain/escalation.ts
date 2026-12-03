@@ -4,7 +4,7 @@ export type Person = { name: string; email: string; phone?: string | null };
 
 export type EscalationInput = {
   people: Person[];
-  assignee: string | null;
+  responder: string | null;
   escalationsSoFar: number;
   lastEscalationAt: string | null;
   createdAt: string;
@@ -14,12 +14,12 @@ export type EscalationInput = {
 
 // Returns the person to escalate to, or null when the incident is not due (or must not escalate).
 export function nextEscalation(input: EscalationInput, now: Date): Person | null {
-  const { people, assignee, escalationsSoFar, lastEscalationAt, createdAt, timeoutMinutes, status } =
+  const { people, responder, escalationsSoFar, lastEscalationAt, createdAt, timeoutMinutes, status } =
     input;
   if (status !== 'triggered') return null;
   if (people.length < 2 || escalationsSoFar >= people.length - 1) return null;
-  if (assignee === null) return null;
-  const lower = assignee.toLowerCase();
+  if (responder === null) return null;
+  const lower = responder.toLowerCase();
   const idx = people.findIndex((p) => p.name.toLowerCase() === lower);
   if (idx < 0) return null;
   const clockStart = Date.parse(lastEscalationAt ?? createdAt);

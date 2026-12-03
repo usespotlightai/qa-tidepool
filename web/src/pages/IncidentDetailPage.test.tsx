@@ -65,24 +65,24 @@ describe('IncidentDetailPage', () => {
     expect(screen.getByText('SEV2')).toBeInTheDocument();
     expect(screen.getByText('triggered')).toBeInTheDocument();
     expect(screen.getByText('Service: api (platform)')).toBeInTheDocument();
-    expect(screen.getByText('Assignee: Unassigned')).toBeInTheDocument();
+    expect(screen.getByText('Responder: Unassigned')).toBeInTheDocument();
     expect(screen.getByText('Created')).toBeInTheDocument();
     expect(screen.queryByText('Acknowledged')).not.toBeInTheDocument();
     expect(screen.queryByText('Resolved')).not.toBeInTheDocument();
   });
 
-  it('shows assignee and all timestamps when present', async () => {
+  it('shows responder and all timestamps when present', async () => {
     setup({
       getIncident: vi.fn().mockResolvedValue(
         makeIncident({
           status: 'resolved',
-          assignee: 'kim',
+          responder: 'kim',
           acknowledged_at: '2026-01-01T10:10:00.000Z',
           resolved_at: '2026-01-01T11:00:00.000Z',
         }),
       ),
     });
-    expect(await screen.findByText('Assignee: kim')).toBeInTheDocument();
+    expect(await screen.findByText('Responder: kim')).toBeInTheDocument();
     expect(screen.getByText('Acknowledged')).toBeInTheDocument();
     expect(screen.getByText('Resolved')).toBeInTheDocument();
   });

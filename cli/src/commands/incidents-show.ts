@@ -70,7 +70,7 @@ export const incidentsShow: Subcommand = {
         `Severity      ${incident.severity}\n` +
         `Status        ${incident.status}\n` +
         `Service       ${service}\n` +
-        `Assignee      ${incident.assignee ?? '-'}\n` +
+        `Responder      ${incident.responder ?? '-'}\n` +
         `Owner         ${owner}\n` +
         `Created       ${t(incident.created_at)}\n` +
         `Acknowledged  ${t(incident.acknowledged_at)}\n` +

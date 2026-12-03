@@ -1218,7 +1218,7 @@ describe("POST /incidents", () => {
       "created_at": "2026-01-01T00:00:00.000Z",
       "acknowledged_at": null,
       "resolved_at": null,
-      "assignee": null,
+      "responder": null,
       "owner_name": null,
       "owner_email": null,
       "tags": [],
@@ -1359,7 +1359,7 @@ describe("GET /incidents", () => {
         "created_at": "2026-01-01T00:00:00.000Z",
         "acknowledged_at": "2026-01-01T00:00:00.000Z",
         "resolved_at": "2026-01-01T00:00:00.000Z",
-        "assignee": null,
+        "responder": null,
         "owner_name": null,
         "owner_email": null,
         "tags": []
@@ -1487,8 +1487,8 @@ describe("PATCH /incidents/:id", () => {
       ]
     });
   });
-  it("assignee wrong type", async () => {
-    const res = await send(app, "PATCH", "/incidents/1", { json: {"assignee":5} });
+  it("responder wrong type", async () => {
+    const res = await send(app, "PATCH", "/incidents/1", { json: {"responder":5} });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
       "error": "invalid request",
@@ -1497,15 +1497,15 @@ describe("PATCH /incidents/:id", () => {
           "expected": "string",
           "code": "invalid_type",
           "path": [
-            "assignee"
+            "responder"
           ],
           "message": "Invalid input: expected string, received number"
         }
       ]
     });
   });
-  it("blank assignee", async () => {
-    const res = await send(app, "PATCH", "/incidents/1", { json: {"assignee":""} });
+  it("blank responder", async () => {
+    const res = await send(app, "PATCH", "/incidents/1", { json: {"responder":""} });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
       "error": "invalid request",
@@ -1516,7 +1516,7 @@ describe("PATCH /incidents/:id", () => {
           "minimum": 1,
           "inclusive": true,
           "path": [
-            "assignee"
+            "responder"
           ],
           "message": "Too small: expected string to have >=1 characters"
         }

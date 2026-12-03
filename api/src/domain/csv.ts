@@ -9,14 +9,14 @@ export const INCIDENT_CSV_COLUMNS = [
   'created_at',
   'acknowledged_at',
   'resolved_at',
-  'assignee',
+  'responder',
   'owner_name',
   'owner_email',
 ] as const;
 
 /** Indexes (into `INCIDENT_CSV_COLUMNS`) of free-text columns that get the spreadsheet-injection guard. */
 export const INCIDENT_CSV_TEXT_COLUMNS: ReadonlySet<number> = new Set(
-  ['service_name', 'owner_team', 'title', 'assignee', 'owner_name', 'owner_email'].map((n) =>
+  ['service_name', 'owner_team', 'title', 'responder', 'owner_name', 'owner_email'].map((n) =>
     INCIDENT_CSV_COLUMNS.indexOf(n as (typeof INCIDENT_CSV_COLUMNS)[number]),
   ),
 );

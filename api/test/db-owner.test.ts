@@ -100,14 +100,14 @@ describe('incident owner columns', () => {
         created_at: '2026-01-01T00:00:00.000Z',
         acknowledged_at: null,
         resolved_at: null,
-        assignee: 'alice',
+        responder: 'alice',
         owner_name: null,
         owner_email: null,
         severity_rank: 2,
       },
     ]);
     const res = await createApp(db).request('/incidents/1');
-    expect(await res.json()).toMatchObject({ assignee: 'alice', owner_name: null, owner_email: null });
+    expect(await res.json()).toMatchObject({ responder: 'alice', owner_name: null, owner_email: null });
     checkConstraint(db);
     db.close();
 
