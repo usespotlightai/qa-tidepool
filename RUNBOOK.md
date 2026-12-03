@@ -61,7 +61,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 | --- | --- | --- |
 | ingest | one JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`, `incident.resolved`, `alert.ignored`, `api.error`, `http.request`, `shutdown` (also `alert.fingerprint_derived`, `startup.failed`) | `docker compose logs -f --tail=200 ingest` |
 | probe | slog text on stderr: `probe started`, `probe cycle`, `report ok`, `report failed`, `report rejected`, `buffer overflow`, `probe stopped` | `docker compose logs -f --tail=200 probe` |
-| api | console output; JSON events `webhook_delivery`, `webhook_delivery_failed`, `webhook_worker_error`, `budget_alert_*`, `maintenance_*`, `webhook.secrets_migrated`, `secrets.reencrypted`, `secrets.reencrypt_failed`, `webhook.secret_key_missing`, `webhook.secret_key_invalid`; plain lines like `probe results rejected` | `docker compose logs -f --tail=200 api` |
+| api | console output; JSON events `webhook_delivery`, `webhook_delivery_failed`, `webhook_worker_error`, `budget_alert_*`, `maintenance_*`, `retention_pruned`, `retention_days_invalid`, `retention_worker_error`, `webhook.secrets_migrated`, `secrets.reencrypted`, `secrets.reencrypt_failed`, `webhook.secret_key_missing`, `webhook.secret_key_invalid`; plain lines like `probe results rejected` | `docker compose logs -f --tail=200 api` |
 | web | nginx | `docker compose logs -f --tail=200 web` |
 
 ECS (`deploy/terraform/logs.tf`): CloudWatch log groups `/ecs/<name>/api`, `/ecs/<name>/web`, `/ecs/<name>/ingest`, `/ecs/<name>/probe`, kept `log_retention_days`. Tail with `aws logs tail /ecs/<name>/ingest --follow` (unverified: not run, not in the repo).
@@ -144,6 +144,23 @@ Archiving is enforced in three places only: `GET /services` hides archived servi
 - **Rotation:** the service's rotation is kept and can still be read and edited (`/services/:id/rotation`). Team on-call (`/oncall`) is per team and unaffected.
 - **New incidents:** refused with 409, so once the open incidents are closed there are no new webhooks, escalations or pages. Spot refusals in the API log: `incident.create refused service=<id> reason=archived`. Archive and unarchive log `service.archived id=…` and `service.unarchived id=…`.
 
+## Incident retention
+
+The api prunes resolved incidents older than `TIDEPOOL_RETENTION_DAYS` (default 365; see README "Incident retention" for what is kept). **The first tick runs at api startup**, so the first boot of an image with retention prunes at once (up to 100 incidents per tick, oldest first, then every `RETENTION_TICK_MS`, default 3600000). Decide before you deploy; stopping it afterwards does not bring back what has gone.
+
+Before an upgrade:
+1. Take a file-copy backup of the db (plus `-wal` and `-shm`). This is the only way back.
+2. To lengthen: set `TIDEPOOL_RETENTION_DAYS` to a larger positive integer. To turn off: set `RETENTION_TICK_MS=0`. No `TIDEPOOL_RETENTION_DAYS` value disables it: 0, negative, non-integer or blank means 365 and logs `{"event":"retention_days_invalid","value":..,"using":365}`.
+3. Compose: add the variable under the api `environment:` in `docker-compose.yml`. ECS: `deploy/terraform/ecs.tf` sets only `PORT` and `DB_PATH` for the api and has no input for more, so the task definition needs a change first (unverified: not applied).
+4. Deploy, and check `docker compose logs api | grep retention`: the startup line is `retention worker started (retention N days, interval Mms)` or `retention worker disabled`.
+
+Reading the logs (`docker compose logs api | grep retention_`):
+- `{"event":"retention_pruned","pruned":N,"cutoff":"<ISO>"}` appears only when N>0. No line means nothing was eligible; check the startup line to know the worker is running. `pruned` is per tick and capped at 100, so a backlog shows consecutive lines an interval apart.
+- `{"event":"retention_worker_error","message":..}`: the tick failed (its transaction is rolled back); the next tick retries.
+- `SELECT count(*) FROM incident_archive` counts what has been pruned.
+
+Deletes are not reversible. Only the `incident_archive` row (id, service, title, severity, created and resolved times) survives; the timeline, updates, escalations, tags and postmortem are gone. Recovering them needs the file-copy backup from step 1. There is no restore tool. To undo a mistaken lengthening or shortening, change the variable and restart; it only affects future ticks.
+
 ## 5. Known gaps
 
 - No API authentication; the web proxy exposes `/api/*` through the ALB. Keep it on a private network.
@@ -151,3 +168,4 @@ Archiving is enforced in three places only: `GET /services` hides archived servi
 - If ingest crashes after the api created an incident but before its local row is written, the redelivery opens a duplicate incident.
 - No operational metrics or alerts: the api `/metrics` route is incident statistics, not process metrics. Nothing alerts on `api.error`, `buffer overflow` or a silent probe. Terraform adds no alarms (suggested: ALB `UnHealthyHostCount`, ECS `RunningTaskCount`).
 - Probe buffer is lost on restart. Alertmanager and Grafana fingerprints share one table.
+- Nothing alerts on retention: no alarm on `retention_pruned` or `retention_worker_error`, and no metric. The archive is never pruned.
