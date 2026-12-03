@@ -77,7 +77,10 @@ export interface IncidentInput {
 }
 
 export interface Client {
-  listServices(): Promise<Service[]>;
+  /** Active services; with `archived: true` the API returns active and archived services together. */
+  listServices(filters?: { archived?: boolean }): Promise<Service[]>;
+  archiveService(id: number): Promise<Service>;
+  unarchiveService(id: number): Promise<Service>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   getSlo(): Promise<SloReport[]>;
   getServiceSlo(id: number): Promise<SloReport>;
@@ -203,7 +206,9 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       const qs = params.toString();
       return request<WeeklyReport>(qs ? `/reports/weekly?${qs}` : '/reports/weekly');
     },
-    listServices: () => request<Service[]>('/services'),
+    listServices: (filters = {}) => request<Service[]>(filters.archived ? '/services?archived=true' : '/services'),
+    archiveService: (id) => request<Service>(`/services/${id}/archive`, { method: 'POST' }),
+    unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
     getSlo: () => request<SloReport[]>('/slo'),
     getServiceSlo: (id) => request<SloReport>(`/services/${id}/slo`),

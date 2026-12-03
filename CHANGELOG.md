@@ -2,6 +2,10 @@
 
 Shipped milestones, newest first. Links are the main PRs.
 
+## Archiving services from the CLI
+
+`tidepool services archive <name|id>` and `unarchive <name|id>` archive and restore a service (repeating either is a no-op), and `services list [--archived]` lists active services, or only the archived ones.
+
 ## Time zones
 
 The web app has a time-zone setting (#188), and the CLI takes `--tz <IANA zone>` or `TIDEPOOL_TZ` to show every timestamp it prints in that zone, with its abbreviation. The default stays UTC and the API stays UTC; `--json`/`export` output is unchanged. An invalid CLI zone exits 2.
