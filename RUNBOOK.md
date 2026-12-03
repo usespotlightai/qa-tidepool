@@ -135,6 +135,15 @@ Rollback:
 - Restoring the pre-deploy file copy is the only way to an exact pre-migration DB, and it loses writes made since.
 - Redeploying the new image after a rollback is safe: the migration is idempotent.
 
+## Archived services: webhooks and on-call
+
+Archiving is enforced in three places only: `GET /services` hides archived services, `POST /incidents` for one returns 409, and the web and CLI expose archive and unarchive. No other code reads `archived_at`, so for an archived service:
+
+- **Webhooks:** events for its existing incidents are still emitted. Subscriptions scoped to it are not paused or removed, and a new subscription for it is still accepted. To stop traffic, pause the subscription: `tidepool webhooks pause <id>`.
+- **Escalation and paging:** escalation still runs for its open `triggered` incidents, so pages and Slack notices continue until they are acked or resolved. To stop them, ack or resolve those incidents.
+- **Rotation:** the service's rotation is kept and can still be read and edited (`/services/:id/rotation`). Team on-call (`/oncall`) is per team and unaffected.
+- **New incidents:** refused with 409, so once the open incidents are closed there are no new webhooks, escalations or pages. Spot refusals in the API log: `incident.create refused service=<id> reason=archived`. Archive and unarchive log `service.archived id=…` and `service.unarchived id=…`.
+
 ## 5. Known gaps
 
 - No API authentication; the web proxy exposes `/api/*` through the ALB. Keep it on a private network.
