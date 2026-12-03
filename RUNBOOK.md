@@ -47,7 +47,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 ### 5. Incident stuck, or 409 on ack/resolve
 - **Symptom:** resolve returns 409.
 - **Do:** resolving a non-SEV4 incident requires acknowledge first (`tidepool incidents ack <id>`, then `resolve`). Both transitions also return 409 when already done (`incident already acknowledged` / `incident already resolved`): that is not an error. Ingest handles both itself.
-- **Also, webhook deliveries failing:** `GET /webhooks/:id/deliveries` (add `?status=failed`) shows attempts and errors. After `WEBHOOK_MAX_ATTEMPTS` (6) a delivery is `failed`; `POST /webhooks/:id/deliveries/:deliveryId/redeliver` retries it (409 if the subscription is paused, resume it first). `POST /webhooks/:id/ping` sends a test. Private/internal target URLs are rejected by the SSRF guard unless `TIDEPOOL_ALLOW_PRIVATE_WEBHOOKS=1`. Secrets are encrypted with `TIDEPOOL_SECRET_KEY`; if the api logs `webhook.secret_key_missing` it will not start, and `webhook.secret_decrypt_failed` means the key does not match the stored data.
+- **Also, webhook deliveries failing:** `GET /webhooks/:id/deliveries` (add `?status=failed`) shows attempts and errors. After `WEBHOOK_MAX_ATTEMPTS` (6) a delivery is `failed`; `POST /webhooks/:id/deliveries/:deliveryId/redeliver` retries it (409 if the subscription is paused, resume it first). `POST /webhooks/:id/ping` sends a test. Private/internal target URLs are rejected by the SSRF guard unless `TIDEPOOL_ALLOW_PRIVATE_WEBHOOKS=1`. Secrets are encrypted with `TIDEPOOL_SECRET_KEY`; if the api logs `webhook.secret_key_missing` it will not start, and `webhook.secret_decrypt_failed` means the key does not match the stored data (see "Rotating `TIDEPOOL_SECRET_KEY`").
 
 ### 6. One alert opens many incidents / its resolve closes nothing
 - **Symptom:** one Grafana alert opens a new incident on every notification, and the resolve closes none of them.
@@ -61,7 +61,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 | --- | --- | --- |
 | ingest | one JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`, `incident.resolved`, `alert.ignored`, `api.error`, `http.request`, `shutdown` (also `alert.fingerprint_derived`, `startup.failed`) | `docker compose logs -f --tail=200 ingest` |
 | probe | slog text on stderr: `probe started`, `probe cycle`, `report ok`, `report failed`, `report rejected`, `buffer overflow`, `probe stopped` | `docker compose logs -f --tail=200 probe` |
-| api | console output; JSON events `webhook_delivery`, `webhook_delivery_failed`, `webhook_worker_error`, `budget_alert_*`, `maintenance_*`, `webhook.secrets_migrated`, `webhook.secret_key_missing`; plain lines like `probe results rejected` | `docker compose logs -f --tail=200 api` |
+| api | console output; JSON events `webhook_delivery`, `webhook_delivery_failed`, `webhook_worker_error`, `budget_alert_*`, `maintenance_*`, `webhook.secrets_migrated`, `secrets.reencrypted`, `secrets.reencrypt_failed`, `webhook.secret_key_missing`, `webhook.secret_key_invalid`; plain lines like `probe results rejected` | `docker compose logs -f --tail=200 api` |
 | web | nginx | `docker compose logs -f --tail=200 web` |
 
 ECS (`deploy/terraform/logs.tf`): CloudWatch log groups `/ecs/<name>/api`, `/ecs/<name>/web`, `/ecs/<name>/ingest`, `/ecs/<name>/probe`, kept `log_retention_days`. Tail with `aws logs tail /ecs/<name>/ingest --follow` (unverified: not run, not in the repo).
@@ -91,6 +91,21 @@ Rollback:
 - To remove the column (SQLite 3.35 or later; check the version better-sqlite3 bundles): `ALTER TABLE incidents DROP COLUMN resolved_by;`
 - Take the same file-copy backup as for the name migration first (the db plus `-wal` and `-shm`).
 - Warning: redeploying the new image after nulling or dropping re-runs the backfill and refills from the timeline.
+
+## Rotating `TIDEPOOL_SECRET_KEY`
+
+The key encrypts webhook secrets and Slack channel URLs. On every start the api re-encrypts any such value that is plaintext or only readable with `TIDEPOOL_SECRET_KEY_PREVIOUS`, and logs `{"event":"secrets.reencrypted","rewritten":N,"failed":M}`.
+
+1. Generate a new key: `openssl rand -base64 32`.
+2. Take a file-copy backup of the db (plus `-wal` and `-shm`).
+3. Set `TIDEPOOL_SECRET_KEY` to the new key and `TIDEPOOL_SECRET_KEY_PREVIOUS` to the old key, then restart the api.
+4. Check `docker compose logs api | grep secrets.reencrypt`: `failed` must be 0 and there must be no `secrets.reencrypt_failed` line. `rewritten` is the number of rows moved.
+5. Restart once more and confirm `rewritten:0`.
+6. Only then remove `TIDEPOOL_SECRET_KEY_PREVIOUS`. Dropping it earlier loses every row that was not rewritten; a row with `failed` stays unreadable under the new key.
+
+Startup does not block on unreadable rows; they fail per delivery (`webhook.secret_decrypt_failed`). The api will not start with the previous key set but no current key (`webhook.secret_key_missing`) or a malformed previous key (`webhook.secret_key_invalid`).
+
+Rollback: swap the keys back (old as `TIDEPOOL_SECRET_KEY`, new as `TIDEPOOL_SECRET_KEY_PREVIOUS`) and restart; rows are re-encrypted under the old key. Or restore the file copy.
 
 ## Service name uniqueness migration
 
