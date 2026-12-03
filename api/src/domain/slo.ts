@@ -62,6 +62,7 @@ export function downtimeIntervals(
 
 /** Total ms of `intervals` (sorted, disjoint) inside [lo, hi]. */
 export function overlapMs(intervals: [number, number][], lo: number, hi: number): number {
+  if (hi <= lo) return 0;
   // First interval whose end is after lo.
   let a = 0;
   let b = intervals.length;
