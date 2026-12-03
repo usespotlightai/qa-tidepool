@@ -51,6 +51,7 @@
  "GET /action-items",
  "GET /action-items",
  "GET /action-items/summary",
+ "GET /action-items/summary",
  "POST /postmortems/:id/action-items",
  "GET /postmortems/:id/action-items",
  "PATCH /action-items/:id",
