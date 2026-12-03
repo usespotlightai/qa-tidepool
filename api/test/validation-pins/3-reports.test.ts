@@ -145,15 +145,18 @@ describe("GET /metrics", () => {
     // DIVERGES: unknown field/param is silently ignored (200), not rejected.
     const res = await send(app, "GET", "/metrics?bogus=1");
     expect(res.status).toBe(200);
-    expect(res.body).toEqual([
-      {
-        "service_id": 1,
-        "service_name": "api",
-        "incident_count": 0,
-        "mtta_seconds": null,
-        "mttr_seconds": null
-      }
-    ]);
+    expect(res.body).toEqual({
+      "uptime_seconds": expect.any(Number),
+      "services": [
+        {
+          "service_id": 1,
+          "service_name": "api",
+          "incident_count": 0,
+          "mtta_seconds": null,
+          "mttr_seconds": null
+        }
+      ]
+    });
   });
 });
 
