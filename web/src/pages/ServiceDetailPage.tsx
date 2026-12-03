@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
@@ -19,6 +19,17 @@ export function ServiceDetailPage() {
   const api = useApi();
   const { id: rawId } = useParams();
   const id = parseId(rawId);
+  const queryClient = useQueryClient();
+
+  const toggleArchive = useMutation({
+    mutationFn: ({ serviceId, archive }: { serviceId: number; archive: boolean }) =>
+      archive ? api.archiveService(serviceId) : api.unarchiveService(serviceId),
+    onSuccess: (service) => {
+      const next: Loaded = { kind: 'ok', service };
+      queryClient.setQueryData(queryKeys.services.detail(service.id), next);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.services.lists() });
+    },
+  });
 
   const loaded = toAsyncState(
     useQuery<Loaded>({
@@ -49,6 +60,15 @@ export function ServiceDetailPage() {
               <Link to="/services">Back to services</Link>
             </p>
             <h1>{data.service.name}</h1>
+            {data.service.archived_at ? <p>Archived</p> : null}
+            <button
+              type="button"
+              disabled={toggleArchive.isPending}
+              onClick={() => toggleArchive.mutate({ serviceId: data.service.id, archive: !data.service.archived_at })}
+            >
+              {data.service.archived_at ? 'Unarchive service' : 'Archive service'}
+            </button>
+            {toggleArchive.isError ? <p role="alert">{toggleArchive.error.message}</p> : null}
             <dl>
               <dt>Owner team</dt>
               <dd>
