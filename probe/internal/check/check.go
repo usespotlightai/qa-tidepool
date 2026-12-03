@@ -38,6 +38,9 @@ type Result struct {
 	LatencyMS  int     `json:"latency_ms"`
 	Error      *string `json:"error"`
 	CheckedAt  string  `json:"checked_at"`
+	// P95MS is the nearest-rank p95 latency over the last hour; the runner
+	// sets it, and it is omitted when there are no samples.
+	P95MS *int `json:"p95_ms,omitempty"`
 
 	// Attempts is how many checks ran for this result; not sent to the API.
 	Attempts int `json:"-"`
