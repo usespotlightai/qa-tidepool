@@ -110,3 +110,13 @@ def test_retention_default_and_off_switch():
 def test_bad_retention_config(extra):
     with pytest.raises(ConfigError):
         Config.from_env(_env(**extra))
+
+
+@pytest.mark.parametrize(
+    "value,expected", [(None, None), ("", None), ("  ", None), (" abc ", "abc")]
+)
+def test_pagerduty_secret_env(value, expected):
+    env = {"TIDEPOOL_API_URL": "u"}
+    if value is not None:
+        env["PAGERDUTY_WEBHOOK_SECRET"] = value
+    assert Config.from_env(env).pagerduty_webhook_secret == expected

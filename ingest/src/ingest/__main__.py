@@ -27,6 +27,12 @@ def main() -> int:
         stop_pruner = start_pruner(store, config.retention_days, config.prune_interval_s)
     else:
         log("store.prune_disabled")
+    if config.pagerduty_webhook_secret is None:
+        log(
+            "pagerduty.secret_missing",
+            level=logging.WARNING,
+            detail="pagerduty webhook disabled: PAGERDUTY_WEBHOOK_SECRET is not set",
+        )
     server = make_server(config, store, TidepoolClient(config.api_url))
 
     def stop(signum: int, _frame: FrameType | None) -> None:

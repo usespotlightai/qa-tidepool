@@ -1,13 +1,34 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import urllib.error
 import urllib.request
 from typing import Any
 
 import pytest
-from conftest import post
+from conftest import post as raw_post
 
 PATH = "/webhooks/pagerduty"
+SECRET = "s3cret"
+
+
+def sign(secret: str, raw: bytes) -> str:
+    return hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+
+
+def post(base: str, path: str, body: Any, raw: bool = False, headers: dict[str, str] | None = None):
+    """Posts with a valid signature unless headers are given."""
+    data = body if raw else json.dumps(body).encode()
+    if headers is None:
+        headers = {"X-PagerDuty-Signature": "v1=" + sign(SECRET, data)}
+    return raw_post(base, path, data, raw=True, headers=headers)
+
+
+@pytest.fixture
+def ingest(make_ingest):
+    return make_ingest(pagerduty_secret=SECRET)
 
 
 def pd(event_type: str = "incident.triggered", id: Any = "P1", **data: Any) -> dict[str, Any]:
@@ -30,7 +51,7 @@ def test_trigger_opens_incident(ingest, fake):
 
 
 def test_default_service(make_ingest, fake):
-    base = make_ingest(default_service_id=1)
+    base = make_ingest(default_service_id=1, pagerduty_secret=SECRET)
     assert post(base, PATH, pd(service={"summary": "Unknown"}))[1]["processed"] == 1
     assert fake.incidents[1]["service_id"] == 1
 
@@ -112,7 +133,7 @@ def test_missing_id_ignored(ingest, fake):
 
 
 def test_unsupported_event(ingest, fake):
-    assert post(ingest, PATH, pd("incident.acknowledged")) == (200, {"processed": 0, "ignored": 1})
+    assert post(ingest, PATH, pd("incident.acknowledged")) == (202, {"processed": 0, "ignored": 1})
     assert fake.requests == []
 
 
@@ -163,3 +184,89 @@ def test_other_sources_unaffected(ingest, fake):
     assert post(ingest, "/webhooks/grafana", payload(alert("g")))[1]["processed"] == 1
     assert post(ingest, PATH, pd(service={"summary": "API"}))[1]["processed"] == 1
     assert len(fake.incidents) == 3
+
+
+def sig_post(base, body, header, raw=None):
+    data = raw if raw is not None else json.dumps(body).encode()
+    return raw_post(base, PATH, data, raw=True, headers={"X-PagerDuty-Signature": header})
+
+
+def good(body) -> str:
+    return "v1=" + sign(SECRET, json.dumps(body).encode())
+
+
+@pytest.mark.parametrize("pos", ["first", "middle", "last"])
+def test_multiple_signatures(ingest, fake, pos):
+    body = pd(service={"summary": "API"})
+    parts = ["v1=" + "0" * 64, "v1=" + "f" * 64]
+    parts.insert({"first": 0, "middle": 1, "last": 2}[pos], good(body))
+    assert sig_post(ingest, body, " , ".join(parts))[0] == 200
+    assert len(fake.incidents) == 1
+
+
+def test_uppercase_hex_accepted(ingest):
+    body = pd(service={"summary": "API"})
+    assert sig_post(ingest, body, good(body).upper().replace("V1=", "v1="))[0] == 200
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        None,
+        "",
+        "   ",
+        "garbage",
+        "v2=abc",
+        "v1=",
+        "v1=zz",
+        "v1=\u00e9\u00e9".encode().decode("latin-1"),
+    ],
+)
+def test_bad_header_is_401(ingest, fake, header):
+    body = pd(service={"summary": "API"})
+    headers = {} if header is None else {"X-PagerDuty-Signature": header}
+    assert post(ingest, PATH, body, headers=headers) == (401, {"error": "invalid signature"})
+    assert fake.requests == []
+
+
+def test_v2_only_is_401(ingest, fake):
+    body = pd(service={"summary": "API"})
+    assert sig_post(ingest, body, "v2=" + sign(SECRET, json.dumps(body).encode()))[0] == 401
+
+
+def test_wrong_secret_is_401(ingest, fake):
+    body = pd(service={"summary": "API"})
+    header = "v1=" + sign("other", json.dumps(body).encode())
+    assert sig_post(ingest, body, header)[0] == 401
+    assert fake.requests == []
+
+
+def test_altered_body_is_401(ingest, fake):
+    body = pd(service={"summary": "API"})
+    header = good(body)
+    body["event"]["data"]["title"] = "tampered"
+    assert sig_post(ingest, body, header)[0] == 401
+    assert fake.requests == []
+
+
+def test_bad_signature_beats_invalid_json(ingest):
+    assert sig_post(ingest, None, "v1=00", raw=b"{nope")[0] == 401
+
+
+def test_valid_signature_malformed_event_is_400(ingest):
+    assert sig_post(ingest, {}, good({}))[0] == 400
+
+
+def test_secret_unset_is_503(make_ingest, fake):
+    base = make_ingest()
+    body = pd(service={"summary": "API"})
+    assert post(base, PATH, body) == (503, {"error": "pagerduty webhook secret not configured"})
+    assert fake.requests == []
+
+
+def test_other_routes_need_no_signature(make_ingest, fake):
+    from conftest import alert, payload
+
+    base = make_ingest()
+    assert raw_post(base, "/webhooks/alertmanager", payload(alert("a")))[0] == 200
+    assert raw_post(base, "/webhooks/grafana", payload(alert("g")))[0] == 200
