@@ -22,6 +22,11 @@ resource "spotlight_line" "core_delivery" {
     min_gain        = 0.1
   }
 
+  # Raised from the default 3 for the default-on verification (DOP-12).
+  search {
+    requests_per_day = 10
+  }
+
   station {
     key       = "backlog"
     name      = "Backlog"
