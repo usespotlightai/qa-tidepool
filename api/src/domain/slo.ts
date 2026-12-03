@@ -17,23 +17,20 @@ export const WINDOW_DAYS = 30;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
-// Total ms of SEV1/SEV2 downtime inside [windowStart, windowEnd]. An unresolved incident runs
-// to `now`. Overlapping intervals are merged so overlap counts once. `maintenance` is a sorted,
-// merged list of [startMs, endMs] intervals (see mergedIntervals); time inside it is not downtime.
-export function downtimeMs(
+// Sorted, disjoint [startMs, endMs] intervals of SEV1/SEV2 downtime, net of maintenance. An
+// unresolved incident runs to `now`. Overlapping incidents are merged so overlap counts once.
+// `maintenance` is a sorted, merged list of intervals (see mergedIntervals); time inside it is not
+// downtime. Not clipped to any window.
+export function downtimeIntervals(
   incidents: SloIncident[],
-  windowStart: Date,
-  windowEnd: Date,
   now: Date,
   maintenance: [number, number][] = [],
-): number {
-  const lo = windowStart.getTime();
-  const hi = windowEnd.getTime();
+): [number, number][] {
   const intervals: [number, number][] = [];
   for (const i of incidents) {
     if (i.severity !== 'SEV1' && i.severity !== 'SEV2') continue;
-    const start = Math.max(Date.parse(i.created_at), lo);
-    const end = Math.min(i.resolved_at === null ? now.getTime() : Date.parse(i.resolved_at), hi);
+    const start = Date.parse(i.created_at);
+    const end = i.resolved_at === null ? now.getTime() : Date.parse(i.resolved_at);
     if (Number.isNaN(start) || Number.isNaN(end) || end <= start) continue;
     intervals.push([start, end]);
   }
@@ -44,7 +41,7 @@ export function downtimeMs(
     if (last && s <= last[1]) last[1] = Math.max(last[1], e);
     else merged.push([s, e]);
   }
-  let total = 0;
+  const net: [number, number][] = [];
   let m = 0;
   for (const [s, e] of merged) {
     let cursor = s;
@@ -52,15 +49,43 @@ export function downtimeMs(
     let k = m;
     while (k < maintenance.length && maintenance[k]![0] < e) {
       const [ms, me] = maintenance[k]!;
-      if (ms > cursor) total += ms - cursor;
+      if (ms > cursor) net.push([cursor, ms]);
       cursor = Math.max(cursor, me);
       if (me >= e) break;
       k++;
     }
-    if (cursor < e) total += e - cursor;
+    if (cursor < e) net.push([cursor, e]);
     m = k;
   }
+  return net;
+}
+
+/** Total ms of `intervals` (sorted, disjoint) inside [lo, hi]. */
+export function overlapMs(intervals: [number, number][], lo: number, hi: number): number {
+  // First interval whose end is after lo.
+  let a = 0;
+  let b = intervals.length;
+  while (a < b) {
+    const mid = (a + b) >> 1;
+    if (intervals[mid]![1] <= lo) a = mid + 1;
+    else b = mid;
+  }
+  let total = 0;
+  for (let i = a; i < intervals.length && intervals[i]![0] < hi; i++) {
+    total += Math.min(intervals[i]![1], hi) - Math.max(intervals[i]![0], lo);
+  }
   return total;
+}
+
+// Total ms of SEV1/SEV2 downtime inside [windowStart, windowEnd]. See downtimeIntervals.
+export function downtimeMs(
+  incidents: SloIncident[],
+  windowStart: Date,
+  windowEnd: Date,
+  now: Date,
+  maintenance: [number, number][] = [],
+): number {
+  return overlapMs(downtimeIntervals(incidents, now, maintenance), windowStart.getTime(), windowEnd.getTime());
 }
 
 export function computeSlo(args: {
