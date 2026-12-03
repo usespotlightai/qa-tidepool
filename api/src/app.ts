@@ -11,11 +11,11 @@ import { version } from './version.js';
 
 export function createApp(
   db: Db,
-  opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number; trustedProxies?: TrustedProxies }; sloBurnThreshold?: number; webhookFetch?: typeof fetch; webhookResolve?: Resolver; webhookTimeoutMs?: number; secretKey?: Buffer } = {},
+  opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number; trustedProxies?: TrustedProxies }; sloBurnThreshold?: number; webhookFetch?: typeof fetch; webhookResolve?: Resolver; webhookTimeoutMs?: number; secretKey?: Buffer; previousSecretKey?: Buffer } = {},
 ): Hono {
   const app = new Hono();
   const now = opts.now ?? (() => new Date());
-  const secrets = createSecretBox(opts.secretKey ?? null);
+  const secrets = createSecretBox(opts.secretKey ?? null, opts.previousSecretKey ?? null);
   if (opts.rateLimit) app.use('*', rateLimit({ ...opts.rateLimit, now }));
   app.get('/health', (c) => c.json({ ok: true, status: 'ok', version }));
   const deps: RouteDeps = {
