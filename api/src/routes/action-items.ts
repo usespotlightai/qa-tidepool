@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ActionItemRow, Db } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
-import { queryActionItems } from '../reports.js';
+import { queryActionItems, queryActionItemSummary } from '../reports.js';
 import { TITLE_LIMIT } from './incidents.js';
 import { parseId, parseJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
@@ -53,6 +53,15 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     });
     console.log(
       `action_items.listed count=${result.length} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'}`,
+    );
+    return c.json(result);
+  });
+
+  app.get('/action-items/summary', (c) => {
+    const today = now().toISOString().slice(0, 10);
+    const result = queryActionItemSummary(db, today);
+    console.log(
+      `action_items.summary owners=${result.length} overdue_total=${result.reduce((n, r) => n + r.overdue, 0)}`,
     );
     return c.json(result);
   });
