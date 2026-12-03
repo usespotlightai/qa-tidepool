@@ -10,6 +10,7 @@ const svc = (id: number, name: string): Service => ({
   owner_team: 't',
   priority: 1,
   escalation_timeout_minutes: 5,
+  archived_at: null,
 });
 
 function clientWith(services: Service[]) {
@@ -47,5 +48,20 @@ describe('resolveService', () => {
 
   it('reports ambiguous names', async () => {
     await expect(resolveService(clientWith([svc(1, 'A'), svc(2, 'a')]), 'a')).rejects.toThrow('ambiguous');
+  });
+});
+
+describe('resolveService includeArchived', () => {
+  const archived = { ...svc(9, 'old'), archived_at: '2026-01-01T00:00:00.000Z' };
+  const fetchByQuery = (async (url: string) =>
+    new Response(JSON.stringify(url.includes('archived=true') ? [...sample, archived] : sample))) as unknown as typeof fetch;
+  const client = createClient({ baseUrl: 'http://x', fetch: fetchByQuery });
+
+  it('hides archived services by default', async () => {
+    await expect(resolveService(client, 'old')).rejects.toBeInstanceOf(UsageError);
+  });
+
+  it('finds an archived service with includeArchived', async () => {
+    expect((await resolveService(client, 'old', { includeArchived: true })).id).toBe(9);
   });
 });
