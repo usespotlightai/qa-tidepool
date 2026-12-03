@@ -48,7 +48,7 @@ export function renderIncidentMarkdown(data: IncidentExport, serviceName: string
   out.push(`- Created: ${i.created_at}`);
   out.push(`- Acknowledged: ${dash(i.acknowledged_at)}`);
   out.push(`- Resolved: ${dash(i.resolved_at)}`);
-  out.push(`- Assignee: ${dash(i.assignee)}`);
+  out.push(`- Responder: ${dash(i.responder)}`);
   out.push(`- Owner: ${i.owner_name === null ? '—' : `${oneLine(i.owner_name)} <${dash(i.owner_email)}>`}`, '');
 
   out.push('## Timeline', '');

@@ -20,7 +20,7 @@ const SEVERITIES: Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
 
 type Note = { body: string; author?: string; at: string; id: number };
 type Parsed = {
-  incident: { service_id: number; title: string; severity: Severity; assignee?: string; force_severity: true };
+  incident: { service_id: number; title: string; severity: Severity; responder?: string; force_severity: true };
   notes: Note[];
 };
 
@@ -32,7 +32,7 @@ function bad(problem: string): UsageError {
   return new UsageError(`invalid export file: ${problem}`);
 }
 
-export function parseExport(text: string): Parsed {
+export function parseExport(text: string, warn: (msg: string) => void = () => undefined): Parsed {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -52,12 +52,23 @@ export function parseExport(text: string): Parsed {
   const severity = SEVERITIES.find((s) => s === inc.severity);
   if (severity === undefined) throw bad('incident.severity must be SEV1, SEV2, SEV3 or SEV4');
   const incident: Parsed['incident'] = { service_id: serviceId, title, severity, force_severity: true };
-  if (inc.assignee !== undefined && inc.assignee !== null) {
-    if (typeof inc.assignee !== 'string' || inc.assignee.trim() === '') {
-      throw bad('incident.assignee must be a non-empty string');
-    }
-    incident.assignee = inc.assignee;
+  // `assignee` is the deprecated name in export files written before the rename.
+  const name = (key: 'responder' | 'assignee'): string | undefined => {
+    const v = inc[key];
+    if (v === undefined || v === null) return undefined;
+    if (typeof v !== 'string' || v.trim() === '') throw bad(`incident.${key} must be a non-empty string`);
+    return v;
+  };
+  const responder = name('responder');
+  const legacy = name('assignee');
+  if (responder !== undefined && legacy !== undefined && responder !== legacy) {
+    throw bad('incident.responder and incident.assignee must match');
   }
+  if (legacy !== undefined && responder === undefined) {
+    warn('warning: incident.assignee is deprecated; use incident.responder\n');
+  }
+  const chosen = responder ?? legacy;
+  if (chosen !== undefined) incident.responder = chosen;
   const timeline = data.timeline ?? [];
   if (!Array.isArray(timeline)) throw bad('timeline must be an array');
   const notes: Note[] = [];
@@ -110,7 +121,7 @@ export const importCommand: Command = {
         throw new UsageError(`cannot read ${file}: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-    const { incident, notes } = parseExport(text);
+    const { incident, notes } = parseExport(text, ctx.err);
 
     const sleep = ctx.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     // Creating is not retried on 429: nothing exists yet, so rerunning is safe.

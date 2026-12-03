@@ -18,7 +18,7 @@ const inc = (id: number, o: Partial<Incident> = {}): Incident => ({
   created_at: '2026-01-01T00:00:00Z',
   acknowledged_at: null,
   resolved_at: null,
-  assignee: null,
+  responder: null,
   owner_name: null,
   owner_email: null,
   ...o,
@@ -56,7 +56,7 @@ function setup(incidents: Incident[], opts: { fail?: boolean } = {}) {
 
 const data = [
   inc(1, { status: 'triggered', severity: 'SEV3' }),
-  inc(2, { status: 'acknowledged', severity: 'SEV1', assignee: 'ann', created_at: '2026-01-02T00:00:00Z' }),
+  inc(2, { status: 'acknowledged', severity: 'SEV1', responder: 'ann', created_at: '2026-01-02T00:00:00Z' }),
   inc(3, { status: 'resolved', severity: 'SEV2', service_id: 2 }),
   inc(4, { status: 'triggered', severity: 'SEV1', created_at: '2026-01-03T00:00:00Z' }),
 ];
@@ -67,7 +67,7 @@ describe('incidents list', () => {
     expect(await t.run(['list'])).toBe(0);
     expect(t.incidentCalls().map((u) => u.searchParams.get('status')).sort()).toEqual(['acknowledged', 'triggered']);
     const lines = t.out().trim().split('\n');
-    expect(lines[0]).toMatch(/^ID\s+SEV\s+STATUS\s+SERVICE\s+ASSIGNEE\s+AGE\/CREATED\s+TITLE$/);
+    expect(lines[0]).toMatch(/^ID\s+SEV\s+STATUS\s+SERVICE\s+RESPONDER\s+AGE\/CREATED\s+TITLE$/);
     expect(lines).toHaveLength(4);
     expect(t.out()).not.toContain('resolved');
     expect(lines[1]).toContain('Billing');

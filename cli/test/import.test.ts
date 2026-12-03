@@ -9,7 +9,7 @@ const exportFile = (over: Record<string, unknown> = {}) =>
   JSON.stringify({
     version: 1,
     exported_at: '2026-01-01T00:00:00Z',
-    incident: { id: 3, service_id: 7, title: 'db down', severity: 'SEV1', assignee: 'ann@x.io', status: 'resolved' },
+    incident: { id: 3, service_id: 7, title: 'db down', severity: 'SEV1', responder: 'ann@x.io', status: 'resolved' },
     timeline: [
       { id: 3, kind: 'note', body: 'second', author: null, created_at: '2026-01-01T10:05:00Z' },
       { id: 2, kind: 'status_change', body: 'resolved', author: null, created_at: '2026-01-01T10:04:00Z' },
@@ -63,11 +63,23 @@ describe('tidepool import', () => {
     const t = setup();
     expect(await t.run(['f.json'])).toBe(0);
     expect(t.calls).toEqual([
-      { method: 'POST', path: '/incidents', body: { service_id: 7, title: 'db down', severity: 'SEV1', assignee: 'ann@x.io', force_severity: true } },
+      { method: 'POST', path: '/incidents', body: { service_id: 7, title: 'db down', severity: 'SEV1', responder: 'ann@x.io', force_severity: true } },
       { method: 'POST', path: '/incidents/42/timeline', body: { body: 'first', author: 'bob' } },
       { method: 'POST', path: '/incidents/42/timeline', body: { body: 'second' } },
     ]);
     expect(t.out()).toBe('created incident 42\n');
+  });
+
+  it('accepts the deprecated incident.assignee with a warning, and rejects a mismatch', async () => {
+    const t = setup({ stdin: exportFile({ incident: { service_id: 7, title: 't', severity: 'SEV1', assignee: 'ann' } }) });
+    expect(await t.run(['-'])).toBe(0);
+    expect(t.calls[0]?.body).toMatchObject({ responder: 'ann' });
+    expect(t.err()).toContain('deprecated');
+    const bad = setup({
+      stdin: exportFile({ incident: { service_id: 7, title: 't', severity: 'SEV1', assignee: 'ann', responder: 'bob' } }),
+    });
+    expect(await bad.run(['-'])).not.toBe(0);
+    expect(bad.err()).toContain('must match');
   });
 
   it('reads stdin for -', async () => {

@@ -28,7 +28,7 @@ const sub = (eventTypes: string[], serviceId: number | null = null, paused = 0):
 const count = (table: string): number =>
   (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 const data = incidentEventData({
-  id: 1, service_id: 1, title: 't', severity: 'SEV1', status: 'triggered', assignee: null,
+  id: 1, service_id: 1, title: 't', severity: 'SEV1', status: 'triggered', responder: null,
   created_at: now.toISOString(), acknowledged_at: null, resolved_at: null,
 });
 
@@ -97,12 +97,12 @@ describe('recordEvent matching', () => {
 describe('payload shapes', () => {
   it('incident data has exactly the contract keys and no extras', () => {
     const d = incidentEventData({
-      id: 1, service_id: 2, title: 't', severity: 'SEV2', status: 'resolved', assignee: 'a',
+      id: 1, service_id: 2, title: 't', severity: 'SEV2', status: 'resolved', responder: 'a',
       created_at: 'c', acknowledged_at: 'k', resolved_at: 'r', owner_email: 'x@y.z',
     } as Parameters<typeof incidentEventData>[0]);
     expect(Object.keys(d)).toEqual(['incident']);
     expect(Object.keys(d.incident)).toEqual([
-      'id', 'service_id', 'title', 'severity', 'status', 'assignee', 'created_at', 'acknowledged_at', 'resolved_at',
+      'id', 'service_id', 'title', 'severity', 'status', 'responder', 'created_at', 'acknowledged_at', 'resolved_at',
     ]);
   });
 

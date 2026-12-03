@@ -70,7 +70,7 @@ describe('incident webhook events', () => {
     const data = JSON.parse(ev[0]?.payload ?? '') as { incident: Record<string, unknown> };
     expect(data).toEqual(incidentEventData(stored(body.id)));
     expect(Object.keys(data.incident).sort()).toEqual(
-      ['acknowledged_at', 'assignee', 'created_at', 'id', 'resolved_at', 'service_id', 'severity', 'status', 'title'],
+      ['acknowledged_at', 'created_at', 'id', 'resolved_at', 'responder', 'service_id', 'severity', 'status', 'title'],
     );
   });
 

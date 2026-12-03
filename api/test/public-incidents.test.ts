@@ -33,7 +33,7 @@ const mkInc = (
   Number(
     db
       .prepare(
-        `INSERT INTO incidents (service_id, title, severity, status, created_at, resolved_at, assignee, owner_name, owner_email)
+        `INSERT INTO incidents (service_id, title, severity, status, created_at, resolved_at, responder, owner_name, owner_email)
          VALUES (?, ?, 'SEV1', ?, ?, ?, 'alice', 'Owner', 'owner@example.com')`,
       )
       .run(

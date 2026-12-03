@@ -137,8 +137,8 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /services/:id/slo`: SLO report for a service over the last 30 days (availability, error budget, 1h and 6h burn rate, and `alert`: the open budget alert or `null`; 404 if the service is unknown)
 - `GET /slo`: the SLO report of every service, ordered by service id
 - `GET /services/:id/alerts`: the service's budget alerts, newest first, open and resolved (404 if the service is unknown)
-- `POST /incidents`: create an incident; unless an assignee is given, it is assigned to the service's current on-call person (falling back to the team rotation); optional `force_severity` (boolean, default false): while the service is in an active maintenance window, SEV1/SEV2 are stored as SEV3 unless `force_severity` is true, the response carries `severity_capped_from` (the requested severity, else null) and a timeline note is added
-- `GET /incidents`: list incidents (filters include status, severity, owner, `assignee` (exact, case-insensitive) and `unassigned=true`; the last two cannot be combined, 400); each incident carries `tags` (sorted, `[]` when none)
+- `POST /incidents`: create an incident; unless a `responder` is given (`assignee` is a deprecated alias, accepted for one release), it is assigned to the service's current on-call person (falling back to the team rotation); optional `force_severity` (boolean, default false): while the service is in an active maintenance window, SEV1/SEV2 are stored as SEV3 unless `force_severity` is true, the response carries `severity_capped_from` (the requested severity, else null) and a timeline note is added
+- `GET /incidents`: list incidents (filters include status, severity, owner, `responder` (exact, case-insensitive) and `unassigned=true`; the last two cannot be combined, 400); each incident carries `tags` (sorted, `[]` when none)
 - `GET /incidents/:id`: get an incident, with its sorted `tags`
 - `PATCH /incidents/:id`: update an incident
 - `PATCH /incidents/:id/owner`: set the incident owner
@@ -433,7 +433,7 @@ Rows are sorted by severity (SEV1 first), then newest first. `AGE/CREATED` shows
 
 ```
 $ tidepool incidents list --service billing
-ID  SEV   STATUS        SERVICE  ASSIGNEE  AGE/CREATED  TITLE
+ID  SEV   STATUS        SERVICE  RESPONDER  AGE/CREATED  TITLE
 2   SEV1  triggered  Billing  Ada Lovelace  3h           Checkout down
 1   SEV1  triggered  Billing  ann           3h           Payments failing
 ```
@@ -505,7 +505,7 @@ $ tidepool incidents show 3
 Severity      SEV3
 Status        triggered
 Service       Search
-Assignee      Cy Young
+Responder     Cy Young
 Owner         -
 Created       2026-01-06 00:00:00Z
 Acknowledged  -

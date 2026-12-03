@@ -69,7 +69,7 @@ export interface IncidentInput {
   service_id: number;
   title: string;
   severity: Severity;
-  assignee?: string;
+  responder?: string;
   force_severity?: boolean;
 }
 

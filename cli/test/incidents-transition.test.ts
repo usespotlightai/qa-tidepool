@@ -11,7 +11,7 @@ const inc = (o: Partial<Incident> = {}): Incident => ({
   created_at: '2026-01-01T00:00:00Z',
   acknowledged_at: null,
   resolved_at: null,
-  assignee: null,
+  responder: null,
   owner_name: null,
   owner_email: null,
   ...o,

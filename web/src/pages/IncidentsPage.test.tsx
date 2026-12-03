@@ -14,9 +14,9 @@ function setup(route = '/incidents', incidents = [makeIncident()]) {
 }
 
 describe('IncidentsPage', () => {
-  it('renders rows with service names, assignee and link', async () => {
+  it('renders rows with service names, responder and link', async () => {
     setup('/incidents', [
-      makeIncident({ id: 5, title: 'DB down', service_id: 2, assignee: 'sam' }),
+      makeIncident({ id: 5, title: 'DB down', service_id: 2, responder: 'sam' }),
       makeIncident({ id: 6, title: 'Slow', service_id: 99 }),
     ]);
     const link = await screen.findByRole('link', { name: 'DB down' });
@@ -30,19 +30,19 @@ describe('IncidentsPage', () => {
     expect(screen.getByRole('cell', { name: 'Service #99' })).toBeInTheDocument();
   });
 
-  it('shows the owner name with the email as a tooltip, after Assignee', async () => {
+  it('shows the owner name with the email as a tooltip, after Responder', async () => {
     setup('/incidents', [
-      makeIncident({ assignee: 'sam', owner_name: 'Ada Lovelace', owner_email: 'ada@example.com' }),
+      makeIncident({ responder: 'sam', owner_name: 'Ada Lovelace', owner_email: 'ada@example.com' }),
     ]);
     const cell = await screen.findByRole('cell', { name: 'Ada Lovelace' });
     expect(cell).toHaveAttribute('title', 'ada@example.com');
     expect(screen.getByRole('cell', { name: 'sam' })).toBeInTheDocument();
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
-    expect(headers.indexOf('Owner')).toBe(headers.indexOf('Assignee') + 1);
+    expect(headers.indexOf('Owner')).toBe(headers.indexOf('Responder') + 1);
   });
 
   it('shows a dash without a title when there is no owner', async () => {
-    setup('/incidents', [makeIncident({ assignee: 'sam' })]);
+    setup('/incidents', [makeIncident({ responder: 'sam' })]);
     await screen.findByRole('cell', { name: 'sam' });
     const row = screen.getByRole('link').closest('tr') as HTMLElement;
     const dash = within(row).getByRole('cell', { name: '—' });

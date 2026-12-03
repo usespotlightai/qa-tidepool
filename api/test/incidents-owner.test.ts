@@ -29,7 +29,7 @@ beforeEach(async () => {
     service_id: serviceId,
     title: 'x',
     severity: 'SEV2',
-    assignee: 'sam',
+    responder: 'sam',
   });
   id = ((await i.json()) as IncidentRow).id;
 });
@@ -105,12 +105,12 @@ describe('PATCH /incidents/:id/owner', () => {
     expect(await res.json()).toEqual({ error: 'incident abc not found' });
   });
 
-  it('does not change the assignee or add timeline entries', async () => {
+  it('does not change the responder or add timeline entries', async () => {
     const before = timelineCount();
     const set = (await (await setOwner({ name: 'Ada', email: 'ada@example.com' })).json()) as IncidentRow;
-    expect(set.assignee).toBe('sam');
+    expect(set.responder).toBe('sam');
     const cleared = (await (await setOwner(null)).json()) as IncidentRow;
-    expect(cleared.assignee).toBe('sam');
+    expect(cleared.responder).toBe('sam');
     expect(timelineCount()).toBe(before);
   });
 });

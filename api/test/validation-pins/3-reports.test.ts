@@ -761,7 +761,7 @@ describe("GET /reports/incidents.csv", () => {
     // DIVERGES: unknown field/param is silently ignored (200), not rejected.
     const res = await send(app, "GET", "/reports/incidents.csv?from=2026-01-01T00:00Z&to=2026-01-02T00:00Z&bogus=1");
     expect(res.status).toBe(200);
-    expect(res.body).toEqual("id,service_id,service_name,owner_team,title,severity,status,created_at,acknowledged_at,resolved_at,assignee,owner_name,owner_email\r\n1,1,api,core,down,SEV1,resolved,2026-01-01T00:00:00.000Z,2026-01-01T00:00:00.000Z,2026-01-01T00:00:00.000Z,,,\r\n");
+    expect(res.body).toEqual("id,service_id,service_name,owner_team,title,severity,status,created_at,acknowledged_at,resolved_at,responder,owner_name,owner_email\r\n1,1,api,core,down,SEV1,resolved,2026-01-01T00:00:00.000Z,2026-01-01T00:00:00.000Z,2026-01-01T00:00:00.000Z,,,\r\n");
   });
 });
 
