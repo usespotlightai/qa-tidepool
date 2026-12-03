@@ -373,7 +373,13 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const actor = c.req.header('X-Tidepool-User')?.trim() || existing.responder || null;
     const recorded = db.transaction(() => {
       const info =
-        action === 'resolve'
+        action === 'reopen'
+          ? db
+              .prepare(
+                'UPDATE incidents SET status = ?, resolved_at = NULL, resolved_by = NULL, acknowledged_at = NULL WHERE id = ? AND status = ?',
+              )
+              .run(result.next, existing.id, existing.status)
+          : action === 'resolve'
           ? db
               .prepare('UPDATE incidents SET status = ?, resolved_at = ?, resolved_by = ? WHERE id = ? AND status = ?')
               .run(result.next, changedAt, actor, existing.id, existing.status)
@@ -386,7 +392,11 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
         db,
         existing.id,
         'status_change',
-        action === 'acknowledge' ? 'Incident acknowledged' : 'Incident resolved',
+        action === 'acknowledge'
+          ? 'Incident acknowledged'
+          : action === 'reopen'
+            ? 'Incident reopened'
+            : 'Incident resolved',
         actor ?? undefined,
         at,
       );
@@ -395,7 +405,12 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       return recordEvent(
         db,
         {
-          type: action === 'acknowledge' ? 'incident.acknowledged' : 'incident.resolved',
+          type:
+            action === 'acknowledge'
+              ? 'incident.acknowledged'
+              : action === 'reopen'
+                ? 'incident.reopened'
+                : 'incident.resolved',
           service_id: row.service_id,
           data: incidentEventData(row),
         },
@@ -403,17 +418,25 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       );
     })();
     if (!recorded) {
-      return c.json({ error: action === 'acknowledge' ? 'incident already acknowledged' : 'incident already resolved' }, 409);
+      const error =
+        action === 'acknowledge'
+          ? 'incident already acknowledged'
+          : action === 'reopen'
+            ? 'incident is not resolved'
+            : 'incident already resolved';
+      return c.json({ error }, 409);
     }
     if (note !== undefined) {
       console.info(`incident.acknowledged_with_note incident=${existing.id} note_len=${note.length}`);
     }
+    if (action === 'reopen') console.info(`incident.reopened incident=${existing.id} by=${actor ?? 'none'}`);
     logRecorded(recorded.event, find(existing.id) as IncidentRow, recorded.deliveries.length);
     return c.json(find(existing.id));
   };
 
   app.post('/:id/acknowledge', transition('acknowledge'));
   app.post('/:id/resolve', transition('resolve'));
+  app.post('/:id/reopen', transition('reopen'));
 
   return app;
 }
