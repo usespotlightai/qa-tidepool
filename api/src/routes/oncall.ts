@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validateJson } from '../validation.js';
 import type { Db } from '../db.js';
-import { currentOnCall, isValidIsoDate, type Rotation } from '../domain/oncall.js';
+import { currentOnCall, nextOnCall, isValidIsoDate, type Rotation } from '../domain/oncall.js';
 import type { RegisterFn } from './deps.js';
 
 type OncallRow = { person: string; rotation_start: string };
@@ -62,6 +62,15 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
       return onCall ? [{ team, ...onCall }] : [];
     });
     return c.json(result);
+  });
+
+  app.get('/:team/next', (c) => {
+    const team = c.req.param('team');
+    const rotation = loadRotation(db, team);
+    if (!rotation) return c.json({ error: 'no rotation for team' }, 404);
+    const next = nextOnCall(rotation, now());
+    if (!next) return c.json({ error: 'rotation has not started' }, 404);
+    return c.json({ team, ...next });
   });
 
   app.get('/:team', (c) => {
