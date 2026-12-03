@@ -81,6 +81,7 @@ const NO_INPUT: Record<string, string> = {
   'GET /services/:id/alerts': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /services/:id/maintenance': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /maintenance/:id': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
+  'GET /maintenance/:id/services': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'POST /maintenance/:id/cancel': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /public/status': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /public/uptime': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',

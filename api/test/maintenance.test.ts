@@ -229,6 +229,33 @@ describe('POST /maintenance/:id/cancel', () => {
   });
 });
 
+describe('GET /maintenance/:id/services', () => {
+  it('lists the service the window covers', async () => {
+    const a = await mk(svc, 1, 2);
+    const res = await json('GET', `/maintenance/${a.id}/services`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ services: [{ id: svc, name: 'a' }] });
+    const b = await mk(svc2, 1, 2);
+    expect(await (await json('GET', `/maintenance/${b.id}/services`)).json()).toEqual({
+      services: [{ id: svc2, name: 'b' }],
+    });
+  });
+  it('still lists the service of a canceled window', async () => {
+    const a = await mk(svc, 1, 2);
+    await json('POST', `/maintenance/${a.id}/cancel`);
+    const res = await json('GET', `/maintenance/${a.id}/services`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ services: [{ id: svc, name: 'a' }] });
+  });
+  it('404s naming the window for an unknown or non-numeric id', async () => {
+    for (const id of ['9999', 'abc']) {
+      const res = await json('GET', `/maintenance/${id}/services`);
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { error: string }).error).toContain(`maintenance window ${id} not found`);
+    }
+  });
+});
+
 describe('GET /maintenance/overlaps', () => {
   const get = (from: string, to: string) =>
     json('GET', `/maintenance/overlaps?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);

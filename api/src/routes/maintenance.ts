@@ -171,6 +171,15 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     return row ? c.json(toApi(row, now())) : c.json(notFound(c.req.param('id')), 404);
   });
 
+  app.get('/maintenance/:id/services', (c) => {
+    const row = findParam(c.req.param('id'));
+    if (!row) return c.json(notFound(c.req.param('id')), 404);
+    const service = db.prepare('SELECT id, name FROM services WHERE id = ?').get(row.service_id) as
+      | { id: number; name: string }
+      | undefined;
+    return c.json({ services: service ? [service] : [] });
+  });
+
   app.patch('/maintenance/:id', validateJson(patchSchema), (c) => {
     const row = findParam(c.req.param('id'));
     if (!row) return c.json(notFound(c.req.param('id')), 404);

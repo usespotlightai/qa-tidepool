@@ -1660,6 +1660,35 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+  /maintenance/{id}/services:
+    get:
+      tags:
+        - Maintenance
+      summary: List the services a maintenance window covers
+      operationId: listMaintenanceServices
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: The services the window covers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  services:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: *a5
+                        name: *a1
+        "404":
+          description: Maintenance window not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /maintenance/{id}/cancel:
     post:
       tags:

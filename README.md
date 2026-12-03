@@ -119,6 +119,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /maintenance`: list maintenance windows across services (filters `state`, `service_id`)
 - `GET /maintenance/overlaps?from=&to=`: non-canceled windows across all services overlapping the half-open range `[from, to)` (ISO-8601 timestamps, both required, `to` after `from`, else 400 naming the field), ordered by `starts_at`, then id
 - `GET /maintenance/:id`: get a maintenance window
+- `GET /maintenance/:id/services`: the services a window covers, as `{ services: [{ id, name }] }` (one element today; 404 naming the window if unknown)
 - `PATCH /maintenance/:id`: edit a window (scheduled: any field; active: title, description, ends_at; completed or canceled: 409)
 - `POST /maintenance/:id/cancel`: cancel a scheduled or active window (409 if already canceled or completed)
 - `POST /webhooks`: create a webhook subscription (`url`, `event_types`, optional `service_id`, `description`, `secret` of at least 16 characters; a secret is generated if omitted and returned only in this response)
