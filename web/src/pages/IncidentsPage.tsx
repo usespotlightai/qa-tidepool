@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
-import type { IncidentFilters } from '../api/client';
-import type { IncidentStatus, Severity } from '../api/types';
+import type { IncidentFilters, Page } from '../api/client';
+import type { Incident, IncidentStatus, Severity } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
@@ -61,13 +61,40 @@ export function IncidentsPage() {
 
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const incidents = toAsyncState(
-    useQuery({ queryKey: queryKeys.incidents.list(filters), queryFn: () => api.listIncidents(filters) }),
+    useQuery({ queryKey: queryKeys.incidents.page(filters), queryFn: () => api.listIncidentsPage(filters) }),
   );
+
+  // Pages after the first. Tied to the first page they continue, so a filter change (which
+  // loads a new first page) discards them, and so does a response that arrives after it.
+  const [more, setMore] = useState<{ base: Page<Incident>; items: Incident[]; next: string | null } | undefined>();
+  const [moreError, setMoreError] = useState<string | undefined>();
+  const [loadingMore, setLoadingMore] = useState(false);
+  const firstPage = incidents.status === 'success' ? incidents.data : undefined;
+  const continued = firstPage && more?.base === firstPage ? more : undefined;
+  const nextCursor = continued ? continued.next : (firstPage?.next_cursor ?? null);
+
+  async function loadMore() {
+    if (!firstPage || nextCursor === null || loadingMore) return;
+    setLoadingMore(true);
+    setMoreError(undefined);
+    try {
+      const page = await api.listIncidentsPage({ ...filters, cursor: nextCursor });
+      setMore((prev) => ({
+        base: firstPage,
+        items: [...(prev?.base === firstPage ? prev.items : firstPage.items), ...page.items],
+        next: page.next_cursor,
+      }));
+    } catch (err) {
+      setMoreError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   const serviceList = services.status === 'success' ? services.data : [];
   const serviceNames = useMemo(() => new Map(serviceList.map((s) => [s.id, s.name])), [serviceList]);
 
-  const loaded = incidents.status === 'success' ? incidents.data : undefined;
+  const loaded = continued ? continued.items : firstPage?.items;
   const ownerOptions = useMemo(() => {
     const byEmail = new Map<string, OwnerOption>();
     for (const i of loaded ?? []) {
@@ -154,8 +181,9 @@ export function IncidentsPage() {
           </select>
         </label>
       </div>
-      <AsyncView state={incidents} isEmpty={(i) => i.length === 0} emptyText="No incidents found.">
-        {(list) => (
+      <AsyncView state={incidents} isEmpty={(p) => p.items.length === 0} emptyText="No incidents found.">
+        {() => (
+          <>
           <table>
             <thead>
               <tr>
@@ -171,7 +199,7 @@ export function IncidentsPage() {
               </tr>
             </thead>
             <tbody>
-              {list.map((i) => (
+              {(loaded ?? []).map((i) => (
                 <tr key={i.id}>
                   <td>{i.id}</td>
                   <td>
@@ -194,6 +222,13 @@ export function IncidentsPage() {
               ))}
             </tbody>
           </table>
+          {moreError && <p role="alert">{moreError}</p>}
+          {nextCursor !== null && (
+            <button type="button" onClick={() => void loadMore()} disabled={loadingMore}>
+              {loadingMore ? 'Loading…' : 'Load more'}
+            </button>
+          )}
+          </>
         )}
       </AsyncView>
     </section>

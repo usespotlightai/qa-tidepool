@@ -17,6 +17,7 @@ function renderApp(route: string) {
     getPublicIncidents: vi.fn().mockResolvedValue([]),
     getPublicStatus: vi.fn().mockResolvedValue({ generated_at: '2026-11-30T10:00:00.000Z', services: [makePublicService()] }),
     listIncidents: vi.fn().mockResolvedValue([makeIncident({ title: 'Boom' })]),
+    listIncidentsPage: vi.fn().mockResolvedValue({ items: [makeIncident({ title: 'Boom' })], next_cursor: null }),
     getIncident: vi.fn().mockResolvedValue(makeIncident({ id: 7, title: 'Boom' })),
     listTimeline: vi.fn().mockResolvedValue([]),
     listEscalations: vi.fn().mockResolvedValue([]),

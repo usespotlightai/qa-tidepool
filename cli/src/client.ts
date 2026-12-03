@@ -83,6 +83,7 @@ export interface Client {
   getServiceSlo(id: number): Promise<SloReport>;
   getPublicStatus(): Promise<PublicStatus>;
   getPublicUptime(): Promise<PublicUptime>;
+  /** Every matching incident: follows `next_cursor` through the paged API, 500 rows a request. */
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number): Promise<Incident>;
@@ -208,15 +209,24 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     getServiceSlo: (id) => request<SloReport>(`/services/${id}/slo`),
     getPublicStatus: () => request<PublicStatus>('/public/status'),
     getPublicUptime: () => request<PublicUptime>('/public/uptime'),
-    listIncidents: (filters = {}) => {
-      const params = new URLSearchParams();
-      for (const [key, value] of Object.entries(filters)) {
-        if (key === 'tag') continue;
-        if (value !== undefined && value !== '') params.set(key, String(value));
-      }
-      for (const t of filters.tag ?? []) params.append('tag', t);
-      const qs = params.toString();
-      return request<Incident[]>(qs ? `/incidents?${qs}` : '/incidents');
+    listIncidents: async (filters = {}) => {
+      const incidents: Incident[] = [];
+      let cursor: string | null = null;
+      do {
+        const params = new URLSearchParams();
+        for (const [key, value] of Object.entries(filters)) {
+          if (key === 'tag') continue;
+          if (value !== undefined && value !== '') params.set(key, String(value));
+        }
+        for (const t of filters.tag ?? []) params.append('tag', t);
+        params.set('paged', 'true');
+        params.set('limit', '500');
+        if (cursor !== null) params.set('cursor', cursor);
+        const page: { items: Incident[]; next_cursor: string | null } = await request(`/incidents?${params.toString()}`);
+        incidents.push(...page.items);
+        cursor = page.next_cursor;
+      } while (cursor !== null);
+      return incidents;
     },
     getIncident: (id) => request<Incident>(`/incidents/${id}`),
     acknowledgeIncident: (id) => request<Incident>(`/incidents/${id}/acknowledge`, { method: 'POST' }),
