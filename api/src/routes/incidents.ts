@@ -119,10 +119,14 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     if (!resolved.ok) return c.json(MISMATCH, 400);
     const responder = resolved.value;
     const service = db
-      .prepare('SELECT id, owner_team FROM services WHERE id = ?')
-      .get(service_id) as { id: number; owner_team: string } | undefined;
+      .prepare('SELECT id, owner_team, archived_at FROM services WHERE id = ?')
+      .get(service_id) as { id: number; owner_team: string; archived_at: string | null } | undefined;
     // The id is in the body, not the URL, so an unknown service is a 400, not a 404.
     if (!service) return c.json({ error: 'unknown service_id' }, 400);
+    if (service.archived_at !== null) {
+      console.info(`incident.create refused service=${service.id} reason=archived`);
+      return c.json({ error: `service ${service.id} is archived` }, 409);
+    }
     const at = now();
     // The service's own rotation wins, then the team rotation; a rotation that has
     // not started yet falls through, and no match leaves the responder null.
