@@ -106,6 +106,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `POST /services`: create a service (returns `slo_target`, always 99.9 at creation, and returns `escalation_timeout_minutes`, always 15 at creation)
 - `GET /services`: list services (each includes `escalation_timeout_minutes`); `?team=` lists only that `owner_team`; archived services are hidden unless `?archived=true`, which returns archived and active together (every service carries `archived_at`, null or an ISO timestamp)
 - `GET /services/:id`: get a service (includes `escalation_timeout_minutes`)
+- `GET /services/:id/stats`: open incidents by severity (all four, zero-filled), incidents created in the last 7 and 30 days, and the last resolved incident (`id`, `resolved_at`, or `null`); 404 if the service is unknown
 - `PATCH /services/:id`: update a service (name, owner team, priority, `escalation_timeout_minutes`: integer 1-1440 minutes, default 15, `slo_target`: number 90-99.999, default 99.9; all service responses include `slo_target`)
 - `POST /services/:id/archive`: archive a service (sets `archived_at`; idempotent, 200 if already archived; 404 if unknown). Archived services keep their history and get 409 on new incidents
 - `POST /services/:id/unarchive`: unarchive a service (clears `archived_at`; idempotent, 200; 404 if unknown)

@@ -8,6 +8,7 @@
  "POST /services/:id/archive",
  "POST /services/:id/unarchive",
  "GET /services/:id",
+ "GET /services/:id/stats",
  "PATCH /services/:id",
  "PATCH /services/:id",
  "PUT /services/:id/rotation",
