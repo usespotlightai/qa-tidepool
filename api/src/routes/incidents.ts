@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { parseId, validateJson, validateQuery } from '../validation.js';
+import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 import type { Db, IncidentRow } from '../db.js';
 import { currentOnCall } from '../domain/oncall.js';
 import { nextStatus, type TransitionAction } from '../domain/transitions.js';
@@ -13,6 +13,7 @@ import { loadMaintenanceWindows } from './maintenance.js';
 import { addTimelineEntry } from '../timeline.js';
 import { loadTags, loadTagsFor, replaceTags, tagsSchema } from '../incident-tags.js';
 import { incidentEventData, recordEvent, type EventRow } from '../webhook-events.js';
+import { timestamp } from '../domain/timestamp.js';
 import type { RegisterFn } from './deps.js';
 
 const createSchema = z.object({
@@ -58,6 +59,9 @@ const listQuerySchema = z.object({
   // Deprecated alias for responder, accepted for one release.
   assignee: z.string().trim().min(1).optional(),
   unassigned: z.literal('true').optional(),
+  // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
+  created_after: timestamp('created_after').optional(),
+  created_before: timestamp('created_before').optional(),
   // Repeatable; a lone value arrives as a string. Trimmed only: stored tags are lower-case
   // [a-z0-9:_-], so anything else simply matches nothing.
   tag: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.string().trim())).optional(),
@@ -166,7 +170,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', validateQuery(listQuerySchema), (c) => {
-    const { service_id, status, severity, owner, assignee, unassigned, tag } = c.req.valid('query');
+    const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before } = c.req.valid('query');
     const queryResponder = c.req.valid('query').responder;
     // The filter matches case-insensitively, so the alias must match the same way.
     if (
@@ -183,8 +187,24 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     if (responder !== undefined && unassigned !== undefined) {
       return c.json({ error: 'responder and unassigned cannot be combined' }, 400);
     }
+    // created_at is stored as UTC toISOString() text, so compare against normalized values only.
+    const afterIso = created_after === undefined ? undefined : new Date(created_after).toISOString();
+    const beforeIso = created_before === undefined ? undefined : new Date(created_before).toISOString();
+    if (afterIso !== undefined && beforeIso !== undefined && afterIso > beforeIso) {
+      return invalidRequest(c, [
+        { code: 'custom', path: ['created_after'], message: 'created_after must not be after created_before' },
+      ]);
+    }
     const clauses: string[] = [];
     const params: Array<string | number> = [];
+    if (afterIso !== undefined) {
+      clauses.push('created_at >= ?');
+      params.push(afterIso);
+    }
+    if (beforeIso !== undefined) {
+      clauses.push('created_at <= ?');
+      params.push(beforeIso);
+    }
     if (service_id !== undefined) {
       clauses.push('service_id = ?');
       params.push(service_id);
@@ -224,6 +244,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       db,
       rows.map((r) => r.id),
     );
+    console.log(`incidents.list created_after=${afterIso ?? '-'} created_before=${beforeIso ?? '-'} count=${rows.length}`);
     return c.json(rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] })));
   });
 

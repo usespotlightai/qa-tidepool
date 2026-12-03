@@ -3,17 +3,10 @@ import { z } from 'zod';
 import type { Db } from '../db.js';
 import { invalidRequest, validateQuery } from '../validation.js';
 import { INCIDENT_CSV_COLUMNS, INCIDENT_CSV_TEXT_COLUMNS, toCsv } from '../domain/csv.js';
+import { timestamp } from '../domain/timestamp.js';
 import type { RegisterFn } from './deps.js';
 
 const MAX_RANGE_MS = 366 * 86_400_000;
-const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
-
-const timestamp = (field: string) =>
-  z
-    .string({ error: (i) => (i.input === undefined ? `${field} is required` : `${field} must be a string`) })
-    .refine((v) => ISO_WITH_OFFSET.test(v) && !Number.isNaN(new Date(v).getTime()), {
-      message: `${field} must be an ISO-8601 timestamp with an offset`,
-    });
 
 const querySchema = z.object({
   from: timestamp('from'),
