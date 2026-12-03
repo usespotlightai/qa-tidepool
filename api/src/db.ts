@@ -10,6 +10,7 @@ export type ServiceRow = {
   priority: number;
   escalation_timeout_minutes: number;
   slo_target: number;
+  archived_at: string | null;
 };
 
 export type MaintenanceRow = {
@@ -140,6 +141,7 @@ const SERVICE_COLUMNS = {
   escalation_timeout_minutes:
     'escalation_timeout_minutes INTEGER NOT NULL DEFAULT 15 CHECK (escalation_timeout_minutes BETWEEN 1 AND 1440)',
   slo_target: 'slo_target REAL NOT NULL DEFAULT 99.9 CHECK (slo_target BETWEEN 90 AND 99.999)',
+  archived_at: 'archived_at TEXT',
 };
 
 // Databases created before service priority existed lack the column. Idempotent.
@@ -268,7 +270,8 @@ function applySchema(db: Db): void {
       owner_team TEXT NOT NULL,
       ${SERVICE_COLUMNS.priority},
       ${SERVICE_COLUMNS.escalation_timeout_minutes},
-      ${SERVICE_COLUMNS.slo_target}
+      ${SERVICE_COLUMNS.slo_target},
+      ${SERVICE_COLUMNS.archived_at}
     )
   `);
   ensureServiceColumns(db);
