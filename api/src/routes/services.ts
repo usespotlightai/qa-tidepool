@@ -7,7 +7,7 @@ import { parseId, validateJson } from '../validation.js';
 import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
 import type { RegisterFn } from './deps.js';
 
-const SERVICE_COLUMNS = 'id, name, owner_team, priority, escalation_timeout_minutes, slo_target';
+const SERVICE_COLUMNS = 'id, name, owner_team, priority, escalation_timeout_minutes, slo_target, archived_at';
 
 const createSchema = z.object({
   name: z.string().trim().min(1),
@@ -86,10 +86,36 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
 
   app.get('/', (c) => {
     const team = c.req.query('team');
-    const rows = team
-      ? db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services WHERE owner_team = ? ORDER BY id`).all(team)
-      : db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services ORDER BY id`).all();
-    return c.json(rows);
+    const clauses: string[] = [];
+    const params: string[] = [];
+    if (c.req.query('archived') !== 'true') clauses.push('archived_at IS NULL');
+    if (team) {
+      clauses.push('owner_team = ?');
+      params.push(team);
+    }
+    const where = clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '';
+    return c.json(db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services${where} ORDER BY id`).all(...params));
+  });
+
+  // Archiving is idempotent: a repeat keeps the first archived_at.
+  app.post('/:id/archive', (c) => {
+    const id = parseId(c.req.param('id'));
+    const existing = id === undefined ? undefined : find(id);
+    if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
+    if (existing.archived_at === null) {
+      db.prepare('UPDATE services SET archived_at = ? WHERE id = ?').run(now().toISOString(), existing.id);
+    }
+    console.info(`service.archived id=${existing.id}`);
+    return c.json(find(existing.id));
+  });
+
+  app.post('/:id/unarchive', (c) => {
+    const id = parseId(c.req.param('id'));
+    const existing = id === undefined ? undefined : find(id);
+    if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
+    db.prepare('UPDATE services SET archived_at = NULL WHERE id = ?').run(existing.id);
+    console.info(`service.unarchived id=${existing.id}`);
+    return c.json(find(existing.id));
   });
 
   // A non-numeric id never matches a service, so it is a plain 404.

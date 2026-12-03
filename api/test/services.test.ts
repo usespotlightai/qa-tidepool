@@ -10,6 +10,7 @@ type Service = {
   priority: number;
   escalation_timeout_minutes: number;
   slo_target: number;
+  archived_at: string | null;
 };
 
 let app: Hono;
@@ -38,6 +39,7 @@ describe('POST /services', () => {
       priority: 3,
       escalation_timeout_minutes: 15,
       slo_target: 99.9,
+      archived_at: null,
     });
   });
 
