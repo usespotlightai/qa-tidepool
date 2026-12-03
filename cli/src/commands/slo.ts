@@ -12,14 +12,14 @@ const burn = (v: number | null): string => (v === null || !Number.isFinite(v) ? 
 const left = (remaining: number): string =>
   remaining < 0 ? `over by ${formatDuration(remaining)}` : formatDuration(remaining);
 
-function detail(r: SloReport): string {
+function detail(r: SloReport, tz: string): string {
   const b = r.error_budget;
   const budget =
     b.remaining_seconds < 0
       ? `over budget by ${formatDuration(b.remaining_seconds)} (used ${formatDuration(b.used_seconds)} of ${formatDuration(b.total_seconds)})`
       : `used ${formatDuration(b.used_seconds)} of ${formatDuration(b.total_seconds)}, remaining ${formatDuration(b.remaining_seconds)}`;
   const alert = r.alert
-    ? `OPEN since ${formatTime(r.alert.triggered_at)} (burn 1h ${burn(r.alert.burn_rate_1h)} >= ${burn(r.alert.threshold)})`
+    ? `OPEN since ${formatTime(r.alert.triggered_at, tz)} (burn 1h ${burn(r.alert.burn_rate_1h)} >= ${burn(r.alert.threshold)})`
     : 'none';
   return (
     `Service       ${r.service_name} (#${r.service_id})\n` +
@@ -46,6 +46,7 @@ export const sloCommand: Command = {
         options: {
           json: { type: 'boolean' },
           url: { type: 'string' },
+          tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
           version: { type: 'boolean' },
         },
@@ -111,7 +112,7 @@ export const sloCommand: Command = {
       }
       throw e;
     }
-    ctx.out(json ? JSON.stringify(report, null, 2) + '\n' : detail(report));
+    ctx.out(json ? JSON.stringify(report, null, 2) + '\n' : detail(report, ctx.tz));
     return 0;
   },
 };

@@ -123,7 +123,7 @@ export const channelsCommand: Command = {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({
       args: ctx.argv,
-      options: { url: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+      options: { url: { type: 'string' }, tz: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
       allowPositionals: true,
       strict: false,
     }).positionals[1];
@@ -142,6 +142,7 @@ export const channelsCommand: Command = {
         options: {
           json: { type: 'boolean' },
           url: { type: 'string' },
+          tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
           version: { type: 'boolean' },
           team: { type: 'string' },

@@ -338,7 +338,9 @@ npx tidepool --url http://localhost:3000 <command>
 TIDEPOOL_URL=http://localhost:3000 npx tidepool <command>
 ```
 
-Global options (`--url`, `--help`/`-h`, `--version`) may come before or after the command.
+Global options (`--url`, `--tz`, `--help`/`-h`, `--version`) may come before or after the command.
+
+Times are printed in UTC (`2026-01-02 03:04:05Z`) unless you pass `--tz <IANA zone>` or set `TIDEPOOL_TZ`, for example `--tz Europe/Berlin` prints `2026-01-02 04:04:05 CET`. The flag beats `TIDEPOOL_TZ`; an empty `TIDEPOOL_TZ` counts as unset; an invalid zone exits 2. Zones with no English abbreviation print a GMT offset such as `GMT+5:30`. `--json` and `export` output, and `--from`/`--to` input, stay UTC. `timeline` keeps its ISO-8601 UTC form unless a zone is chosen.
 
 Exit codes: `0` ok, `1` runtime or API error, `2` usage error (unknown command, missing URL).
 

@@ -57,12 +57,12 @@ export const postmortemCommand: Command = {
     ctx.out(
       `Postmortem #${postmortem.id} for incident #${postmortem.incident_id}\n` +
         `State       ${postmortem.state}\n` +
-        (postmortem.published_at === null ? '' : `Published   ${formatTime(postmortem.published_at)}\n`) +
+        (postmortem.published_at === null ? '' : `Published   ${formatTime(postmortem.published_at, ctx.tz)}\n`) +
         `Summary     ${field(postmortem.summary)}\n` +
         `Impact      ${field(postmortem.impact)}\n` +
         `Root cause  ${field(postmortem.root_cause)}\n` +
         '\nTimeline\n' +
-        section(postmortem.timeline.map((e) => `${formatTime(e.at)}  ${e.kind}  ${e.text}`)) +
+        section(postmortem.timeline.map((e) => `${formatTime(e.at, ctx.tz)}  ${e.kind}  ${e.text}`)) +
         '\nAction items\n' +
         actionItems,
     );

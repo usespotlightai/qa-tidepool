@@ -28,6 +28,7 @@ export const incidentsNote: Subcommand = {
         args: rest,
         options: {
           url: { type: 'string' },
+          tz: { type: 'string' },
           author: { type: 'string' },
           json: { type: 'boolean' },
         },
@@ -69,7 +70,7 @@ export const incidentsNote: Subcommand = {
       ctx.out(JSON.stringify(entry, null, 2) + '\n');
       return 0;
     }
-    ctx.out(`added note to #${id}\ntime ${formatTime(entry.created_at)}\n`);
+    ctx.out(`added note to #${id}\ntime ${formatTime(entry.created_at, ctx.tz)}\n`);
     return 0;
   },
 };
