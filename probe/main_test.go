@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func writeCfg(t *testing.T, s string) string {
@@ -131,5 +133,85 @@ func TestRetryFlags(t *testing.T) {
 	ok := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+api.URL+`"}]}`)
 	if c := run([]string{"-once", "-config", ok}, func(string) string { return "" }, io.Discard); c != 0 {
 		t.Fatalf("defaults: exit %d", c)
+	}
+}
+
+func TestSIGHUPReloadsFile(t *testing.T) {
+	hits := make(chan string, 100)
+	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { hits <- r.URL.Path }))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	mk := func(path string) string {
+		return `{"api_url":"` + api.URL + `","probes":[{"name":"a","service_id":1,"url":"` + target.URL + path + `"}]}`
+	}
+	cfg := writeCfg(t, mk("/one"))
+	done := make(chan int)
+	go func() { done <- run([]string{"-config", cfg}, func(string) string { return "" }, io.Discard) }()
+	wait := func(want string) {
+		t.Helper()
+		select {
+		case got := <-hits:
+			if got != want {
+				t.Fatalf("hit %s, want %s", got, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("no hit for %s", want)
+		}
+	}
+	wait("/one")
+	p, _ := os.FindProcess(os.Getpid())
+	if err := os.WriteFile(cfg, []byte(mk("/two")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.Signal(syscall.SIGHUP)
+	wait("/two")
+	// An invalid file keeps the process (and old config) running.
+	os.WriteFile(cfg, []byte("{"), 0o600)
+	p.Signal(syscall.SIGHUP)
+	time.Sleep(200 * time.Millisecond)
+	select {
+	case c := <-done:
+		t.Fatalf("exited with %d after bad reload", c)
+	default:
+	}
+	p.Signal(syscall.SIGTERM)
+	select {
+	case c := <-done:
+		if c != 0 {
+			t.Fatalf("exit %d", c)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("did not stop")
+	}
+}
+
+func TestSIGHUPIgnoredForEnvJSON(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	js := `{"api_url":"` + api.URL + `","probes":[{"name":"a","service_id":1,"url":"` + target.URL + `"}]}`
+	done := make(chan int)
+	go func() {
+		done <- run(nil, func(k string) string {
+			if k == "PROBE_CONFIG_JSON" {
+				return js
+			}
+			return ""
+		}, io.Discard)
+	}()
+	time.Sleep(300 * time.Millisecond)
+	p, _ := os.FindProcess(os.Getpid())
+	p.Signal(syscall.SIGHUP)
+	time.Sleep(200 * time.Millisecond)
+	select {
+	case c := <-done:
+		t.Fatalf("exited with %d on SIGHUP", c)
+	default:
+	}
+	p.Signal(syscall.SIGTERM)
+	if c := <-done; c != 0 {
+		t.Fatalf("exit %d", c)
 	}
 }
