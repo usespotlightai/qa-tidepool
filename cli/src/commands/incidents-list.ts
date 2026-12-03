@@ -49,6 +49,7 @@ export const incidentsList: Subcommand = {
           status: { type: 'string' },
           severity: { type: 'string' },
           responder: { type: 'string' },
+          assignee: { type: 'string' },
           unassigned: { type: 'boolean' },
           json: { type: 'boolean' },
         },
@@ -67,7 +68,16 @@ export const incidentsList: Subcommand = {
       throw new UsageError(`invalid --severity "${severity}"; allowed: ${SEVERITIES.join(', ')}`);
     }
 
-    const responder = values.responder?.trim();
+    let responder = values.responder?.trim();
+    const assignee = values.assignee?.trim();
+    if (assignee !== undefined) {
+      if (assignee === '') throw new UsageError(`--assignee must not be blank\n${usage}`);
+      if (responder !== undefined && responder.toLowerCase() !== assignee.toLowerCase()) {
+        throw new UsageError(`--responder and --assignee must match\n${usage}`);
+      }
+      if (responder === undefined) ctx.err('warning: --assignee is deprecated; use --responder\n');
+      responder ??= assignee;
+    }
     if (responder === '') throw new UsageError(`--responder must not be blank\n${usage}`);
     if (responder !== undefined && values.unassigned === true) {
       throw new UsageError(`--responder and --unassigned cannot be combined\n${usage}`);

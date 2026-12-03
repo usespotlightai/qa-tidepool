@@ -55,6 +55,8 @@ const listQuerySchema = z.object({
   severity: severitySchema.optional(),
   owner: z.string().trim().min(1).optional(),
   responder: z.string().trim().min(1).optional(),
+  // Deprecated alias for responder, accepted for one release.
+  assignee: z.string().trim().min(1).optional(),
   unassigned: z.literal('true').optional(),
 });
 
@@ -161,7 +163,20 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', validateQuery(listQuerySchema), (c) => {
-    const { service_id, status, severity, owner, responder, unassigned } = c.req.valid('query');
+    const { service_id, status, severity, owner, assignee, unassigned } = c.req.valid('query');
+    const queryResponder = c.req.valid('query').responder;
+    // The filter matches case-insensitively, so the alias must match the same way.
+    if (
+      assignee !== undefined &&
+      queryResponder !== undefined &&
+      queryResponder.toLowerCase() !== assignee.toLowerCase()
+    ) {
+      return c.json(MISMATCH, 400);
+    }
+    if (assignee !== undefined && queryResponder === undefined) {
+      console.warn(`deprecated field assignee used route=${c.req.routePath}`);
+    }
+    const responder = queryResponder ?? assignee;
     if (responder !== undefined && unassigned !== undefined) {
       return c.json({ error: 'responder and unassigned cannot be combined' }, 400);
     }
