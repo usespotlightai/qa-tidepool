@@ -147,6 +147,20 @@ describe('PATCH /action-items/:id', () => {
     }
     expect((await send('PATCH', '/action-items/999', { status: 'done' })).status).toBe(404);
   });
+
+  it.each([
+    ['empty', { title: '' }],
+    ['whitespace', { title: '   ' }],
+    ['tab/newline', { title: '\t\n' }],
+    ['blank title with a valid status', { title: '  ', status: 'done' }],
+  ])('400 on %s title and leaves the item unchanged', async (_name, body) => {
+    const it0 = await add();
+    const res = await send('PATCH', `/action-items/${it0.id}`, body);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('invalid request');
+    const row = db.prepare('SELECT * FROM action_items WHERE id = ?').get(it0.id);
+    expect(row).toEqual(it0);
+  });
 });
 
 describe('DELETE /action-items/:id', () => {
