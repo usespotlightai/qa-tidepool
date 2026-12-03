@@ -2116,6 +2116,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Channel"
         "400": *a4
+        "409":
+          description: The team already has a channel with that name (case-insensitive, trimmed; empty names are exempt)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: Team not found
           content:
