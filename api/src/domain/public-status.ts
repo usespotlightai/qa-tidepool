@@ -1,5 +1,5 @@
 import { mergedIntervals, type MaintenanceWindow } from './maintenance.js';
-import { downtimeMs, type SloIncident } from './slo.js';
+import { downtimeIntervals, overlapMs, type SloIncident } from './slo.js';
 
 export type ServiceStatus = 'maintenance' | 'outage' | 'degraded' | 'operational';
 
@@ -46,12 +46,13 @@ export function dailyUptime(input: {
   const nowMs = now.getTime();
   const todayStart = Math.floor(nowMs / DAY_MS) * DAY_MS;
   const intervals = mergedIntervals(windows, now);
+  const net = downtimeIntervals(incidents, now, intervals);
   const out: DailyUptime[] = [];
   for (let i = 0; i < days; i++) {
     const start = todayStart - (days - 1 - i) * DAY_MS;
     const end = Math.min(start + DAY_MS, nowMs);
     const elapsed = end - start;
-    const down = elapsed > 0 ? downtimeMs(incidents, new Date(start), new Date(end), now, intervals) : 0;
+    const down = elapsed > 0 ? overlapMs(net, start, end) : 0;
     const pct = down === 0 ? 100 : Math.round(100 * (1 - down / elapsed) * 1000) / 1000;
     out.push({ date: new Date(start).toISOString().slice(0, 10), uptime_percent: pct });
   }

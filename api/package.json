@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "dev": "tsx watch src/index.ts",
-    "bench": "tsx bench/list-endpoints.ts"
+    "bench": "tsx bench/list-endpoints.ts",
+    "bench:uptime": "tsx bench/uptime.ts"
   },
   "devDependencies": {
     "@seriousme/openapi-schema-validator": "^2.12.0",

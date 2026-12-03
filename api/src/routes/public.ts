@@ -118,6 +118,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
 
   // GET /uptime: daily uptime for the last 90 UTC days. Incidents and windows load once for the range.
   app.get('/uptime', (c) => {
+    const t0 = performance.now();
     const at = now();
     const from = new Date(Math.floor(at.getTime() / DAY_MS) * DAY_MS - (UPTIME_DAYS - 1) * DAY_MS);
     const services = db.prepare('SELECT id, name FROM services ORDER BY id').all() as {
@@ -127,9 +128,17 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
     const incidents = loadSloIncidents(db, at, undefined, from);
     const windows = loadMaintenanceWindows(db, { from, to: at });
     const incidentsBy = new Map<number, IncidentRow[]>();
-    for (const i of incidents) incidentsBy.set(i.service_id, [...(incidentsBy.get(i.service_id) ?? []), i]);
+    for (const i of incidents) {
+      const list = incidentsBy.get(i.service_id);
+      if (list) list.push(i);
+      else incidentsBy.set(i.service_id, [i]);
+    }
     const windowsBy = new Map<number, MaintenanceRow[]>();
-    for (const w of windows) windowsBy.set(w.service_id, [...(windowsBy.get(w.service_id) ?? []), w]);
+    for (const w of windows) {
+      const list = windowsBy.get(w.service_id);
+      if (list) list.push(w);
+      else windowsBy.set(w.service_id, [w]);
+    }
 
     const body = services.map((s) => ({
       id: s.id,
@@ -141,7 +150,15 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
         days: UPTIME_DAYS,
       }),
     }));
-    console.log(JSON.stringify({ event: 'public.uptime', services: body.length, days: UPTIME_DAYS }));
+    console.log(
+      JSON.stringify({
+        event: 'public.uptime',
+        services: body.length,
+        days: UPTIME_DAYS,
+        incidents: incidents.length,
+        duration_ms: Math.round(performance.now() - t0),
+      }),
+    );
     return c.json({ days: UPTIME_DAYS, services: body });
   });
 
