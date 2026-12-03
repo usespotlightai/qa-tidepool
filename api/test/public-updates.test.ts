@@ -46,12 +46,12 @@ describe('public updates', () => {
     });
   });
 
-  it('lists oldest first, and [] when empty', async () => {
+  it('lists newest first, and [] when empty', async () => {
     expect(await (await send('GET', url())).json()).toEqual([]);
     await send('POST', url(), { status: 'investigating', message: 'a' });
     await send('POST', url(), { status: 'identified', message: 'b' });
     const list = (await (await send('GET', url())).json()) as PublicUpdateRow[];
-    expect(list.map((u) => u.message)).toEqual(['a', 'b']);
+    expect(list.map((u) => u.message)).toEqual(['b', 'a']);
   });
 
   it.each(['investigating', 'identified', 'monitoring', 'resolved'])('accepts %s', async (status) => {
@@ -126,7 +126,15 @@ describe('helpers and schema', () => {
     addPublicUpdate(db, incidentId, 'identified', 'a', at);
     addPublicUpdate(db, incidentId, 'investigating', 'b', at);
     expect(latestPublicStatus(db, incidentId)).toBe('investigating');
-    expect(listPublicUpdates(db, incidentId).map((u) => u.message)).toEqual(['a', 'b']);
+    expect(listPublicUpdates(db, incidentId).map((u) => u.message)).toEqual(['b', 'a']);
+  });
+
+  it('orders by created_at desc before id, and by id desc on ties', () => {
+    addPublicUpdate(db, incidentId, 'identified', 'mid', new Date('2026-01-02T00:00:00Z'));
+    addPublicUpdate(db, incidentId, 'investigating', 'old', new Date('2026-01-01T00:00:00Z'));
+    addPublicUpdate(db, incidentId, 'monitoring', 'new', new Date('2026-01-03T00:00:00Z'));
+    addPublicUpdate(db, incidentId, 'resolved', 'new-tie', new Date('2026-01-03T00:00:00Z'));
+    expect(listPublicUpdates(db, incidentId).map((u) => u.message)).toEqual(['new-tie', 'new', 'mid', 'old']);
   });
 
   it('creates the table and index', () => {
