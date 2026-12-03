@@ -168,6 +168,7 @@ describe("POST /webhooks", () => {
             "incident.created",
             "incident.acknowledged",
             "incident.resolved",
+            "incident.reopened",
             "incident.escalated",
             "budget.alert",
             "maintenance.started"
@@ -176,7 +177,7 @@ describe("POST /webhooks", () => {
             "event_types",
             0
           ],
-          "message": "Invalid option: expected one of \"incident.created\"|\"incident.acknowledged\"|\"incident.resolved\"|\"incident.escalated\"|\"budget.alert\"|\"maintenance.started\""
+          "message": "Invalid option: expected one of \"incident.created\"|\"incident.acknowledged\"|\"incident.resolved\"|\"incident.reopened\"|\"incident.escalated\"|\"budget.alert\"|\"maintenance.started\""
         }
       ]
     });
@@ -848,6 +849,7 @@ describe("GET /webhooks/:id/deliveries", () => {
             "incident.created",
             "incident.acknowledged",
             "incident.resolved",
+            "incident.reopened",
             "incident.escalated",
             "budget.alert",
             "maintenance.started",
@@ -856,7 +858,7 @@ describe("GET /webhooks/:id/deliveries", () => {
           "path": [
             "event_type"
           ],
-          "message": "Invalid option: expected one of \"incident.created\"|\"incident.acknowledged\"|\"incident.resolved\"|\"incident.escalated\"|\"budget.alert\"|\"maintenance.started\"|\"webhook.ping\""
+          "message": "Invalid option: expected one of \"incident.created\"|\"incident.acknowledged\"|\"incident.resolved\"|\"incident.reopened\"|\"incident.escalated\"|\"budget.alert\"|\"maintenance.started\"|\"webhook.ping\""
         }
       ]
     });
