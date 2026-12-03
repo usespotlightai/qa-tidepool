@@ -8,6 +8,8 @@ export interface IncidentFilters {
   status?: IncidentStatus | '';
   severity?: Severity | '';
   owner?: string;
+  assignee?: string;
+  unassigned?: boolean;
 }
 
 export interface MaintenanceFilters {
