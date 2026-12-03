@@ -17,6 +17,10 @@ question is a question: answer it in a reply and change nothing. When the
 comment asks for a change or names a fault, pass the task back to
 Implementation with what the comment asks for.
 
+Answer with `spotlight reply --to <handle> --body "…"`. Add `--resolve` only
+when the comment is on a line of the diff: a general PR comment or a review
+summary has no thread, and `--resolve` on it fails with a 502.
+
 ### Before you judge
 
 Read the whole diff once, then list what the change could break, and where.
