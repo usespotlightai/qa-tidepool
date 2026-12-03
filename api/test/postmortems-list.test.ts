@@ -92,8 +92,29 @@ describe('GET /postmortems', () => {
     expect(await ids(`?state=draft&service_id=${svcA}`)).toEqual([]);
   });
 
+  it('filters by incident_id and combines with other filters', async () => {
+    const a = await postmortem(svcA);
+    const b = await postmortem(svcB);
+    const incOf = async (id: number) => (await json<{ incident_id: number }>(await send('GET', `/postmortems/${id}`))).incident_id;
+    const ia = await incOf(a);
+    expect(await ids(`?incident_id=${ia}`)).toEqual([a]);
+    expect(await ids(`?incident_id=${await incOf(b)}`)).toEqual([b]);
+    expect(await ids(`?incident_id=${ia}&service_id=${svcA}&state=draft`)).toEqual([a]);
+    expect(await ids(`?incident_id=${ia}&service_id=${svcB}`)).toEqual([]);
+    expect(await ids(`?incident_id=${ia}&state=published`)).toEqual([]);
+  });
+
+  it('gives [] for an unknown incident or one without a postmortem', async () => {
+    const inc = (await json<{ id: number }>(await send('POST', '/incidents', { service_id: svcA, title: 'y', severity: 'SEV1' }))).id;
+    for (const id of [999, inc]) {
+      const res = await send('GET', `/postmortems?incident_id=${id}`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual([]);
+    }
+  });
+
   it('returns 400 on invalid values', async () => {
-    for (const qs of ['state=bogus', 'service_id=abc', 'service_id=0']) {
+    for (const qs of ['state=bogus', 'service_id=abc', 'service_id=0', 'incident_id=abc', 'incident_id=0', 'incident_id=-1', 'incident_id=1.5', 'incident_id=']) {
       expect((await send('GET', `/postmortems?${qs}`)).status).toBe(400);
     }
   });
