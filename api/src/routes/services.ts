@@ -125,6 +125,38 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     return row ? c.json(row) : c.json({ error: `service ${c.req.param('id')} not found` }, 404);
   });
 
+  app.get('/:id/stats', (c) => {
+    const id = parseId(c.req.param('id'));
+    const existing = id === undefined ? undefined : find(id);
+    if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const at = now().getTime();
+    const since7 = new Date(at - 7 * DAY_MS).toISOString();
+    const since30 = new Date(at - 30 * DAY_MS).toISOString();
+    const by_severity = { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 };
+    const openRows = db
+      .prepare("SELECT severity, COUNT(*) AS n FROM incidents WHERE service_id = ? AND status != 'resolved' GROUP BY severity")
+      .all(existing.id) as { severity: keyof typeof by_severity; n: number }[];
+    for (const r of openRows) by_severity[r.severity] = r.n;
+    const created = db
+      .prepare(
+        'SELECT COALESCE(SUM(created_at >= ?), 0) AS d7, COUNT(*) AS d30 FROM incidents WHERE service_id = ? AND created_at >= ?',
+      )
+      .get(since7, existing.id, since30) as { d7: number; d30: number };
+    const last = db
+      .prepare(
+        "SELECT id, resolved_at FROM incidents WHERE service_id = ? AND status = 'resolved' ORDER BY resolved_at DESC, id DESC LIMIT 1",
+      )
+      .get(existing.id) as { id: number; resolved_at: string } | undefined;
+    console.info(`service.stats id=${existing.id}`);
+    return c.json({
+      service_id: existing.id,
+      open: { total: openRows.reduce((t, r) => t + r.n, 0), by_severity },
+      created: { last_7_days: created.d7, last_30_days: created.d30 },
+      last_resolved: last ?? null,
+    });
+  });
+
   app.patch('/:id', validateJson(patchSchema), (c) => {
     const id = parseId(c.req.param('id'));
     const existing = id === undefined ? undefined : find(id);

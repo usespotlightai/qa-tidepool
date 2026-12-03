@@ -198,6 +198,59 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+  /services/{id}/stats:
+    get:
+      tags:
+        - Services
+      summary: Incident counts for a service
+      operationId: getServiceStats
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Open incidents by severity, incidents created in the last 7 and 30 days, and the last resolved incident
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service_id, open, created, last_resolved]
+                properties:
+                  service_id:
+                    type: integer
+                  open:
+                    type: object
+                    required: [total, by_severity]
+                    properties:
+                      total:
+                        type: integer
+                      by_severity:
+                        type: object
+                        required: [SEV1, SEV2, SEV3, SEV4]
+                        properties:
+                          SEV1: {type: integer}
+                          SEV2: {type: integer}
+                          SEV3: {type: integer}
+                          SEV4: {type: integer}
+                  created:
+                    type: object
+                    required: [last_7_days, last_30_days]
+                    properties:
+                      last_7_days: {type: integer}
+                      last_30_days: {type: integer}
+                  last_resolved:
+                    type: object
+                    nullable: true
+                    required: [id, resolved_at]
+                    properties:
+                      id: {type: integer}
+                      resolved_at: {type: string}
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
   /services/{id}/rotation:
     put:
       tags:
