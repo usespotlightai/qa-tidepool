@@ -40,6 +40,9 @@ const patchSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
+// Optional body of POST /incidents/:id/acknowledge; the note lands on the timeline.
+const ackSchema = z.strictObject({ note: z.string().trim().min(1).max(1000).optional() });
+
 // Titles longer than this are cut by the pager, so refuse them.
 export const TITLE_LIMIT = 200;
 
@@ -341,10 +344,26 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     return c.json(find(existing.id));
   });
 
-  const transition =(action: TransitionAction) => (c: Context) => {
+  const transition = (action: TransitionAction) => async (c: Context) => {
     const id = parseId(c.req.param('id'));
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+    // Only acknowledge reads a body (optional); resolve ignores it. Checked before the 409 state check.
+    let note: string | undefined;
+    if (action === 'acknowledge') {
+      const text = (await c.req.text().catch(() => '')).trim();
+      let raw: unknown = {};
+      if (text !== '') {
+        try {
+          raw = JSON.parse(text);
+        } catch {
+          raw = undefined;
+        }
+      }
+      const parsed = ackSchema.safeParse(raw);
+      if (!parsed.success) return invalidRequest(c, parsed.error.issues);
+      note = parsed.data.note;
+    }
     const result = nextStatus(existing.status, existing.severity, action);
     if (!result.ok) return c.json({ error: result.reason }, 409);
     const column = action === 'acknowledge' ? 'acknowledged_at' : 'resolved_at';
@@ -371,6 +390,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
         actor ?? undefined,
         at,
       );
+      if (note !== undefined) addTimelineEntry(db, existing.id, 'note', note, actor ?? undefined, at);
       const row = find(existing.id) as IncidentRow;
       return recordEvent(
         db,
@@ -384,6 +404,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     })();
     if (!recorded) {
       return c.json({ error: action === 'acknowledge' ? 'incident already acknowledged' : 'incident already resolved' }, 409);
+    }
+    if (note !== undefined) {
+      console.info(`incident.acknowledged_with_note incident=${existing.id} note_len=${note.length}`);
     }
     logRecorded(recorded.event, find(existing.id) as IncidentRow, recorded.deliveries.length);
     return c.json(find(existing.id));

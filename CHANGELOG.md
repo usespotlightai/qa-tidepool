@@ -2,6 +2,10 @@
 
 Shipped milestones, newest first. Links are the main PRs.
 
+## Acknowledge with a note
+
+`POST /incidents/:id/acknowledge` takes an optional `{note}` body that is added to the timeline as a note in the same transaction. `tidepool incidents ack` gets `--note`.
+
 ## Service archiving
 
 Services can be archived and unarchived. `POST /services/:id/archive` and `/unarchive` are idempotent, `GET /services` hides archived services unless `?archived=true`, and `POST /incidents` on an archived service answers 409. The web services page has a "Show archived" filter and an Archive/Unarchive button, and the CLI has `tidepool services list --archived|archive|unarchive`. Webhooks and escalation for already-open incidents are not paused; see RUNBOOK.md.
