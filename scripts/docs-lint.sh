@@ -5,8 +5,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 fail=0
-for f in docs/glossary/*.md; do
+# Glossary entries live directly in docs/glossary/ (docs/WRITING.md rule 1). Any other
+# markdown under docs/ must be WRITING.md or a design doc; a stray entry fails here.
+while IFS= read -r f; do
+  case "$f" in
+    docs/WRITING.md|docs/design/*.md|docs/glossary/*.md) ;;
+    *) echo "$f: docs files go in docs/glossary/ (glossary entries), docs/design/, or are docs/WRITING.md"; fail=1 ;;
+  esac
+done < <(find docs -name '*.md' | sort)
+for f in $(find docs/glossary -name "*.md" | sort); do
   [ "$(basename "$f")" = README.md ] && continue
+  case "$f" in docs/glossary/*/*) echo "$f: entries go directly in docs/glossary/"; fail=1 ;; esac
   head -1 "$f" | grep -q '^# ' || { echo "$f: first line must be '# <Term>'"; fail=1; }
   grep -q '^\*\*' "$f" || { echo "$f: no bold definition"; fail=1; }
   grep -q '^## In the API' "$f" || { echo "$f: no '## In the API' section"; fail=1; }
