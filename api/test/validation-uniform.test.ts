@@ -49,6 +49,7 @@ const INVALID: Record<string, Invalid> = {
 const NO_INPUT: Record<string, string> = {
   'GET /health': 'no input',
   'GET /healthz': 'no input',
+  'GET /healthz/ping': 'no input',
   'GET /services': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /services/:id': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /services/:id/rotation': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',

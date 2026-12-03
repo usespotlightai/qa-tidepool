@@ -86,6 +86,9 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
 
   app.get('/', (c) => {
     const team = c.req.query('team');
+    const sort = c.req.query('sort');
+    if (sort !== undefined && sort !== 'name') return c.json({ error: "sort must be 'name'" }, 400);
+    const orderBy = sort === 'name' ? 'LOWER(name), id' : 'id';
     const clauses: string[] = [];
     const params: string[] = [];
     if (c.req.query('archived') !== 'true') clauses.push('archived_at IS NULL');
@@ -94,7 +97,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       params.push(team);
     }
     const where = clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '';
-    return c.json(db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services${where} ORDER BY id`).all(...params));
+    return c.json(db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services${where} ORDER BY ${orderBy}`).all(...params));
   });
 
   // Archiving is idempotent: a repeat keeps the first archived_at.

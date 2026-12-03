@@ -2,6 +2,7 @@
  "ALL /*",
  "GET /health",
  "GET /healthz",
+ "GET /healthz/ping",
  "POST /services",
  "POST /services",
  "GET /services",
