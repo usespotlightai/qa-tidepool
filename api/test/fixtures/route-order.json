@@ -5,6 +5,8 @@
  "POST /services",
  "POST /services",
  "GET /services",
+ "POST /services/:id/archive",
+ "POST /services/:id/unarchive",
  "GET /services/:id",
  "PATCH /services/:id",
  "PATCH /services/:id",

@@ -248,6 +248,50 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+  /services/{id}/archive:
+    post:
+      tags:
+        - Services
+      summary: Archive a service (idempotent)
+      operationId: archiveService
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: The service, with archived_at set
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
+  /services/{id}/unarchive:
+    post:
+      tags:
+        - Services
+      summary: Unarchive a service (idempotent)
+      operationId: unarchiveService
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: The service, with archived_at null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
   /services/{id}/on-call:
     get:
       tags:
@@ -2406,6 +2450,10 @@ components:
         escalation_timeout_minutes: *a5
         slo_target: &a22
           type: number
+        archived_at:
+          type: string
+          format: date-time
+          nullable: true
     ServiceRotation:
       type: object
       properties:
