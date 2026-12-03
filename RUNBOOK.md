@@ -81,16 +81,15 @@ ECS (`deploy/terraform/README.md`):
 - api and ingest run `desired_count = 1` with min healthy 0, so every deploy is a short outage. **Never raise the count**: SQLite is single-writer.
 - Probe config on ECS arrives as `PROBE_CONFIG_JSON`, which the probe reads directly (no file needed). Precedence: explicit `-config` flag, then non-blank `PROBE_CONFIG_JSON`, then the `PROBE_CONFIG` file. If the probe won't start, check the startup log's `config_source` and any error prefixed `PROBE_CONFIG_JSON:` (invalid JSON does not fall back to the file).
 
-## resolved_by backfill
+## resolved_by column
 
-On startup the api adds the nullable `incidents.resolved_by` column if missing and fills it for resolved incidents with `resolved_by IS NULL` from the latest `status_change` timeline entry that has an author and mentions "resolved". It logs `migration resolved_by_backfill filled=N` on every start. Re-running is a no-op (fills 0) and never overwrites a value. Few timeline entries of that kind exist, so N is expected to be small, probably 0. Unmatched incidents stay NULL.
+On startup the api adds the nullable `incidents.resolved_by` column if missing. There is no backfill: before this release the API wrote no `status_change` timeline entries, so nothing records who resolved an old incident. Incidents resolved before this release keep `resolved_by` NULL. The column is set only at resolve time, from `X-Tidepool-User`, else the responder, else NULL. Acknowledge and resolve also write a `status_change` timeline entry with the same author. The `migration resolved_by_backfill filled=N` log line no longer exists.
 
 Rollback:
 - The previous image ignores the column, so rolling back the image breaks nothing.
 - To clear the values: `UPDATE incidents SET resolved_by = NULL;`
 - To remove the column (SQLite 3.35 or later; check the version better-sqlite3 bundles): `ALTER TABLE incidents DROP COLUMN resolved_by;`
 - Take the same file-copy backup as for the name migration first (the db plus `-wal` and `-shm`).
-- Warning: redeploying the new image after nulling or dropping re-runs the backfill and refills from the timeline.
 
 ## Rotating `TIDEPOOL_SECRET_KEY`
 
