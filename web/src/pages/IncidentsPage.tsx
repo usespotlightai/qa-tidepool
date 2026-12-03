@@ -135,7 +135,7 @@ export function IncidentsPage() {
                 <th>Severity</th>
                 <th>Status</th>
                 <th>Service</th>
-                <th>Assignee</th>
+                <th>Responder</th>
                 <th>Owner</th>
                 <th>Created</th>
               </tr>
@@ -154,7 +154,7 @@ export function IncidentsPage() {
                     <StatusBadge status={i.status} />
                   </td>
                   <td>{serviceNames.get(i.service_id) ?? `Service #${i.service_id}`}</td>
-                  <td>{i.assignee ?? '—'}</td>
+                  <td>{i.responder ?? '—'}</td>
                   <td title={i.owner_email ?? undefined}>{i.owner_name ?? '—'}</td>
                   <td>{formatTime(i.created_at)}</td>
                 </tr>

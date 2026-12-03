@@ -3,20 +3,20 @@ import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
 
-const HEADER = 'id,service_id,service_name,owner_team,title,severity,status,created_at,acknowledged_at,resolved_at,assignee,owner_name,owner_email';
+const HEADER = 'id,service_id,service_name,owner_team,title,severity,status,created_at,acknowledged_at,resolved_at,responder,owner_name,owner_email';
 let app: Hono;
 let db: Db;
 
 const addService = (name: string, team: string) =>
   Number(db.prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)').run(name, team).lastInsertRowid);
 const addIncident = (svc: number, createdAt: string, over: Record<string, string | null> = {}) => {
-  const v = { title: 't', severity: 'SEV2', status: 'triggered', acknowledged_at: null, resolved_at: null, assignee: null, owner_name: null, owner_email: null, ...over };
+  const v = { title: 't', severity: 'SEV2', status: 'triggered', acknowledged_at: null, resolved_at: null, responder: null, owner_name: null, owner_email: null, ...over };
   return Number(
     db
       .prepare(
-        'INSERT INTO incidents (service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee, owner_name, owner_email) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO incidents (service_id, title, severity, status, created_at, acknowledged_at, resolved_at, responder, owner_name, owner_email) VALUES (?,?,?,?,?,?,?,?,?,?)',
       )
-      .run(svc, v.title, v.severity, v.status, createdAt, v.acknowledged_at, v.resolved_at, v.assignee, v.owner_name, v.owner_email).lastInsertRowid,
+      .run(svc, v.title, v.severity, v.status, createdAt, v.acknowledged_at, v.resolved_at, v.responder, v.owner_name, v.owner_email).lastInsertRowid,
   );
 };
 const get = (qs: string) => app.request(`/reports/incidents.csv?${qs}`);
@@ -53,7 +53,7 @@ describe('GET /reports/incidents.csv', () => {
   it('writes a full row and nulls as empty cells', async () => {
     const id = addIncident(svcA, '2026-03-05T10:00:00.000Z', {
       title: 'Down', severity: 'SEV1', status: 'resolved', acknowledged_at: '2026-03-05T10:05:00.000Z',
-      resolved_at: '2026-03-05T11:00:00.000Z', assignee: 'bob', owner_name: 'Ann', owner_email: 'ann@x.io',
+      resolved_at: '2026-03-05T11:00:00.000Z', responder: 'bob', owner_name: 'Ann', owner_email: 'ann@x.io',
     });
     const bare = addIncident(svcA, '2026-03-06T10:00:00.000Z');
     expect(await lines(RANGE)).toEqual([
@@ -65,7 +65,7 @@ describe('GET /reports/incidents.csv', () => {
 
   it('quotes and guards cells end to end', async () => {
     addIncident(svcA, '2026-03-05T10:00:00.000Z', { title: 'a, "b"\nc' });
-    addIncident(svcA, '2026-03-06T10:00:00.000Z', { title: '=HYPERLINK("x")', assignee: '@bob' });
+    addIncident(svcA, '2026-03-06T10:00:00.000Z', { title: '=HYPERLINK("x")', responder: '@bob' });
     const body = await (await get(RANGE)).text();
     expect(body).toContain(',"a, ""b""\nc",');
     expect(body).toContain(`,"'=HYPERLINK(""x"")",`);

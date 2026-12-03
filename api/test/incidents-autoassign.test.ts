@@ -41,17 +41,17 @@ describe('POST /incidents auto-assign', () => {
     const res = await post();
     expect(res.status).toBe(201);
     const inc = (await res.json()) as IncidentRow;
-    expect(inc.assignee).toBe('a');
+    expect(inc.responder).toBe('a');
     const got = (await (await send('GET', `/incidents/${inc.id}`)).json()) as IncidentRow;
-    expect(got.assignee).toBe('a');
+    expect(got.responder).toBe('a');
   });
 
-  it('explicit assignee wins', async () => {
-    const inc = (await (await post({ assignee: 'zed' })).json()) as IncidentRow;
-    expect(inc.assignee).toBe('zed');
+  it('explicit responder wins', async () => {
+    const inc = (await (await post({ responder: 'zed' })).json()) as IncidentRow;
+    expect(inc.responder).toBe('zed');
   });
 
-  it('leaves assignee null when the team has no rotation', async () => {
+  it('leaves responder null when the team has no rotation', async () => {
     const s = await send('POST', '/services', {
       name: 'search',
       owner_team: 'search',
@@ -59,23 +59,23 @@ describe('POST /incidents auto-assign', () => {
     const sid = ((await s.json()) as { id: number }).id;
     const res = await post({}, sid);
     expect(res.status).toBe(201);
-    expect(((await res.json()) as IncidentRow).assignee).toBeNull();
+    expect(((await res.json()) as IncidentRow).responder).toBeNull();
   });
 
   it('switches person at the week boundary', async () => {
     t = new Date('2026-01-11T23:59:59.999Z');
-    expect(((await (await post()).json()) as IncidentRow).assignee).toBe('a');
+    expect(((await (await post()).json()) as IncidentRow).responder).toBe('a');
     t = new Date('2026-01-12T00:00:00Z');
-    expect(((await (await post()).json()) as IncidentRow).assignee).toBe('b');
+    expect(((await (await post()).json()) as IncidentRow).responder).toBe('b');
   });
 
-  it('leaves assignee null before rotation_start', async () => {
+  it('leaves responder null before rotation_start', async () => {
     t = new Date('2026-01-04T00:00:00Z');
-    expect(((await (await post()).json()) as IncidentRow).assignee).toBeNull();
+    expect(((await (await post()).json()) as IncidentRow).responder).toBeNull();
   });
 
-  it('rejects an empty assignee instead of auto-assigning', async () => {
-    expect((await post({ assignee: '' })).status).toBe(400);
+  it('rejects an empty responder instead of auto-assigning', async () => {
+    expect((await post({ responder: '' })).status).toBe(400);
   });
 
   describe('per-service rotation', () => {
@@ -91,16 +91,16 @@ describe('POST /incidents auto-assign', () => {
 
     it('wins over the team rotation', async () => {
       expect((await putRotation('2026-01-05')).status).toBe(200);
-      expect(((await (await post()).json()) as IncidentRow).assignee).toBe('Sam');
+      expect(((await (await post()).json()) as IncidentRow).responder).toBe('Sam');
     });
 
     it('falls back to the team rotation when the service has none', async () => {
-      expect(((await (await post()).json()) as IncidentRow).assignee).toBe('a');
+      expect(((await (await post()).json()) as IncidentRow).responder).toBe('a');
     });
 
     it('falls to the team rotation when it has not started', async () => {
       await putRotation('2026-02-02');
-      expect(((await (await post()).json()) as IncidentRow).assignee).toBe('a');
+      expect(((await (await post()).json()) as IncidentRow).responder).toBe('a');
     });
 
     it('falls to null when not started and no team rotation', async () => {
@@ -111,20 +111,20 @@ describe('POST /incidents auto-assign', () => {
         handover_weekday: 'monday',
         start_date: '2026-02-02',
       });
-      expect(((await (await post({}, sid)).json()) as IncidentRow).assignee).toBeNull();
+      expect(((await (await post({}, sid)).json()) as IncidentRow).responder).toBeNull();
     });
 
-    it('explicit assignee wins', async () => {
+    it('explicit responder wins', async () => {
       await putRotation('2026-01-05');
-      expect(((await (await post({ assignee: 'zed' })).json()) as IncidentRow).assignee).toBe('zed');
+      expect(((await (await post({ responder: 'zed' })).json()) as IncidentRow).responder).toBe('zed');
     });
 
     it('changes person after handover', async () => {
       await putRotation('2026-01-05');
       t = new Date('2026-01-11T23:59:59.999Z');
-      expect(((await (await post()).json()) as IncidentRow).assignee).toBe('Sam');
+      expect(((await (await post()).json()) as IncidentRow).responder).toBe('Sam');
       t = new Date('2026-01-12T00:00:00Z');
-      expect(((await (await post()).json()) as IncidentRow).assignee).toBe('Tia');
+      expect(((await (await post()).json()) as IncidentRow).responder).toBe('Tia');
     });
   });
 });

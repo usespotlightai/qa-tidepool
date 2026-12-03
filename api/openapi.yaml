@@ -276,7 +276,7 @@ paths:
       tags:
         - Incidents
       summary: Open an incident
-      description: An unknown `service_id` is a 400 (`unknown service_id`, body `{error}`), not a 404. Without `assignee`, the service rotation then the team rotation is used. New SEV1/SEV2 incidents on a service in planned maintenance are stored as SEV3 unless `force_severity` is true; `severity_capped_from` then holds the requested severity.
+      description: An unknown `service_id` is a 400 (`unknown service_id`, body `{error}`), not a 404. Without `responder`, the service rotation then the team rotation is used. New SEV1/SEV2 incidents on a service in planned maintenance are stored as SEV3 unless `force_severity` is true; `severity_capped_from` then holds the requested severity.
       operationId: createIncident
       requestBody:
         required: true
@@ -290,7 +290,11 @@ paths:
                 title: *a1
                 severity:
                   $ref: "#/components/schemas/Severity"
-                assignee: *a1
+                responder: *a1
+                assignee:
+                  type: string
+                  deprecated: true
+                  description: Deprecated alias for `responder`, accepted for one release. If both are given they must match (400 otherwise).
                 force_severity:
                   type: boolean
                   default: false
@@ -398,10 +402,16 @@ paths:
                 title: *a1
                 severity:
                   $ref: "#/components/schemas/Severity"
-                assignee: &a19
+                responder: &a19
                   type:
                     - string
                     - "null"
+                assignee:
+                  type:
+                    - string
+                    - "null"
+                  deprecated: true
+                  description: Deprecated alias for `responder`, accepted for one release. If both are given they must match (400 otherwise).
       responses:
         "200":
           description: Updated
@@ -2439,7 +2449,7 @@ components:
           type:
             - string
             - "null"
-        assignee: *a19
+        responder: *a19
         owner_name: *a19
         owner_email: *a19
         tags:

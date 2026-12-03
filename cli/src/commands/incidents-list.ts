@@ -32,7 +32,7 @@ function compare(a: Incident, b: Incident): number {
   return severityRank(a.severity) - severityRank(b.severity) || time(b.created_at) - time(a.created_at) || b.id - a.id;
 }
 
-const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--assignee <name> | --unassigned] [--json]';
+const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--json]';
 
 export const incidentsList: Subcommand = {
   name: 'list',
@@ -48,6 +48,7 @@ export const incidentsList: Subcommand = {
           service: { type: 'string' },
           status: { type: 'string' },
           severity: { type: 'string' },
+          responder: { type: 'string' },
           assignee: { type: 'string' },
           unassigned: { type: 'boolean' },
           json: { type: 'boolean' },
@@ -67,15 +68,24 @@ export const incidentsList: Subcommand = {
       throw new UsageError(`invalid --severity "${severity}"; allowed: ${SEVERITIES.join(', ')}`);
     }
 
+    let responder = values.responder?.trim();
     const assignee = values.assignee?.trim();
-    if (assignee === '') throw new UsageError(`--assignee must not be blank\n${usage}`);
-    if (assignee !== undefined && values.unassigned === true) {
-      throw new UsageError(`--assignee and --unassigned cannot be combined\n${usage}`);
+    if (assignee !== undefined) {
+      if (assignee === '') throw new UsageError(`--assignee must not be blank\n${usage}`);
+      if (responder !== undefined && responder.toLowerCase() !== assignee.toLowerCase()) {
+        throw new UsageError(`--responder and --assignee must match\n${usage}`);
+      }
+      if (responder === undefined) ctx.err('warning: --assignee is deprecated; use --responder\n');
+      responder ??= assignee;
+    }
+    if (responder === '') throw new UsageError(`--responder must not be blank\n${usage}`);
+    if (responder !== undefined && values.unassigned === true) {
+      throw new UsageError(`--responder and --unassigned cannot be combined\n${usage}`);
     }
 
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
     const service_id = values.service === undefined ? undefined : (await resolveService(client, values.service)).id;
-    const base = { service_id, severity, assignee, unassigned: values.unassigned === true ? true : undefined };
+    const base = { service_id, severity, responder, unassigned: values.unassigned === true ? true : undefined };
 
     let incidents: Incident[];
     if (status === 'open') {
@@ -104,7 +114,7 @@ export const incidentsList: Subcommand = {
       sev: i.severity,
       status: i.status,
       service: names.get(i.service_id) ?? `#${i.service_id}`,
-      assignee: i.assignee ?? '-',
+      responder: i.responder ?? '-',
       created: formatAge(i.created_at, ctx.now()),
       title: i.title,
     }));
@@ -114,7 +124,7 @@ export const incidentsList: Subcommand = {
         { header: 'SEV', key: 'sev' },
         { header: 'STATUS', key: 'status' },
         { header: 'SERVICE', key: 'service' },
-        { header: 'ASSIGNEE', key: 'assignee' },
+        { header: 'RESPONDER', key: 'responder' },
         { header: 'AGE/CREATED', key: 'created' },
         { header: 'TITLE', key: 'title' },
       ]),

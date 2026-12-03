@@ -13,10 +13,10 @@ type IncidentRow = {
   service_id: number;
   status: IncidentStatus;
   created_at: string;
-  assignee: string | null;
+  responder: string | null;
 };
 
-const COLUMNS = 'id, service_id, status, created_at, assignee';
+const COLUMNS = 'id, service_id, status, created_at, responder';
 
 // Escalates at most one level per incident per call. The rule is re-evaluated inside the
 // transaction, so an acknowledge that raced in wins and a repeat call at the same `now` is a no-op.
@@ -55,11 +55,11 @@ function escalateOne(db: Db, id: number, now: Date): { notice: SmsNotice; channe
   if (!service) return null;
   const escalations = listEscalations(db, id);
   const last = escalations[escalations.length - 1];
-  const assignee = last ? last.to_name : incident.assignee;
+  const responder = last ? last.to_name : incident.responder;
   const target = nextEscalation(
     {
       people: rotation.people,
-      assignee,
+      responder,
       escalationsSoFar: escalations.length,
       lastEscalationAt: last ? last.created_at : null,
       createdAt: incident.created_at,
@@ -69,10 +69,10 @@ function escalateOne(db: Db, id: number, now: Date): { notice: SmsNotice; channe
     now,
   );
   if (!target) return null;
-  const lower = (assignee ?? '').toLowerCase();
-  const from = rotation.people.find((p) => p.name.toLowerCase() === lower)?.name ?? assignee ?? '';
+  const lower = (responder ?? '').toLowerCase();
+  const from = rotation.people.find((p) => p.name.toLowerCase() === lower)?.name ?? responder ?? '';
   addEscalation(db, id, { from_name: from, to_name: target.name, to_email: target.email }, now);
-  db.prepare('UPDATE incidents SET assignee = ? WHERE id = ?').run(target.name, id);
+  db.prepare('UPDATE incidents SET responder = ? WHERE id = ?').run(target.name, id);
   addTimelineEntry(
     db,
     id,
@@ -83,7 +83,7 @@ function escalateOne(db: Db, id: number, now: Date): { notice: SmsNotice; channe
   );
   const updated = db
     .prepare(
-      'SELECT id, service_id, title, severity, status, assignee, created_at, acknowledged_at, resolved_at FROM incidents WHERE id = ?',
+      'SELECT id, service_id, title, severity, status, responder, created_at, acknowledged_at, resolved_at FROM incidents WHERE id = ?',
     )
     .get(id) as IncidentInput;
   recordEvent(

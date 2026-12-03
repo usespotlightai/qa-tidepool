@@ -33,7 +33,7 @@ export type IncidentRow = {
   created_at: string;
   acknowledged_at: string | null;
   resolved_at: string | null;
-  assignee: string | null;
+  responder: string | null;
   owner_name: string | null;
   owner_email: string | null;
 };
@@ -86,6 +86,28 @@ function ensureOwnerColumns(db: Db): void {
   for (const [name, definition] of Object.entries(OWNER_COLUMNS)) {
     if (!present.has(name)) db.exec(`ALTER TABLE incidents ADD COLUMN ${definition}`);
   }
+}
+
+// Databases created before the assignee -> responder rename keep the old column. The in-place rename is
+// atomic and keeps one source of truth. Idempotent: it runs only while `assignee` exists and `responder` does not.
+function ensureResponderColumn(db: Db): void {
+  const names = new Set((db.prepare('PRAGMA table_info(incidents)').all() as { name: string }[]).map((c) => c.name));
+  if (!names.has('assignee') || names.has('responder')) return;
+  db.exec('ALTER TABLE incidents RENAME COLUMN assignee TO responder');
+  console.info('migration incident_responder renamed');
+}
+
+// Webhook events queued before the rename still carry incident.assignee; payloads switch to responder only.
+// Idempotent: only rows that still have the old key are touched.
+function ensureResponderInWebhookPayloads(db: Db): void {
+  const { changes } = db
+    .prepare(
+      `UPDATE webhook_events
+       SET payload = json_remove(json_set(payload, '$.incident.responder', json_extract(payload, '$.incident.assignee')), '$.incident.assignee')
+       WHERE json_valid(payload) AND json_type(payload, '$.incident.assignee') IS NOT NULL`,
+    )
+    .run();
+  if (changes > 0) console.info(`migration webhook_event_responder rewritten=${changes}`);
 }
 
 const SEVERITY_RANK_COLUMN = 'severity_rank INTEGER CHECK (severity_rank BETWEEN 1 AND 4)';
@@ -253,12 +275,13 @@ function applySchema(db: Db): void {
       created_at TEXT NOT NULL,
       acknowledged_at TEXT,
       resolved_at TEXT,
-      assignee TEXT,
+      responder TEXT,
       ${OWNER_COLUMNS.owner_name},
       ${OWNER_COLUMNS.owner_email},
       ${SEVERITY_RANK_COLUMN}
     )
   `);
+  ensureResponderColumn(db);
   ensureOwnerColumns(db);
   ensureSeverityRank(db);
   // Case-insensitive owner lookups (list filter, task 3/5). After ensureOwnerColumns so old DBs have the column.
@@ -482,6 +505,7 @@ function applySchema(db: Db): void {
   db.exec(
     'CREATE INDEX IF NOT EXISTS idx_webhook_attempts_delivery ON webhook_attempts (delivery_id, attempt)',
   );
+  ensureResponderInWebhookPayloads(db);
 }
 
 export function openDb(path: string): Db {

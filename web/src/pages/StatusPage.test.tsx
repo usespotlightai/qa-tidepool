@@ -130,13 +130,13 @@ describe('StatusPage', () => {
       expect(await screen.findByText('Still here')).toBeInTheDocument();
     });
 
-    it('does not expose severity, assignee or owner', async () => {
-      const leaky = { ...makePublicIncident({ title: 'Leak check' }), severity: 'SEV1', assignee: 'bob-secret', owner_email: 'own@secret.io' } as PublicIncident;
+    it('does not expose severity, responder or owner', async () => {
+      const leaky = { ...makePublicIncident({ title: 'Leak check' }), severity: 'SEV1', responder: 'bob-secret', owner_email: 'own@secret.io' } as PublicIncident;
       renderPage([svc(1, 'operational')], [leaky]);
       await screen.findByText('Leak check');
       const text = document.body.textContent ?? '';
       expect(text).not.toMatch(/SEV1|bob-secret|own@secret\.io/);
-      expect(text).not.toMatch(/severity|assignee|owner/i);
+      expect(text).not.toMatch(/severity|responder|owner/i);
     });
   });
 
