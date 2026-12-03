@@ -131,7 +131,8 @@ describe("POST /services", () => {
       "owner_team": "c",
       "priority": 3,
       "escalation_timeout_minutes": 15,
-      "slo_target": 99.9
+      "slo_target": 99.9,
+      "archived_at": null
     });
   });
   it("array body", async () => {
@@ -385,7 +386,8 @@ describe("PATCH /services/:id", () => {
       "owner_team": "core",
       "priority": 3,
       "escalation_timeout_minutes": 15,
-      "slo_target": 99.9
+      "slo_target": 99.9,
+      "archived_at": null
     });
   });
   it("unknown id with valid body", async () => {
