@@ -1,11 +1,12 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import type { Service } from '../api/types';
-import { AsyncView } from '../components/AsyncView';
+import { queryKeys } from '../api/queryKeys';
+import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { MaintenanceSection } from '../components/MaintenanceSection';
 import { OnCallSection } from '../components/OnCallSection';
-import { useAsync } from '../useAsync';
 
 type Loaded = { kind: 'not-found' } | { kind: 'ok'; service: Service };
 
@@ -19,15 +20,20 @@ export function ServiceDetailPage() {
   const { id: rawId } = useParams();
   const id = parseId(rawId);
 
-  const loaded = useAsync<Loaded>(async () => {
-    if (id === undefined) return { kind: 'not-found' };
-    try {
-      return { kind: 'ok', service: await api.getService(id) };
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return { kind: 'not-found' };
-      throw err;
-    }
-  }, [api, id]);
+  const loaded = toAsyncState(
+    useQuery<Loaded>({
+      queryKey: queryKeys.services.detail(id ?? 0),
+      queryFn: async () => {
+        if (id === undefined) return { kind: 'not-found' };
+        try {
+          return { kind: 'ok', service: await api.getService(id) };
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 404) return { kind: 'not-found' };
+          throw err;
+        }
+      },
+    }),
+  );
 
   return (
     <AsyncView state={loaded} isEmpty={() => false} emptyText="">

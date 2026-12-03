@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { toAsyncState } from '../components/AsyncView';
+import { queryKeys } from './queryKeys';
+
+describe('queryKeys', () => {
+  it('is stable for equal filters and distinct for different ones', () => {
+    expect(queryKeys.incidents.list({ status: 'resolved' })).toEqual(queryKeys.incidents.list({ status: 'resolved' }));
+    expect(queryKeys.incidents.list({ status: 'resolved' })).not.toEqual(queryKeys.incidents.list({ owner: 'a@example.com' }));
+    expect(queryKeys.incidents.detail(1)).not.toEqual(queryKeys.incidents.detail(2));
+  });
+
+  it('nests list and detail keys under the resource key', () => {
+    expect(queryKeys.incidents.list({})[0]).toBe(queryKeys.incidents.all[0]);
+    expect(queryKeys.incidents.detail(3)[0]).toBe(queryKeys.incidents.all[0]);
+  });
+});
+
+describe('toAsyncState', () => {
+  const base = { data: undefined, error: null };
+  it('maps pending, error and success', () => {
+    expect(toAsyncState({ ...base, status: 'pending' } as Parameters<typeof toAsyncState>[0])).toEqual({ status: 'loading' });
+    expect(toAsyncState({ ...base, status: 'error', error: new Error('boom') } as Parameters<typeof toAsyncState>[0])).toEqual({ status: 'error', error: 'boom' });
+    expect(toAsyncState({ ...base, status: 'success', data: [] } as Parameters<typeof toAsyncState>[0])).toEqual({ status: 'success', data: [] });
+  });
+});

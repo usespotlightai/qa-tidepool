@@ -1,8 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import type { ServiceOnCall, ServiceRotation } from '../api/types';
-import { useAsync } from '../useAsync';
-import { AsyncView } from './AsyncView';
+import { queryKeys } from '../api/queryKeys';
+import { AsyncView, toAsyncState } from './AsyncView';
 
 type Loaded =
   | { kind: 'none' }
@@ -20,21 +21,26 @@ function capitalise(word: string): string {
 export function OnCallSection({ serviceId }: { serviceId: number }) {
   const api = useApi();
 
-  const loaded = useAsync<Loaded>(async () => {
-    let rotation: ServiceRotation;
-    try {
-      rotation = await api.getServiceRotation(serviceId);
-    } catch (err) {
-      if (isNotFound(err)) return { kind: 'none' };
-      throw err;
-    }
-    try {
-      return { kind: 'active', rotation, onCall: await api.getServiceOnCall(serviceId) };
-    } catch (err) {
-      if (isNotFound(err)) return { kind: 'not-started', rotation };
-      throw err;
-    }
-  }, [api, serviceId]);
+  const loaded = toAsyncState(
+    useQuery<Loaded>({
+      queryKey: queryKeys.oncall.service(serviceId),
+      queryFn: async () => {
+        let rotation: ServiceRotation;
+        try {
+          rotation = await api.getServiceRotation(serviceId);
+        } catch (err) {
+          if (isNotFound(err)) return { kind: 'none' };
+          throw err;
+        }
+        try {
+          return { kind: 'active', rotation, onCall: await api.getServiceOnCall(serviceId) };
+        } catch (err) {
+          if (isNotFound(err)) return { kind: 'not-started', rotation };
+          throw err;
+        }
+      },
+    }),
+  );
 
   return (
     <section aria-labelledby="on-call-heading">

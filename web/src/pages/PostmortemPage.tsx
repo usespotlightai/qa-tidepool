@@ -1,13 +1,14 @@
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
+import { queryKeys } from '../api/queryKeys';
 import type { Incident, Postmortem } from '../api/types';
-import { AsyncView } from '../components/AsyncView';
+import { AsyncView, type AsyncState } from '../components/AsyncView';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { postmortemApplies } from '../transitions';
-import { useAsync } from '../useAsync';
 
 type Loaded =
   | { kind: 'not-found' }
@@ -26,6 +27,24 @@ function errText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function nullOn404(err: unknown): null {
+  if (isStatus(err, 404)) return null;
+  throw err;
+}
+
+function combine(
+  id: number | undefined,
+  incident: UseQueryResult<Incident | null>,
+  postmortem: UseQueryResult<Postmortem | null>,
+): AsyncState<Loaded> {
+  if (id === undefined) return { status: 'success', data: { kind: 'not-found' } };
+  const failed = [incident, postmortem].find((q) => q.isError);
+  if (failed) return { status: 'error', error: errText(failed.error) };
+  if (incident.isPending || postmortem.isPending) return { status: 'loading' };
+  if (incident.data === null || incident.data === undefined) return { status: 'success', data: { kind: 'not-found' } };
+  return { status: 'success', data: { kind: 'ok', incident: incident.data, postmortem: postmortem.data ?? null } };
+}
+
 function BackLink({ id }: { id: number }) {
   return (
     <p>
@@ -39,21 +58,18 @@ export function PostmortemPage() {
   const { id: rawId } = useParams();
   const id = parseId(rawId);
 
-  const loaded = useAsync<Loaded>(async () => {
-    if (id === undefined) return { kind: 'not-found' };
-    const [incident, postmortem] = await Promise.all([
-      api.getIncident(id).catch((err: unknown) => {
-        if (isStatus(err, 404)) return null;
-        throw err;
-      }),
-      api.getIncidentPostmortem(id).catch((err: unknown) => {
-        if (isStatus(err, 404)) return null;
-        throw err;
-      }),
-    ]);
-    if (incident === null) return { kind: 'not-found' };
-    return { kind: 'ok', incident, postmortem };
-  }, [api, id]);
+  const incident = useQuery({
+    queryKey: queryKeys.incidents.detail(id ?? 0),
+    queryFn: () => api.getIncident(id ?? 0).catch(nullOn404),
+    enabled: id !== undefined,
+  });
+  const postmortem = useQuery({
+    queryKey: queryKeys.postmortems.byIncident(id ?? 0),
+    queryFn: () => api.getIncidentPostmortem(id ?? 0).catch(nullOn404),
+    enabled: id !== undefined,
+  });
+
+  const loaded = combine(id, incident, postmortem);
 
   return (
     <AsyncView state={loaded} isEmpty={() => false} emptyText="">
@@ -64,7 +80,7 @@ export function PostmortemPage() {
             <Link to="/incidents">Back to incidents</Link>
           </section>
         ) : (
-          <PostmortemView key={id} id={id} incident={data.incident} initial={data.postmortem} />
+          <PostmortemView key={id} id={id} incident={data.incident} postmortem={data.postmortem} />
         )
       }
     </AsyncView>
@@ -74,21 +90,22 @@ export function PostmortemPage() {
 interface ViewProps {
   id: number;
   incident: Incident;
-  initial: Postmortem | null;
+  postmortem: Postmortem | null;
 }
 
-function PostmortemView({ id, incident, initial }: ViewProps) {
+function PostmortemView({ id, incident, postmortem }: ViewProps) {
   const { tz } = useTimeZone();
   const api = useApi();
-  const [postmortem, setPostmortem] = useState(initial);
-  const [summary, setSummary] = useState(initial?.summary ?? '');
-  const [impact, setImpact] = useState(initial?.impact ?? '');
-  const [rootCause, setRootCause] = useState(initial?.root_cause ?? '');
+  const queryClient = useQueryClient();
+  const [summary, setSummary] = useState(postmortem?.summary ?? '');
+  const [impact, setImpact] = useState(postmortem?.impact ?? '');
+  const [rootCause, setRootCause] = useState(postmortem?.root_cause ?? '');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function adopt(pm: Postmortem) {
-    setPostmortem(pm);
+    queryClient.setQueryData(queryKeys.postmortems.byIncident(id), pm);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.incidents.detail(id) });
     setSummary(pm.summary);
     setImpact(pm.impact);
     setRootCause(pm.root_cause);

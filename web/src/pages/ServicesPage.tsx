@@ -1,11 +1,12 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
-import { AsyncView } from '../components/AsyncView';
-import { useAsync } from '../useAsync';
+import { queryKeys } from '../api/queryKeys';
+import { AsyncView, toAsyncState } from '../components/AsyncView';
 
 export function ServicesPage() {
   const api = useApi();
-  const state = useAsync(() => api.listServices(), [api]);
+  const state = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
 
   return (
     <section>
