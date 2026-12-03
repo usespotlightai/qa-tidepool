@@ -14,5 +14,14 @@ for f in docs/glossary/*.md; do
   [ "$(wc -l < "$f")" -le 25 ] || { echo "$f: longer than 25 lines"; fail=1; }
   grep -q "($(basename "$f"))" docs/glossary/README.md || { echo "$f: not listed in docs/glossary/README.md"; fail=1; }
 done
+
+# Every relative link in docs/ must point at a file that exists.
+for f in docs/*.md docs/glossary/*.md; do
+  while IFS= read -r target; do
+    case "$target" in http*|mailto:*|\#*|"") continue ;; esac
+    path="${target%%#*}"
+    [ -f "$(dirname "$f")/$path" ] || { echo "$f: link '$target' points at no file"; fail=1; }
+  done < <(grep -o ']([^)]*)' "$f" | sed 's/^](//; s/)$//')
+done
 [ "$fail" = 0 ] && echo "docs-lint: ok"
 exit "$fail"
