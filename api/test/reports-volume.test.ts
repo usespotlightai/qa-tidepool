@@ -45,6 +45,30 @@ describe('GET /reports/volume', () => {
     expect(body.weeks.at(-1)?.week_start).toBe('2026-11-30');
   });
 
+  it('days sets the window length from the injected clock', async () => {
+    const body = await ok('?days=7');
+    expect(body.to).toBe('2026-11-30T12:00:00.000Z');
+    expect(body.from).toBe('2026-11-23T12:00:00.000Z');
+  });
+
+  it.each([
+    ['1', '2026-11-29T12:00:00.000Z'],
+    ['90', '2026-09-01T12:00:00.000Z'],
+  ])('accepts days=%s', async (d, from) => {
+    expect((await ok(`?days=${d}`)).from).toBe(from);
+  });
+
+  it('an explicit from wins over days', async () => {
+    const body = await ok('?days=7&from=2026-11-01T00:00:00Z');
+    expect(body.from).toBe('2026-11-01T00:00:00.000Z');
+  });
+
+  it.each(['0', '91', '-1', '1.5', 'abc', ''])('400 on days=%s', async (d) => {
+    const res = await get(`?days=${d}`);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('invalid request');
+  });
+
   it('counts by severity, excludes incidents outside the range, normalises offsets', async () => {
     addIncident(a, '2026-11-23T00:00:00.000Z', 'SEV1');
     addIncident(a, '2026-11-24T00:00:00.000Z', 'SEV3');
