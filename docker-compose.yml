@@ -8,6 +8,8 @@ services:
     ports:
       - "3000:3000"
     environment:
+      # The compose network's subnet, so the web proxy's X-Forwarded-For is trusted.
+      TRUSTED_PROXIES: "172.30.0.0/24"
       # Development key only (32 bytes, hex). Never reuse it outside local use.
       TIDEPOOL_SECRET_KEY: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
     volumes:
@@ -55,6 +57,12 @@ services:
         condition: service_healthy
       web:
         condition: service_healthy
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 volumes:
   api-data:
