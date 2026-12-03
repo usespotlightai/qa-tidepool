@@ -4,6 +4,11 @@ import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
 import type { ServiceMetrics } from '../src/domain/metrics.js';
 
+interface MetricsBody {
+  uptime_seconds: number;
+  services: ServiceMetrics[];
+}
+
 let app: Hono;
 let db: Db;
 let a: number;
@@ -28,11 +33,12 @@ const addIncident = (
 };
 
 const get = async (query = ''): Promise<Response> => app.request(`/metrics${query}`);
-const metrics = async (query = ''): Promise<ServiceMetrics[]> => {
+const body = async (query = ''): Promise<MetricsBody> => {
   const res = await get(query);
   expect(res.status).toBe(200);
-  return (await res.json()) as ServiceMetrics[];
+  return (await res.json()) as MetricsBody;
 };
+const metrics = async (query = ''): Promise<ServiceMetrics[]> => (await body(query)).services;
 
 beforeEach(() => {
   db = openDb(':memory:');
@@ -96,6 +102,15 @@ describe('GET /metrics', () => {
     expect(one).toHaveLength(1);
     expect(one[0]?.service_name).toBe('beta');
     expect(await metrics('?service_id=999')).toEqual([]);
+  });
+
+  it('reports uptime_seconds as a non-negative integer, even with no services', async () => {
+    const all = await body();
+    expect(Number.isInteger(all.uptime_seconds)).toBe(true);
+    expect(all.uptime_seconds).toBeGreaterThanOrEqual(0);
+    const empty = await body('?service_id=999');
+    expect(empty.services).toEqual([]);
+    expect(Number.isInteger(empty.uptime_seconds)).toBe(true);
   });
 
   it.each([
