@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { makeFakeClient, makeService, renderWithProviders } from '../test-utils';
 import { ServicesPage } from './ServicesPage';
@@ -26,6 +27,21 @@ describe('ServicesPage', () => {
     });
     renderWithProviders(<ServicesPage />, { client });
     expect(await screen.findByRole('link', { name: 'db' })).toHaveAttribute('href', '/services/2');
+  });
+
+  it('hides archived services by default and shows them, badged, when toggled on', async () => {
+    const listServices = vi
+      .fn()
+      .mockResolvedValueOnce([makeService()])
+      .mockResolvedValue([makeService(), makeService({ id: 2, name: 'old', archived_at: '2026-01-01T00:00:00Z' })]);
+    renderWithProviders(<ServicesPage />, { client: makeFakeClient({ listServices }) });
+    await screen.findByText('api');
+    expect(listServices).toHaveBeenLastCalledWith({ archived: false });
+    expect(screen.queryByText('Archived')).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByLabelText('Show archived'));
+    const row = (await screen.findByText('old')).closest('tr') as HTMLElement;
+    expect(listServices).toHaveBeenLastCalledWith({ archived: true });
+    expect(within(row).getByText('Archived')).toBeInTheDocument();
   });
 
   it('shows the empty state', async () => {

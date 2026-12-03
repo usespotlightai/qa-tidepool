@@ -54,6 +54,24 @@ describe('api client', () => {
     expect(f).toHaveBeenCalledWith('/api/services', undefined);
   });
 
+  it('lists archived services only when asked', async () => {
+    const f = stub(200, []);
+    const client = createApiClient({ fetch: f });
+    await client.listServices({ archived: true });
+    expect(f).toHaveBeenCalledWith('/api/services?archived=true', undefined);
+    await client.listServices({ archived: false });
+    expect(f).toHaveBeenLastCalledWith('/api/services', undefined);
+  });
+
+  it('archives and unarchives a service with POST', async () => {
+    const f = stub(200, { id: 4 });
+    const client = createApiClient({ fetch: f });
+    await client.archiveService(4);
+    expect(f).toHaveBeenLastCalledWith('/api/services/4/archive', expect.objectContaining({ method: 'POST' }));
+    await client.unarchiveService(4);
+    expect(f).toHaveBeenLastCalledWith('/api/services/4/unarchive', expect.objectContaining({ method: 'POST' }));
+  });
+
   it('fetches the SLO reports', async () => {
     const f = stub(200, []);
     expect(await createApiClient({ fetch: f }).getSlo()).toEqual([]);
