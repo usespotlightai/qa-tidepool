@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"strings"
@@ -18,6 +19,8 @@ import (
 const (
 	maxErrorLen  = 500
 	maxRedirects = 5
+	// maxBackoff caps the sleep before any one retry.
+	maxBackoff = 10 * time.Second
 )
 
 // HTTPDoer is the part of *http.Client the checker needs.
@@ -35,12 +38,98 @@ type Result struct {
 	LatencyMS  int     `json:"latency_ms"`
 	Error      *string `json:"error"`
 	CheckedAt  string  `json:"checked_at"`
+
+	// Attempts is how many checks ran for this result; not sent to the API.
+	Attempts int `json:"-"`
 }
 
-// Checker runs probes. Client and Now are injectable.
+// Checker runs probes. Client, Now, Sleep and Rand are injectable.
 type Checker struct {
 	Client HTTPDoer
 	Now    func() time.Time
+	// Retries is the number of retries after the first failed attempt.
+	Retries int
+	// RetryBase is the first backoff ceiling; it doubles per retry up to maxBackoff.
+	RetryBase time.Duration
+	// Sleep waits d or returns ctx's error; nil uses a real timer.
+	Sleep func(ctx context.Context, d time.Duration) error
+	// Rand returns a value in [0, n); nil uses math/rand/v2.
+	Rand func(n int64) int64
+}
+
+func realSleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// backoffCeiling is the full-jitter upper bound before retry n (n >= 1).
+func (c *Checker) backoffCeiling(n int) time.Duration {
+	d := c.RetryBase
+	for i := 1; i < n; i++ {
+		if d >= maxBackoff/2 {
+			return maxBackoff
+		}
+		d *= 2
+	}
+	if d > maxBackoff {
+		return maxBackoff
+	}
+	return d
+}
+
+// CheckWithRetry runs Check, retrying a failure up to Retries times with
+// exponential backoff and full jitter. A cancelled context ends it at once.
+func (c *Checker) CheckWithRetry(ctx context.Context, p config.Probe) Result {
+	sleep, rnd := c.Sleep, c.Rand
+	if sleep == nil {
+		sleep = realSleep
+	}
+	if rnd == nil {
+		rnd = rand.Int64N
+	}
+	attempts := 0
+	for {
+		res := c.Check(ctx, p)
+		attempts++
+		res.Attempts = attempts
+		if res.OK || ctx.Err() != nil || (res.Error != nil && *res.Error == "canceled") {
+			return res
+		}
+		if attempts > c.Retries {
+			if attempts > 1 {
+				res.Error = withAttempts(*res.Error, attempts)
+			}
+			return res
+		}
+		ceil := c.backoffCeiling(attempts)
+		var d time.Duration
+		if ceil > 0 {
+			d = time.Duration(rnd(int64(ceil)))
+		}
+		if err := sleep(ctx, d); err != nil {
+			canceled := "canceled"
+			res.Error = &canceled
+			return res
+		}
+	}
+}
+
+// withAttempts appends the attempt count, truncating the text so the whole
+// stays within maxErrorLen.
+func withAttempts(text string, n int) *string {
+	suffix := fmt.Sprintf(" (after %d attempts)", n)
+	r := []rune(text)
+	if keep := maxErrorLen - len([]rune(suffix)); len(r) > keep {
+		r = r[:keep]
+	}
+	out := string(r) + suffix
+	return &out
 }
 
 // NewClient returns an HTTP client that follows at most 5 redirects.

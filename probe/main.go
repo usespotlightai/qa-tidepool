@@ -29,7 +29,13 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	cfgPath := fs.String("config", "", "path to JSON config; beats $PROBE_CONFIG_JSON and $PROBE_CONFIG (default $PROBE_CONFIG_JSON, then $PROBE_CONFIG)")
 	once := fs.Bool("once", false, "run a single cycle and exit non-zero if reporting failed")
 	jsonOut := fs.Bool("json", false, "print each probe result as one JSON object per line on stdout")
+	retries := fs.Int("retries", 2, "retries after a failed check before reporting it down (0 disables)")
+	retryBase := fs.Duration("retry-base", 200*time.Millisecond, "base delay of the exponential backoff between retries (full jitter, capped at 10s)")
 	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *retries < 0 || *retryBase <= 0 {
+		fmt.Fprintln(os.Stderr, "probe: -retries must be >= 0 and -retry-base must be > 0")
 		return 2
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -52,7 +58,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 
 	r := &runner.Runner{
 		Cfg:       cfg,
-		Checker:   &check.Checker{Client: check.NewClient(), Now: time.Now},
+		Checker:   &check.Checker{Client: check.NewClient(), Now: time.Now, Retries: *retries, RetryBase: *retryBase},
 		Reporter:  &report.Reporter{Client: &http.Client{Timeout: 10 * time.Second}, APIURL: cfg.APIURL, BatchSize: cfg.BatchSize, MaxBuffer: report.DefaultMaxBuffer, Log: log},
 		NewTicker: runner.RealTicker,
 		Log:       log,
@@ -66,6 +72,13 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 			return 1
 		}
 		return 0
+	}
+	maxTimeout := 0
+	for _, p := range cfg.Probes {
+		maxTimeout = max(maxTimeout, p.TimeoutSeconds)
+	}
+	if (*retries+1)*maxTimeout > cfg.IntervalSeconds {
+		log.Warn("retries may overrun the interval", "retries", *retries, "max_timeout_seconds", maxTimeout, "interval_seconds", cfg.IntervalSeconds)
 	}
 	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds)
 	r.Run(ctx)
