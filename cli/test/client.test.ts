@@ -56,6 +56,22 @@ describe('requests', () => {
     expect(calls[0]?.url).toBe('http://x/api/incidents?service_id=2');
   });
 
+  it('appends one tag param per tag', async () => {
+    const { client, calls } = fake();
+    await client.listIncidents({ tag: ['a', 'b'] });
+    expect(calls[0]?.url).toBe('http://x/api/incidents?tag=a&tag=b');
+    await client.listIncidents({ tag: [] });
+    expect(calls[1]?.url).toBe('http://x/api/incidents');
+  });
+
+  it('PUTs the tags as JSON', async () => {
+    const { client, calls } = fake();
+    await client.setIncidentTags(3, ['a']);
+    expect(calls[0]?.url).toBe('http://x/api/incidents/3/tags');
+    expect(calls[0]?.init?.method).toBe('PUT');
+    expect(calls[0]?.init?.body).toBe('{"tags":["a"]}');
+  });
+
   it('passes owner through verbatim', async () => {
     const { client, calls } = fake();
     await client.listIncidents({ status: 'triggered', severity: 'SEV1', owner: 'Foo@X.com ' });

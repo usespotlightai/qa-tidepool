@@ -6,7 +6,7 @@ import { ApiError, type NoteInput } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
 import type { Escalation, Incident, Service, TimelineEntry } from '../api/types';
 import { AsyncView, toAsyncState, type AsyncState } from '../components/AsyncView';
-import { SeverityBadge, StatusBadge } from '../components/Badges';
+import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { availableActions, postmortemApplies, type TransitionAction } from '../transitions';
@@ -200,6 +200,7 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
       <p>
         <SeverityBadge severity={incident.severity} /> <StatusBadge status={incident.status} />
       </p>
+      <TagChips tags={incident.tags} />
       <p>
         Service: {service ? `${service.name} (${service.owner_team})` : `Service #${incident.service_id}`}
       </p>

@@ -14,6 +14,7 @@ const incident: Incident = {
   responder: 'ann',
   owner_name: 'Ada Lovelace',
   owner_email: 'ada@example.com',
+  tags: [],
 };
 const tl = (id: number, kind: TimelineEntry['kind'], created_at: string, author: string | null, body: string): TimelineEntry => ({
   id,

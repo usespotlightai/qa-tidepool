@@ -21,6 +21,7 @@ const inc = (id: number, o: Partial<Incident> = {}): Incident => ({
   responder: null,
   owner_name: null,
   owner_email: null,
+  tags: [],
   ...o,
 });
 
@@ -221,5 +222,26 @@ describe('incidents dispatcher', () => {
     const u = setup(data);
     expect(await u.run(['list', '--responder', 'ann', '--assignee', 'bob'])).not.toBe(0);
     expect(u.urls).toEqual([]);
+  });
+
+  it('sends repeated --tag to both open-status calls', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--tag', 'a', '--tag', ' b '])).toBe(0);
+    const calls = t.incidentCalls();
+    expect(calls).toHaveLength(2);
+    for (const u of calls) expect(u.searchParams.getAll('tag')).toEqual(['a', 'b']);
+  });
+
+  it('sends a single --tag with a non-open status', async () => {
+    const t = setup(data);
+    await t.run(['list', '--status', 'resolved', '--tag', 'a']);
+    expect(t.incidentCalls().map((u) => u.searchParams.getAll('tag'))).toEqual([['a']]);
+  });
+
+  it('rejects a blank --tag before any request', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--tag', ' '])).toBe(2);
+    expect(t.err()).toContain('--tag must not be blank');
+    expect(t.urls).toHaveLength(0);
   });
 });

@@ -8,6 +8,12 @@ The web app has a time-zone setting (#188), and the CLI takes `--tz <IANA zone>`
 
 PRs: #188, #191
 
+## Incident tags
+
+Incidents carry tags. `PUT /incidents/:id/tags` replaces an incident's tag set, and `GET /incidents?tag=` filters by tag (repeatable, AND). In the CLI, `tidepool incidents tag <id> <tag...|--clear>` sets an incident's tags and `incidents list --tag` (repeatable, AND) filters by them. The web incident list and detail show tags as chips, and the list has a tag filter.
+
+PRs: #177, #185, #190
+
 ## Incident responder
 
 The incident `assignee` is now `responder` everywhere: DB column (renamed in place on startup), API responses, webhook payloads, the CSV column (same position) and the web app and CLI. **Breaking:** responses, webhook payloads (no alias) and the CSV header no longer carry `assignee`. For one release, request bodies still accept `assignee` as a deprecated alias; if both are given they must match (400). Queued webhook events are rewritten on startup.

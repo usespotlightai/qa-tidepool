@@ -10,6 +10,7 @@ export interface IncidentFilters {
   owner?: string;
   responder?: string;
   unassigned?: boolean;
+  tag?: string[];
 }
 
 export interface MaintenanceFilters {
@@ -87,6 +88,7 @@ export interface Client {
   listTimeline(id: number): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
+  setIncidentTags(id: number, tags: string[]): Promise<Incident>;
   createIncident(input: IncidentInput): Promise<Incident>;
   getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
   listActionItems(postmortemId: number): Promise<ActionItem[]>;
@@ -207,8 +209,10 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     listIncidents: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {
+        if (key === 'tag') continue;
         if (value !== undefined && value !== '') params.set(key, String(value));
       }
+      for (const t of filters.tag ?? []) params.append('tag', t);
       const qs = params.toString();
       return request<Incident[]>(qs ? `/incidents?${qs}` : '/incidents');
     },
@@ -282,6 +286,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
+      }),
+    setIncidentTags: (id, tags) =>
+      request<Incident>(`/incidents/${id}/tags`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tags }),
       }),
   };
 }

@@ -93,6 +93,15 @@ describe('api client', () => {
     expect(f.mock.calls[2]?.[0]).toBe('/api/incidents');
   });
 
+  it('sends one tag param per tag', async () => {
+    const f = stub(200, []);
+    const client = createApiClient({ fetch: f });
+    await client.listIncidents({ tag: ['a', 'b'] });
+    await client.listIncidents({ tag: [] });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/incidents?tag=a&tag=b');
+    expect(f.mock.calls[1]?.[0]).toBe('/api/incidents');
+  });
+
   it('builds the action item query string', async () => {
     const f = stub(200, []);
     const client = createApiClient({ fetch: f });
