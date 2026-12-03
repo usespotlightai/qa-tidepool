@@ -26,3 +26,18 @@ export function currentOnCall(rotation: Rotation, now: Date): OnCall | null {
     week_end: day(startMs + (week + 1) * WEEK_MS),
   };
 }
+
+// The shift after the current one; wraps to the first person after the last.
+// Returns null when the rotation is empty or has not started at `now`.
+export function nextOnCall(rotation: Rotation, now: Date): OnCall | null {
+  const current = currentOnCall(rotation, now);
+  if (!current) return null;
+  const { people } = rotation;
+  const startMs = new Date(`${current.week_end}T00:00:00Z`).getTime();
+  const week = Math.round((startMs - new Date(`${rotation.rotation_start}T00:00:00Z`).getTime()) / WEEK_MS);
+  return {
+    person: people[week % people.length] as string,
+    week_start: current.week_end,
+    week_end: day(startMs + WEEK_MS),
+  };
+}

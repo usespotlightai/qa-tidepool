@@ -80,6 +80,7 @@ const NO_INPUT: Record<string, string> = {
   'GET /public/uptime': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /probes': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /oncall': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
+  'GET /oncall/:team/next': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /oncall/:team': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /webhooks/:id': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'DELETE /webhooks/:id': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
