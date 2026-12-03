@@ -10,8 +10,12 @@ import {
   createSecretBox,
   migrateWebhookSecrets,
   parseKey,
+  parsePreviousKey,
+  assertPreviousKeyConfig,
+  reencryptSecrets,
 } from '../src/webhook-secrets.js';
 import { TEST_KEY, testSecrets } from './secret-key.js';
+import { loadChannelsForTeam } from '../src/notification-channels.js';
 import { tmpDbDir } from './support/tmp-db.js';
 
 let db0: Db;
@@ -215,5 +219,72 @@ describe('through the API', () => {
     expect(res?.attempt.succeeded).toBe(0);
     expect(res?.attempt.error).toBeTruthy();
     expect(JSON.stringify((console.error as unknown as { mock: { calls: unknown[] } }).mock.calls)).toContain('webhook.secret_decrypt_failed');
+  });
+});
+
+describe('key rotation', () => {
+  const oldBox = createSecretBox(OTHER_KEY);
+  const rotated = createSecretBox(TEST_KEY, OTHER_KEY);
+  const slackRow = (db: Db, url: string) =>
+    Number(
+      db
+        .prepare("INSERT INTO notification_channels (team, kind, name, webhook_url, created_at, updated_at) VALUES ('pay', 'slack', 'n', ?, 't', 't')")
+        .run(url).lastInsertRowid,
+    );
+  const slackStored = (db: Db, id: number) =>
+    (db.prepare('SELECT webhook_url FROM notification_channels WHERE id = ?').get(id) as { webhook_url: string }).webhook_url;
+
+  it('decrypts with the previous key, but not with an unknown one', () => {
+    expect(rotated.decrypt(oldBox.encrypt(PLAIN))).toBe(PLAIN);
+    expect(rotated.decrypt(testSecrets.encrypt(PLAIN))).toBe(PLAIN);
+    expect(() => createSecretBox(Buffer.alloc(32, 1), Buffer.alloc(32, 2)).decrypt(oldBox.encrypt(PLAIN))).toThrow();
+    expect(() => testSecrets.decrypt(oldBox.encrypt(PLAIN))).toThrow();
+  });
+
+  it('rewrites rows under the previous key and plaintext, then rewrites 0', () => {
+    const db = openDb(':memory:');
+    const w = seedPlain(db, oldBox.encrypt('webhook-secret-aaaa'));
+    const current = testSecrets.encrypt('webhook-secret-bbbb');
+    const cur = seedPlain(db, current);
+    const s = slackRow(db, oldBox.encrypt('https://hooks.slack.test/x'));
+    const sp = slackRow(db, 'https://hooks.slack.test/plain');
+    expect(reencryptSecrets(db, rotated)).toEqual({ rewritten: 3, failed: 0 });
+    expect(testSecrets.decrypt(stored(db, w))).toBe('webhook-secret-aaaa');
+    expect(stored(db, cur)).toBe(current);
+    expect(testSecrets.decrypt(slackStored(db, s))).toBe('https://hooks.slack.test/x');
+    expect(testSecrets.decrypt(slackStored(db, sp))).toBe('https://hooks.slack.test/plain');
+    expect(loadChannelsForTeam(db, testSecrets, 'pay').map((c) => (c.kind === 'slack' ? c.webhook_url : ''))).toEqual([
+      'https://hooks.slack.test/x',
+      'https://hooks.slack.test/plain',
+    ]);
+    expect(reencryptSecrets(db, rotated)).toEqual({ rewritten: 0, failed: 0 });
+  });
+
+  it('counts and skips rows readable under neither key', () => {
+    const db = openDb(':memory:');
+    const bad = createSecretBox(Buffer.alloc(32, 3)).encrypt('lost-secret-value');
+    const id = seedPlain(db, bad);
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(reencryptSecrets(db, rotated)).toEqual({ rewritten: 0, failed: 1 });
+    expect(stored(db, id)).toBe(bad);
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('secrets.reencrypt_failed'));
+    expect(err.mock.calls.join()).not.toContain('lost-secret');
+    err.mockRestore();
+  });
+
+  it('signs deliveries identically after rotation', () => {
+    const body = '{"a":1}';
+    const before = signBody(oldBox.decrypt(oldBox.encrypt(PLAIN)), body);
+    expect(signBody(rotated.decrypt(oldBox.encrypt(PLAIN)), body)).toBe(before);
+  });
+
+  it('parses the previous key and checks the startup rule', () => {
+    expect(parsePreviousKey(undefined)).toBeNull();
+    expect(parsePreviousKey('  ')).toBeNull();
+    expect(parsePreviousKey(OTHER_KEY.toString('hex'))?.equals(OTHER_KEY)).toBe(true);
+    expect(() => parsePreviousKey('short')).toThrow(/TIDEPOOL_SECRET_KEY_PREVIOUS must/);
+    expect(() => assertPreviousKeyConfig(null, OTHER_KEY)).toThrow(/PREVIOUS/);
+    expect(() => assertPreviousKeyConfig(TEST_KEY, OTHER_KEY)).not.toThrow();
+    expect(() => assertPreviousKeyConfig(null, null)).not.toThrow();
   });
 });

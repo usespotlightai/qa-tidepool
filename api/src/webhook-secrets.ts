@@ -15,6 +15,8 @@ export class SecretKeyMissingError extends Error {
 export type SecretBox = {
   encrypt(plain: string): string;
   decrypt(stored: string): string;
+  /** True for plaintext, or a value only the previous key can read. Throws if neither key reads it. */
+  needsRewrite(stored: string): boolean;
 };
 
 export function isEncrypted(value: string): boolean {
@@ -33,7 +35,44 @@ export function parseKey(raw: string | undefined): Buffer {
   throw new Error(KEY_ERROR);
 }
 
-export function createSecretBox(key: Buffer | null): SecretBox {
+/** Parses TIDEPOOL_SECRET_KEY_PREVIOUS: null when unset or empty. */
+export function parsePreviousKey(raw: string | undefined): Buffer | null {
+  if (!raw?.trim()) return null;
+  try {
+    return parseKey(raw);
+  } catch {
+    throw new Error(KEY_ERROR.replace('TIDEPOOL_SECRET_KEY', 'TIDEPOOL_SECRET_KEY_PREVIOUS'));
+  }
+}
+
+/** Startup rule: a previous key without a current key is a misconfiguration. */
+export function assertPreviousKeyConfig(key: Buffer | null, previousKey: Buffer | null): void {
+  if (previousKey && !key) throw new Error('TIDEPOOL_SECRET_KEY_PREVIOUS is set but TIDEPOOL_SECRET_KEY is not');
+}
+
+function decryptWith(key: Buffer, stored: string): string {
+  const [iv, tag, ct] = stored.slice(PREFIX.length).split(':');
+  if (iv === undefined || tag === undefined || ct === undefined) throw new Error('malformed encrypted secret');
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64'));
+  decipher.setAuthTag(Buffer.from(tag, 'base64'));
+  return Buffer.concat([decipher.update(Buffer.from(ct, 'base64')), decipher.final()]).toString('utf8');
+}
+
+export function createSecretBox(key: Buffer | null, previousKey: Buffer | null = null): SecretBox {
+  /** Decrypts with the current key, then the previous one; reports which key worked. */
+  function open(stored: string): { plain: string; usedPrevious: boolean } {
+    if (!key) throw new SecretKeyMissingError();
+    try {
+      return { plain: decryptWith(key, stored), usedPrevious: false };
+    } catch (err) {
+      if (!previousKey) throw err;
+      try {
+        return { plain: decryptWith(previousKey, stored), usedPrevious: true };
+      } catch {
+        throw err;
+      }
+    }
+  }
   return {
     encrypt(plain) {
       if (!key) throw new SecretKeyMissingError();
@@ -44,12 +83,11 @@ export function createSecretBox(key: Buffer | null): SecretBox {
     },
     decrypt(stored) {
       if (!isEncrypted(stored)) return stored; // legacy plaintext, until migrated
-      if (!key) throw new SecretKeyMissingError();
-      const [iv, tag, ct] = stored.slice(PREFIX.length).split(':');
-      if (iv === undefined || tag === undefined || ct === undefined) throw new Error('malformed encrypted secret');
-      const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64'));
-      decipher.setAuthTag(Buffer.from(tag, 'base64'));
-      return Buffer.concat([decipher.update(Buffer.from(ct, 'base64')), decipher.final()]).toString('utf8');
+      return open(stored).plain;
+    },
+    needsRewrite(stored) {
+      if (!isEncrypted(stored)) return true;
+      return open(stored).usedPrevious;
     },
   };
 }
@@ -85,5 +123,35 @@ export function migrateWebhookSecrets(db: Db, box: SecretBox): number {
       count++;
     }
     return count;
+  })();
+}
+
+/**
+ * Re-encrypts, in one transaction, every webhook secret and Slack URL that is plaintext or only
+ * readable with the previous key. Rows readable under neither key are logged and left untouched.
+ */
+export function reencryptSecrets(db: Db, box: SecretBox): { rewritten: number; failed: number } {
+  const targets = [
+    { table: 'webhook_subscriptions', column: 'secret', where: '' },
+    { table: 'notification_channels', column: 'webhook_url', where: " WHERE kind = 'slack' AND webhook_url IS NOT NULL" },
+  ];
+  return db.transaction(() => {
+    let rewritten = 0;
+    let failed = 0;
+    for (const { table, column, where } of targets) {
+      const rows = db.prepare(`SELECT id, ${column} AS value FROM ${table}${where}`).all() as { id: number; value: string }[];
+      const update = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`);
+      for (const row of rows) {
+        try {
+          if (!box.needsRewrite(row.value)) continue;
+          update.run(box.encrypt(box.decrypt(row.value)), row.id);
+          rewritten++;
+        } catch {
+          failed++;
+          console.error(JSON.stringify({ event: 'secrets.reencrypt_failed', table, id: row.id }));
+        }
+      }
+    }
+    return { rewritten, failed };
   })();
 }
