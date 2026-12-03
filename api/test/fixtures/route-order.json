@@ -80,6 +80,7 @@
  "POST /oncall/:team/rotation",
  "POST /oncall/:team/rotation",
  "GET /oncall",
+ "GET /oncall/:team/next",
  "GET /oncall/:team",
  "POST /webhooks",
  "POST /webhooks",

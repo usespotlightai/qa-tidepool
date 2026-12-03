@@ -166,6 +166,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `DELETE /action-items/:id`: delete an action item
 - `GET /oncall`: list on-call rotations
 - `GET /oncall/:team`: get a team's rotation
+- `GET /oncall/:team/next`: get the next weekly shift on a team's rotation
 - `POST /oncall/:team/rotation`: set a team's rotation
 
 ## Service archiving
