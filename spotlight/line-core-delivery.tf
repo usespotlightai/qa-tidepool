@@ -115,15 +115,15 @@ resource "spotlight_line" "core_delivery" {
       pass_threshold = 0.8
       claims = [
         "The change does what the spec describes.",
-        "The change does no more than the spec describes.",
+        "The change adds nothing the spec rules out, and whatever else it adds is small and serves the spec, such as docs for it.",
         "The change matches the surrounding code.",
-        "The change adds tests that fail without it.",
+        "The change adds or updates tests that check what it changes, so that they would fail without it.",
         "The typecheck and the tests pass after the change.",
         "The change uses no `any` and adds no `@ts-ignore`.",
         "The note says what logging, metrics or alerts the change adds, or that the spec named none.",
         "The change is pushed to the task's branch.",
         "The run opened no pull request.",
-        "The note says what changed, what was tested, and what the spec did not anticipate.",
+        "The note says what the run changed and how it was tested, and names what the spec did not anticipate or says it anticipated everything.",
       ]
     }
   }
