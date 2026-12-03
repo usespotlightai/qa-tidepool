@@ -8,7 +8,7 @@ export interface IncidentFilters {
   status?: IncidentStatus | '';
   severity?: Severity | '';
   owner?: string;
-  assignee?: string;
+  responder?: string;
   unassigned?: boolean;
 }
 

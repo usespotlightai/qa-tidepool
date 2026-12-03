@@ -197,19 +197,19 @@ describe('incidents dispatcher', () => {
     expect(t.err()).toContain('unknown subcommand');
   });
 
-  it('passes --assignee and --unassigned on every open fan-out call', async () => {
+  it('passes --responder and --unassigned on every open fan-out call', async () => {
     const t = setup(data);
-    expect(await t.run(['list', '--assignee', 'ann'])).toBe(0);
-    expect(t.incidentCalls().map((u) => u.searchParams.get('assignee'))).toEqual(['ann', 'ann']);
+    expect(await t.run(['list', '--responder', 'ann'])).toBe(0);
+    expect(t.incidentCalls().map((u) => u.searchParams.get('responder'))).toEqual(['ann', 'ann']);
     const u = setup(data);
     expect(await u.run(['list', '--unassigned', '--status', 'all'])).toBe(0);
     expect(u.incidentCalls().map((x) => x.searchParams.get('unassigned'))).toEqual(['true']);
   });
 
-  it('rejects --assignee with --unassigned, and a blank --assignee, before any request', async () => {
+  it('rejects --responder with --unassigned, and a blank --responder, before any request', async () => {
     const t = setup(data);
-    expect(await t.run(['list', '--assignee', 'ann', '--unassigned'])).not.toBe(0);
-    expect(await t.run(['list', '--assignee', ' '])).not.toBe(0);
+    expect(await t.run(['list', '--responder', 'ann', '--unassigned'])).not.toBe(0);
+    expect(await t.run(['list', '--responder', ' '])).not.toBe(0);
     expect(t.urls).toEqual([]);
   });
 });
