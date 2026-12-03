@@ -34,6 +34,7 @@ export type IncidentRow = {
   acknowledged_at: string | null;
   resolved_at: string | null;
   responder: string | null;
+  resolved_by: string | null;
   owner_name: string | null;
   owner_email: string | null;
 };
@@ -124,6 +125,34 @@ function ensureSeverityRank(db: Db): void {
   // The CHECK on severity guarantees SEV1..SEV4, so the cast is safe.
   const { changes } = db.prepare('UPDATE incidents SET severity_rank = CAST(substr(severity, 4) AS INTEGER)').run();
   console.info(`migration severity_rank added backfilled=${changes}`);
+}
+
+// Databases created before resolved_by existed lack the column. Nullable, no default. Idempotent.
+function ensureResolvedByColumn(db: Db): void {
+  const present = (db.prepare('PRAGMA table_info(incidents)').all() as { name: string }[]).some(
+    (c) => c.name === 'resolved_by',
+  );
+  if (!present) db.exec('ALTER TABLE incidents ADD COLUMN resolved_by TEXT');
+}
+
+// Fills resolved_by on resolved incidents from the latest status_change timeline entry that names an author
+// and mentions "resolved". Runs on every startup; only NULL rows are touched, so a rerun fills nothing and
+// never overwrites a value. Incidents with no match stay NULL (the assignee is never used for old rows).
+const RESOLVER_SUBQUERY = `
+  SELECT trim(t.author) FROM incident_timeline t
+  WHERE t.incident_id = incidents.id AND t.kind = 'status_change'
+    AND trim(coalesce(t.author, '')) <> ''
+    AND lower(t.body) LIKE '%resolved%' AND lower(t.body) NOT LIKE '%unresolved%'
+  ORDER BY t.id DESC LIMIT 1`;
+
+function backfillResolvedBy(db: Db): void {
+  const { changes } = db
+    .prepare(
+      `UPDATE incidents SET resolved_by = (${RESOLVER_SUBQUERY})
+       WHERE status = 'resolved' AND resolved_by IS NULL AND EXISTS (${RESOLVER_SUBQUERY})`,
+    )
+    .run();
+  console.info(`migration resolved_by_backfill filled=${changes}`);
 }
 
 const SERVICE_COLUMNS = {
@@ -278,12 +307,14 @@ function applySchema(db: Db): void {
       responder TEXT,
       ${OWNER_COLUMNS.owner_name},
       ${OWNER_COLUMNS.owner_email},
-      ${SEVERITY_RANK_COLUMN}
+      ${SEVERITY_RANK_COLUMN},
+      resolved_by TEXT
     )
   `);
   ensureResponderColumn(db);
   ensureOwnerColumns(db);
   ensureSeverityRank(db);
+  ensureResolvedByColumn(db);
   // Case-insensitive owner lookups (list filter, task 3/5). After ensureOwnerColumns so old DBs have the column.
   db.exec('CREATE INDEX IF NOT EXISTS idx_incidents_owner_email ON incidents (lower(owner_email))');
   db.exec(`
@@ -297,6 +328,7 @@ function applySchema(db: Db): void {
     )
   `);
   ensureTimelineKinds(db);
+  backfillResolvedBy(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS incident_escalations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -81,6 +81,17 @@ ECS (`deploy/terraform/README.md`):
 - api and ingest run `desired_count = 1` with min healthy 0, so every deploy is a short outage. **Never raise the count**: SQLite is single-writer.
 - Probe config on ECS arrives as `PROBE_CONFIG_JSON`, which the probe reads directly (no file needed). Precedence: explicit `-config` flag, then non-blank `PROBE_CONFIG_JSON`, then the `PROBE_CONFIG` file. If the probe won't start, check the startup log's `config_source` and any error prefixed `PROBE_CONFIG_JSON:` (invalid JSON does not fall back to the file).
 
+## resolved_by backfill
+
+On startup the api adds the nullable `incidents.resolved_by` column if missing and fills it for resolved incidents with `resolved_by IS NULL` from the latest `status_change` timeline entry that has an author and mentions "resolved". It logs `migration resolved_by_backfill filled=N` on every start. Re-running is a no-op (fills 0) and never overwrites a value. Few timeline entries of that kind exist, so N is expected to be small, probably 0. Unmatched incidents stay NULL.
+
+Rollback:
+- The previous image ignores the column, so rolling back the image breaks nothing.
+- To clear the values: `UPDATE incidents SET resolved_by = NULL;`
+- To remove the column (SQLite 3.35 or later; check the version better-sqlite3 bundles): `ALTER TABLE incidents DROP COLUMN resolved_by;`
+- Take the same file-copy backup as for the name migration first (the db plus `-wal` and `-shm`).
+- Warning: redeploying the new image after nulling or dropping re-runs the backfill and refills from the timeline.
+
 ## Service name uniqueness migration
 
 On startup the api renames duplicate service names (ignoring case and surrounding spaces) and creates the unique index `idx_services_name_unique`. The lowest id keeps its name; the others become `<trimmed name> (<n>)`, n from 2. Nothing is deleted or merged and ids never change. Each rename is a row in `service_name_migrations` and a log line `migration service_name_dedup renamed id=… old=… new=…`, plus a summary line with the count. Re-running is a no-op.

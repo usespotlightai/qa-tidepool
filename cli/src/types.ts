@@ -20,6 +20,7 @@ export interface Incident {
   acknowledged_at: string | null;
   resolved_at: string | null;
   responder: string | null;
+  resolved_by?: string | null;
   owner_name: string | null;
   owner_email: string | null;
 }
