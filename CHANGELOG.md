@@ -8,10 +8,6 @@ The web app has a time-zone setting (#188), and the CLI takes `--tz <IANA zone>`
 
 PRs: #188, #191
 
-## Probe reload and per-check interval
-
-Probe checks accept an optional `interval_seconds` (the global one is the default), and `SIGHUP` reloads the JSON config file; an invalid file is logged and the old config keeps running. `PROBE_CONFIG_JSON` is not reloaded.
-
 ## Incident responder
 
 The incident `assignee` is now `responder` everywhere: DB column (renamed in place on startup), API responses, webhook payloads, the CSV column (same position) and the web app and CLI. **Breaking:** responses, webhook payloads (no alias) and the CSV header no longer carry `assignee`. For one release, request bodies still accept `assignee` as a deprecated alias; if both are given they must match (400). Queued webhook events are rewritten on startup.
