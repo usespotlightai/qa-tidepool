@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Db } from '../db.js';
 import { loadResponseTimes, loadSloRows, loadVolume, parseRange, queryActionItems } from '../reports.js';
 import { invalidRequest, validateQuery } from '../validation.js';
+import type { RegisterFn } from './deps.js';
 
 const querySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
@@ -53,3 +54,7 @@ export function reportsWeeklyRoutes(db: Db, now: () => Date): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/reports/weekly', reportsWeeklyRoutes(d.db, d.now));
+};

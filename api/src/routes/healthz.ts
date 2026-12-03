@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { Db } from '../db.js';
+import type { RegisterFn } from './deps.js';
 
 export function healthzRoutes(db: Db): Hono {
   const app = new Hono();
@@ -16,3 +17,7 @@ export function healthzRoutes(db: Db): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/healthz', healthzRoutes(d.db));
+};

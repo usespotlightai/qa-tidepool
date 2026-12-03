@@ -12,6 +12,7 @@ import { activeWindowAt } from '../domain/maintenance.js';
 import { loadMaintenanceWindows } from './maintenance.js';
 import { addTimelineEntry } from '../timeline.js';
 import { incidentEventData, recordEvent, type EventRow } from '../webhook-events.js';
+import type { RegisterFn } from './deps.js';
 
 const createSchema = z.object({
   service_id: z.number().int().positive(),
@@ -234,3 +235,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/incidents', incidentsRoutes(d.db, d.now));
+};

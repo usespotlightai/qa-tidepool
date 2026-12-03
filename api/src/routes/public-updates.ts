@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Db } from '../db.js';
 import { PUBLIC_UPDATE_STATUSES, addPublicUpdate, listPublicUpdates } from '../public-updates.js';
 import { parseId, parseJson } from '../validation.js';
+import type { RegisterFn } from './deps.js';
 
 const updateSchema = z.strictObject({
   status: z.enum(PUBLIC_UPDATE_STATUSES),
@@ -38,3 +39,7 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/incidents', publicUpdatesRoutes(d.db, d.now));
+};
