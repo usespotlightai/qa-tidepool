@@ -157,6 +157,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /incidents/:id/escalations`: list the incident's escalations, oldest first
 - `POST /incidents/:id/postmortem`: create a postmortem with a drafted timeline (resolved SEV1/SEV2 only)
 - `GET /incidents/:id/postmortem`: get the incident's postmortem
+- `GET /postmortems`: list postmortems newest first (`created_at`, then id, descending), as a bare array without `action_items`. Filters: `state=draft|in_review|published`, `service_id` (via the incident); 400 on invalid values, `[]` for an unknown service
 - `GET /postmortems/:id`: get a postmortem
 - `PATCH /postmortems/:id`: edit summary, impact, root_cause or timeline (draft or in_review only; 409 once published)
 - `POST /postmortems/:id/submit`: draft to in_review (summary, impact and root_cause required, else 400)

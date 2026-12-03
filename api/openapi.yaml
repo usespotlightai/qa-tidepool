@@ -1010,6 +1010,38 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+  /postmortems:
+    get:
+      tags:
+        - Postmortems
+      summary: List postmortems
+      description: Newest first (`created_at`, then id, descending). Not paginated; items carry no `action_items`.
+      operationId: listPostmortems
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - draft
+              - in_review
+              - published
+        - name: service_id
+          in: query
+          required: false
+          schema: *a5
+      responses:
+        "200":
+          description: Postmortems
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Postmortem"
+        "400": *a4
+        "429": *a2
   /postmortems/{id}:
     get:
       tags:

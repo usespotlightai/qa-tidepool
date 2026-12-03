@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+
+let app: Hono;
+let db: Db;
+let clock: Date;
+
+const send = (method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const json = async <T>(res: Response) => (await res.json()) as T;
+const list = async (qs = '') => json<{ id: number; state: string; timeline: unknown[] }[]>(await send('GET', `/postmortems${qs}`));
+const ids = async (qs = '') => (await list(qs)).map((p) => p.id);
+
+const service = async (name: string) =>
+  (await json<{ id: number }>(await send('POST', '/services', { name, owner_team: 'platform' }))).id;
+const postmortem = async (svc: number) => {
+  const inc = (await json<{ id: number }>(await send('POST', '/incidents', { service_id: svc, title: 'x', severity: 'SEV1' }))).id;
+  await send('POST', `/incidents/${inc}/acknowledge`);
+  await send('POST', `/incidents/${inc}/resolve`);
+  return (await json<{ id: number }>(await send('POST', `/incidents/${inc}/postmortem`))).id;
+};
+const fill = (id: number) => send('PATCH', `/postmortems/${id}`, { summary: 's', impact: 'i', root_cause: 'r' });
+
+let svcA: number;
+let svcB: number;
+
+beforeEach(async () => {
+  db = openDb(':memory:');
+  clock = new Date('2026-06-15T12:00:00Z');
+  app = createApp(db, { now: () => clock });
+  svcA = await service('checkout');
+  svcB = await service('search');
+});
+
+describe('GET /postmortems', () => {
+  it('returns [] when there are none', async () => {
+    expect(await list()).toEqual([]);
+  });
+
+  it('lists newest first, ties broken by id desc', async () => {
+    const a = await postmortem(svcA);
+    const b = await postmortem(svcA);
+    clock = new Date('2026-06-15T13:00:00Z');
+    const c = await postmortem(svcB);
+    expect(await ids()).toEqual([c, b, a]);
+  });
+
+  it('orders by created_at before id', async () => {
+    const a = await postmortem(svcA);
+    const b = await postmortem(svcA);
+    db.prepare('UPDATE postmortems SET created_at = ? WHERE id = ?').run('2026-07-01T00:00:00.000Z', a);
+    expect(await ids()).toEqual([a, b]);
+  });
+
+  it('filters by each state', async () => {
+    const d = await postmortem(svcA);
+    const r = await postmortem(svcA);
+    const p = await postmortem(svcA);
+    for (const id of [r, p]) {
+      await fill(id);
+      await send('POST', `/postmortems/${id}/submit`);
+    }
+    await send('POST', `/postmortems/${p}/publish`);
+    expect(await ids('?state=draft')).toEqual([d]);
+    expect(await ids('?state=in_review')).toEqual([r]);
+    expect(await ids('?state=published')).toEqual([p]);
+  });
+
+  it('filters by service_id; unknown service gives []', async () => {
+    const a = await postmortem(svcA);
+    const b = await postmortem(svcB);
+    expect(await ids(`?service_id=${svcA}`)).toEqual([a]);
+    expect(await ids(`?service_id=${svcB}`)).toEqual([b]);
+    const res = await send('GET', '/postmortems?service_id=999');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+  });
+
+  it('combines filters with AND', async () => {
+    const a = await postmortem(svcA);
+    await postmortem(svcB);
+    await fill(a);
+    await send('POST', `/postmortems/${a}/submit`);
+    expect(await ids(`?state=in_review&service_id=${svcA}`)).toEqual([a]);
+    expect(await ids(`?state=in_review&service_id=${svcB}`)).toEqual([]);
+    expect(await ids(`?state=draft&service_id=${svcA}`)).toEqual([]);
+  });
+
+  it('returns 400 on invalid values', async () => {
+    for (const qs of ['state=bogus', 'service_id=abc', 'service_id=0']) {
+      expect((await send('GET', `/postmortems?${qs}`)).status).toBe(400);
+    }
+  });
+
+  it('includes parsed timeline and no action_items', async () => {
+    await postmortem(svcA);
+    const [item] = await json<Record<string, unknown>[]>(await send('GET', '/postmortems'));
+    expect(Array.isArray(item?.timeline)).toBe(true);
+    expect(item).not.toHaveProperty('action_items');
+  });
+
+  it('does not shadow GET /postmortems/:id', async () => {
+    const a = await postmortem(svcA);
+    const res = await send('GET', `/postmortems/${a}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: a, action_items: [] });
+  });
+});
