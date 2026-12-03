@@ -157,3 +157,10 @@ describe('downtimeIntervals + overlapMs', () => {
     expect(downtimeIntervals(inc, now)).toEqual([[t + H, t + 2 * H], [t + 5 * H, now.getTime()]]);
   });
 });
+
+describe('overlapMs inverted window', () => {
+  it('is 0 when hi < lo, not negative (found by slo-properties: seed 130211921)', () => {
+    expect(overlapMs([[0, 3000]], 2000, 1000)).toBe(0);
+    expect(downtimeMs([inc('SEV1', 3000, null)], new Date(now.getTime() - 1000), new Date(now.getTime() - 2000), now)).toBe(0);
+  });
+});
