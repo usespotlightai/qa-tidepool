@@ -12,6 +12,7 @@ import { loadRotation } from './oncall.js';
 import { activeWindowAt } from '../domain/maintenance.js';
 import { loadMaintenanceWindows } from './maintenance.js';
 import { addTimelineEntry } from '../timeline.js';
+import { loadWatchers, replaceWatchers, watchersSchema } from '../incident-watchers.js';
 import { loadTags, loadTagsFor, replaceTags, tagsSchema } from '../incident-tags.js';
 import { incidentEventData, recordEvent, type EventRow } from '../webhook-events.js';
 import { timestamp } from '../domain/timestamp.js';
@@ -105,9 +106,9 @@ export const findIncident = (db: Db, id: number): IncidentRow | undefined =>
 export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hono {
   const app = new Hono();
 
-  const find = (id: number): (IncidentRow & { tags: string[] }) | undefined => {
+  const find = (id: number): (IncidentRow & { tags: string[]; watchers: string[] }) | undefined => {
     const row = findIncident(db, id);
-    return row ? { ...row, tags: loadTags(db, id) } : undefined;
+    return row ? { ...row, tags: loadTags(db, id), watchers: loadWatchers(db, id) } : undefined;
   };
 
   const logRecorded = (event: EventRow, row: IncidentRow, deliveries: number): void => {
@@ -340,6 +341,17 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const result = replaceTags(db, existing.id, c.get('body').tags, now());
     console.info(
       `incident.tags_set incident=${existing.id} count=${result.tags.length} changed=${result.changed}`,
+    );
+    return c.json(find(existing.id));
+  });
+
+  app.put('/:id/watchers', validateJson(watchersSchema), (c) => {
+    const id = parseId(c.req.param('id'));
+    const existing = id === undefined ? undefined : find(id);
+    if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+    const result = replaceWatchers(db, existing.id, c.get('body').watchers);
+    console.info(
+      `incident.watchers_set incident=${existing.id} count=${result.watchers.length} changed=${result.changed}`,
     );
     return c.json(find(existing.id));
   });

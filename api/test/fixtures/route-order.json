@@ -27,6 +27,8 @@
  "PATCH /incidents/:id/owner",
  "PUT /incidents/:id/tags",
  "PUT /incidents/:id/tags",
+ "PUT /incidents/:id/watchers",
+ "PUT /incidents/:id/watchers",
  "POST /incidents/:id/acknowledge",
  "POST /incidents/:id/resolve",
  "POST /incidents/:id/reopen",

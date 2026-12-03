@@ -142,9 +142,10 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /services/:id/alerts`: the service's budget alerts, newest first, open and resolved (404 if the service is unknown)
 - `POST /incidents`: create an incident; unless a `responder` is given (`assignee` is a deprecated alias, accepted for one release), it is assigned to the service's current on-call person (falling back to the team rotation); optional `force_severity` (boolean, default false): while the service is in an active maintenance window, SEV1/SEV2 are stored as SEV3 unless `force_severity` is true, the response carries `severity_capped_from` (the requested severity, else null) and a timeline note is added
 - `GET /incidents`: list incidents (filters include status, severity, owner, `responder` (exact, case-insensitive) and `unassigned=true`; `assignee` is a deprecated alias of `responder` for one release, 400 if both differ; the last two cannot be combined, 400; repeatable `tag`, an incident must carry every listed tag, trimmed, no case folding, an unknown or malformed tag gives `[]`; `created_after` / `created_before`, inclusive ISO-8601 with an offset (encode `+` as `%2B`), 400 naming the field on a bad value or when after > before); each incident carries `tags` (sorted, `[]` when none). Paging: `?paged=true` returns `{items, next_cursor}` in the same order (`created_at` desc, `id` desc); `limit` 1-500 (default 100) and an opaque `cursor` (the previous `next_cursor`; send the same filters with every page) are read only with `paged=true`, and a bad `limit` or `cursor` is a 400. `next_cursor` is `null` on the last page. Without `paged=true` the bare array is returned in full and `limit`/`cursor` are ignored; that shape is deprecated and goes in the next release
-- `GET /incidents/:id`: get an incident, with its sorted `tags`
+- `GET /incidents/:id`: get an incident, with its sorted `tags` and `watchers` (emails, sorted case-insensitively; `[]` when none; the list endpoint and export do not carry watchers)
 - `PATCH /incidents/:id`: update an incident
 - `PATCH /incidents/:id/owner`: set the incident owner
+- `PUT /incidents/:id/watchers`: replace the incident's watchers; body `{watchers: [...]}`, each a trimmed valid email (max 254 chars), duplicates collapse case-insensitively (first spelling wins), at most 20 after that, `[]` clears; returns the incident with `watchers`; 400 naming `watchers` on a bad body, 404 for an unknown id. Watchers are stored only, never notified; no timeline note
 - `PUT /incidents/:id/tags`: replace the incident's tags; body `{tags: [...]}`, each tag trimmed, lower-case, 1-40 chars of `[a-z0-9:_-]` (uppercase is rejected), at most 10 after duplicates collapse; returns the incident with sorted `tags`; 400 naming `tags` on a bad body, 404 for an unknown id; a timeline note `tags: a, b` is added only when the set changes. The other incident routes (create, update, owner, acknowledge, resolve) also return `tags`
 - `POST /incidents/:id/acknowledge`: acknowledge an incident
 - `POST /incidents/:id/resolve`: resolve an incident
@@ -230,7 +231,7 @@ are read at api startup, and the first tick runs immediately.
 - **Pruned:** incidents with status `resolved` whose `resolved_at` is older than the
   cutoff, oldest first, at most 100 per tick. Unresolved incidents are never pruned. A
   resolved incident whose postmortem has an open action item is kept until the item is closed.
-- **Deleted for good:** the incident, its timeline, escalations, updates, tags, postmortem
+- **Deleted for good:** the incident, its timeline, escalations, updates, tags, watchers, postmortem
   and action items.
 - **Kept:** one row per pruned incident in the `incident_archive` table: `id`,
   `service_id`, `title`, `severity`, `created_at`, `resolved_at` and `deleted_at`. Archive
