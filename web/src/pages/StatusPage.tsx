@@ -4,6 +4,7 @@ import { PublicIncidentsSection } from '../components/status/PublicIncidentsSect
 import { ServiceStatusList } from '../components/status/ServiceStatusList';
 import { UptimeNotice } from '../components/status/UptimeSection';
 import { StatusBanner } from '../components/status/StatusBanner';
+import { TimeZoneSelect } from '../TimeZoneContext';
 import { useAsync } from '../useAsync';
 
 export function StatusPage() {
@@ -15,6 +16,7 @@ export function StatusPage() {
     <div className="status-page">
       <header>
         <h1>Tidepool status</h1>
+        <TimeZoneSelect />
       </header>
       <main>
         <AsyncView state={state} isEmpty={(s) => s.services.length === 0} emptyText="No services to report.">

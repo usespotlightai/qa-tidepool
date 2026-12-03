@@ -1,5 +1,27 @@
-export function formatTime(iso: string): string {
-  return new Date(iso).toLocaleString();
+export function browserTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The stored zone if it is a zone this browser knows, else the browser's own.
+export function resolveTimeZone(stored: string | null): string {
+  return stored !== null && isValidTimeZone(stored) ? stored : browserTimeZone();
+}
+
+// Without a zone, the browser's locale rendering. With one, that zone, with its abbreviation shown.
+export function formatTime(iso: string, tz?: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  if (tz === undefined || !isValidTimeZone(tz)) return date.toLocaleString();
+  return date.toLocaleString(undefined, { timeZone: tz, timeZoneName: 'short' });
 }
 
 // Compact absolute duration with at most the two largest units, e.g. "1h 5m". The caller adds any sign.
@@ -19,7 +41,21 @@ export function formatOptionalDuration(seconds: number | null): string {
   return seconds === null ? 'n/a' : formatDuration(seconds);
 }
 
-// "YYYY-MM-DD HH:mm UTC" for an ISO timestamp.
-export function formatUtc(iso: string): string {
-  return `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+// "YYYY-MM-DD HH:mm UTC" for an ISO timestamp, or the same in zone `tz` with its abbreviation.
+export function formatUtc(iso: string, tz?: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  if (tz === undefined || !isValidTimeZone(tz)) return `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')} ${get('timeZoneName')}`;
 }

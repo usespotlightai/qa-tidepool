@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { formatTime } from '../format';
+import { browserTimeZone, formatTime } from '../format';
 import { makeFakeClient, makeSlo, renderWithProviders } from '../test-utils';
 import { SloPage } from './SloPage';
 
@@ -56,7 +56,7 @@ describe('SloPage', () => {
       makeSlo({ service_id: 2, service_name: 'db' }),
     ]);
     const badge = await screen.findByText(/Alert: 14.4× burn/);
-    expect(badge).toHaveTextContent(formatTime(triggered));
+    expect(badge).toHaveTextContent(formatTime(triggered, browserTimeZone()));
     expect(screen.getAllByText(/Alert:/)).toHaveLength(1);
   });
 

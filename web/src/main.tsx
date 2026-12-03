@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { ApiProvider } from './api/ApiContext';
 import { createApiClient } from './api/client';
+import { TimeZoneProvider } from './TimeZoneContext';
 import './styles.css';
 
 const root = document.getElementById('root');
@@ -13,7 +14,9 @@ const client = createApiClient();
 createRoot(root).render(
   <StrictMode>
     <ApiProvider client={client}>
-      <App />
+      <TimeZoneProvider>
+        <App />
+      </TimeZoneProvider>
     </ApiProvider>
   </StrictMode>,
 );

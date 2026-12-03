@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
+import { TimeZoneProvider } from './TimeZoneContext';
 import type { ApiClient } from './api/client';
 import type { ActionItem, Channel, EmailChannel, SlackChannel, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, SloReport, WebhookAttempt, WebhookDelivery, WebhookSubscription } from './api/types';
 
@@ -142,10 +143,12 @@ export function LocationDisplay() {
 export function renderWithProviders(ui: ReactNode, { route = '/', client }: { route?: InitialEntry; client: ApiClient }) {
   return render(
     <ApiProvider client={client}>
-      <MemoryRouter initialEntries={[route]}>
-        {ui}
-        <LocationDisplay />
-      </MemoryRouter>
+      <TimeZoneProvider>
+        <MemoryRouter initialEntries={[route]}>
+          {ui}
+          <LocationDisplay />
+        </MemoryRouter>
+      </TimeZoneProvider>
     </ApiProvider>,
   );
 }
