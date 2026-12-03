@@ -9,7 +9,7 @@ import { startMaintenanceWorker } from './maintenance-worker.js';
 import { startWebhookWorker } from './webhook-worker.js';
 import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
 import { assertKeyForExistingWebhooks, createSecretBox, migrateWebhookSecrets, parseKey } from './webhook-secrets.js';
-import { nonNegativeInt, positiveInt, positiveNumber } from './rate-limit.js';
+import { nonNegativeInt, parseTrustedProxies, positiveInt, positiveNumber } from './rate-limit.js';
 
 const db = openDb(process.env.DB_PATH ?? 'tidepool.sqlite');
 let secretKey: Buffer | null = null;
@@ -27,7 +27,11 @@ if (secretKey) {
 }
 const port = Number(process.env.PORT ?? 3000);
 
+const trustedProxies = parseTrustedProxies(process.env.TRUSTED_PROXIES);
+console.log(JSON.stringify({ event: 'rate_limit.trusted_proxies', count: trustedProxies.count }));
+
 const rateLimit = {
+  trustedProxies,
   max: positiveInt(process.env.RATE_LIMIT_MAX, 100),
   windowMs: positiveInt(process.env.RATE_LIMIT_WINDOW_MS, 60000),
 };

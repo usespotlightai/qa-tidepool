@@ -187,8 +187,21 @@ behavior.
 The API limits each client IP to `RATE_LIMIT_MAX` requests (default 100) per
 `RATE_LIMIT_WINDOW_MS` (default 60000) and answers 429 with `Retry-After` beyond
 that. `/health` and `/healthz` are exempt. Counters are in memory, so this
-assumes a single instance. The client IP is the last `X-Forwarded-For` entry,
-which assumes exactly one trusted proxy in front of the API.
+assumes a single instance.
+
+The client key is the direct peer's address. `X-Forwarded-For` is trusted only when
+that peer is listed in `TRUSTED_PROXIES`, a comma-separated list of IPs and CIDRs
+(for example `10.0.0.0/8,fd00::/8`). The default is empty: never trust the header.
+For a trusted peer the key is the right-most `X-Forwarded-For` entry that is not itself
+a trusted proxy. If the header is missing, every entry is trusted, or the chosen entry
+is not a valid IP, the key is the peer; if the peer address is unavailable it is
+`unknown`. A bad `TRUSTED_PROXIES` entry stops the API at startup.
+
+**With the default, every client behind the nginx proxy shares one bucket** (the proxy's
+address). Set `TRUSTED_PROXIES` to the proxy's address or CIDR. The proxy must append to
+the header rather than pass it through (`$proxy_add_x_forwarded_for`, as in
+`web/nginx.conf.template`). The `rate_limited` log's `ip` field shows the key in use; if
+it is always the proxy's address, `TRUSTED_PROXIES` is wrong.
 
 ## Escalation
 

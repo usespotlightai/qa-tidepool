@@ -1,15 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
-import { nonNegativeInt, positiveInt, positiveNumber } from '../src/rate-limit.js';
+import { nonNegativeInt, parseTrustedProxies, positiveInt, positiveNumber } from '../src/rate-limit.js';
 
-function setup(max = 3, windowMs = 60000) {
+const PEER = '9.9.9.9';
+
+function setup(max = 3, windowMs = 60000, trusted?: string) {
   let t = Date.parse('2026-01-01T00:00:00Z');
-  const app = createApp(openDb(':memory:'), { now: () => new Date(t), rateLimit: { max, windowMs } });
+  const app = createApp(openDb(':memory:'), {
+    now: () => new Date(t),
+    rateLimit: { max, windowMs, trustedProxies: parseTrustedProxies(trusted) },
+  });
   return { app, advance: (ms: number) => (t += ms) };
 }
-const get = (app: ReturnType<typeof setup>['app'], path: string, xff?: string) =>
-  app.request(path, { headers: xff ? { 'x-forwarded-for': xff } : {} });
+const get = (app: ReturnType<typeof setup>['app'], path: string, xff?: string, peer: string | null = PEER) =>
+  app.request(
+    path,
+    { headers: xff ? { 'x-forwarded-for': xff } : {} },
+    peer === null ? undefined : { incoming: { socket: { remoteAddress: peer } } },
+  );
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -24,8 +33,23 @@ describe('rate limiting', () => {
     expect(await res.json()).toEqual({ error: 'rate limit exceeded' });
   });
 
-  it('keeps separate buckets per IP and keys on the last entry', async () => {
+  it('ignores X-Forwarded-For by default and keys on the peer', async () => {
     const { app } = setup(1);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await get(app, '/services', 'a')).status).toBe(200);
+    expect((await get(app, '/services', '3.3.3.3')).status).toBe(429);
+    expect((await get(app, '/services', '3.3.3.3', '8.8.8.8')).status).toBe(200);
+  });
+
+  it('ignores X-Forwarded-For from an untrusted peer even with a list', async () => {
+    const { app } = setup(1, 60000, '10.0.0.0/8');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await get(app, '/services', '1.1.1.1')).status).toBe(200);
+    expect((await get(app, '/services', '2.2.2.2')).status).toBe(429);
+  });
+
+  it('uses the right-most untrusted entry from a trusted peer', async () => {
+    const { app } = setup(1, 60000, '9.9.9.9');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect((await get(app, '/services', '1.1.1.1')).status).toBe(200);
     expect((await get(app, '/services', '2.2.2.2')).status).toBe(200);
@@ -33,11 +57,38 @@ describe('rate limiting', () => {
     expect((await get(app, '/services', 'spoof-b, 3.3.3.3')).status).toBe(429);
   });
 
-  it('shares an unknown bucket when the header is missing', async () => {
-    const { app } = setup(1);
+  it('skips several trusted hops', async () => {
+    const { app } = setup(1, 60000, '9.9.9.9, 10.0.0.0/8');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await get(app, '/services', 'x, 3.3.3.3, 10.1.1.1')).status).toBe(200);
+    expect((await get(app, '/services', 'y, 3.3.3.3, 10.2.2.2')).status).toBe(429);
+  });
+
+  it('falls back to the peer when the header is missing, all trusted or malformed', async () => {
+    const { app } = setup(1, 60000, '9.9.9.9');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect((await get(app, '/services')).status).toBe(200);
-    expect((await get(app, '/services')).status).toBe(429);
+    expect((await get(app, '/services', '9.9.9.9')).status).toBe(429);
+    expect((await get(app, '/services', '1.1.1.1, not-an-ip')).status).toBe(429);
+    expect(JSON.parse(warn.mock.calls[0]![0] as string).ip).toBe('9.9.9.9');
+  });
+
+  it('keys on unknown without a peer, even when a list is set', async () => {
+    const { app } = setup(1, 60000, '0.0.0.0/0');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await get(app, '/services', '1.1.1.1', null)).status).toBe(200);
+    expect((await get(app, '/services', '2.2.2.2', null)).status).toBe(429);
+    expect(JSON.parse(warn.mock.calls[0]![0] as string).ip).toBe('unknown');
+  });
+
+  it('matches IPv4-mapped peers, IPv6 CIDRs and normalizes ports and brackets', async () => {
+    const a = setup(1, 60000, '10.0.0.0/8');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await get(a.app, '/services', '1.1.1.1:5555', '::ffff:10.0.0.1')).status).toBe(200);
+    expect((await get(a.app, '/services', '1.1.1.1', '::ffff:10.0.0.1')).status).toBe(429);
+    const b = setup(1, 60000, 'fd00::/8');
+    expect((await get(b.app, '/services', '[2001:db8::1]:443', 'fd00::5')).status).toBe(200);
+    expect((await get(b.app, '/services', '2001:DB8::1', 'fd00::6')).status).toBe(429);
   });
 
   it('resets after the window and Retry-After shrinks', async () => {
@@ -67,7 +118,7 @@ describe('rate limiting', () => {
     await get(app, '/services', '1.1.1.1');
     await get(app, '/services', '1.1.1.1');
     expect(JSON.parse(warn.mock.calls[0]![0] as string)).toEqual({
-      event: 'rate_limited', ip: '1.1.1.1', path: '/services', limit: 1,
+      event: 'rate_limited', ip: PEER, path: '/services', limit: 1,
     });
   });
 
@@ -105,6 +156,31 @@ describe('positiveNumber', () => {
     expect(positiveNumber(undefined, 14.4)).toBe(14.4);
     for (const bad of ['abc', '', '  ', '0', '-2', 'NaN', 'Infinity']) {
       expect(positiveNumber(bad, 14.4)).toBe(14.4);
+    }
+  });
+});
+
+describe('parseTrustedProxies', () => {
+  it('trusts nobody when empty', () => {
+    for (const v of [undefined, '', '  ', ' , ']) {
+      const t = parseTrustedProxies(v);
+      expect(t.count).toBe(0);
+      expect(t.has('10.0.0.1')).toBe(false);
+    }
+  });
+
+  it('accepts IPs and CIDRs', () => {
+    const t = parseTrustedProxies('10.0.0.1, 192.168.0.0/16,::1');
+    expect(t.count).toBe(3);
+    expect(t.has('10.0.0.1')).toBe(true);
+    expect(t.has('192.168.5.5')).toBe(true);
+    expect(t.has('::1')).toBe(true);
+    expect(t.has('10.0.0.2')).toBe(false);
+  });
+
+  it('throws on a bad entry', () => {
+    for (const bad of ['nope', '10.0.0.1/33', '10.0.0.1/x', '/', '10.0.0.0/8/1', '::1/129', '1.2.3.4:80']) {
+      expect(() => parseTrustedProxies(bad)).toThrow(/TRUSTED_PROXIES/);
     }
   });
 });
