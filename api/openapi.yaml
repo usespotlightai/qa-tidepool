@@ -730,7 +730,7 @@ paths:
       tags:
         - Incidents
       summary: Reopen a resolved incident
-      description: Moves a resolved incident back to triggered and clears resolved_at, resolved_by and acknowledged_at. Writes a status_change timeline entry and records an `incident.reopened` webhook event.
+      description: Moves a resolved incident back to triggered and clears resolved_at, resolved_by, acknowledged_at and acknowledged_by. Writes a status_change timeline entry and records an `incident.reopened` webhook event.
       operationId: reopenIncident
       parameters:
         - *a3
@@ -2670,6 +2670,7 @@ components:
           type:
             - string
             - "null"
+        acknowledged_by: *a19
         responder: *a19
         owner_name: *a19
         owner_email: *a19

@@ -103,7 +103,7 @@ function resolveResponder<T extends string | null>(
 const MISMATCH = { error: 'responder and assignee must match' };
 
 export const COLUMNS =
-  'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, responder, resolved_by, owner_name, owner_email';
+  'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, responder, resolved_by, acknowledged_by, owner_name, owner_email';
 
 export const findIncident = (db: Db, id: number): IncidentRow | undefined =>
   db.prepare(`SELECT ${COLUMNS} FROM incidents WHERE id = ?`).get(id) as IncidentRow | undefined;
@@ -388,7 +388,6 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     }
     const result = nextStatus(existing.status, existing.severity, action);
     if (!result.ok) return c.json({ error: result.reason }, 409);
-    const column = action === 'acknowledge' ? 'acknowledged_at' : 'resolved_at';
     const at = now();
     const changedAt = at.toISOString();
     // Actor: X-Tidepool-User (blank counts as absent), else the responder, else NULL.
@@ -398,7 +397,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
         action === 'reopen'
           ? db
               .prepare(
-                'UPDATE incidents SET status = ?, resolved_at = NULL, resolved_by = NULL, acknowledged_at = NULL WHERE id = ? AND status = ?',
+                'UPDATE incidents SET status = ?, resolved_at = NULL, resolved_by = NULL, acknowledged_at = NULL, acknowledged_by = NULL WHERE id = ? AND status = ?',
               )
               .run(result.next, existing.id, existing.status)
           : action === 'resolve'
@@ -406,8 +405,8 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
               .prepare('UPDATE incidents SET status = ?, resolved_at = ?, resolved_by = ? WHERE id = ? AND status = ?')
               .run(result.next, changedAt, actor, existing.id, existing.status)
           : db
-              .prepare(`UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`)
-              .run(result.next, changedAt, existing.id, existing.status);
+              .prepare('UPDATE incidents SET status = ?, acknowledged_at = ?, acknowledged_by = ? WHERE id = ? AND status = ?')
+              .run(result.next, changedAt, actor, existing.id, existing.status);
       // A concurrent request already moved the incident: record nothing.
       if (info.changes === 0) return undefined;
       addTimelineEntry(
@@ -451,6 +450,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     if (note !== undefined) {
       console.info(`incident.acknowledged_with_note incident=${existing.id} note_len=${note.length}`);
     }
+    if (action === 'acknowledge') console.info(`incident.acknowledged incident=${existing.id} by=${actor ?? 'none'}`);
     if (action === 'reopen') console.info(`incident.reopened incident=${existing.id} by=${actor ?? 'none'}`);
     logRecorded(recorded.event, find(existing.id) as IncidentRow, recorded.deliveries.length);
     return c.json(find(existing.id));
