@@ -23,6 +23,10 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     const id = parseId(raw);
     return id === undefined ? undefined : find(team, id);
   };
+  const nameTaken = (team: string, name: string): boolean =>
+    db
+      .prepare('SELECT 1 FROM notification_channels WHERE team = ? AND LOWER(TRIM(name)) = ? LIMIT 1')
+      .get(team, name.trim().toLowerCase()) !== undefined;
   const notFound = (raw: string) => ({ error: `channel ${raw} not found` });
   const log = (event: string, row: ChannelRow) =>
     console.log(JSON.stringify({ event, id: row.id, team: row.team, kind: row.kind }));
@@ -32,6 +36,11 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     const body = c.get('body');
     if (db.prepare('SELECT 1 FROM services WHERE owner_team = ? LIMIT 1').get(team) === undefined) {
       return c.json({ error: `team ${team} not found` }, 404);
+    }
+    // Unnamed channels are the default, so empty names are exempt. Checked before secrets.encrypt so a duplicate is 409, not 503.
+    if (body.name.trim() !== '' && nameTaken(team, body.name)) {
+      console.log(JSON.stringify({ event: 'channel.name_conflict', team }));
+      return c.json({ error: 'channel name already in use' }, 409);
     }
     const stored = body.kind === 'slack' ? secrets.encrypt(body.webhook_url) : null;
     const ts = now().toISOString();
