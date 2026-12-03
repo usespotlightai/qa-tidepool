@@ -110,6 +110,70 @@ export function IncidentDetailPage() {
   );
 }
 
+const MAX_WATCHERS = 20;
+
+function parseWatchers(text: string): string[] {
+  return text
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter((s) => s !== '');
+}
+
+function WatchersSection({ id, incident }: { id: number; incident: Incident }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const watchers = incident.watchers ?? [];
+  const [text, setText] = useState(watchers.join('\n'));
+  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (list: string[]) => api.setIncidentWatchers(id, list),
+    // The response is the updated incident; write it rather than refetching.
+    onSuccess: (updated) => queryClient.setQueryData(queryKeys.incidents.detail(id), updated),
+  });
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const list = parseWatchers(text);
+    const distinct = new Set(list.map((w) => w.toLowerCase()));
+    if (distinct.size > MAX_WATCHERS) {
+      setError(`At most ${MAX_WATCHERS} watchers`);
+      return;
+    }
+    setError(null);
+    try {
+      const updated = await save.mutateAsync(list);
+      setText((updated.watchers ?? []).join('\n'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <>
+      <h2>Watchers</h2>
+      {watchers.length === 0 ? (
+        <p>No watchers.</p>
+      ) : (
+        <ul data-testid="watchers">
+          {watchers.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      )}
+      <form noValidate onSubmit={onSubmit}>
+        <label>
+          Watchers, one email per line
+          <textarea value={text} onChange={(e) => setText(e.target.value)} />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" disabled={save.isPending}>
+          Save watchers
+        </button>
+      </form>
+    </>
+  );
+}
+
 interface DetailProps {
   id: number;
   incident: Incident;
@@ -205,6 +269,7 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
         Service: {service ? `${service.name} (${service.owner_team})` : `Service #${incident.service_id}`}
       </p>
       <p>Responder: {incident.responder ?? 'Unassigned'}</p>
+      <WatchersSection key={(incident.watchers ?? []).join('\n')} id={id} incident={incident} />
       <h2>Escalations</h2>
       {escalations.length === 0 ? (
         <p>Not escalated.</p>
