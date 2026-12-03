@@ -4,7 +4,9 @@ import type { ActionItemFilters, DeliveryFilters, IncidentFilters, ReportFilters
 export const queryKeys = {
   services: {
     all: ['services'] as const,
-    list: () => ['services', 'list'] as const,
+    lists: () => ['services', 'list'] as const,
+    list: (opts?: { archived?: boolean }) =>
+      opts?.archived ? (['services', 'list', { archived: true }] as const) : (['services', 'list'] as const),
     detail: (id: number) => ['services', 'detail', id] as const,
   },
   incidents: {

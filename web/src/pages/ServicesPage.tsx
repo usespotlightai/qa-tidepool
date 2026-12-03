@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
@@ -6,11 +7,17 @@ import { AsyncView, toAsyncState } from '../components/AsyncView';
 
 export function ServicesPage() {
   const api = useApi();
-  const state = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
+  const [archived, setArchived] = useState(false);
+  const state = toAsyncState(
+    useQuery({ queryKey: queryKeys.services.list({ archived }), queryFn: () => api.listServices({ archived }) }),
+  );
 
   return (
     <section>
       <h1>Services</h1>
+      <label>
+        <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Show archived
+      </label>
       <AsyncView state={state} isEmpty={(s) => s.length === 0} emptyText="No services found.">
         {(services) => (
           <table>
@@ -26,6 +33,7 @@ export function ServicesPage() {
                 <tr key={s.id}>
                   <td>
                     <Link to={`/services/${s.id}`}>{s.name}</Link>
+                    {s.archived_at ? <> <span>Archived</span></> : null}
                   </td>
                   <td>{s.owner_team}</td>
                   <td>{s.priority}</td>
