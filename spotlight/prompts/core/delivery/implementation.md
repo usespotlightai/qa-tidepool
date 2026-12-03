@@ -37,3 +37,7 @@ in your note what the plan got wrong or missed, so that run can put it right.
 A problem in your own code is not the spec's to fix; that stays yours.
 
 Keep the note short: what changed, what was tested, what the spec missed, in that order.
+
+Project conventions the team reviews for:
+- CHANGELOG.md lists shipped milestones only. Don't add an entry for a single PR. Only the task that finishes a milestone adds one entry for the whole milestone, with "PRs:" links to all of its PRs.
+- Every endpoint, query parameter or CLI flag you add or change goes in README's "Pages and endpoints" or CLI section.

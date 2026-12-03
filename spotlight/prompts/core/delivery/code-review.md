@@ -112,3 +112,4 @@ request and write its address in your note.
 
 With the pull request open, the task is finished: pass the task to `done` rather
 than to a person, so nothing is left waiting on an answer that nobody will send.
+Title pull requests "<area>: <what>": a lower-case area (api, web, cli, ingest, probe, docs, ci) and an imperative summary, e.g. "api: add GET /healthz". Fix a title that doesn't follow it.
