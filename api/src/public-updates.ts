@@ -28,14 +28,14 @@ export function addPublicUpdate(
     .get(Number(info.lastInsertRowid)) as PublicUpdateRow;
 }
 
-// id is strictly increasing, so it orders updates even when created_at ties.
+// Newest first: created_at DESC, with id DESC (strictly increasing) breaking ties.
 export function listPublicUpdates(db: Db, incidentId: number): PublicUpdateRow[] {
   return db
-    .prepare(`SELECT ${COLUMNS} FROM incident_updates WHERE incident_id = ? ORDER BY id ASC`)
+    .prepare(`SELECT ${COLUMNS} FROM incident_updates WHERE incident_id = ? ORDER BY created_at DESC, id DESC`)
     .all(incidentId) as PublicUpdateRow[];
 }
 
-// One query for many incidents (no N+1); same id ordering as listPublicUpdates.
+// One query for many incidents (no N+1); oldest first by id (unlike listPublicUpdates), as the public status feed needs.
 export function listPublicUpdatesFor(db: Db, incidentIds: number[]): PublicUpdateRow[] {
   if (incidentIds.length === 0) return [];
   const marks = incidentIds.map(() => '?').join(', ');
