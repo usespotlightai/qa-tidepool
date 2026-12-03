@@ -122,13 +122,16 @@ func (r *Runner) now() time.Time {
 }
 
 // due returns the probes whose interval has elapsed since they last ran, and
-// marks them as run now.
+// marks them as run now. Ticks arrive with scheduler jitter, so a probe is due
+// once within half a tick of its interval; an exact comparison would skip a
+// probe whose tick woke slightly early and run it at twice its interval.
 func (r *Runner) due(last map[string]time.Time) []config.Probe {
 	now := r.now()
+	slack := time.Duration(r.Cfg.TickSeconds()) * time.Second / 2
 	var out []config.Probe
 	for _, p := range r.Cfg.Probes {
 		t, ok := last[p.Name]
-		if !ok || now.Sub(t) >= time.Duration(r.Cfg.EffectiveInterval(p))*time.Second {
+		if !ok || now.Sub(t) >= time.Duration(r.Cfg.EffectiveInterval(p))*time.Second-slack {
 			out = append(out, p)
 			last[p.Name] = now
 		}

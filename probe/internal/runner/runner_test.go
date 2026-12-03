@@ -403,3 +403,20 @@ func TestReloadKeepsBufferAndAppliesAPIURL(t *testing.T) {
 		t.Fatalf("reporter %+v buffered %d", r.Reporter, r.Reporter.Buffered())
 	}
 }
+
+func TestDueToleratesTickJitter(t *testing.T) {
+	r, _ := build(t, "http://127.0.0.1:1", "http://127.0.0.1:1")
+	now := fixedNow()
+	r.Now = func() time.Time { return now }
+	last := map[string]time.Time{}
+	if len(r.due(last)) != 1 {
+		t.Fatal("first call should run the probe")
+	}
+	// Ticks wake alternately 1ms early and 1ms late relative to the interval.
+	for i, d := range []time.Duration{30*time.Second - time.Millisecond, 30*time.Second + time.Millisecond, 30*time.Second - time.Millisecond} {
+		now = now.Add(d)
+		if len(r.due(last)) != 1 {
+			t.Fatalf("tick %d: probe skipped under jitter", i)
+		}
+	}
+}
