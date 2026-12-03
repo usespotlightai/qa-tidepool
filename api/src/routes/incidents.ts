@@ -58,6 +58,9 @@ const listQuerySchema = z.object({
   // Deprecated alias for responder, accepted for one release.
   assignee: z.string().trim().min(1).optional(),
   unassigned: z.literal('true').optional(),
+  // Repeatable; a lone value arrives as a string. Trimmed only: stored tags are lower-case
+  // [a-z0-9:_-], so anything else simply matches nothing.
+  tag: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.string().trim())).optional(),
 });
 
 type ResponderResult<T> = { ok: true; value: T | undefined } | { ok: false };
@@ -163,7 +166,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', validateQuery(listQuerySchema), (c) => {
-    const { service_id, status, severity, owner, assignee, unassigned } = c.req.valid('query');
+    const { service_id, status, severity, owner, assignee, unassigned, tag } = c.req.valid('query');
     const queryResponder = c.req.valid('query').responder;
     // The filter matches case-insensitively, so the alias must match the same way.
     if (
@@ -205,6 +208,14 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       params.push(responder);
     }
     if (unassigned !== undefined) clauses.push('responder IS NULL');
+    if (tag !== undefined) {
+      // AND over the distinct tags; uses idx_incident_tags_tag and cannot duplicate rows.
+      const tags = [...new Set(tag)];
+      clauses.push(
+        `id IN (SELECT incident_id FROM incident_tags WHERE tag IN (${tags.map(() => '?').join(',')}) GROUP BY incident_id HAVING COUNT(DISTINCT tag) = ?)`,
+      );
+      params.push(...tags, tags.length);
+    }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = db
       .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC`)
