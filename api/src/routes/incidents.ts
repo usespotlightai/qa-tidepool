@@ -13,6 +13,7 @@ import { activeWindowAt } from '../domain/maintenance.js';
 import { loadMaintenanceWindows } from './maintenance.js';
 import { addTimelineEntry } from '../timeline.js';
 import { loadWatchers, replaceWatchers, watchersSchema } from '../incident-watchers.js';
+import { countEscalations } from '../escalations.js';
 import { loadTags, loadTagsFor, replaceTags, tagsSchema } from '../incident-tags.js';
 import { incidentEventData, recordEvent, type EventRow } from '../webhook-events.js';
 import { timestamp } from '../domain/timestamp.js';
@@ -112,9 +113,11 @@ export const findIncident = (db: Db, id: number): IncidentRow | undefined =>
 export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hono {
   const app = new Hono();
 
-  const find = (id: number): (IncidentRow & { tags: string[]; watchers: string[] }) | undefined => {
+  const find = (id: number): (IncidentRow & { tags: string[]; watchers: string[]; escalationCount: number }) | undefined => {
     const row = findIncident(db, id);
-    return row ? { ...row, tags: loadTags(db, id), watchers: loadWatchers(db, id) } : undefined;
+    return row
+      ? { ...row, tags: loadTags(db, id), watchers: loadWatchers(db, id), escalationCount: countEscalations(db, id) }
+      : undefined;
   };
 
   const logRecorded = (event: EventRow, row: IncidentRow, deliveries: number): void => {
