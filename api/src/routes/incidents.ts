@@ -287,19 +287,27 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const column = action === 'acknowledge' ? 'acknowledged_at' : 'resolved_at';
     const at = now();
     const changedAt = at.toISOString();
-    // Resolver: X-Tidepool-User (blank counts as absent), else the responder, else NULL.
-    const resolvedBy = c.req.header('X-Tidepool-User')?.trim() || existing.responder || null;
+    // Actor: X-Tidepool-User (blank counts as absent), else the responder, else NULL.
+    const actor = c.req.header('X-Tidepool-User')?.trim() || existing.responder || null;
     const recorded = db.transaction(() => {
       const info =
         action === 'resolve'
           ? db
               .prepare('UPDATE incidents SET status = ?, resolved_at = ?, resolved_by = ? WHERE id = ? AND status = ?')
-              .run(result.next, changedAt, resolvedBy, existing.id, existing.status)
+              .run(result.next, changedAt, actor, existing.id, existing.status)
           : db
               .prepare(`UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`)
               .run(result.next, changedAt, existing.id, existing.status);
       // A concurrent request already moved the incident: record nothing.
       if (info.changes === 0) return undefined;
+      addTimelineEntry(
+        db,
+        existing.id,
+        'status_change',
+        action === 'acknowledge' ? 'Incident acknowledged' : 'Incident resolved',
+        actor ?? undefined,
+        at,
+      );
       const row = find(existing.id) as IncidentRow;
       return recordEvent(
         db,

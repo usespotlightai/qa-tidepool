@@ -2,6 +2,10 @@
 
 Shipped milestones, newest first. Links are the main PRs.
 
+## Status-change timeline entries
+
+Acknowledge and resolve now write a `status_change` timeline entry ("Incident acknowledged" / "Incident resolved"), authored by `X-Tidepool-User`, else the responder. The `resolved_by` startup backfill is removed: nothing can be inferred for old incidents, which keep `resolved_by` NULL.
+
 ## Time zones
 
 The web app has a time-zone setting (#188), and the CLI takes `--tz <IANA zone>` or `TIDEPOOL_TZ` to show every timestamp it prints in that zone, with its abbreviation. The default stays UTC and the API stays UTC; `--json`/`export` output is unchanged. An invalid CLI zone exits 2.

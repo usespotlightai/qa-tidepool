@@ -135,26 +135,6 @@ function ensureResolvedByColumn(db: Db): void {
   if (!present) db.exec('ALTER TABLE incidents ADD COLUMN resolved_by TEXT');
 }
 
-// Fills resolved_by on resolved incidents from the latest status_change timeline entry that names an author
-// and mentions "resolved". Runs on every startup; only NULL rows are touched, so a rerun fills nothing and
-// never overwrites a value. Incidents with no match stay NULL (the assignee is never used for old rows).
-const RESOLVER_SUBQUERY = `
-  SELECT trim(t.author) FROM incident_timeline t
-  WHERE t.incident_id = incidents.id AND t.kind = 'status_change'
-    AND trim(coalesce(t.author, '')) <> ''
-    AND lower(t.body) LIKE '%resolved%' AND lower(t.body) NOT LIKE '%unresolved%'
-  ORDER BY t.id DESC LIMIT 1`;
-
-function backfillResolvedBy(db: Db): void {
-  const { changes } = db
-    .prepare(
-      `UPDATE incidents SET resolved_by = (${RESOLVER_SUBQUERY})
-       WHERE status = 'resolved' AND resolved_by IS NULL AND EXISTS (${RESOLVER_SUBQUERY})`,
-    )
-    .run();
-  console.info(`migration resolved_by_backfill filled=${changes}`);
-}
-
 const SERVICE_COLUMNS = {
   priority: 'priority INTEGER NOT NULL DEFAULT 3 CHECK (priority BETWEEN 1 AND 5)',
   escalation_timeout_minutes:
@@ -328,7 +308,6 @@ function applySchema(db: Db): void {
     )
   `);
   ensureTimelineKinds(db);
-  backfillResolvedBy(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS incident_escalations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
