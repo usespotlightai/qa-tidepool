@@ -57,6 +57,7 @@ const NO_INPUT: Record<string, string> = {
   'POST /services/:id/unarchive': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /incidents/:id': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'POST /incidents/:id/acknowledge': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
+  'POST /incidents/:id/reopen': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'POST /incidents/:id/resolve': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /incidents/:id/timeline': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /incidents/:id/public-updates': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',

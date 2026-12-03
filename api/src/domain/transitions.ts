@@ -1,6 +1,6 @@
 import type { IncidentStatus, Severity } from './types.js';
 
-export type TransitionAction = 'acknowledge' | 'resolve';
+export type TransitionAction = 'acknowledge' | 'resolve' | 'reopen';
 
 export type TransitionResult = { ok: true; next: IncidentStatus } | { ok: false; reason: string };
 
@@ -9,6 +9,11 @@ export function nextStatus(
   severity: Severity,
   action: TransitionAction,
 ): TransitionResult {
+  if (action === 'reopen') {
+    return current === 'resolved'
+      ? { ok: true, next: 'triggered' }
+      : { ok: false, reason: 'incident is not resolved' };
+  }
   if (current === 'resolved') return { ok: false, reason: 'incident already resolved' };
   if (action === 'acknowledge') {
     return current === 'triggered'

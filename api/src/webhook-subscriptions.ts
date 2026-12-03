@@ -6,6 +6,7 @@ export const EVENT_TYPES = [
   'incident.created',
   'incident.acknowledged',
   'incident.resolved',
+  'incident.reopened',
   'incident.escalated',
   'budget.alert',
   'maintenance.started',

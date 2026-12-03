@@ -16,4 +16,10 @@ describe('nextStatus', () => {
     expect(nextStatus('resolved', sev, 'resolve').ok).toBe(false);
     expect(nextStatus('triggered', sev, 'resolve').ok).toBe(sev === 'SEV4');
   });
+
+  it.each(severities)('reopen: only from resolved (%s)', (sev) => {
+    expect(nextStatus('resolved', sev, 'reopen')).toEqual({ ok: true, next: 'triggered' });
+    expect(nextStatus('triggered', sev, 'reopen')).toEqual({ ok: false, reason: 'incident is not resolved' });
+    expect(nextStatus('acknowledged', sev, 'reopen').ok).toBe(false);
+  });
 });
