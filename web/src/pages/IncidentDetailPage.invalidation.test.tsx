@@ -75,7 +75,7 @@ describe('incident list after a transition', () => {
       listServices: vi.fn().mockResolvedValue([makeService()]),
       listTimeline: vi.fn().mockResolvedValue([]),
       listEscalations: vi.fn().mockResolvedValue([]),
-      listIncidents: vi.fn().mockResolvedValue([makeIncident({ title: 'Listed' })]),
+      listIncidentsPage: vi.fn().mockResolvedValue({ items: [makeIncident({ title: 'Listed' })], next_cursor: null }),
     });
     renderWithProviders(
       <Routes>
@@ -92,8 +92,8 @@ describe('incident list after a transition', () => {
       { route: '/incidents/1', client },
     );
     await screen.findByText('Listed');
-    expect(client.listIncidents).toHaveBeenCalledTimes(1);
+    expect(client.listIncidentsPage).toHaveBeenCalledTimes(1);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Acknowledge' }));
-    await waitFor(() => expect(client.listIncidents).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(client.listIncidentsPage).toHaveBeenCalledTimes(2));
   });
 });
