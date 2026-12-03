@@ -3,6 +3,7 @@ import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import type { MaintenanceWindow } from '../api/types';
 import { formatUtc } from '../format';
+import { useTimeZone } from '../TimeZoneContext';
 import { useAsync } from '../useAsync';
 import { AsyncView } from './AsyncView';
 import { MaintenanceStateBadge } from './Badges';
@@ -21,6 +22,7 @@ function toUtcIso(value: string): string {
 }
 
 export function MaintenanceSection({ serviceId }: { serviceId: number }) {
+  const { tz } = useTimeZone();
   const api = useApi();
   const [reloadKey, setReloadKey] = useState(0);
   const [title, setTitle] = useState('');
@@ -79,7 +81,7 @@ export function MaintenanceSection({ serviceId }: { serviceId: number }) {
               <strong>{w.title}</strong> <MaintenanceStateBadge state={w.state} />
               {w.description !== '' && <p>{w.description}</p>}
               <p>
-                {formatUtc(w.starts_at)} – {formatUtc(w.ends_at)}
+                {formatUtc(w.starts_at, tz)} – {formatUtc(w.ends_at, tz)}
               </p>
               {isOpen(w) && (
                 <button type="button" aria-label={`Cancel ${w.title}`} onClick={() => void cancel(w)}>
