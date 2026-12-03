@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
-import { currentOnCall } from '../src/domain/oncall.js';
+import { currentOnCall, nextOnCall } from '../src/domain/oncall.js';
 
 const rot = { people: ['a', 'b', 'c'], rotation_start: '2026-01-05' };
 const at = (s: string) => new Date(s);
@@ -37,6 +37,33 @@ describe('currentOnCall', () => {
       week_end: '2027-01-04',
     });
     expect(currentOnCall(r, at('2027-01-04T00:00:00Z'))?.person).toBe('b');
+  });
+});
+
+describe('nextOnCall', () => {
+  it('returns the following person and shift', () => {
+    expect(nextOnCall(rot, at('2026-01-06T00:00:00Z'))).toEqual({
+      person: 'b',
+      week_start: '2026-01-12',
+      week_end: '2026-01-19',
+    });
+  });
+  it('wraps from the last person to the first', () => {
+    expect(nextOnCall(rot, at('2026-01-20T00:00:00Z'))?.person).toBe('a');
+  });
+  it('moves on exactly at the boundary', () => {
+    expect(nextOnCall(rot, at('2026-01-11T23:59:59.999Z'))?.person).toBe('b');
+    expect(nextOnCall(rot, at('2026-01-12T00:00:00Z'))?.person).toBe('c');
+  });
+  it('returns the same person for a single-person rotation', () => {
+    expect(nextOnCall({ ...rot, people: ['x'] }, at('2026-01-06T00:00:00Z'))).toEqual({
+      person: 'x',
+      week_start: '2026-01-12',
+      week_end: '2026-01-19',
+    });
+  });
+  it('returns null before start', () => {
+    expect(nextOnCall(rot, at('2026-01-04T00:00:00Z'))).toBeNull();
   });
 });
 
@@ -100,6 +127,33 @@ describe('oncall endpoints', () => {
 
   it('404s without a rotation', async () => {
     expect((await send('GET', '/oncall/none')).status).toBe(404);
+  });
+
+  it('GET /next returns the next shift and follows the clock', async () => {
+    await setRotation('pay', ['a', 'b']);
+    const res = await send('GET', '/oncall/pay/next');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      team: 'pay',
+      person: 'b',
+      week_start: '2026-01-12',
+      week_end: '2026-01-19',
+    });
+    clock = at('2026-01-12T00:00:00Z');
+    expect(((await (await send('GET', '/oncall/pay/next')).json()) as { person: string }).person).toBe('a');
+  });
+
+  it('GET /next 404s for an unknown team', async () => {
+    const res = await send('GET', '/oncall/none/next');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'no rotation for team' });
+  });
+
+  it('GET /next 404s before the rotation starts', async () => {
+    await setRotation('pay', ['a'], '2026-02-02');
+    const res = await send('GET', '/oncall/pay/next');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'rotation has not started' });
   });
 
   it('404s before the rotation starts', async () => {
