@@ -244,4 +244,39 @@ describe('incidents dispatcher', () => {
     expect(t.err()).toContain('--tag must not be blank');
     expect(t.urls).toHaveLength(0);
   });
+
+  describe('--since', () => {
+    const after = (t: ReturnType<typeof setup>) => t.incidentCalls().map((u) => u.searchParams.get('created_after'));
+
+    it('turns a duration into a cutoff from the injected clock, on both open calls', async () => {
+      const t = setup(data);
+      expect(await t.run(['list', '--since', '7d'])).toBe(0);
+      expect(after(t)).toEqual(['2025-12-27T01:00:00.000Z', '2025-12-27T01:00:00.000Z']);
+      expect(t.incidentCalls().map((u) => u.searchParams.get('status')).sort()).toEqual(['acknowledged', 'triggered']);
+    });
+
+    it('treats a bare date as the start of that UTC day', async () => {
+      const t = setup(data);
+      await t.run(['list', '--since', '2026-01-01', '--status', 'all']);
+      expect(after(t)).toEqual(['2026-01-01T00:00:00.000Z']);
+    });
+
+    it('normalises an ISO value with an offset to UTC (the + is encoded)', async () => {
+      const t = setup(data);
+      await t.run(['list', '--since', '2026-01-01T02:00:00+02:00', '--status', 'resolved']);
+      expect(after(t)).toEqual(['2026-01-01T00:00:00.000Z']);
+    });
+
+    it('sends nothing without --since', async () => {
+      const t = setup(data);
+      await t.run(['list', '--status', 'all']);
+      expect(after(t)).toEqual([null]);
+    });
+
+    it.each(['bogus', '0d', '7x', '2026-02-30', '2026-01-01T00:00:00', ''])('rejects %j with exit 2', async (v) => {
+      const t = setup(data);
+      expect(await t.run(['list', '--since', v])).toBe(2);
+      expect(t.incidentCalls()).toHaveLength(0);
+    });
+  });
 });

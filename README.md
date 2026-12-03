@@ -138,7 +138,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /slo`: the SLO report of every service, ordered by service id
 - `GET /services/:id/alerts`: the service's budget alerts, newest first, open and resolved (404 if the service is unknown)
 - `POST /incidents`: create an incident; unless a `responder` is given (`assignee` is a deprecated alias, accepted for one release), it is assigned to the service's current on-call person (falling back to the team rotation); optional `force_severity` (boolean, default false): while the service is in an active maintenance window, SEV1/SEV2 are stored as SEV3 unless `force_severity` is true, the response carries `severity_capped_from` (the requested severity, else null) and a timeline note is added
-- `GET /incidents`: list incidents (filters include status, severity, owner, `responder` (exact, case-insensitive) and `unassigned=true`; `assignee` is a deprecated alias of `responder` for one release, 400 if both differ; the last two cannot be combined, 400; repeatable `tag`, an incident must carry every listed tag, trimmed, no case folding, an unknown or malformed tag gives `[]`); each incident carries `tags` (sorted, `[]` when none)
+- `GET /incidents`: list incidents (filters include status, severity, owner, `responder` (exact, case-insensitive) and `unassigned=true`; `assignee` is a deprecated alias of `responder` for one release, 400 if both differ; the last two cannot be combined, 400; repeatable `tag`, an incident must carry every listed tag, trimmed, no case folding, an unknown or malformed tag gives `[]`; `created_after` / `created_before`, inclusive ISO-8601 with an offset (encode `+` as `%2B`), 400 naming the field on a bad value or when after > before); each incident carries `tags` (sorted, `[]` when none)
 - `GET /incidents/:id`: get an incident, with its sorted `tags`
 - `PATCH /incidents/:id`: update an incident
 - `PATCH /incidents/:id/owner`: set the incident owner
@@ -443,7 +443,7 @@ ID  SERVICE  TITLE       START                 END                   STATE
 ### tidepool incidents list
 
 ```
-tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--tag <tag>]... [--json]
+tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--json]
 ```
 
 - `--service` filters by service name (case-insensitive) or id.
@@ -451,6 +451,7 @@ tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|
 - `--severity` filters by `SEV1`..`SEV4`.
 - `--tag` filters by tag; repeat it to require all of the tags (AND). A blank value is a usage error.
 - `--json` prints the merged incident array as JSON instead of a table.
+- `--since` keeps incidents created at or after a cutoff: a duration (`30m`, `2h`, `7d`, `1w`, counted back from now), a date (`2026-01-01`, the start of that UTC day) or an ISO-8601 time with an offset. Anything else is a usage error.
 
 Rows are sorted by severity (SEV1 first), then newest first. `AGE/CREATED` shows a short relative age (`42s`, `7m`, `3h`, `2d`); `--json` keeps the full `created_at` timestamp. Prints `no incidents` when nothing matches. An invalid `--status` or `--severity` is a usage error (exit 2) naming the allowed values.
 

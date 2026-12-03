@@ -1,10 +1,12 @@
 import { parseArgs } from 'node:util';
 import { createClient } from '../client.js';
+import { parseOptionalWhen } from '../dates.js';
 import { UsageError } from '../errors.js';
 import { formatAge, table } from '../format.js';
 import { resolveService } from '../resolve.js';
 import type { Incident, IncidentStatus, Severity } from '../types.js';
 import type { Subcommand } from './incidents.js';
+import { parseSince } from './timeline.js';
 
 const STATUSES = ['triggered', 'acknowledged', 'resolved', 'open', 'all'] as const;
 const SEVERITIES: Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
@@ -32,7 +34,7 @@ function compare(a: Incident, b: Incident): number {
   return severityRank(a.severity) - severityRank(b.severity) || time(b.created_at) - time(a.created_at) || b.id - a.id;
 }
 
-const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--tag <tag>]... [--json]';
+const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--json]';
 
 export const incidentsList: Subcommand = {
   name: 'list',
@@ -53,6 +55,7 @@ export const incidentsList: Subcommand = {
           assignee: { type: 'string' },
           unassigned: { type: 'boolean' },
           tag: { type: 'string', multiple: true },
+          since: { type: 'string' },
           json: { type: 'boolean' },
         },
         allowPositionals: false,
@@ -88,9 +91,18 @@ export const incidentsList: Subcommand = {
     const tag = values.tag?.map((t) => t.trim());
     if (tag?.some((t) => t === '')) throw new UsageError(`--tag must not be blank\n${usage}`);
 
+    // A duration (30m, 2h, 7d, 1w) is relative to now; anything else is a date or an ISO-8601 time with an offset.
+    let createdAfter: string | undefined;
+    if (values.since !== undefined) {
+      const cutoff = /^[1-9]\d*[mhdw]$/.test(values.since)
+        ? ctx.now() - parseSince(values.since)
+        : parseOptionalWhen('since', values.since, 'start');
+      createdAfter = new Date(cutoff!).toISOString();
+    }
+
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
     const service_id = values.service === undefined ? undefined : (await resolveService(client, values.service)).id;
-    const base = { service_id, severity, responder, unassigned: values.unassigned === true ? true : undefined, tag };
+    const base = { service_id, severity, responder, unassigned: values.unassigned === true ? true : undefined, tag, created_after: createdAfter };
 
     let incidents: Incident[];
     if (status === 'open') {
