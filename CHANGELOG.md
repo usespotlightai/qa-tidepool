@@ -6,6 +6,10 @@ Shipped milestones, newest first. Links are the main PRs.
 
 The incident `assignee` is now `responder` everywhere: DB column (renamed in place on startup), API responses, webhook payloads, the CSV column (same position) and the web app and CLI. **Breaking:** responses, webhook payloads (no alias) and the CSV header no longer carry `assignee`. For one release, request bodies still accept `assignee` as a deprecated alias; if both are given they must match (400). Queued webhook events are rewritten on startup.
 
+## Rate limiter trusts X-Forwarded-For only from `TRUSTED_PROXIES`
+
+**Behaviour change:** the rate limiter keys on the direct peer and reads `X-Forwarded-For` only when the peer is in `TRUSTED_PROXIES` (default empty). Deployments behind nginx must set it, or all clients share one bucket. See README "Rate limiting".
+
 ## Unique service names
 
 Service names are unique ignoring case and surrounding spaces, enforced by a SQLite unique index. `POST /services` and `PATCH /services/:id` answer 409 `service name already in use` on a clash. On startup, existing duplicates are renamed `<name> (<n>)` (lowest id keeps its name; nothing is deleted) and recorded in `service_name_migrations`. See RUNBOOK.md for rollback.
