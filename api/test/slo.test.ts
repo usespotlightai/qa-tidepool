@@ -172,7 +172,19 @@ describe('GET /slo', () => {
     expect(await getAll()).toEqual([]);
   });
 
-  it('lists all services by id and attributes incidents to the right one', async () => {
+  it('lists services sorted by name, case-insensitively, and attributes incidents to the right one', async () => {
+    const charlie = await service('charlie');
+    const alpha = await service('Alpha');
+    const bravo = await service('bravo');
+    incident(alpha, 'SEV1', 2 * DAY, 2 * DAY - 10 * MIN);
+    const all = await getAll();
+    expect(all.map((r) => r.service_name)).toEqual(['Alpha', 'bravo', 'charlie']);
+    expect(all.map((r) => r.service_id)).toEqual([alpha, bravo, charlie]);
+    expect(all.map((r) => r.service_id)).not.toEqual([alpha, bravo, charlie].sort((x, y) => x - y));
+    expect(all.map((r) => Math.round(r.error_budget.used_seconds))).toEqual([600, 0, 0]);
+  });
+
+  it('lists all services by name and attributes incidents to the right one', async () => {
     const a = await service('a');
     const b = await service('b');
     const c = await service('c');
