@@ -192,8 +192,14 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/docs-lint.sh
+
   ci-ok:
-    needs: [changes, check, api-test, python, go, terraform, smoke]
+    needs: [changes, docs, check, api-test, python, go, terraform, smoke]
     if: always()
     runs-on: ubuntu-latest
     steps:
