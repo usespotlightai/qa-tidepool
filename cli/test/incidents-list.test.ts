@@ -41,9 +41,9 @@ function setup(incidents: Incident[], opts: { fail?: boolean; pageSize?: number;
     if (u.pathname === '/services') return new Response(JSON.stringify([svc(1, 'Billing'), svc(2, 'search')]));
     const st = u.searchParams.get('status');
     const sid = u.searchParams.get('service_id');
-    const sev = u.searchParams.get('severity');
+    const sevs = u.searchParams.getAll('severity');
     const rows = incidents.filter(
-      (i) => (!st || i.status === st) && (!sid || i.service_id === Number(sid)) && (!sev || i.severity === sev),
+      (i) => (!st || i.status === st) && (!sid || i.service_id === Number(sid)) && (sevs.length === 0 || sevs.includes(i.severity)),
     );
     if (u.searchParams.get('paged') !== 'true') return new Response(JSON.stringify(rows));
     if (throttled < (opts.limit429 ?? 0) && u.searchParams.has('cursor')) {
@@ -105,6 +105,36 @@ describe('incidents list', () => {
     expect(t.out()).not.toContain('resolved');
     expect(lines[1]).toContain('Billing');
     expect(lines[2]).toContain('ann');
+  });
+
+  it('sends repeated severity params and returns the union', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--status', 'all', '--severity', 'SEV1', '--severity', 'SEV2', '--severity', 'SEV1', '--json'])).toBe(0);
+    const calls = t.incidentCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.searchParams.getAll('severity')).toEqual(['SEV1', 'SEV2']);
+    expect((JSON.parse(t.out()) as Incident[]).map((i) => i.severity).sort()).toEqual(['SEV1', 'SEV1', 'SEV2']);
+  });
+
+  it('sends a lone --severity as one param', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--status', 'all', '--severity', 'SEV3'])).toBe(0);
+    expect(t.incidentCalls()[0]!.searchParams.getAll('severity')).toEqual(['SEV3']);
+  });
+
+  it('applies severity to both requests of the open status', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--severity', 'SEV1', '--severity', 'SEV3'])).toBe(0);
+    const calls = t.incidentCalls();
+    expect(calls).toHaveLength(2);
+    for (const c of calls) expect(c.searchParams.getAll('severity')).toEqual(['SEV1', 'SEV3']);
+  });
+
+  it('exits 2 when one of several severities is invalid', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--severity', 'SEV1', '--severity', 'SEV9'])).toBe(2);
+    expect(t.err()).toContain('invalid --severity "SEV9"');
+    expect(t.incidentCalls()).toHaveLength(0);
   });
 
   it('sorts by severity then newest first', async () => {

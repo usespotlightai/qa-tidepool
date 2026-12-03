@@ -1268,7 +1268,8 @@ describe("GET /incidents", () => {
             "SEV4"
           ],
           "path": [
-            "severity"
+            "severity",
+            0
           ],
           "message": "Invalid option: expected one of \"SEV1\"|\"SEV2\"|\"SEV3\"|\"SEV4\""
         }
