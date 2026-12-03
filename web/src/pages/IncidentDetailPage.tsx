@@ -44,7 +44,7 @@ function combine(
   escalations: UseQueryResult<Escalation[]>,
 ): AsyncState<Loaded> {
   if (id === undefined) return { status: 'success', data: { kind: 'not-found' } };
-  const failed = [incident, services, timeline, escalations].find((q) => q.isError);
+  const failed = [incident, services, timeline, escalations].find((q) => q.isError && q.data === undefined);
   if (failed) return { status: 'error', error: failed.error instanceof Error ? failed.error.message : String(failed.error) };
   if (incident.isPending || services.isPending || timeline.isPending || escalations.isPending) return { status: 'loading' };
   if (incident.data === null || incident.data === undefined) return { status: 'success', data: { kind: 'not-found' } };
@@ -164,6 +164,10 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
     setActionError(null);
     try {
       await transition.mutateAsync(action);
+      const stale = [queryKeys.incidents.timeline(id), queryKeys.incidents.escalations(id)].some(
+        (key) => queryClient.getQueryState(key)?.status === 'error',
+      );
+      if (stale) setActionError('Status updated, but the timeline or escalations could not be refreshed');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     }
