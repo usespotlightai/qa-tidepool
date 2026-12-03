@@ -138,10 +138,11 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /slo`: the SLO report of every service, ordered by service id
 - `GET /services/:id/alerts`: the service's budget alerts, newest first, open and resolved (404 if the service is unknown)
 - `POST /incidents`: create an incident; unless an assignee is given, it is assigned to the service's current on-call person (falling back to the team rotation); optional `force_severity` (boolean, default false): while the service is in an active maintenance window, SEV1/SEV2 are stored as SEV3 unless `force_severity` is true, the response carries `severity_capped_from` (the requested severity, else null) and a timeline note is added
-- `GET /incidents`: list incidents (filters include status, severity, owner, `assignee` (exact, case-insensitive) and `unassigned=true`; the last two cannot be combined, 400)
-- `GET /incidents/:id`: get an incident
+- `GET /incidents`: list incidents (filters include status, severity, owner, `assignee` (exact, case-insensitive) and `unassigned=true`; the last two cannot be combined, 400); each incident carries `tags` (sorted, `[]` when none)
+- `GET /incidents/:id`: get an incident, with its sorted `tags`
 - `PATCH /incidents/:id`: update an incident
 - `PATCH /incidents/:id/owner`: set the incident owner
+- `PUT /incidents/:id/tags`: replace the incident's tags; body `{tags: [...]}`, each tag trimmed, lower-case, 1-40 chars of `[a-z0-9:_-]` (uppercase is rejected), at most 10 after duplicates collapse; returns the incident with sorted `tags`; 400 naming `tags` on a bad body, 404 for an unknown id; a timeline note `tags: a, b` is added only when the set changes. The other incident routes (create, update, owner, acknowledge, resolve) also return `tags`
 - `POST /incidents/:id/acknowledge`: acknowledge an incident
 - `POST /incidents/:id/resolve`: resolve an incident
 - `POST /incidents/:id/timeline`: add a timeline entry
