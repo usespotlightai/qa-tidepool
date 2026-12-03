@@ -34,6 +34,8 @@ type Runner struct {
 	Out io.Writer
 
 	outMu sync.Mutex
+	// lat is the last hour of latencies per probe; touched only by the run loop.
+	lat latencies
 }
 
 // emit writes results to Out, one compact JSON line each, in order. A write
@@ -79,19 +81,13 @@ func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 		}()
 	}
 	wg.Wait()
+	results = r.recordLatencies(results)
 	if ctx.Err() != nil {
 		// Shutdown: keep what finished before the cancel (probes cut short by
 		// it only report "canceled", which says nothing about the endpoint)
 		// and make one best-effort flush on a fresh deadline.
-		done := results[:0:0]
-		for _, res := range results {
-			if res.Error != nil && *res.Error == "canceled" {
-				continue
-			}
-			done = append(done, res)
-		}
-		r.emit(done)
-		r.Reporter.Add(done)
+		r.emit(results)
+		r.Reporter.Add(results)
 		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownFlushTimeout)
 		defer cancel()
 		if err := r.Reporter.Flush(fctx); err != nil {
@@ -110,8 +106,27 @@ func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 	}
 	r.emit(results)
 	r.Reporter.Add(results)
-	r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "recovered", recovered, "buffered", r.Reporter.Buffered())
+	r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "recovered", recovered, "buffered", r.Reporter.Buffered(), "window_samples", r.lat.total())
 	return r.Reporter.Flush(ctx)
+}
+
+// recordLatencies adds each result's latency to its probe's window and sets
+// P95MS. Results cut short by shutdown ("canceled") say nothing about the
+// endpoint, so they are dropped; failures and timeouts count as samples.
+func (r *Runner) recordLatencies(results []check.Result) []check.Result {
+	now := r.now()
+	kept := results[:0:0]
+	for _, res := range results {
+		if res.Error != nil && *res.Error == "canceled" {
+			continue
+		}
+		r.lat.add(res.Probe, now, res.LatencyMS)
+		if v, ok := r.lat.p95(res.Probe, now); ok {
+			res.P95MS = &v
+		}
+		kept = append(kept, res)
+	}
+	return kept
 }
 
 func (r *Runner) now() time.Time {
@@ -164,11 +179,15 @@ func (r *Runner) reload(last map[string]time.Time) int {
 		case o != p || r.Cfg.EffectiveInterval(o) != cfg.EffectiveInterval(p):
 			changed++
 			delete(last, p.Name)
+			if o.URL != p.URL {
+				r.lat.forget(p.Name)
+			}
 		}
 		delete(old, p.Name)
 	}
 	for name := range old {
 		delete(last, name)
+		r.lat.forget(name)
 	}
 	r.Cfg = cfg
 	r.Reporter.Configure(cfg.APIURL, cfg.BatchSize)
