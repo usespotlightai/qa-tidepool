@@ -58,6 +58,8 @@ export function IncidentsPage() {
   if (serviceId !== undefined) filters.service_id = serviceId;
   if (owner) filters.owner = owner;
   if (tag) filters.tag = [tag];
+  const includeOld = params.get('include_old') === 'true';
+  if (includeOld) filters.include_old = true;
 
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const incidents = toAsyncState(
@@ -179,6 +181,14 @@ export function IncidentsPage() {
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={includeOld}
+            onChange={(e) => setFilter('include_old', e.target.checked ? 'true' : '')}
+          />
+          Show older
         </label>
       </div>
       <AsyncView state={incidents} isEmpty={(p) => p.items.length === 0} emptyText="No incidents found.">

@@ -109,6 +109,19 @@ describe('api client', () => {
     expect(f.mock.calls[1]?.[0]).toBe('/api/incidents?paged=true');
   });
 
+  it('sends include_old=true only when truthy', async () => {
+    const f = stub(200, []);
+    const client = createApiClient({ fetch: f });
+    await client.listIncidents({ include_old: true });
+    await client.listIncidents({ include_old: false });
+    await client.listIncidentsPage({ include_old: true });
+    await client.listIncidentsPage({ include_old: false });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/incidents?include_old=true');
+    expect(f.mock.calls[1]?.[0]).toBe('/api/incidents');
+    expect(f.mock.calls[2]?.[0]).toBe('/api/incidents?include_old=true&paged=true');
+    expect(f.mock.calls[3]?.[0]).toBe('/api/incidents?paged=true');
+  });
+
   it('repeats the tag param per tag on a page request', async () => {
     const f = stub(200, { items: [], next_cursor: null });
     const client = createApiClient({ fetch: f });

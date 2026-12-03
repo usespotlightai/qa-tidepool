@@ -44,6 +44,9 @@ const patchSchema = z
 // Optional body of POST /incidents/:id/acknowledge; the note lands on the timeline.
 const ackSchema = z.strictObject({ note: z.string().trim().min(1).max(1000).optional() });
 
+// Default list hides incidents resolved more than this many days ago.
+export const OLD_RESOLVED_DAYS = 30;
+
 // Titles longer than this are cut by the pager, so refuse them.
 export const TITLE_LIMIT = 200;
 
@@ -70,6 +73,8 @@ const listQuerySchema = z.object({
   // Repeatable; a lone value arrives as a string. Trimmed only: stored tags are lower-case
   // [a-z0-9:_-], so anything else simply matches nothing.
   tag: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.string().trim())).optional(),
+  // Only `true` is accepted; absent hides resolved incidents older than OLD_RESOLVED_DAYS.
+  include_old: z.literal('true').optional(),
   paged: z.literal('true').optional(),
   limit: z.string().optional(),
   cursor: z.string().optional(),
@@ -188,7 +193,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', validateQuery(listQuerySchema), (c) => {
-    const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, paged } = c.req.valid('query');
+    const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, paged, include_old } = c.req.valid('query');
     let page: { limit: number; cursor: ReturnType<typeof decodeCursor> } | undefined;
     if (paged !== undefined) {
       const { limit, cursor } = c.req.valid('query');
@@ -233,6 +238,11 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     if (beforeIso !== undefined) {
       clauses.push('created_at <= ?');
       params.push(beforeIso);
+    }
+    if (include_old === undefined) {
+      // resolved_at is UTC ISO text; NULL (unresolved or reopened) is never hidden.
+      clauses.push('(resolved_at IS NULL OR resolved_at >= ?)');
+      params.push(new Date(now().getTime() - OLD_RESOLVED_DAYS * 86_400_000).toISOString());
     }
     if (service_id !== undefined) {
       clauses.push('service_id = ?');
@@ -281,7 +291,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       db,
       rows.map((r) => r.id),
     );
-    console.log(`incidents.list created_after=${afterIso ?? '-'} created_before=${beforeIso ?? '-'} count=${rows.length}`);
+    console.log(`incidents.list created_after=${afterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} count=${rows.length}`);
     const items = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
     if (!page) {
       console.info('incidents.list.legacy');
