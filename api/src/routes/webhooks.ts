@@ -13,6 +13,7 @@ import type { Resolver } from '../webhook-url-guard.js';
 import { sendDeliveryNow } from '../webhook-delivery.js';
 import type { SecretBox } from '../webhook-secrets.js';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
+import type { RegisterFn } from './deps.js';
 
 const PING_TIMEOUT_MS = 10_000;
 
@@ -168,3 +169,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/webhooks', webhooksRoutes(d.db, d.now, d.webhookFetch, d.secrets, d.webhookResolve));
+};

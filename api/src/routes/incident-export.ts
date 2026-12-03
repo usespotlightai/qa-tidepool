@@ -6,6 +6,7 @@ import { listTimeline } from '../timeline.js';
 import { invalidRequest, parseId } from '../validation.js';
 import { findIncident } from './incidents.js';
 import { serializePostmortem } from './postmortems.js';
+import type { RegisterFn } from './deps.js';
 
 const querySchema = z.object({ format: z.enum(['json', 'md']).default('json') });
 
@@ -59,3 +60,7 @@ export function incidentExportRoutes(db: Db, now: () => Date): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/incidents', incidentExportRoutes(d.db, d.now));
+};

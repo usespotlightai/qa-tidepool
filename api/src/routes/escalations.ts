@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Db } from '../db.js';
 import { listEscalations } from '../escalations.js';
 import { parseId } from '../validation.js';
+import type { RegisterFn } from './deps.js';
 
 export function escalationsRoutes(db: Db): Hono {
   const app = new Hono();
@@ -23,3 +24,7 @@ export function escalationsRoutes(db: Db): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/incidents', escalationsRoutes(d.db));
+};

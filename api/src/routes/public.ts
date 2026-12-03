@@ -8,6 +8,7 @@ import { loadMaintenanceWindows } from './maintenance.js';
 import { validateQuery } from '../validation.js';
 import { latestProbeResults } from './probes.js';
 import { listPublicUpdatesFor } from '../public-updates.js';
+import type { RegisterFn } from './deps.js';
 
 const DAY_MS = 86_400_000;
 const incidentsQuerySchema = z.object({ service_id: z.coerce.number().int().positive().optional() });
@@ -146,3 +147,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/public', publicRoutes(d.db, d.now));
+};
