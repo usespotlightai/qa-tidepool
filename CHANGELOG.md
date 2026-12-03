@@ -2,9 +2,11 @@
 
 Shipped milestones, newest first. Links are the main PRs.
 
-## CLI time zones
+## Time zones
 
-`--tz <IANA zone>` and `TIDEPOOL_TZ` show every timestamp the CLI prints in that zone, with its abbreviation. The default stays UTC, the API stays UTC, and `--json`/`export` output is unchanged. An invalid zone exits 2.
+The web app has a time-zone setting (#188), and the CLI takes `--tz <IANA zone>` or `TIDEPOOL_TZ` to show every timestamp it prints in that zone, with its abbreviation. The default stays UTC and the API stays UTC; `--json`/`export` output is unchanged. An invalid CLI zone exits 2.
+
+PRs: #188, #191
 
 ## Incident responder
 
