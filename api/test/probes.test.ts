@@ -47,7 +47,11 @@ describe('POST /probes/results', () => {
     expect(await res.json()).toEqual({ accepted: 1 });
     const list = (await (await send('GET', '/probes')).json()) as Record<string, unknown>[];
     expect(list).toEqual([
-      { ...result(id), received_at: clock.toISOString() },
+      {
+        ...result(id),
+        received_at: clock.toISOString(),
+        last_checked_at: result(id).checked_at,
+      },
     ]);
   });
 
@@ -147,6 +151,8 @@ describe('GET /probes', () => {
       service_id: number;
       latency_ms: number;
       ok: boolean;
+      checked_at: string;
+      last_checked_at: string | null;
     }[];
     expect(list.map((r) => [r.service_id, r.probe])).toEqual([
       [a, 'y'],
@@ -154,5 +160,7 @@ describe('GET /probes', () => {
       [b, 'x'],
     ]);
     expect(list[0]).toMatchObject({ latency_ms: 2, ok: false });
+    for (const r of list) expect(r.last_checked_at).toBe(r.checked_at);
+    expect(list[0]?.last_checked_at).toBe('2026-01-10T09:30:00Z');
   });
 });
