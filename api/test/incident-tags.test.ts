@@ -120,3 +120,44 @@ describe('PUT /incidents/:id/tags', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM incident_tags').get()).toEqual({ n: 0 });
   });
 });
+
+describe('GET /incidents?tag=', () => {
+  const mk = async (title: string, tags: string[], extra: Record<string, unknown> = {}) => {
+    const r = await send('POST', '/incidents', { service_id: 1, title, severity: 'SEV2', assignee: 'sam', ...extra });
+    const n = ((await r.json()) as IncidentRow).id;
+    if (tags.length > 0) await put(tags, n);
+    return n;
+  };
+  const list = async (qs: string) => {
+    const res = await send('GET', `/incidents?${qs}`);
+    expect(res.status).toBe(200);
+    return ((await res.json()) as Inc[]).map((i) => i.id).sort((a, b) => a - b);
+  };
+
+  it('filters by one tag, AND over several, repeated or single', async () => {
+    const a = await mk('a', ['db', 'vendor:stripe']);
+    const b = await mk('b', ['db']);
+    await mk('none', []);
+    expect(await list('tag=db')).toEqual([a, b]);
+    expect(await list('tag=db&tag=vendor:stripe')).toEqual([a]);
+    expect(await list('tag=db&tag=db')).toEqual([a, b]);
+    expect(await list('tag=db&tag=nope')).toEqual([]);
+  });
+
+  it('gives [] for unknown, uppercase and blank tags; trims whitespace', async () => {
+    const a = await mk('a', ['db']);
+    expect(await list('tag=nope')).toEqual([]);
+    expect(await list('tag=DB')).toEqual([]);
+    expect(await list('tag=')).toEqual([]);
+    expect(await list('tag=%20db')).toEqual([a]);
+  });
+
+  it('combines with other filters and keeps the full tag list', async () => {
+    const a = await mk('a', ['db', 'x'], { severity: 'SEV1' });
+    await mk('b', ['db'], { severity: 'SEV3' });
+    expect(await list('tag=db&severity=SEV1')).toEqual([a]);
+    expect(await list('tag=db&status=resolved')).toEqual([]);
+    const res = await send('GET', '/incidents?tag=db&severity=SEV1');
+    expect(((await res.json()) as Inc[])[0]?.tags).toEqual(['db', 'x']);
+  });
+});
