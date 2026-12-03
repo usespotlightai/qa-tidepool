@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { ActionItem, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
+import type { ActionItem, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, Severity, TeamNextOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -82,6 +82,7 @@ export interface Client {
   archiveService(id: number): Promise<Service>;
   unarchiveService(id: number): Promise<Service>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
+  getTeamNextOnCall(team: string): Promise<TeamNextOnCall>;
   getSlo(): Promise<SloReport[]>;
   getServiceSlo(id: number): Promise<SloReport>;
   getPublicStatus(): Promise<PublicStatus>;
@@ -210,6 +211,7 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     archiveService: (id) => request<Service>(`/services/${id}/archive`, { method: 'POST' }),
     unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
+    getTeamNextOnCall: (team) => request<TeamNextOnCall>(`/oncall/${encodeURIComponent(team)}/next`),
     getSlo: () => request<SloReport[]>('/slo'),
     getServiceSlo: (id) => request<SloReport>(`/services/${id}/slo`),
     getPublicStatus: () => request<PublicStatus>('/public/status'),
