@@ -28,7 +28,14 @@ export function parseRange(
   return { fromMs, toMs, from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() };
 }
 
-export type ReportScope = { team?: string | undefined; serviceId?: number | undefined };
+export type ReportScope = {
+  team?: string | undefined;
+  serviceId?: number | undefined;
+  includeLoadtest?: boolean | undefined;
+};
+
+// Case-sensitive prefix match (SQLite LIKE ignores ASCII case, so use substr).
+const NOT_LOADTEST = (col: string): string => `substr(${col}, 1, 9) <> 'loadtest-'`;
 
 export function loadResponseTimes(
   db: Db,
@@ -46,6 +53,7 @@ export function loadResponseTimes(
     where.push('id = ?');
     sParams.push(scope.serviceId);
   }
+  if (scope.includeLoadtest !== true) where.push(NOT_LOADTEST('name'));
   const services = db
     .prepare(
       `SELECT id, name, owner_team FROM services${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id`,
@@ -83,6 +91,7 @@ export function loadVolume(
     filters += ' AND i.service_id = ?';
     params.push(scope.serviceId);
   }
+  if (scope.includeLoadtest !== true) filters += ` AND ${NOT_LOADTEST('s.name')}`;
   const incidents = db
     .prepare(
       `SELECT i.created_at, i.severity FROM incidents i
@@ -103,14 +112,19 @@ export type SloRow = {
 };
 
 // Current 30-day SLO window as of `at`, same numbers as GET /slo. Read-only: no alert evaluation.
-export function loadSloRows(db: Db, at: Date, team?: string): SloRow[] {
-  const services = (
-    team === undefined
-      ? db.prepare('SELECT id, name, owner_team, slo_target FROM services ORDER BY id').all()
-      : db
-          .prepare('SELECT id, name, owner_team, slo_target FROM services WHERE owner_team = ? ORDER BY id')
-          .all(team)
-  ) as { id: number; name: string; owner_team: string; slo_target: number }[];
+export function loadSloRows(db: Db, at: Date, team?: string, includeLoadtest = false): SloRow[] {
+  const where: string[] = [];
+  const params: string[] = [];
+  if (team !== undefined) {
+    where.push('owner_team = ?');
+    params.push(team);
+  }
+  if (!includeLoadtest) where.push(NOT_LOADTEST('name'));
+  const services = db
+    .prepare(
+      `SELECT id, name, owner_team, slo_target FROM services${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id`,
+    )
+    .all(...params) as { id: number; name: string; owner_team: string; slo_target: number }[];
   const byService = new Map<number, IncidentRow[]>();
   for (const i of loadSloIncidents(db, at)) {
     const list = byService.get(i.service_id);
@@ -142,6 +156,7 @@ export type ActionItemFilter = {
   owner?: string | undefined;
   serviceId?: number | undefined;
   team?: string | undefined;
+  includeLoadtest?: boolean | undefined;
 };
 
 export function queryActionItems(db: Db, today: string, f: ActionItemFilter): ActionItemListRow[] {
@@ -167,6 +182,7 @@ export function queryActionItems(db: Db, today: string, f: ActionItemFilter): Ac
     where.push('s.owner_team = ?');
     params.push(f.team);
   }
+  if (f.includeLoadtest !== true) where.push(NOT_LOADTEST('s.name'));
   const rows = db
     .prepare(
       `SELECT ai.*, pm.incident_id AS incident_id, i.service_id AS service_id, s.name AS service_name
