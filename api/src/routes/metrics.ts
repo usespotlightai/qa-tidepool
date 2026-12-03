@@ -48,7 +48,10 @@ export function metricsRoutes(db: Db): Hono {
       )
       .all(...params) as MetricsIncident[];
 
-    return c.json(computeServiceMetrics(services, incidents));
+    return c.json({
+      uptime_seconds: Math.floor(process.uptime()),
+      services: computeServiceMetrics(services, incidents),
+    });
   });
 
   return app;

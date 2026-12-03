@@ -131,11 +131,11 @@ describe('GET /reports/response-times', () => {
     expect((await get(q)).status).toBe(400);
   });
 
-  it('leaves GET /metrics unchanged', async () => {
+  it('leaves per-service GET /metrics metrics unchanged', async () => {
     addIncident(a, '2026-03-02T00:00:00.000Z', '2026-03-02T00:01:00.000Z', '2026-03-02T01:00:00.000Z');
     const res = await app.request('/metrics?from=2026-03-01T00:00:00Z&to=2026-03-10T00:00:00Z');
-    const body = (await res.json()) as Array<Record<string, unknown>>;
-    expect(body[0]).toEqual({
+    const body = (await res.json()) as { services: Array<Record<string, unknown>> };
+    expect(body.services[0]).toEqual({
       service_id: a,
       service_name: 'alpha',
       incident_count: 1,
