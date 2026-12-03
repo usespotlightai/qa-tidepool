@@ -167,7 +167,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `POST /postmortems/:id/action-items`: add an action item (title, owner_email, due_date); allowed in any postmortem state
 - `GET /postmortems/:id/action-items`: list action items ordered by due date, then id
 - `GET /action-items`: list action items across all postmortems and services, ordered by due date, then id. Filters: `overdue=true|false` (open and due before today in UTC), `status=open|done`, `owner` (case-insensitive email), `service_id`; 400 on invalid values. Each item adds `incident_id`, `service_id`, `service_name` and `overdue`
-- `GET /action-items/summary`: counts per owner as `[{owner_email, open, overdue, done}]`, ordered by overdue desc, then owner_email asc. Emails are trimmed and lowercased; `open` is every not-done item, so `overdue` is a subset of it
+- `GET /action-items/summary`: counts per owner as `[{owner_email, open, overdue, done}]`, ordered by overdue desc, then owner_email asc. Emails are trimmed and lowercased; `open` is every not-done item, so `overdue` is a subset of it. With `?by=owner` the response is instead `{summary: [...the array above], byOwner: [{owner, open, done}]}`, ordered by open desc, then owner asc; any other `by` value is a 400
 - `PATCH /action-items/:id`: edit title, owner_email, due_date or status (open or done)
 - `DELETE /action-items/:id`: delete an action item
 - `GET /oncall`: list on-call rotations
