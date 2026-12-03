@@ -28,6 +28,7 @@ const patchSchema = z
 const listQuerySchema = z.object({
   state: z.enum(['draft', 'in_review', 'published']).optional(),
   service_id: z.coerce.number().int().positive().optional(),
+  incident_id: z.coerce.number().int().positive().optional(),
 });
 
 export const serializePostmortem = (row: PostmortemRow) => ({ ...row, timeline: JSON.parse(row.timeline) as unknown });
@@ -111,6 +112,10 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       where.push('i.service_id = ?');
       params.push(q.service_id);
     }
+    if (q.incident_id !== undefined) {
+      where.push('pm.incident_id = ?');
+      params.push(q.incident_id);
+    }
     const rows = db
       .prepare(
         `SELECT pm.* FROM postmortems pm JOIN incidents i ON i.id = pm.incident_id${
@@ -118,7 +123,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
         } ORDER BY pm.created_at DESC, pm.id DESC`,
       )
       .all(...params) as PostmortemRow[];
-    console.log(`postmortems.listed count=${rows.length} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'}`);
+    console.log(`postmortems.listed count=${rows.length} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'}`);
     return c.json(rows.map(serializePostmortem));
   });
 
