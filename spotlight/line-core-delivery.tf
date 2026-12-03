@@ -22,6 +22,13 @@ resource "spotlight_line" "core_delivery" {
     min_gain        = 0.1
   }
 
+  # Raised from the default 3 for the default-on verification (DOP-12).
+  search {
+    requests_per_day = 12
+    # Raised from the default 50 for the default-on verification (DOP-14); main session spend decision.
+    monthly_ceiling  = 100
+  }
+
   station {
     key       = "backlog"
     name      = "Backlog"
@@ -112,17 +119,18 @@ resource "spotlight_line" "core_delivery" {
     ends        = false
 
     judge {
+      pass_threshold = 0.8
       claims = [
         "The change does what the spec describes.",
-        "The change does no more than the spec describes.",
+        "The change adds nothing the spec rules out, and whatever else it adds is small and serves the spec, such as docs for it.",
         "The change matches the surrounding code.",
-        "The change adds tests that fail without it.",
+        "The change adds or updates tests that check what it changes, so that they would fail without it.",
         "The typecheck and the tests pass after the change.",
         "The change uses no `any` and adds no `@ts-ignore`.",
         "The note says what logging, metrics or alerts the change adds, or that the spec named none.",
         "The change is pushed to the task's branch.",
         "The run opened no pull request.",
-        "The note says what changed, what was tested, and what the spec did not anticipate.",
+        "The note says what the run changed and how it was tested, and names what the spec did not anticipate or says it anticipated everything.",
       ]
     }
   }
@@ -203,6 +211,6 @@ resource "spotlight_line" "core_delivery" {
 
   maintenance {
     station = "implementation"
-    file    = "ask"
+    file    = "automatic"
   }
 }

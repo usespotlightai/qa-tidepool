@@ -34,6 +34,10 @@ If the request is ambiguous, contradictory, already done, or a duplicate, that
 is a question for a person, not a guess for you to make. For a duplicate, name
 the task that already covers it.
 
+When a request depends on an outside vendor, a cost, or data the team may not have (for example phone numbers), name each decision a person must make, offer two or three concrete options with their trade-offs, and say which you would pick by default.
+
+When a request deletes, expires or archives data, name what cannot be recovered afterwards and who must agree to it (for example customers bound by a contract), and treat the retention period as a decision for a person.
+
 End every note with these two lines:
 
     Clear to plan: yes or no, and why.
