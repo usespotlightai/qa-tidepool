@@ -47,7 +47,7 @@ describe('GET /incidents/:id/export json', () => {
     expect(body.postmortem).toBeNull();
     expect(body.action_items).toEqual([]);
     // Export does not carry tags (SPEC.md); everything else matches GET.
-    const { tags: _tags, ...got } = await json<Record<string, unknown>>(await send('GET', `/incidents/${id}`));
+    const { tags: _tags, watchers: _watchers, ...got } = await json<Record<string, unknown>>(await send('GET', `/incidents/${id}`));
     expect(body.incident).toEqual(got);
     expect(body.timeline).toEqual(await json(await send('GET', `/incidents/${id}/timeline`)));
   });

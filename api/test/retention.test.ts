@@ -106,3 +106,12 @@ describe('pruneResolvedIncidents', () => {
     expect(db.prepare('SELECT id FROM incidents').all()).toEqual([{ id: keep }]);
   });
 });
+
+describe('incident watchers', () => {
+  it('prunes an incident that has watchers', () => {
+    const id = mk(daysAgo(100));
+    db.prepare("INSERT INTO incident_watchers (incident_id, email) VALUES (?, 'w@x.io')").run(id);
+    expect(pruneResolvedIncidents(db, NOW, 30)).toEqual({ pruned: 1 });
+    expect(count('incident_watchers')).toBe(0);
+  });
+});

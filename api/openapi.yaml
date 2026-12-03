@@ -615,6 +615,43 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+  /incidents/{id}/watchers:
+    put:
+      tags:
+        - Incidents
+      summary: Replace the watchers
+      description: "Body is `{watchers: string[]}`. Each entry is a trimmed valid email (max 254 chars). Duplicates collapse case-insensitively (first spelling wins); at most 20 remain. An empty list clears the watchers. Watchers are stored only, never notified."
+      operationId: setIncidentWatchers
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                watchers:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - watchers
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "400": *a4
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
   /incidents/{id}/acknowledge:
     post:
       tags:
@@ -2622,6 +2659,10 @@ components:
         owner_name: *a19
         owner_email: *a19
         tags:
+          type: array
+          items:
+            type: string
+        watchers:
           type: array
           items:
             type: string
