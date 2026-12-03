@@ -215,6 +215,27 @@ the header rather than pass it through (`$proxy_add_x_forwarded_for`, as in
 `web/nginx.conf.template`). The `rate_limited` log's `ip` field shows the key in use; if
 it is always the proxy's address, `TRUSTED_PROXIES` is wrong.
 
+## Incident retention
+
+The API archives and then deletes resolved incidents once they are older than
+`TIDEPOOL_RETENTION_DAYS` (default 365). The value must be a positive integer; 0, a
+negative number, a non-integer or a blank value falls back to 365 and logs
+`retention_days_invalid`. No value of this variable turns retention off: set
+`RETENTION_TICK_MS=0` to disable the worker (default tick 3600000 ms, one hour). Both
+are read at api startup, and the first tick runs immediately.
+
+- **Pruned:** incidents with status `resolved` whose `resolved_at` is older than the
+  cutoff, oldest first, at most 100 per tick. Unresolved incidents are never pruned. A
+  resolved incident whose postmortem has an open action item is kept until the item is closed.
+- **Deleted for good:** the incident, its timeline, escalations, updates, tags, postmortem
+  and action items.
+- **Kept:** one row per pruned incident in the `incident_archive` table: `id`,
+  `service_id`, `title`, `severity`, `created_at`, `resolved_at` and `deleted_at`. Archive
+  rows are never pruned.
+
+Deletes cannot be undone from within Tidepool. See the "Incident retention" entry in
+`RUNBOOK.md` before upgrading.
+
 ## Escalation
 
 An incident that is still `triggered` after its service's `escalation_timeout_minutes`
