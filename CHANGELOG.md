@@ -2,6 +2,10 @@
 
 Shipped milestones, newest first. Links are the main PRs.
 
+## Probe retries
+
+The probe retries a failed check (`-retries`, default 2; `-retry-base`, default 200ms) with exponential backoff and full jitter, capped at 10s, before reporting it down. A final failure's `error` ends `(after N attempts)`. The `probe cycle` log line gains `recovered=N`.
+
 ## Unique service names
 
 Service names are unique ignoring case and surrounding spaces, enforced by a SQLite unique index. `POST /services` and `PATCH /services/:id` answer 409 `service name already in use` on a clash. On startup, existing duplicates are renamed `<name> (<n>)` (lowest id keeps its name; nothing is deleted) and recorded in `service_name_migrations`. See RUNBOOK.md for rollback.

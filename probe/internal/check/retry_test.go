@@ -1,0 +1,132 @@
+package check
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+// seqDoer answers each call from a script: a status code, or an error if code is 0.
+type seqDoer struct {
+	codes []int
+	err   error
+	calls int
+}
+
+func (d *seqDoer) Do(*http.Request) (*http.Response, error) {
+	i := d.calls
+	d.calls++
+	if i >= len(d.codes) {
+		i = len(d.codes) - 1
+	}
+	if d.codes[i] == 0 {
+		return nil, d.err
+	}
+	return &http.Response{StatusCode: d.codes[i], Body: http.NoBody}, nil
+}
+
+type sleeps struct {
+	ds     []time.Duration
+	cancel func() // called on first sleep if set
+}
+
+func (s *sleeps) sleep(ctx context.Context, d time.Duration) error {
+	s.ds = append(s.ds, d)
+	if s.cancel != nil {
+		s.cancel()
+		return ctx.Err()
+	}
+	return nil
+}
+
+func retrying(d *seqDoer, retries int, s *sleeps, rnd func(int64) int64) *Checker {
+	return &Checker{Client: d, Now: fakeClock(), Retries: retries, RetryBase: 200 * time.Millisecond, Sleep: s.sleep, Rand: rnd}
+}
+
+func maxRand(n int64) int64 { return n - 1 }
+
+func TestRetryPassFirstTry(t *testing.T) {
+	d, s := &seqDoer{codes: []int{200}}, &sleeps{}
+	r := retrying(d, 2, s, maxRand).CheckWithRetry(context.Background(), probe("http://x"))
+	if !r.OK || d.calls != 1 || len(s.ds) != 0 || r.Attempts != 1 || r.Error != nil {
+		t.Fatalf("%+v calls=%d sleeps=%v", r, d.calls, s.ds)
+	}
+}
+
+func TestRetryRecovers(t *testing.T) {
+	d, s := &seqDoer{codes: []int{500, 503, 200}}, &sleeps{}
+	r := retrying(d, 2, s, maxRand).CheckWithRetry(context.Background(), probe("http://x"))
+	if !r.OK || r.Error != nil || d.calls != 3 || len(s.ds) != 2 || r.Attempts != 3 {
+		t.Fatalf("%+v calls=%d sleeps=%v", r, d.calls, s.ds)
+	}
+}
+
+func TestRetryExhausted(t *testing.T) {
+	d, s := &seqDoer{codes: []int{500}}, &sleeps{}
+	r := retrying(d, 2, s, maxRand).CheckWithRetry(context.Background(), probe("http://x"))
+	if r.OK || d.calls != 3 || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error (after 3 attempts)" {
+		t.Fatalf("%+v calls=%d", r, d.calls)
+	}
+}
+
+func TestRetryTimeoutIsRetried(t *testing.T) {
+	d, s := &seqDoer{codes: []int{0, 200}, err: context.DeadlineExceeded}, &sleeps{}
+	r := retrying(d, 2, s, maxRand).CheckWithRetry(context.Background(), probe("http://x"))
+	if !r.OK || d.calls != 2 {
+		t.Fatalf("%+v calls=%d", r, d.calls)
+	}
+}
+
+func TestRetriesZero(t *testing.T) {
+	d, s := &seqDoer{codes: []int{500}}, &sleeps{}
+	r := retrying(d, 0, s, maxRand).CheckWithRetry(context.Background(), probe("http://x"))
+	if d.calls != 1 || len(s.ds) != 0 || strings.Contains(*r.Error, "attempts") {
+		t.Fatalf("%+v calls=%d", r, d.calls)
+	}
+}
+
+func TestBackoffBounds(t *testing.T) {
+	d, s := &seqDoer{codes: []int{500}}, &sleeps{}
+	var args []int64
+	c := retrying(d, 8, s, func(n int64) int64 { args = append(args, n); return n - 1 })
+	c.RetryBase = time.Second
+	c.CheckWithRetry(context.Background(), probe("http://x"))
+	want := []time.Duration{1, 2, 4, 8, 10, 10, 10, 10}
+	for i, w := range want {
+		if time.Duration(args[i]) != w*time.Second || s.ds[i] != w*time.Second-1 {
+			t.Fatalf("retry %d: ceiling %v sleep %v, want %v", i+1, time.Duration(args[i]), s.ds[i], w*time.Second)
+		}
+	}
+	// huge retry counts must not overflow
+	if got := (&Checker{RetryBase: time.Second}).backoffCeiling(200); got != maxBackoff {
+		t.Fatalf("ceiling %v", got)
+	}
+}
+
+func TestBackoffZeroJitter(t *testing.T) {
+	d, s := &seqDoer{codes: []int{500}}, &sleeps{}
+	retrying(d, 2, s, func(int64) int64 { return 0 }).CheckWithRetry(context.Background(), probe("http://x"))
+	if len(s.ds) != 2 || s.ds[0] != 0 || s.ds[1] != 0 {
+		t.Fatalf("%v", s.ds)
+	}
+}
+
+func TestLongErrorKeepsSuffix(t *testing.T) {
+	d, s := &seqDoer{codes: []int{0}, err: errors.New(strings.Repeat("é", 600))}, &sleeps{}
+	r := retrying(d, 1, s, maxRand).CheckWithRetry(context.Background(), probe("http://x"))
+	if n := len([]rune(*r.Error)); n != maxErrorLen || !strings.HasSuffix(*r.Error, " (after 2 attempts)") {
+		t.Fatalf("len %d: %q", n, *r.Error)
+	}
+}
+
+func TestCancelDuringSleep(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	d, s := &seqDoer{codes: []int{500}}, &sleeps{cancel: cancel}
+	r := retrying(d, 2, s, maxRand).CheckWithRetry(ctx, probe("http://x"))
+	if r.Error == nil || *r.Error != "canceled" || d.calls != 1 {
+		t.Fatalf("%+v calls=%d", r, d.calls)
+	}
+}
