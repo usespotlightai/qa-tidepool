@@ -1,5 +1,5 @@
 import type { PublicServiceUptime, PublicUptime } from '../../api/types';
-import type { AsyncState } from '../../useAsync';
+import type { AsyncState } from '../AsyncView';
 import { averageUptime, formatPercent, uptimeLevel } from './uptime';
 
 /** Loading / error message for the uptime fetch; renders nothing once it succeeded. */

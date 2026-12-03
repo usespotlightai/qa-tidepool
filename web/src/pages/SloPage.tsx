@@ -1,15 +1,16 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
-import { AsyncView } from '../components/AsyncView';
+import { queryKeys } from '../api/queryKeys';
+import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { BudgetBar } from '../components/BudgetBar';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
-import { useAsync } from '../useAsync';
 
 export function SloPage() {
   const { tz } = useTimeZone();
   const api = useApi();
-  const state = useAsync(() => api.getSlo(), [api]);
+  const state = toAsyncState(useQuery({ queryKey: queryKeys.slo.all, queryFn: () => api.getSlo() }));
 
   return (
     <section>

@@ -1,5 +1,20 @@
+import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { AsyncState } from '../useAsync';
+
+export type AsyncState<T> =
+  | { status: 'loading' }
+  | { status: 'success'; data: T }
+  | { status: 'error'; error: string };
+
+/** Maps a query result onto the three states the UI renders. */
+export function toAsyncState<T>(query: UseQueryResult<T>): AsyncState<T> {
+  if (query.status === 'pending') return { status: 'loading' };
+  if (query.status === 'error') {
+    const err: unknown = query.error;
+    return { status: 'error', error: err instanceof Error ? err.message : String(err) };
+  }
+  return { status: 'success', data: query.data };
+}
 
 interface Props<T> {
   state: AsyncState<T>;
