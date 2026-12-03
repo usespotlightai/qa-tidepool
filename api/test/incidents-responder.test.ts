@@ -73,4 +73,17 @@ describe('responder / deprecated assignee alias', () => {
     expect(text).not.toContain('responder');
     expect(text).not.toContain('assignee');
   });
+
+  it('GET ?assignee= filters like ?responder= and warns; a mismatch is 400', async () => {
+    const a = await created({ responder: 'sam' });
+    await created({ responder: 'ann' });
+    const ids = async (q: string) =>
+      ((await (await send('GET', `/incidents${q}`)).json()) as Array<{ id: number }>).map((i) => i.id);
+    expect(await ids('?assignee=SAM')).toEqual([a.id]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('deprecated field assignee used'));
+    expect(await ids('?responder=sam&assignee=sam')).toEqual([a.id]);
+    const res = await send('GET', '/incidents?responder=sam&assignee=ann');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'responder and assignee must match' });
+  });
 });

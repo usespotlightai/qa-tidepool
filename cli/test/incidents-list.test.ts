@@ -212,4 +212,14 @@ describe('incidents dispatcher', () => {
     expect(await t.run(['list', '--responder', ' '])).not.toBe(0);
     expect(t.urls).toEqual([]);
   });
+
+  it('treats --assignee as a deprecated alias of --responder', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--assignee', 'ann'])).toBe(0);
+    expect(t.incidentCalls().map((u) => u.searchParams.get('responder'))).toEqual(['ann', 'ann']);
+    expect(t.err()).toContain('--assignee is deprecated');
+    const u = setup(data);
+    expect(await u.run(['list', '--responder', 'ann', '--assignee', 'bob'])).not.toBe(0);
+    expect(u.urls).toEqual([]);
+  });
 });
