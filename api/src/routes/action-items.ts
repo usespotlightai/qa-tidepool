@@ -5,6 +5,7 @@ import { isValidIsoDate } from '../domain/oncall.js';
 import { queryActionItems } from '../reports.js';
 import { TITLE_LIMIT } from './incidents.js';
 import { parseId, parseJson, validateQuery } from '../validation.js';
+import type { RegisterFn } from './deps.js';
 
 const fields = {
   title: z.string().trim().min(1).max(TITLE_LIMIT),
@@ -121,3 +122,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/', actionItemsRoutes(d.db, d.now));
+};

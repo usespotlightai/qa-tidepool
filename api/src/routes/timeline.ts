@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Db } from '../db.js';
 import { addTimelineEntry, listTimeline } from '../timeline.js';
 import { parseId, parseJson } from '../validation.js';
+import type { RegisterFn } from './deps.js';
 
 const noteSchema = z.strictObject({
   body: z.string().trim().min(1),
@@ -36,3 +37,7 @@ export function timelineRoutes(db: Db): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/incidents', timelineRoutes(d.db));
+};

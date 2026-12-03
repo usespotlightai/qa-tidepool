@@ -13,6 +13,7 @@ import {
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
 import { parseId, parseJson } from '../validation.js';
+import type { RegisterFn } from './deps.js';
 
 const patchSchema = z
   .strictObject({
@@ -164,3 +165,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/', postmortemsRoutes(d.db, d.now));
+};

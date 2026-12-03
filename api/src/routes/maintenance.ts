@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 import type { Db, MaintenanceRow } from '../db.js';
 import { maintenanceState, windowsOverlap, type MaintenanceState } from '../domain/maintenance.js';
+import type { RegisterFn } from './deps.js';
 
 const COLUMNS =
   'id, service_id, title, description, starts_at, ends_at, canceled_at, created_at, updated_at';
@@ -202,3 +203,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/', maintenanceRoutes(d.db, d.now));
+};

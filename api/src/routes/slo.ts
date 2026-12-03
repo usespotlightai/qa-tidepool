@@ -12,6 +12,7 @@ import {
   type IncidentRow,
   type SloService,
 } from '../budget-alerts.js';
+import type { RegisterFn } from './deps.js';
 
 export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   const app = new Hono();
@@ -79,3 +80,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/', sloRoutes(d.db, d.now, d.sloBurnThreshold));
+};
