@@ -258,5 +258,9 @@ describe('GET /services?team=', () => {
     const res = await app.request('/services?team=payments');
     const rows = (await res.json()) as { name: string }[];
     expect(rows.map((r) => r.name)).toEqual(['a']);
+    const hostile = await app.request(`/services?team=${encodeURIComponent("x' OR '1'='1")}`);
+    expect(await hostile.json()).toEqual([]);
+    expect(((await (await app.request('/services?team=nobody')).json()) as unknown[]).length).toBe(0);
+    expect(((await (await app.request('/services?team=')).json()) as unknown[]).length).toBe(2);
   });
 });
