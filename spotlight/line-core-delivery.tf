@@ -112,6 +112,7 @@ resource "spotlight_line" "core_delivery" {
     ends        = false
 
     judge {
+      pass_threshold = 0.8
       claims = [
         "The change does what the spec describes.",
         "The change does no more than the spec describes.",
