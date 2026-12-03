@@ -1783,7 +1783,21 @@ paths:
           description: Metrics
           content:
             application/json:
-              schema: *a6
+              schema:
+                type: object
+                required:
+                  - uptime_seconds
+                  - services
+                properties:
+                  uptime_seconds:
+                    type: integer
+                    minimum: 0
+                    description: Whole seconds since the api process started
+                  services:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
         "400": *a4
         "429": *a2
   /reports/response-times:

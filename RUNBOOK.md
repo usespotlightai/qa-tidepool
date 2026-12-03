@@ -175,6 +175,6 @@ Deletes are not reversible. Only the `incident_archive` row (id, service, title,
 - No API authentication; the web proxy exposes `/api/*` through the ALB. Keep it on a private network.
 - Ingest and the api workers (webhooks, escalation, budget, maintenance) are single-instance. The api rate limit counters are in memory.
 - If ingest crashes after the api created an incident but before its local row is written, the redelivery opens a duplicate incident.
-- No operational metrics or alerts: the api `/metrics` route is incident statistics, not process metrics. Nothing alerts on `api.error`, `buffer overflow` or a silent probe. Terraform adds no alarms (suggested: ALB `UnHealthyHostCount`, ECS `RunningTaskCount`).
+- No operational metrics or alerts: the api `/metrics` route is incident statistics plus `uptime_seconds` (a low value after a deploy confirms the restart); it has no other process metrics and nothing scrapes it. Nothing alerts on `api.error`, `buffer overflow` or a silent probe. Terraform adds no alarms (suggested: ALB `UnHealthyHostCount`, ECS `RunningTaskCount`).
 - Probe buffer is lost on restart. Alertmanager and Grafana fingerprints share one table.
 - Nothing alerts on retention: no alarm on `retention_pruned` or `retention_worker_error`, and no metric. The archive is never pruned.
