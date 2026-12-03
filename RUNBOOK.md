@@ -13,7 +13,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 | api | `curl -s localhost:3000/health` | `{"ok":true,"status":"ok","version":"..."}` (the only place the version appears; there is no `/version`) |
 | web | `curl -s localhost:8081/healthz` | `ok` |
 | ingest | `curl -s localhost:8080/healthz` | `{"status":"ok"}`; 503 if its SQLite file (`INGEST_DB_PATH`, `/data/ingest.sqlite` in the image) is unusable |
-| probe | `docker compose logs --tail=20 probe` | a `probe cycle probes=N up=N down=N buffered=0` line about every `interval_seconds` (default 30), and `report ok accepted=N` |
+| probe | `docker compose logs --tail=20 probe` | a `probe cycle probes=N up=N down=N recovered=N buffered=0` line about every `interval_seconds` (default 30), and `report ok accepted=N` |
 
 - `/health` and `/healthz` on the api are exempt from the rate limit. api, web and ingest have a Docker `HEALTHCHECK`; `docker compose ps` shows `healthy`.
 - **probe** has no listener, no healthcheck and no shell (distroless). Dead probe = no new `probe cycle` lines, or no fresh results on the api: `curl -s localhost:3000/probes` returns the latest result per (probe, service_id) with `checked_at` and `received_at`. Treat no results for more than 3 intervals as dead. There is no `GET /probes/results` (only `POST`).
@@ -40,7 +40,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 - **Escalate:** api owner if the api is down.
 
 ### 4. A probed endpoint is down or timing out, or the probe won't start
-- **Symptom:** `probe cycle ... down=N`; `GET /probes` shows `ok:false` with an `error`. Or the probe container restarts.
+- **Symptom:** `probe cycle ... down=N`; `GET /probes` shows `ok:false` with an `error`, ending `(after 3 attempts)` once retries are used up (`-retries`, default 2). `recovered=N` counts probes that passed on a retry. Or the probe container restarts.
 - **Confirm:** `curl -s localhost:3000/probes`; `docker compose logs probe`. A config error prints `probe: invalid config:` plus one `- ...` line per problem, and exits 2. Since #142 `timeout_seconds` must be <= `interval_seconds`, e.g. `timeout_seconds (60) must be <= interval_seconds (30)`.
 - **Do:** fix `deploy/compose/probe.json` (compose) or the config mounted at `/etc/probe/config.json`, then `docker compose up -d probe`. If the target really is down, escalate to its owner.
 

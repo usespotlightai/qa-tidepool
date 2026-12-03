@@ -116,3 +116,20 @@ func TestEnvJSONConfig(t *testing.T) {
 		t.Fatalf("blank env json: %d", c)
 	}
 }
+
+func TestRetryFlags(t *testing.T) {
+	cfg := writeCfg(t, `{"api_url":"http://unused","probes":[{"name":"a","service_id":1,"url":"http://127.0.0.1:1"}]}`)
+	for _, a := range [][]string{{"-retries", "-1"}, {"-retry-base", "0"}, {"-retry-base", "-1s"}} {
+		args := append([]string{"-once", "-config", cfg}, a...)
+		if c := run(args, func(string) string { return "" }, io.Discard); c != 2 {
+			t.Fatalf("%v: exit %d", a, c)
+		}
+	}
+	// defaults are accepted
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	ok := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+api.URL+`"}]}`)
+	if c := run([]string{"-once", "-config", ok}, func(string) string { return "" }, io.Discard); c != 0 {
+		t.Fatalf("defaults: exit %d", c)
+	}
+}

@@ -20,7 +20,15 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config`, `-once`, `-json`.
+Flags: `-config`, `-once`, `-json`, `-retries`, `-retry-base`.
+
+`-retries N` (default 2) retries a failed check N times after the first try, so up to N+1
+attempts; `0` disables retrying. Before retry n the probe sleeps a random time in
+`[0, min(10s, retry-base * 2^(n-1)))` (exponential backoff, full jitter). `-retry-base`
+(default 200ms) must be > 0. A check that still fails reports `error` as
+`<reason> (after N attempts)` (no suffix when only one attempt was made). A cycle can now take
+up to `(retries+1) * timeout` plus backoff; a startup warning is logged if that exceeds
+`interval_seconds`.
 Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`).
 
 Config source, first match wins:
