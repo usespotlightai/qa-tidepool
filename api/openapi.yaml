@@ -53,6 +53,21 @@ paths:
                 properties:
                   status: *a1
                   db: *a1
+  /healthz/ping:
+    get:
+      tags:
+        - Health
+      summary: Liveness ping
+      description: Plain-text `pong`; does not touch the database.
+      operationId: getHealthzPing
+      responses:
+        "200":
+          description: pong
+          content:
+            text/plain:
+              schema:
+                type: string
+        "429": *a2
   /services:
     post:
       tags:
