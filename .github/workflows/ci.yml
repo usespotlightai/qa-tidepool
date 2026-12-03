@@ -163,8 +163,37 @@ jobs:
       - run: terraform validate
         working-directory: deploy/terraform/examples/basic
 
+  smoke:
+    # No `needs: changes` / `if:`: ci-ok treats skipped as passing, and the path
+    # filters don't cover docker-compose.yml, deploy/ or scripts/.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images and start the stack
+        run: docker compose up -d --build --wait
+      # SMOKE_NO_UP=1 keeps smoke.sh from tearing the stack down, so logs survive a failure.
+      - name: Smoke test
+        run: SMOKE_NO_UP=1 SMOKE_TIMEOUT=120 scripts/smoke.sh
+      - name: Collect compose logs
+        if: failure()
+        run: |
+          mkdir -p compose-logs
+          docker compose ps -a > compose-logs/ps.txt || true
+          docker compose logs --no-color --timestamps > compose-logs/compose.log || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: compose-logs
+          path: compose-logs/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
+
   ci-ok:
-    needs: [changes, check, api-test, python, go, terraform]
+    needs: [changes, check, api-test, python, go, terraform, smoke]
     if: always()
     runs-on: ubuntu-latest
     steps:
