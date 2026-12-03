@@ -32,7 +32,7 @@ function compare(a: Incident, b: Incident): number {
   return severityRank(a.severity) - severityRank(b.severity) || time(b.created_at) - time(a.created_at) || b.id - a.id;
 }
 
-const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--json]';
+const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--assignee <name> | --unassigned] [--json]';
 
 export const incidentsList: Subcommand = {
   name: 'list',
@@ -48,6 +48,8 @@ export const incidentsList: Subcommand = {
           service: { type: 'string' },
           status: { type: 'string' },
           severity: { type: 'string' },
+          assignee: { type: 'string' },
+          unassigned: { type: 'boolean' },
           json: { type: 'boolean' },
         },
         allowPositionals: false,
@@ -65,9 +67,15 @@ export const incidentsList: Subcommand = {
       throw new UsageError(`invalid --severity "${severity}"; allowed: ${SEVERITIES.join(', ')}`);
     }
 
+    const assignee = values.assignee?.trim();
+    if (assignee === '') throw new UsageError(`--assignee must not be blank\n${usage}`);
+    if (assignee !== undefined && values.unassigned === true) {
+      throw new UsageError(`--assignee and --unassigned cannot be combined\n${usage}`);
+    }
+
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
     const service_id = values.service === undefined ? undefined : (await resolveService(client, values.service)).id;
-    const base = { service_id, severity };
+    const base = { service_id, severity, assignee, unassigned: values.unassigned === true ? true : undefined };
 
     let incidents: Incident[];
     if (status === 'open') {

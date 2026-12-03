@@ -136,6 +136,37 @@ describe('GET /incidents', () => {
     expect(await list('?status=acknowledged')).toEqual([]);
   });
 
+  describe('assignee filters', () => {
+    const ids = async (query: string): Promise<number[]> => (await list(query)).map((i) => i.id);
+
+    it('matches assignee exactly, case-insensitively, trimmed; excludes unassigned', async () => {
+      const a = await create({ title: 'a', assignee: 'sam' });
+      await create({ title: 'b', assignee: 'sam2' });
+      expect(await ids('?assignee=SAM')).toEqual([a.id]);
+      expect(await ids('?assignee=%20sam%20')).toEqual([a.id]);
+      expect(await ids('?assignee=sa')).toEqual([]);
+    });
+
+    it('unassigned=true returns only NULL-assignee rows and ANDs with other filters', async () => {
+      const a = await create({ title: 'a', assignee: 'sam' });
+      const found = (await list('?unassigned=true')).map((i) => i.id);
+      expect(found).not.toContain(a.id);
+      for (const i of await list('?unassigned=true')) expect(i.assignee).toBeNull();
+      expect(await ids('?assignee=sam&status=resolved')).toEqual([]);
+      expect(await ids(`?assignee=sam&service_id=${serviceId}&status=triggered`)).toEqual([a.id]);
+      expect(await ids('?unassigned=true&status=resolved')).toEqual([]);
+    });
+
+    it('returns 400 for both together, unassigned=false, and blank assignee', async () => {
+      const both = await send('GET', '/incidents?assignee=sam&unassigned=true');
+      expect(both.status).toBe(400);
+      expect(JSON.stringify(await both.json())).toMatch(/assignee.*unassigned/);
+      for (const q of ['?unassigned=false', '?assignee=', '?assignee=%20']) {
+        expect((await send('GET', `/incidents${q}`)).status).toBe(400);
+      }
+    });
+  });
+
   describe('owner filter', () => {
     const setOwner = async (id: number, email: string): Promise<void> => {
       const res = await send('PATCH', `/incidents/${id}/owner`, { name: 'Ada', email });

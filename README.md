@@ -138,7 +138,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /slo`: the SLO report of every service, ordered by service id
 - `GET /services/:id/alerts`: the service's budget alerts, newest first, open and resolved (404 if the service is unknown)
 - `POST /incidents`: create an incident; unless an assignee is given, it is assigned to the service's current on-call person (falling back to the team rotation); optional `force_severity` (boolean, default false): while the service is in an active maintenance window, SEV1/SEV2 are stored as SEV3 unless `force_severity` is true, the response carries `severity_capped_from` (the requested severity, else null) and a timeline note is added
-- `GET /incidents`: list incidents (filters include status, severity, owner)
+- `GET /incidents`: list incidents (filters include status, severity, owner, `assignee` (exact, case-insensitive) and `unassigned=true`; the last two cannot be combined, 400)
 - `GET /incidents/:id`: get an incident
 - `PATCH /incidents/:id`: update an incident
 - `PATCH /incidents/:id/owner`: set the incident owner
@@ -420,7 +420,7 @@ ID  SERVICE  TITLE       START                 END                   STATE
 ### tidepool incidents list
 
 ```
-tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--json]
+tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--assignee <name> | --unassigned] [--json]
 ```
 
 - `--service` filters by service name (case-insensitive) or id.
