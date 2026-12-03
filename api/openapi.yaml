@@ -1828,6 +1828,30 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+  /oncall/{team}/next:
+    get:
+      tags:
+        - On-call
+      summary: Next on-call for a team
+      operationId: getTeamNextOnCall
+      parameters:
+        - name: team
+          in: path
+          required: true
+          schema: *a1
+      responses:
+        "200":
+          description: On-call for the next weekly shift
+          content:
+            application/json:
+              schema: *a6
+        "404":
+          description: "`no rotation for team` or `rotation has not started`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
   /teams/{team}/channels:
     post:
       tags:
