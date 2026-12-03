@@ -149,7 +149,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `PUT /incidents/:id/tags`: replace the incident's tags; body `{tags: [...]}`, each tag trimmed, lower-case, 1-40 chars of `[a-z0-9:_-]` (uppercase is rejected), at most 10 after duplicates collapse; returns the incident with sorted `tags`; 400 naming `tags` on a bad body, 404 for an unknown id; a timeline note `tags: a, b` is added only when the set changes. The other incident routes (create, update, owner, acknowledge, resolve) also return `tags`
 - `POST /incidents/:id/acknowledge`: acknowledge an incident
 - `POST /incidents/:id/resolve`: resolve an incident
-- `POST /incidents/:id/reopen`: reopen a resolved incident (back to triggered; clears resolved_at, resolved_by and acknowledged_at; 409 unless resolved). Records `incident.reopened`, which existing subscriptions must opt into via `PATCH /webhooks/:id`
+- `POST /incidents/:id/reopen`: reopen a resolved incident (back to triggered; clears resolved_at, resolved_by, acknowledged_at and acknowledged_by; 409 unless resolved). Records `incident.reopened`, which existing subscriptions must opt into via `PATCH /webhooks/:id`
 - `POST /incidents/:id/timeline`: add a timeline entry
 - `GET /incidents/:id/timeline`: list timeline entries
 - `POST /incidents/:id/public-updates`: post a public update (`status` investigating|identified|monitoring|resolved, `message` 1-280 chars); 201, separate from the internal timeline

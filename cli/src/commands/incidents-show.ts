@@ -74,6 +74,7 @@ export const incidentsShow: Subcommand = {
         `Owner         ${owner}\n` +
         `Created       ${t(incident.created_at)}\n` +
         `Acknowledged  ${t(incident.acknowledged_at)}\n` +
+        `Acknowledged by ${incident.acknowledged_by ?? '-'}\n` +
         `Resolved      ${t(incident.resolved_at)}\n` +
         '\nTimeline\n' +
         section(oldestFirst(timeline).map((e) => `${formatTime(e.created_at, ctx.tz)}  ${e.kind}  ${e.author ?? '-'}  ${e.body}`)) +

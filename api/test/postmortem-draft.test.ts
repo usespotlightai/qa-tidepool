@@ -7,7 +7,7 @@ import type { TimelineKind, TimelineRow } from '../src/timeline.js';
 const incident: IncidentRow = {
   id: 1, service_id: 1, title: 'x', severity: 'SEV1', status: 'resolved',
   created_at: '2026-01-01T00:00:00.000Z', acknowledged_at: null, resolved_at: '2026-01-01T02:00:00.000Z',
-  responder: null, resolved_by: null, owner_name: null, owner_email: null,
+  responder: null, resolved_by: null, acknowledged_by: null, owner_name: null, owner_email: null,
 };
 const tl = (id: number, kind: TimelineKind, body: string, at: string): TimelineRow => ({
   id, incident_id: 1, kind, body, author: null, created_at: at,

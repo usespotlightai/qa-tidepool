@@ -10,6 +10,7 @@ const incident: Incident = {
   status: 'acknowledged',
   created_at: '2026-01-01T00:00:00Z',
   acknowledged_at: '2026-01-01T00:07:00Z',
+  acknowledged_by: 'bob',
   resolved_at: null,
   responder: 'ann',
   owner_name: 'Ada Lovelace',
@@ -80,6 +81,7 @@ Responder      ann
 Owner         Ada Lovelace <ada@example.com>
 Created       2026-01-01 00:00:00Z
 Acknowledged  2026-01-01 00:07:00Z
+Acknowledged by bob
 Resolved      -
 
 Timeline
@@ -96,7 +98,7 @@ Escalations
 
   it('prints - for null fields and falls back to #id for an unknown service', async () => {
     const t = setup({
-      inc: { ...incident, service_id: 9, responder: null, owner_name: null, owner_email: null, acknowledged_at: null },
+      inc: { ...incident, service_id: 9, responder: null, owner_name: null, owner_email: null, acknowledged_at: null, acknowledged_by: null },
     });
     await t.run(['12']);
     const out = t.out();
@@ -104,6 +106,7 @@ Escalations
     expect(out).toContain('Responder      -\n');
     expect(out).toContain('Owner         -\n');
     expect(out).toContain('Acknowledged  -\n');
+    expect(out).toContain('Acknowledged by -\n');
   });
 
   it('prints (none) for empty sections', async () => {

@@ -91,6 +91,15 @@ Rollback:
 - To remove the column (SQLite 3.35 or later; check the version better-sqlite3 bundles): `ALTER TABLE incidents DROP COLUMN resolved_by;`
 - Take the same file-copy backup as for the name migration first (the db plus `-wal` and `-shm`).
 
+## acknowledged_by column
+
+On startup the api adds the nullable `incidents.acknowledged_by` column if missing. There is no backfill: incidents acknowledged before this release keep `acknowledged_by` NULL. The column is set at acknowledge time, from `X-Tidepool-User` (blank counts as absent), else the responder, else NULL, and cleared on reopen. Acknowledging logs `incident.acknowledged incident=<id> by=<actor|none>`.
+
+Rollback:
+- The previous image ignores the column, so rolling back the image breaks nothing.
+- To clear the values: `UPDATE incidents SET acknowledged_by = NULL;`
+- To remove the column (SQLite 3.35 or later): `ALTER TABLE incidents DROP COLUMN acknowledged_by;`
+
 ## Rotating `TIDEPOOL_SECRET_KEY`
 
 The key encrypts webhook secrets and Slack channel URLs. On every start the api re-encrypts any such value that is plaintext or only readable with `TIDEPOOL_SECRET_KEY_PREVIOUS`, and logs `{"event":"secrets.reencrypted","rewritten":N,"failed":M}`.
