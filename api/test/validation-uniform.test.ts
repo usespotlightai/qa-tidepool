@@ -30,6 +30,7 @@ const INVALID: Record<string, Invalid> = {
   'PATCH /action-items/:id': { raw: '{' },
   'POST /services/:id/maintenance': { raw: '{' },
   'GET /maintenance': { query: BAD_QUERY },
+  'GET /maintenance/overlaps': { query: BAD_QUERY },
   'PATCH /maintenance/:id': { raw: '{' },
   'GET /public/incidents': { query: BAD_QUERY },
   'GET /metrics': { query: BAD_QUERY },
