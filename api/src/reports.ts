@@ -182,7 +182,7 @@ export function queryActionItems(db: Db, today: string, f: ActionItemFilter): Ac
     where.push('s.owner_team = ?');
     params.push(f.team);
   }
-  if (f.includeLoadtest !== true) where.push(NOT_LOADTEST('s.name'));
+  if (f.includeLoadtest === false) where.push(NOT_LOADTEST('s.name'));
   const rows = db
     .prepare(
       `SELECT ai.*, pm.incident_id AS incident_id, i.service_id AS service_id, s.name AS service_name
