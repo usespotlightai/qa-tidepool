@@ -9,6 +9,10 @@ const querySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   team: z.string().min(1).optional(),
+  include_loadtest: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   service_id: z.coerce.number().int().positive().optional(),
 });
 
@@ -18,15 +22,17 @@ export function reportsResponseTimesRoutes(db: Db, now: () => Date): Hono {
   app.get('/', validateQuery(querySchema), (c) => {
     const startedAt = performance.now();
     const q = c.req.valid('query');
+    const includeLoadtest = q.include_loadtest === true;
     const range = parseRange(q, now(), 30);
     if ('issues' in range) return invalidRequest(c, range.issues);
     const { from, to } = range;
     const { report, services, incidents } = loadResponseTimes(db, now(), range, {
       team: q.team,
       serviceId: q.service_id,
+      includeLoadtest,
     });
     console.log(
-      `reports.response_times from=${from} to=${to} team=${q.team ?? ''} service_id=${q.service_id ?? ''} services=${services} incidents=${incidents} ms=${Math.round(performance.now() - startedAt)}`,
+      `reports.response_times from=${from} to=${to} team=${q.team ?? ''} service_id=${q.service_id ?? ''} include_loadtest=${includeLoadtest} services=${services} incidents=${incidents} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.json({ from, to, ...report });
   });

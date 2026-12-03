@@ -9,6 +9,10 @@ const querySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   team: z.string().min(1).optional(),
+  include_loadtest: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   service_id: z.coerce.number().int().positive().optional(),
 });
 
@@ -17,12 +21,13 @@ export function reportsVolumeRoutes(db: Db, now: () => Date): Hono {
 
   app.get('/', validateQuery(querySchema), (c) => {
     const q = c.req.valid('query');
+    const includeLoadtest = q.include_loadtest === true;
     const range = parseRange(q, now(), 30);
     if ('issues' in range) return invalidRequest(c, range.issues);
     const { from, to } = range;
-    const { weeks, total } = loadVolume(db, range, { team: q.team, serviceId: q.service_id });
+    const { weeks, total } = loadVolume(db, range, { team: q.team, serviceId: q.service_id, includeLoadtest });
     console.log(
-      `reports/volume from=${from} to=${to} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} weeks=${weeks.length} total=${total}`,
+      `reports/volume from=${from} to=${to} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} include_loadtest=${includeLoadtest} weeks=${weeks.length} total=${total}`,
     );
     return c.json({ from, to, weeks });
   });
