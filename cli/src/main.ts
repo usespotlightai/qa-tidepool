@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { readFile as readFileAsync, writeFile as fsWriteFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { ApiError, UsageError } from './errors.js';
+import { isValidTimeZone } from './format.js';
 import { commands as defaultCommands, type Command, type IO } from './commands.js';
 
 export const EXIT_OK = 0;
@@ -29,6 +30,7 @@ export function helpText(commands: Command[]): string {
     '',
     'Options:',
     '  --url <base>   API base URL (default: $TIDEPOOL_URL)',
+    '  --tz <zone>    Show times in an IANA zone (default: $TIDEPOOL_TZ, else UTC)',
     '  -h, --help     Show help',
     '  --version      Show version',
     '',
@@ -73,6 +75,7 @@ export async function main(
       args: argv,
       options: {
         url: { type: 'string' },
+        tz: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean' },
       },
@@ -101,6 +104,17 @@ export async function main(
     return EXIT_USAGE;
   }
 
+  let tz = 'UTC';
+  const rawTz = typeof values.tz === 'string' ? values.tz : env.TIDEPOOL_TZ?.trim() || undefined;
+  if (rawTz !== undefined) {
+    const zone = rawTz.trim();
+    if (zone === '' || !isValidTimeZone(zone)) {
+      err(`error: invalid time zone "${rawTz}"; use an IANA zone such as Europe/Berlin or UTC\n`);
+      return EXIT_USAGE;
+    }
+    tz = new Intl.DateTimeFormat(undefined, { timeZone: zone }).resolvedOptions().timeZone;
+  }
+
   const rawUrl = typeof values.url === 'string' ? values.url : env.TIDEPOOL_URL;
   const baseUrl = rawUrl?.trim().replace(/\/+$/, '');
   if (!baseUrl) {
@@ -109,7 +123,7 @@ export async function main(
   }
 
   try {
-    return await command.run({ baseUrl, env, args, argv, fetch: doFetch, out, err, now, stdin, writeFile, readFile, sleep });
+    return await command.run({ baseUrl, env, args, argv, tz, fetch: doFetch, out, err, now, stdin, writeFile, readFile, sleep });
   } catch (e) {
     return handleError(e, err);
   }

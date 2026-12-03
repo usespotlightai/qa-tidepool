@@ -45,6 +45,7 @@ export const incidentsList: Subcommand = {
         args: rest,
         options: {
           url: { type: 'string' },
+          tz: { type: 'string' },
           service: { type: 'string' },
           status: { type: 'string' },
           severity: { type: 'string' },

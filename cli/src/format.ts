@@ -17,11 +17,49 @@ export function table<Row extends Record<string, string>>(rows: Row[], columns: 
     .join('');
 }
 
-/** UTC `YYYY-MM-DD HH:MM:SSZ`; an unparseable input is returned unchanged. */
-export function formatTime(iso: string): string {
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** `YYYY-MM-DD HH:MM:SS` plus the zone abbreviation; UTC (the default) prints `Z`. An unparseable input is returned unchanged. */
+export function formatTime(iso: string, tz = 'UTC'): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toISOString().slice(0, 19).replace('T', ' ') + 'Z';
+  if (tz === 'UTC') return d.toISOString().slice(0, 19).replace('T', ' ') + 'Z';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(d);
+  const p = (type: string) => parts.find((x) => x.type === type)?.value ?? '';
+  return `${p('year')}-${p('month')}-${p('day')} ${p('hour')}:${p('minute')}:${p('second')} ${zoneAbbreviation(d, tz)}`;
+}
+
+/**
+ * Short zone name at an instant. en-CA names North American zones (EST) but gives `GMT+1` for
+ * European ones; en-GB names European zones (CET). Take the first that is a real abbreviation,
+ * else fall back to the `GMT+h` form.
+ */
+function zoneAbbreviation(d: Date, tz: string): string {
+  let fallback = '';
+  for (const locale of ['en-CA', 'en-GB']) {
+    const name = new Intl.DateTimeFormat(locale, { timeZone: tz, timeZoneName: 'short' })
+      .formatToParts(d)
+      .find((x) => x.type === 'timeZoneName')?.value ?? '';
+    if (name !== '' && !name.startsWith('GMT')) return name;
+    fallback ||= name;
+  }
+  return fallback;
 }
 
 /** Short relative age such as `42s`, `7m`, `3h`, `2d`; a future time clamps to `0s`, an unparseable input is returned unchanged. */
