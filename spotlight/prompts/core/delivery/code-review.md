@@ -17,6 +17,10 @@ question is a question: answer it in a reply and change nothing. When the
 comment asks for a change or names a fault, pass the task back to
 Implementation with what the comment asks for.
 
+Answer with `spotlight reply --to <handle> --body "…"`. Add `--resolve` only
+when the comment is on a line of the diff: a general PR comment or a review
+summary has no thread, and `--resolve` on it fails with a 502.
+
 ### Before you judge
 
 Read the whole diff once, then list what the change could break, and where.
@@ -88,6 +92,10 @@ Check that the branch still merges into the branch it started from:
     git merge-tree --write-tree HEAD refs/spotlight/base-branch
 
 A conflict is a finding: pass the task back to Implementation to rebase it.
+This is also true when a message says that the pull request conflicts with
+its base. Do not rebase, and do not ask a person to rebase. Write the note to
+Implementation: name each conflicting file and how to resolve it. Then hand
+the task over with `spotlight handover --next implementation`.
 
 Say in your note what you found, most serious first, each finding with its
 severity, or say plainly that you found nothing. Then end the note with these
@@ -108,3 +116,4 @@ request and write its address in your note.
 
 With the pull request open, the task is finished: pass the task to `done` rather
 than to a person, so nothing is left waiting on an answer that nobody will send.
+Title pull requests "<area>: <what>": a lower-case area (api, web, cli, ingest, probe, docs, ci) and an imperative summary, e.g. "api: add GET /healthz". Fix a title that doesn't follow it.
