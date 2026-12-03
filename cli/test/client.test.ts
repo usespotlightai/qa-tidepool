@@ -98,7 +98,7 @@ describe('requests', () => {
 
   it('passes owner through verbatim', async () => {
     const { client, calls } = fake(emptyPage);
-    await client.listIncidents({ status: 'triggered', severity: 'SEV1', owner: 'Foo@X.com ' });
+    await client.listIncidents({ status: 'triggered', severity: ['SEV1'], owner: 'Foo@X.com ' });
     const url = new URL(calls[0]?.url ?? '');
     expect(url.searchParams.get('owner')).toBe('Foo@X.com ');
     expect(url.searchParams.get('status')).toBe('triggered');
