@@ -11,9 +11,11 @@ Before you change code, look at how it fails today: read its error paths and
 logs, and any alert or error report the task names. Add the logging, metrics
 and alerts that the spec names, and no others.
 
-Before you commit a change to any file under `api/`, invoke the
-`api-contract-check` skill with the Skill tool, once, and keep its findings in
-mind.
+Before you commit a change to any file under `api/`, re-read the endpoint's
+request and response shapes against the README's "Pages and endpoints" and the
+existing tests, and make sure the change does not alter them unless the spec
+says so. Do not call the Skill tool for this; no `api-contract-check` skill
+exists in this workspace.
 
 Commit your work and push it. The workspace is already on the branch this
 task belongs to, so push that branch and nothing else:
