@@ -82,3 +82,14 @@ describe('incident tags 404 messages', () => {
     }
   });
 });
+
+describe('service incidents 404 messages', () => {
+  it('names the service', async () => {
+    const app = createApp(openDb(':memory:'));
+    for (const id of ['9999', 'abc']) {
+      const res = await app.request(`/services/${id}/incidents`);
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { error: string }).error).toBe(`service ${id} not found`);
+    }
+  });
+});

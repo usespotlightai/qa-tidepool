@@ -1,9 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { Db, ServiceRow } from '../db.js';
+import type { Db, IncidentRow, ServiceRow } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
 import { currentServiceOnCall, type ServiceRotation } from '../domain/service-oncall.js';
 import { invalidRequest, parseId, validateJson } from '../validation.js';
+import { statusSchema } from '../domain/types.js';
+import { loadTagsFor } from '../incident-tags.js';
+import { COLUMNS as INCIDENT_COLUMNS } from './incidents.js';
 import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
 import type { RegisterFn } from './deps.js';
 
@@ -22,6 +25,8 @@ const patchSchema = createSchema
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
+
+const incidentsQuerySchema = z.object({ status: statusSchema.optional() });
 
 const NAME_TAKEN = { error: 'service name already in use' };
 
@@ -170,6 +175,24 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       created: { last_7_days: created.d7, last_30_days: created.d30 },
       last_resolved: last ?? null,
     });
+  });
+
+  // The 404 is checked before the query, like the other service routes.
+  app.get('/:id/incidents', (c) => {
+    const id = parseId(c.req.param('id'));
+    const existing = id === undefined ? undefined : find(id);
+    if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
+    const parsed = incidentsQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) return invalidRequest(c, parsed.error.issues);
+    const { status } = parsed.data;
+    const rows = db
+      .prepare(
+        `SELECT ${INCIDENT_COLUMNS} FROM incidents WHERE service_id = ?${status ? ' AND status = ?' : ''} ORDER BY created_at DESC, id DESC`,
+      )
+      .all(...(status ? [existing.id, status] : [existing.id])) as IncidentRow[];
+    const tags = loadTagsFor(db, rows.map((r) => r.id));
+    console.log(`services.incidents.list service=${existing.id} status=${status ?? '-'} count=${rows.length}`);
+    return c.json(rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] })));
   });
 
   app.patch('/:id', validateJson(patchSchema), (c) => {
