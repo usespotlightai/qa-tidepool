@@ -27,7 +27,9 @@ const inc = (id: number, o: Partial<Incident> = {}): Incident => ({
 
 const NOW = Date.parse('2026-01-03T01:00:00Z');
 
-function setup(incidents: Incident[], opts: { fail?: boolean } = {}) {
+function setup(incidents: Incident[], opts: { fail?: boolean; pageSize?: number; limit429?: number } = {}) {
+  let throttled = 0;
+  const sleeps: number[] = [];
   const urls: URL[] = [];
   const outs: string[] = [];
   const errs: string[] = [];
@@ -42,7 +44,15 @@ function setup(incidents: Incident[], opts: { fail?: boolean } = {}) {
     const rows = incidents.filter(
       (i) => (!st || i.status === st) && (!sid || i.service_id === Number(sid)) && (!sev || i.severity === sev),
     );
-    return new Response(JSON.stringify(rows));
+    if (u.searchParams.get('paged') !== 'true') return new Response(JSON.stringify(rows));
+    if (throttled < (opts.limit429 ?? 0) && u.searchParams.has('cursor')) {
+      throttled++;
+      return new Response('{}', { status: 429, headers: { 'retry-after': '2' } });
+    }
+    const size = opts.pageSize ?? 500;
+    const from = Number(u.searchParams.get('cursor') ?? 0);
+    const next = from + size < rows.length ? String(from + size) : null;
+    return new Response(JSON.stringify({ items: rows.slice(from, from + size), next_cursor: next }));
   }) as typeof fetch;
   const run = (args: string[]) =>
     main(['incidents', ...args], { TIDEPOOL_URL: 'http://api' }, {
@@ -50,9 +60,12 @@ function setup(incidents: Incident[], opts: { fail?: boolean } = {}) {
       out: (s) => outs.push(s),
       err: (s) => errs.push(s),
       now: () => NOW,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
     });
   const incidentCalls = () => urls.filter((u) => u.pathname === '/incidents');
-  return { run, urls, incidentCalls, out: () => outs.join(''), err: () => errs.join('') };
+  return { run, sleeps, urls, incidentCalls, out: () => outs.join(''), err: () => errs.join('') };
 }
 
 const data = [
@@ -63,6 +76,24 @@ const data = [
 ];
 
 describe('incidents list', () => {
+  it('fetches every page and merges the open lists', async () => {
+    const many = Array.from({ length: 5 }, (_, n) => inc(n + 1, { status: n % 2 ? 'acknowledged' : 'triggered' }));
+    const t = setup(many, { pageSize: 1 });
+    expect(await t.run(['list', '--json'])).toBe(0);
+    expect((JSON.parse(t.out()) as Incident[]).map((i) => i.id).sort()).toEqual([1, 2, 3, 4, 5]);
+    expect(t.incidentCalls().every((u) => u.searchParams.get('limit') === '500')).toBe(true);
+  });
+
+  it('retries a 429 in the middle of a walk', async () => {
+    const t = setup(
+      Array.from({ length: 3 }, (_, n) => inc(n + 1)),
+      { pageSize: 1, limit429: 1 },
+    );
+    expect(await t.run(['list', '--status', 'triggered', '--json'])).toBe(0);
+    expect(JSON.parse(t.out())).toHaveLength(3);
+    expect(t.sleeps).toEqual([2000]);
+  });
+
   it('defaults to open, merging two calls', async () => {
     const t = setup(data);
     expect(await t.run(['list'])).toBe(0);
