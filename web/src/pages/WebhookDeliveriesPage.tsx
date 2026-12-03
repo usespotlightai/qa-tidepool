@@ -6,6 +6,7 @@ import type { DeliveryStatus, WebhookDelivery, WebhookPingResult, WebhookSubscri
 import { AsyncView } from '../components/AsyncView';
 import { DeliveryStatusBadge } from '../components/Badges';
 import { formatTime } from '../format';
+import { useTimeZone } from '../TimeZoneContext';
 import { useAsync } from '../useAsync';
 
 // The API's default page size; a shorter page means the log is exhausted (the API reports no total).
@@ -118,6 +119,7 @@ function PingSection({ subId }: { subId: number }) {
 }
 
 function DeliveryLog({ sub, onStale }: { sub: WebhookSubscription; onStale: () => void }) {
+  const { tz } = useTimeZone();
   const api = useApi();
   const [filter, setFilter] = useState<DeliveryStatus | ''>('');
   const [items, setItems] = useState<WebhookDelivery[]>([]);
@@ -211,7 +213,7 @@ function DeliveryLog({ sub, onStale }: { sub: WebhookSubscription; onStale: () =
           {items.map((d) => (
             <li key={d.id}>
               <DeliveryStatusBadge status={d.status} /> <strong>{d.event.type}</strong> · {d.attempt_count} attempt{d.attempt_count === 1 ? '' : 's'}
-              {d.status === 'pending' && d.next_attempt_at !== null && <> · Next attempt {formatTime(d.next_attempt_at)}</>}{' '}
+              {d.status === 'pending' && d.next_attempt_at !== null && <> · Next attempt {formatTime(d.next_attempt_at, tz)}</>}{' '}
               <button type="button" aria-expanded={expanded.has(d.id)} aria-label={`Attempts for delivery ${d.id}`} onClick={() => toggle(d.id)}>
                 {expanded.has(d.id) ? 'Hide attempts' : 'Show attempts'}
               </button>{' '}

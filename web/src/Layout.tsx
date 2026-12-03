@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
+import { TimeZoneSelect } from './TimeZoneContext';
 
 export function Layout() {
   return (
@@ -11,6 +12,7 @@ export function Layout() {
         <NavLink to="/slo">SLO</NavLink>
         <NavLink to="/reports">Reports</NavLink>
         <NavLink to="/notifications">Notifications</NavLink>
+        <TimeZoneSelect />
       </nav>
       <main>
         <Outlet />

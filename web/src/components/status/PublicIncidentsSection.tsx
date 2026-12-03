@@ -1,6 +1,7 @@
 import { useApi } from '../../api/ApiContext';
 import type { PublicIncident } from '../../api/types';
 import { formatUtc } from '../../format';
+import { useTimeZone } from '../../TimeZoneContext';
 import { useAsync } from '../../useAsync';
 import { AsyncView } from '../AsyncView';
 
@@ -10,6 +11,7 @@ export function orderIncidents(list: PublicIncident[]): PublicIncident[] {
 }
 
 export function PublicIncidentsSection() {
+  const { tz } = useTimeZone();
   const api = useApi();
   const state = useAsync(() => api.getPublicIncidents(), [api]);
 
@@ -26,7 +28,7 @@ export function PublicIncidentsSection() {
                 <ul>
                   {[...incident.updates].reverse().map((u, idx) => (
                     <li key={idx}>
-                      <span>{u.status}</span>: <span>{u.message}</span> <time dateTime={u.created_at}>{formatUtc(u.created_at)}</time>
+                      <span>{u.status}</span>: <span>{u.message}</span> <time dateTime={u.created_at}>{formatUtc(u.created_at, tz)}</time>
                     </li>
                   ))}
                 </ul>

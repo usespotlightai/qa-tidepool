@@ -4,8 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../api/ApiContext';
 import { ApiError, type ApiClient } from '../api/client';
-import { formatTime } from '../format';
+import { browserTimeZone, formatTime } from '../format';
 import type { Escalation, TimelineEntry } from '../api/types';
+import { TimeZoneProvider, TimeZoneSelect } from '../TimeZoneContext';
 import { makeFakeClient, makeIncident, makeService } from '../test-utils';
 import { IncidentDetailPage } from './IncidentDetailPage';
 
@@ -211,8 +212,8 @@ describe('IncidentDetailPage', () => {
     setup({ listEscalations: vi.fn().mockResolvedValue([a, b]) });
     const items = within(await screen.findByTestId('escalations')).getAllByRole('listitem');
     expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent(`${formatTime(a.created_at)} · Ada → Grace`);
-    expect(items[1]).toHaveTextContent(`${formatTime(b.created_at)} · Grace → Linus`);
+    expect(items[0]).toHaveTextContent(`${formatTime(a.created_at, browserTimeZone())} · Ada → Grace`);
+    expect(items[1]).toHaveTextContent(`${formatTime(b.created_at, browserTimeZone())} · Grace → Linus`);
     expect(screen.queryByText('Not escalated.')).toBeNull();
   });
 
@@ -319,5 +320,31 @@ describe('IncidentDetailPage', () => {
     const link = screen.queryByRole('link', { name: 'Postmortem' });
     if (shown) expect(link).toHaveAttribute('href', '/incidents/1/postmortem');
     else expect(link).not.toBeInTheDocument();
+  });
+
+  it('re-renders timestamps when the time zone is changed', async () => {
+    const client = makeFakeClient({
+      getIncident: vi.fn().mockResolvedValue(makeIncident({ created_at: '2026-07-01T10:00:00.000Z' })),
+      listServices: vi.fn().mockResolvedValue([makeService()]),
+      listTimeline: vi.fn().mockResolvedValue([]),
+      listEscalations: vi.fn().mockResolvedValue([]),
+    });
+    render(
+      <ApiProvider client={client}>
+        <TimeZoneProvider>
+          <TimeZoneSelect />
+          <MemoryRouter initialEntries={['/incidents/1']}>
+            <Routes>
+              <Route path="/incidents/:id" element={<IncidentDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </TimeZoneProvider>
+      </ApiProvider>,
+    );
+    await screen.findByText('Created');
+    await userEvent.selectOptions(screen.getByLabelText('Time zone'), 'UTC');
+    expect(screen.getByText(formatTime('2026-07-01T10:00:00.000Z', 'UTC'))).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Time zone'), 'Europe/Berlin');
+    expect(screen.getByText(formatTime('2026-07-01T10:00:00.000Z', 'Europe/Berlin'))).toBeInTheDocument();
   });
 });
