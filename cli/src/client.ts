@@ -224,6 +224,8 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
           if (value !== undefined && value !== '') params.set(key, String(value));
         }
         for (const t of filters.tag ?? []) params.append('tag', t);
+        // The API hides incidents resolved over 30 days ago by default; the CLI lists everything.
+        params.set('include_old', 'true');
         params.set('paged', 'true');
         params.set('limit', '500');
         if (cursor !== null) params.set('cursor', cursor);
