@@ -1,6 +1,6 @@
 # Contributing
 
-Tidepool is an npm workspaces repo (`api`, `web`). The rules are in [SPEC.md](SPEC.md).
+Tidepool is an npm workspaces repo (`api`, `web`, `cli`) with a Python service (`ingest/`) and a Go service (`probe/`). The rules are in [SPEC.md](SPEC.md).
 
 ## Install
 
@@ -8,7 +8,10 @@ From the repo root:
 
 ```
 npm ci --ignore-scripts
+npm run build -w cli
 ```
+
+CI builds `cli` before typecheck and tests, so do the same.
 
 ## Test and typecheck
 
@@ -19,7 +22,27 @@ npm test
 npm run typecheck
 ```
 
-Both run in every workspace. To run one workspace, add `-w api` or `-w web`.
+Both run in every workspace. To run one workspace, add `-w api`, `-w web` or `-w cli`.
+
+## ingest (Python 3.11)
+
+```
+pip install -e "ingest[dev]"
+cd ingest
+ruff check .
+ruff format --check .
+pytest
+```
+
+## probe (Go 1.27, stdlib only)
+
+From `probe/`:
+
+```
+go vet ./...
+gofmt -l .        # must print nothing
+go test ./... -race
+```
 
 ## Pull requests
 
