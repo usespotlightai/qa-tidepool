@@ -24,6 +24,7 @@ export interface Incident {
   owner_name: string | null;
   owner_email: string | null;
   tags: string[];
+  watchers?: string[];
 }
 
 export interface TimelineEntry {
