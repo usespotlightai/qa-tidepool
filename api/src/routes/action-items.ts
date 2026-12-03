@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ActionItemRow, Db } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
-import { queryActionItems, queryActionItemSummary } from '../reports.js';
+import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.js';
 import { TITLE_LIMIT } from './incidents.js';
 import { parseId, parseJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
@@ -29,6 +29,8 @@ const listQuerySchema = z.object({
   owner: z.string().trim().min(1).optional(),
   service_id: z.coerce.number().int().positive().optional(),
 });
+
+const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional() });
 
 export const listActionItems = (db: Db, postmortemId: number): ActionItemRow[] =>
   db
@@ -57,12 +59,14 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     return c.json(result);
   });
 
-  app.get('/action-items/summary', (c) => {
+  app.get('/action-items/summary', validateQuery(summaryQuerySchema), (c) => {
+    const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
     const result = queryActionItemSummary(db, today);
     console.log(
-      `action_items.summary owners=${result.length} overdue_total=${result.reduce((n, r) => n + r.overdue, 0)}`,
+      `action_items.summary owners=${result.length} overdue_total=${result.reduce((n, r) => n + r.overdue, 0)}${q.by ? ` by=${q.by}` : ''}`,
     );
+    if (q.by === 'owner') return c.json({ summary: result, byOwner: toByOwner(result) });
     return c.json(result);
   });
 
