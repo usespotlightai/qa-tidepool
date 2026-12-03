@@ -162,6 +162,21 @@ describe('GET endpoints', () => {
     expect((await json('GET', '/maintenance?state=nope')).status).toBe(400);
     expect((await json('GET', '/maintenance?service_id=0')).status).toBe(400);
   });
+  it('lists sorted by starts_at, ties by id, whatever the filter', async () => {
+    // Created out of start order, so id order differs from start order.
+    const c = await mk(svc, 5, 6);
+    const a = await mk(svc2, 1, 2);
+    const b = await mk(svc, 3, 4);
+    // Same starts_at on different services: the lower id (e) comes first.
+    const e = await mk(svc2, 8, 10);
+    const d = await mk(svc, 8, 9);
+    await json('POST', `/maintenance/${b.id}/cancel`);
+    const ids = async (q: string) =>
+      ((await (await json('GET', `/maintenance${q}`)).json()) as W[]).map((w) => w.id);
+    expect(await ids('')).toEqual([a.id, b.id, c.id, e.id, d.id]);
+    expect(await ids(`?service_id=${svc}`)).toEqual([b.id, c.id, d.id]);
+    expect(await ids('?state=scheduled')).toEqual([a.id, c.id, e.id, d.id]);
+  });
 });
 
 describe('PATCH /maintenance/:id', () => {
