@@ -96,6 +96,18 @@ describe('IncidentDetailPage', () => {
     expect(await screen.findByText('Service: Service #1')).toBeInTheDocument();
   });
 
+  it('shows tag chips, and none when untagged', async () => {
+    setup({ getIncident: vi.fn().mockResolvedValue(makeIncident({ tags: ['db', 'prod'] })) });
+    const list = await screen.findByRole('list', { name: 'Tags' });
+    expect(within(list).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['db', 'prod']);
+  });
+
+  it('shows no tag list when untagged', async () => {
+    setup();
+    await screen.findByRole('heading', { name: 'Something broke' });
+    expect(screen.queryByRole('list', { name: 'Tags' })).not.toBeInTheDocument();
+  });
+
   it('renders timeline in API order and distinguishes kinds', async () => {
     setup({
       listTimeline: vi.fn().mockResolvedValue([

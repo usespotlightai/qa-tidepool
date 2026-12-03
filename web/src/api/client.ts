@@ -22,6 +22,7 @@ export interface IncidentFilters {
   status?: IncidentStatus | '';
   severity?: Severity | '';
   owner?: string;
+  tag?: string[];
 }
 
 export interface ActionItemFilters {
@@ -188,8 +189,10 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     listIncidents: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {
+        if (key === 'tag') continue;
         if (value !== undefined && value !== '') params.set(key, String(value));
       }
+      for (const t of filters.tag ?? []) params.append('tag', t);
       const qs = params.toString();
       return request<Incident[]>(qs ? `/incidents?${qs}` : '/incidents');
     },
