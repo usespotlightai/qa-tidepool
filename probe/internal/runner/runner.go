@@ -68,7 +68,7 @@ func (r *Runner) Cycle(ctx context.Context) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = r.Checker.Check(ctx, p)
+			results[i] = r.Checker.CheckWithRetry(ctx, p)
 		}()
 	}
 	wg.Wait()
@@ -92,15 +92,18 @@ func (r *Runner) Cycle(ctx context.Context) error {
 		}
 		return ctx.Err()
 	}
-	up := 0
+	up, recovered := 0, 0
 	for _, res := range results {
 		if res.OK {
 			up++
+			if res.Attempts > 1 {
+				recovered++
+			}
 		}
 	}
 	r.emit(results)
 	r.Reporter.Add(results)
-	r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "buffered", r.Reporter.Buffered())
+	r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "recovered", recovered, "buffered", r.Reporter.Buffered())
 	return r.Reporter.Flush(ctx)
 }
 

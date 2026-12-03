@@ -281,3 +281,21 @@ func TestEmitSkipsCanceledOnShutdown(t *testing.T) {
 		t.Fatalf("canceled results printed: %q", out.String())
 	}
 }
+
+func TestShutdownDuringRetryIsDropped(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer bad.Close()
+	r, _ := build(t, api.URL, bad.URL)
+	ctx, cancel := context.WithCancel(context.Background())
+	r.Checker.Retries = 2
+	r.Checker.RetryBase = time.Second
+	r.Checker.Sleep = func(ctx context.Context, _ time.Duration) error { cancel(); return ctx.Err() }
+	var out bytes.Buffer
+	r.Out = &out
+	_ = r.Cycle(ctx)
+	if out.Len() != 0 {
+		t.Fatalf("canceled retry printed: %q", out.String())
+	}
+}
