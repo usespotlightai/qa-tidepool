@@ -13,3 +13,7 @@ The glossary explains the words tidepool's API, CLI and web app use, one term pe
 8. Add the term to `docs/glossary/README.md`, keeping its list in alphabetical order.
 
 Run `bash scripts/docs-lint.sh` before you hand over; it must pass.
+
+## Starting a new entry
+- A new term has no file yet, so do not `ls` or `cat` its path to check. List `docs/glossary/` to see the existing entries, then create the file.
+- There are no subfolders: acronyms are entries too, named after the acronym (`docs/glossary/sms.md`, title `# SMS`) and listed in the README like any other term.
