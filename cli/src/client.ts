@@ -89,7 +89,7 @@ export interface Client {
   /** Every matching incident: follows `next_cursor` through the paged API, 500 rows a request. */
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   getIncident(id: number): Promise<Incident>;
-  acknowledgeIncident(id: number): Promise<Incident>;
+  acknowledgeIncident(id: number, opts?: { note?: string }): Promise<Incident>;
   resolveIncident(id: number): Promise<Incident>;
   listTimeline(id: number): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
@@ -234,7 +234,17 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       return incidents;
     },
     getIncident: (id) => request<Incident>(`/incidents/${id}`),
-    acknowledgeIncident: (id) => request<Incident>(`/incidents/${id}/acknowledge`, { method: 'POST' }),
+    acknowledgeIncident: (id, opts) =>
+      request<Incident>(
+        `/incidents/${id}/acknowledge`,
+        opts?.note === undefined
+          ? { method: 'POST' }
+          : {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ note: opts.note }),
+            },
+      ),
     resolveIncident: (id) => request<Incident>(`/incidents/${id}/resolve`, { method: 'POST' }),
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
