@@ -1,0 +1,122 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db, type IncidentRow } from '../src/db.js';
+
+type Inc = IncidentRow & { tags: string[] };
+
+let app: Hono;
+let db: Db;
+let id: number;
+
+const send = (method: string, path: string, body?: unknown, raw?: string) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+  });
+
+const put = (tags: unknown, target: string | number = id) => send('PUT', `/incidents/${target}/tags`, { tags });
+
+const notes = (): string[] =>
+  (
+    db.prepare("SELECT body FROM incident_timeline WHERE incident_id = ? AND body LIKE 'tags:%' ORDER BY id").all(id) as {
+      body: string;
+    }[]
+  ).map((r) => r.body);
+
+beforeEach(async () => {
+  db = openDb(':memory:');
+  app = createApp(db, { now: () => new Date('2026-01-01T00:00:00Z') });
+  const s = await send('POST', '/services', { name: 'checkout', owner_team: 'payments' });
+  const serviceId = ((await s.json()) as { id: number }).id;
+  const i = await send('POST', '/incidents', { service_id: serviceId, title: 'x', severity: 'SEV2', assignee: 'sam' });
+  id = ((await i.json()) as IncidentRow).id;
+});
+
+describe('PUT /incidents/:id/tags', () => {
+  it('sets, sorts, replaces and clears', async () => {
+    let res = await put(['vendor:stripe', 'db']);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Inc).tags).toEqual(['db', 'vendor:stripe']);
+    res = await put(['web']);
+    expect(((await res.json()) as Inc).tags).toEqual(['web']);
+    res = await put([]);
+    expect(((await res.json()) as Inc).tags).toEqual([]);
+    expect(notes()).toEqual(['tags: db, vendor:stripe', 'tags: web', 'tags: ']);
+  });
+
+  it('collapses duplicates and trims', async () => {
+    const res = await put([' db ', 'db', 'a']);
+    expect(((await res.json()) as Inc).tags).toEqual(['a', 'db']);
+  });
+
+  it.each([
+    ['uppercase', ['DB']],
+    ['empty after trim', ['  ']],
+    ['41 chars', ['a'.repeat(41)]],
+    ['bad char', ['a b']],
+    ['11 distinct', Array.from({ length: 11 }, (_, n) => `t${n}`)],
+    ['not an array', 'db'],
+    ['non-string', [1]],
+  ])('rejects %s', async (_n, tags) => {
+    const res = await put(tags);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { issues: { path: unknown[] }[] };
+    expect(body.issues.every((i) => i.path[0] === 'tags')).toBe(true);
+    expect(notes()).toEqual([]);
+  });
+
+  it('accepts 10 and 12 entries that collapse to 10, and 40 chars', async () => {
+    const ten = Array.from({ length: 10 }, (_, n) => `t${n}`);
+    expect((await put(ten)).status).toBe(200);
+    expect((await put([...ten, 't0', 't1'])).status).toBe(200);
+    expect((await put(['a'.repeat(40)])).status).toBe(200);
+  });
+
+  it('400 for missing key, extra key and non-JSON', async () => {
+    for (const res of [
+      await send('PUT', `/incidents/${id}/tags`, {}),
+      await send('PUT', `/incidents/${id}/tags`, { tags: [], x: 1 }),
+      await send('PUT', `/incidents/${id}/tags`, undefined, '{'),
+    ]) {
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe('invalid request');
+    }
+    const missing = await send('PUT', `/incidents/${id}/tags`, {});
+    expect(JSON.stringify(await missing.json())).toContain('tags');
+  });
+
+  it('404s on unknown or non-numeric ids', async () => {
+    expect((await put(['a'], 9999)).status).toBe(404);
+    expect((await put(['a'], 'abc')).status).toBe(404);
+  });
+
+  it('adds a note only when the set changes', async () => {
+    await put(['b', 'a']);
+    await put(['a', 'b']);
+    await put(['b', 'a', 'a']);
+    expect(notes()).toEqual(['tags: a, b']);
+  });
+
+  it('shows sorted tags on get, list and other routes', async () => {
+    await put(['b', 'a']);
+    expect(((await (await send('GET', `/incidents/${id}`)).json()) as Inc).tags).toEqual(['a', 'b']);
+    const list = (await (await send('GET', '/incidents')).json()) as Inc[];
+    expect(list[0]?.tags).toEqual(['a', 'b']);
+    const ack = (await (await send('POST', `/incidents/${id}/acknowledge`)).json()) as Inc;
+    expect(ack.tags).toEqual(['a', 'b']);
+  });
+
+  it('shows [] when none', async () => {
+    expect(((await (await send('GET', `/incidents/${id}`)).json()) as Inc).tags).toEqual([]);
+    expect(((await (await send('GET', '/incidents')).json()) as Inc[])[0]?.tags).toEqual([]);
+  });
+
+  it('cascades on incident delete', async () => {
+    await put(['a']);
+    db.prepare('DELETE FROM incident_timeline WHERE incident_id = ?').run(id);
+    db.prepare('DELETE FROM incidents WHERE id = ?').run(id);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM incident_tags').get()).toEqual({ n: 0 });
+  });
+});
