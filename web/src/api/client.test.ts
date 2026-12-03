@@ -91,6 +91,13 @@ describe('api client', () => {
     expect(f.mock.calls[1]?.[0]).toBe('/api/incidents?paged=true');
   });
 
+  it('repeats the tag param per tag on a page request', async () => {
+    const f = stub(200, { items: [], next_cursor: null });
+    const client = createApiClient({ fetch: f });
+    await client.listIncidentsPage({ tag: ['a', 'b'] });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/incidents?tag=a&tag=b&paged=true');
+  });
+
   it('sends the owner filter, encoded, alongside others, and omits it when empty', async () => {
     const f = stub(200, []);
     const client = createApiClient({ fetch: f });
