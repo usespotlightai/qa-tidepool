@@ -36,6 +36,7 @@ export type IncidentRow = {
   resolved_at: string | null;
   responder: string | null;
   resolved_by: string | null;
+  acknowledged_by: string | null;
   owner_name: string | null;
   owner_email: string | null;
 };
@@ -134,6 +135,14 @@ function ensureResolvedByColumn(db: Db): void {
     (c) => c.name === 'resolved_by',
   );
   if (!present) db.exec('ALTER TABLE incidents ADD COLUMN resolved_by TEXT');
+}
+
+// Databases created before acknowledged_by existed lack the column. Nullable, no default, no backfill. Idempotent.
+function ensureAcknowledgedByColumn(db: Db): void {
+  const present = (db.prepare('PRAGMA table_info(incidents)').all() as { name: string }[]).some(
+    (c) => c.name === 'acknowledged_by',
+  );
+  if (!present) db.exec('ALTER TABLE incidents ADD COLUMN acknowledged_by TEXT');
 }
 
 const SERVICE_COLUMNS = {
@@ -291,13 +300,15 @@ function applySchema(db: Db): void {
       ${OWNER_COLUMNS.owner_name},
       ${OWNER_COLUMNS.owner_email},
       ${SEVERITY_RANK_COLUMN},
-      resolved_by TEXT
+      resolved_by TEXT,
+      acknowledged_by TEXT
     )
   `);
   ensureResponderColumn(db);
   ensureOwnerColumns(db);
   ensureSeverityRank(db);
   ensureResolvedByColumn(db);
+  ensureAcknowledgedByColumn(db);
   // Case-insensitive owner lookups (list filter, task 3/5). After ensureOwnerColumns so old DBs have the column.
   db.exec('CREATE INDEX IF NOT EXISTS idx_incidents_owner_email ON incidents (lower(owner_email))');
   // Keyset pagination of GET /incidents (created_at DESC, id DESC).

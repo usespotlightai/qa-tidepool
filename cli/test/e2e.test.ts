@@ -116,6 +116,7 @@ describe('e2e against the real app', () => {
         'Owner         -\n' +
         'Created       2026-01-06 00:00:00Z\n' +
         'Acknowledged  -\n' +
+        'Acknowledged by -\n' +
         'Resolved      -\n' +
         '\n' +
         'Timeline\n' +
