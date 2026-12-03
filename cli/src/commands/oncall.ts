@@ -35,7 +35,7 @@ export const oncallCommand: Command = {
     ctx.out(
       `Service  ${svc.name} (#${svc.id})\n` +
         `On call  ${onCall.person.name} ${onCall.person.email}\n` +
-        `Shift    ${formatTime(onCall.shift_start)} -> ${formatTime(onCall.shift_end)}\n`,
+        `Shift    ${formatTime(onCall.shift_start, ctx.tz)} -> ${formatTime(onCall.shift_end, ctx.tz)}\n`,
     );
     return 0;
   },

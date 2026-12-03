@@ -2,6 +2,10 @@
 
 Shipped milestones, newest first. Links are the main PRs.
 
+## CLI time zones
+
+`--tz <IANA zone>` and `TIDEPOOL_TZ` show every timestamp the CLI prints in that zone, with its abbreviation. The default stays UTC, the API stays UTC, and `--json`/`export` output is unchanged. An invalid zone exits 2.
+
 ## Incident responder
 
 The incident `assignee` is now `responder` everywhere: DB column (renamed in place on startup), API responses, webhook payloads, the CSV column (same position) and the web app and CLI. **Breaking:** responses, webhook payloads (no alias) and the CSV header no longer carry `assignee`. For one release, request bodies still accept `assignee` as a deprecated alias; if both are given they must match (400). Queued webhook events are rewritten on startup.

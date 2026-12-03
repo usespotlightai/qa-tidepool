@@ -131,3 +131,19 @@ Escalations
     expect(t.urls).toEqual([]);
   });
 });
+
+describe('incidents show with --tz', () => {
+  it('prints header, timeline and escalation times in the zone', async () => {
+    const t = setup();
+    expect(await t.run(['12', '--tz', 'Europe/Berlin'])).toBe(0);
+    expect(t.out()).toContain('2026-01-01 01:00:00 CET  status_change');
+    expect(t.out()).toContain('2026-01-01 01:06:00 CET  Ada -> Cy');
+    expect(t.out()).not.toMatch(/\d\dZ/);
+  });
+  it('keeps --json in UTC', async () => {
+    const t = setup();
+    await t.run(['12', '--json', '--tz', 'Europe/Berlin']);
+    expect(t.out()).toContain('2026-01-01T00:00:00Z');
+    expect(t.out()).not.toContain('CET');
+  });
+});

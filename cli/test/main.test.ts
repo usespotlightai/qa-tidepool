@@ -124,3 +124,56 @@ describe('error handling', () => {
     expect(t.err()).toBe('error: oops\n');
   });
 });
+
+describe('time zone resolution', () => {
+  const url = { TIDEPOOL_URL: 'http://a' };
+  it('defaults to UTC', async () => {
+    const t = setup();
+    await t.call(['fake'], url);
+    expect(t.seen[0]?.tz).toBe('UTC');
+  });
+  it('env alone works', async () => {
+    const t = setup();
+    await t.call(['fake'], { ...url, TIDEPOOL_TZ: 'Europe/Berlin' });
+    expect(t.seen[0]?.tz).toBe('Europe/Berlin');
+  });
+  it('flag beats env', async () => {
+    const t = setup();
+    await t.call(['fake', '--tz', 'Asia/Tokyo'], { ...url, TIDEPOOL_TZ: 'Europe/Berlin' });
+    expect(t.seen[0]?.tz).toBe('Asia/Tokyo');
+  });
+  it('treats empty or blank env as unset', async () => {
+    for (const v of ['', '  ']) {
+      const t = setup();
+      expect(await t.call(['fake'], { ...url, TIDEPOOL_TZ: v })).toBe(0);
+      expect(t.seen[0]?.tz).toBe('UTC');
+    }
+  });
+  it('canonicalises case-insensitive names', async () => {
+    const t = setup();
+    await t.call(['fake', '--tz', 'europe/berlin'], url);
+    expect(t.seen[0]?.tz).toBe('Europe/Berlin');
+  });
+  it('exits 2 naming a bad --tz, even without a URL', async () => {
+    const t = setup();
+    expect(await t.call(['fake', '--tz', 'Mars/Olympus'])).toBe(2);
+    expect(t.err()).toBe('error: invalid time zone "Mars/Olympus"; use an IANA zone such as Europe/Berlin or UTC\n');
+    expect(t.seen).toHaveLength(0);
+  });
+  it('exits 2 naming a bad TIDEPOOL_TZ', async () => {
+    const t = setup();
+    expect(await t.call(['fake'], { ...url, TIDEPOOL_TZ: 'Nope' })).toBe(2);
+    expect(t.err()).toContain('"Nope"');
+    expect(t.seen).toHaveLength(0);
+  });
+  it('treats an empty --tz as a usage error', async () => {
+    const t = setup();
+    expect(await t.call(['fake', '--tz', ''], url)).toBe(2);
+    expect(t.err()).toContain('invalid time zone ""');
+  });
+  it('--help lists --tz and works with a bad zone', async () => {
+    const t = setup();
+    expect(await t.call(['--help'], { TIDEPOOL_TZ: 'Nope' })).toBe(0);
+    expect(t.out()).toContain('--tz <zone>');
+  });
+});
