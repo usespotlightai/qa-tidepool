@@ -97,6 +97,7 @@ export function makeIncident(overrides: Partial<Incident> = {}): Incident {
     responder: null,
     owner_name: null,
     owner_email: null,
+    tags: [],
     ...overrides,
   };
 }

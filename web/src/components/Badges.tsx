@@ -15,3 +15,16 @@ export function MaintenanceStateBadge({ state }: { state: MaintenanceState }) {
 export function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
   return <span className={`badge delivery-${status}`}>{status}</span>;
 }
+
+export function TagChips({ tags }: { tags: string[] }) {
+  if (tags.length === 0) return null;
+  return (
+    <ul className="tags" aria-label="Tags">
+      {tags.map((t) => (
+        <li key={t} className="badge tag">
+          {t}
+        </li>
+      ))}
+    </ul>
+  );
+}

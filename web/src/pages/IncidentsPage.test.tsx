@@ -180,4 +180,34 @@ describe('IncidentsPage', () => {
     renderWithProviders(<IncidentsPage />, { client });
     expect(await screen.findByRole('cell', { name: 'Service #3' })).toBeInTheDocument();
   });
+
+  describe('tag filter', () => {
+    it('shows tag chips per row', async () => {
+      setup('/incidents', [makeIncident({ tags: ['db', 'prod'] })]);
+      const list = await screen.findByRole('list', { name: 'Tags' });
+      expect(within(list).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['db', 'prod']);
+    });
+
+    it('lists distinct tags as options and filters via the URL and API', async () => {
+      const { listIncidents } = setup('/incidents', [makeIncident({ tags: ['prod', 'db'] }), makeIncident({ id: 2, tags: ['db'] })]);
+      await screen.findAllByRole('link');
+      const select = screen.getByLabelText('Tag');
+      expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['All', 'db', 'prod']);
+      await userEvent.selectOptions(select, 'db');
+      await waitFor(() => expect(listIncidents).toHaveBeenLastCalledWith({ tag: ['db'] }));
+      expect(screen.getByTestId('location')).toHaveTextContent('/incidents?tag=db');
+    });
+
+    it('reads the tag from the URL and keeps it when no incident carries it', async () => {
+      const { listIncidents } = setup('/incidents?tag=%20gone%20', []);
+      await waitFor(() => expect(listIncidents).toHaveBeenCalledWith({ tag: ['gone'] }));
+      expect(screen.getByLabelText('Tag')).toHaveValue('gone');
+    });
+
+    it('treats a blank tag param as unset', async () => {
+      const { listIncidents } = setup('/incidents?tag=%20');
+      await screen.findByRole('link');
+      expect(listIncidents).toHaveBeenCalledWith({});
+    });
+  });
 });

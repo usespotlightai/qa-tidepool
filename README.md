@@ -5,7 +5,7 @@ A small incident and on-call tracker for engineering teams.
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
 - **deploy/terraform/**: Terraform module for ECS Fargate behind an ALB (validate only, never applied from CI; see its README)
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo`, `status`, `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `channels list|add|remove` (manage a team's notification channels by team name; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; status, timestamps, owner, escalations, postmortem and action items are not imported) and `incidents list|show|ack|resolve|note`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall`, `slo`, `status`, `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `channels list|add|remove` (manage a team's notification channels by team name; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; status, timestamps, owner, escalations, postmortem and action items are not imported) and `incidents list|show|ack|resolve|note|tag`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -443,12 +443,13 @@ ID  SERVICE  TITLE       START                 END                   STATE
 ### tidepool incidents list
 
 ```
-tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--json]
+tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--tag <tag>]... [--json]
 ```
 
 - `--service` filters by service name (case-insensitive) or id.
 - `--status` defaults to `open`, meaning `triggered` plus `acknowledged` (two API calls, merged). `all` applies no status filter.
 - `--severity` filters by `SEV1`..`SEV4`.
+- `--tag` filters by tag; repeat it to require all of the tags (AND). A blank value is a usage error.
 - `--json` prints the merged incident array as JSON instead of a table.
 
 Rows are sorted by severity (SEV1 first), then newest first. `AGE/CREATED` shows a short relative age (`42s`, `7m`, `3h`, `2d`); `--json` keeps the full `created_at` timestamp. Prints `no incidents` when nothing matches. An invalid `--status` or `--severity` is a usage error (exit 2) naming the allowed values.
@@ -488,6 +489,19 @@ $ tidepool incidents resolve 1
 #1 resolved — Payments failing
 $ tidepool incidents resolve 2
 error: cannot resolve a triggered SEV1 incident (only SEV4 may skip acknowledge)
+```
+
+### tidepool incidents tag
+
+```
+tidepool incidents tag <id> <tag...> [--clear] [--json]
+```
+
+Replaces the incident's tags with the given ones; `--clear` with no tags empties the set. Giving both, or neither, is a usage error (exit 2). The API validates the tags (lower-case, `[a-z0-9:_-]`), so a bad tag prints its message and exits 1. An unknown incident is exit 1. `--json` prints the incident.
+
+```
+$ tidepool incidents tag 1 db prod
+#1 tags: db, prod
 ```
 
 ### tidepool incidents note

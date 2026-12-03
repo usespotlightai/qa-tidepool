@@ -32,7 +32,7 @@ function compare(a: Incident, b: Incident): number {
   return severityRank(a.severity) - severityRank(b.severity) || time(b.created_at) - time(a.created_at) || b.id - a.id;
 }
 
-const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--json]';
+const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--tag <tag>]... [--json]';
 
 export const incidentsList: Subcommand = {
   name: 'list',
@@ -52,6 +52,7 @@ export const incidentsList: Subcommand = {
           responder: { type: 'string' },
           assignee: { type: 'string' },
           unassigned: { type: 'boolean' },
+          tag: { type: 'string', multiple: true },
           json: { type: 'boolean' },
         },
         allowPositionals: false,
@@ -84,9 +85,12 @@ export const incidentsList: Subcommand = {
       throw new UsageError(`--responder and --unassigned cannot be combined\n${usage}`);
     }
 
+    const tag = values.tag?.map((t) => t.trim());
+    if (tag?.some((t) => t === '')) throw new UsageError(`--tag must not be blank\n${usage}`);
+
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
     const service_id = values.service === undefined ? undefined : (await resolveService(client, values.service)).id;
-    const base = { service_id, severity, responder, unassigned: values.unassigned === true ? true : undefined };
+    const base = { service_id, severity, responder, unassigned: values.unassigned === true ? true : undefined, tag };
 
     let incidents: Incident[];
     if (status === 'open') {
