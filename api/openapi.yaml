@@ -1224,6 +1224,26 @@ paths:
                   $ref: "#/components/schemas/ActionItem"
         "400": *a4
         "429": *a2
+  /action-items/summary:
+    get:
+      tags:
+        - Action items
+      summary: Count action items per owner
+      description: >-
+        One row per owner, ordered by overdue descending then owner_email ascending. owner_email is
+        trimmed and lowercased. open counts every not-done item, so overdue (open and due before today
+        in UTC) is a subset of open.
+      operationId: getActionItemSummary
+      responses:
+        "200":
+          description: Per-owner counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActionItemSummary"
+        "429": *a2
   /postmortems/{id}/action-items:
     post:
       tags:
@@ -2704,6 +2724,22 @@ components:
           type:
             - string
             - "null"
+    ActionItemSummary:
+      type: object
+      required:
+        - owner_email
+        - open
+        - overdue
+        - done
+      properties:
+        owner_email:
+          type: string
+        open:
+          type: integer
+        overdue:
+          type: integer
+        done:
+          type: integer
     ActionItem:
       type: object
       properties:

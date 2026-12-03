@@ -71,6 +71,7 @@ const NO_INPUT: Record<string, string> = {
   'POST /postmortems/:id/submit': '400 is a state precondition ({error, missing}), not input validation',
   'POST /postmortems/:id/return': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'POST /postmortems/:id/publish': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
+  'GET /action-items/summary': 'reads no body or query, so there is no 400 path',
   'GET /postmortems/:id/action-items': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'DELETE /action-items/:id': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /slo': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
