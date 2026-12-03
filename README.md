@@ -477,10 +477,10 @@ ID  SEV   STATUS        SERVICE  RESPONDER  AGE/CREATED  TITLE
 ### tidepool incidents ack
 
 ```
-tidepool incidents ack <id> [--json]
+tidepool incidents ack <id> [--note <text>] [--json]
 ```
 
-Acknowledges an incident (`POST /incidents/:id/acknowledge`). Prints `#<id> acknowledged — <title>`; `--json` prints the returned incident instead. The API decides whether the transition is allowed and the CLI prints its message as `error: <message>`. Exit codes: `0` ok, `1` refused by the API (for example already acknowledged) or unknown id, `2` missing or non-numeric id.
+Acknowledges an incident (`POST /incidents/:id/acknowledge`). `--note` adds a timeline note in the same transaction (1–1000 chars after trimming; a blank note exits `2`). Prints `#<id> acknowledged — <title>`; `--json` prints the returned incident instead. The API decides whether the transition is allowed and the CLI prints its message as `error: <message>`. Exit codes: `0` ok, `1` refused by the API (for example already acknowledged) or unknown id, `2` missing or non-numeric id.
 
 ```
 $ tidepool incidents ack 1
