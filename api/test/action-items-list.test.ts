@@ -136,6 +136,17 @@ describe('GET /action-items', () => {
     },
   );
 
+  it.each(['closed', 'OPEN', 'Done'])('400 on ?status=%s names the allowed statuses', async (status) => {
+    const res = await send('GET', `/action-items?status=${status}`);
+    expect(res.status).toBe(400);
+    const body = await json<{ error: string; issues: { path: (string | number)[]; message: string }[] }>(res);
+    expect(body.error).toBe('invalid request');
+    const issue = body.issues.find((i) => i.path[0] === 'status');
+    expect(issue).toBeDefined();
+    expect(issue?.message).toContain('open');
+    expect(issue?.message).toContain('done');
+  });
+
   it('does not list items of a deleted postmortem', async () => {
     await add(0, '2026-07-01');
     db.prepare('DELETE FROM postmortems WHERE id = ?').run(pms[0]);
