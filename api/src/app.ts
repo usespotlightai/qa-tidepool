@@ -6,12 +6,12 @@ import type { Resolver } from './webhook-url-guard.js';
 import type { RouteDeps } from './routes/deps.js';
 import { routeModules } from './routes/index.js';
 import { createSecretBox, SecretKeyMissingError } from './webhook-secrets.js';
-import { rateLimit } from './rate-limit.js';
+import { rateLimit, type TrustedProxies } from './rate-limit.js';
 import { version } from './version.js';
 
 export function createApp(
   db: Db,
-  opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number }; sloBurnThreshold?: number; webhookFetch?: typeof fetch; webhookResolve?: Resolver; webhookTimeoutMs?: number; secretKey?: Buffer } = {},
+  opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number; trustedProxies?: TrustedProxies }; sloBurnThreshold?: number; webhookFetch?: typeof fetch; webhookResolve?: Resolver; webhookTimeoutMs?: number; secretKey?: Buffer } = {},
 ): Hono {
   const app = new Hono();
   const now = opts.now ?? (() => new Date());
