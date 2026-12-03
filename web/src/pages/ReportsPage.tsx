@@ -1,11 +1,12 @@
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useApi } from '../api/ApiContext';
 import { incidentsCsvUrl } from '../api/client';
 import type { DurationStats } from '../api/types';
-import { AsyncView } from '../components/AsyncView';
+import { queryKeys } from '../api/queryKeys';
+import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { VolumeChart } from '../components/VolumeChart';
 import { formatOptionalDuration } from '../format';
-import { useAsync } from '../useAsync';
 
 const DAY_MS = 86_400_000;
 const MAX_DAYS = 366;
@@ -46,11 +47,16 @@ function StatHeads() {
 
 function ReportsData({ fromIso, toIso, team }: { fromIso: string; toIso: string; team: string }) {
   const api = useApi();
-  const state = useAsync(async () => {
-    const filters = { from: fromIso, to: toIso, team };
-    const [times, volume] = await Promise.all([api.getResponseTimes(filters), api.getVolume(filters)]);
-    return { times, volume };
-  }, [api, fromIso, toIso, team]);
+  const filters = { from: fromIso, to: toIso, team };
+  const state = toAsyncState(
+    useQuery({
+      queryKey: queryKeys.reports.summary(filters),
+      queryFn: async () => {
+        const [times, volume] = await Promise.all([api.getResponseTimes(filters), api.getVolume(filters)]);
+        return { times, volume };
+      },
+    }),
+  );
 
   return (
     <AsyncView
@@ -119,7 +125,7 @@ export function ReportsPage() {
   const [from, setFrom] = useState(defaults.from);
   const [to, setTo] = useState(defaults.to);
   const [team, setTeam] = useState('');
-  const services = useAsync(() => api.listServices(), [api]);
+  const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const teams = services.status === 'success' ? [...new Set(services.data.map((s) => s.owner_team))].sort() : [];
 
   const valid = isValidRange(from, to);

@@ -1,10 +1,11 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from './App';
 import { ApiProvider } from './api/ApiContext';
-import { makeFakeClient, makeIncident, makePostmortem, makePublicService, makeResponseTimes, makeService, makeSlo, makeVolume } from './test-utils';
+import { makeTestQueryClient, makeFakeClient, makeIncident, makePostmortem, makePublicService, makeResponseTimes, makeService, makeSlo, makeVolume } from './test-utils';
 
 function renderApp(route: string) {
   const client = makeFakeClient({
@@ -22,11 +23,13 @@ function renderApp(route: string) {
     getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem()),
   });
   render(
-    <ApiProvider client={client}>
+    <QueryClientProvider client={makeTestQueryClient()}>
+<ApiProvider client={client}>
       <MemoryRouter initialEntries={[route]}>
         <AppRoutes />
       </MemoryRouter>
-    </ApiProvider>,
+    </ApiProvider>
+</QueryClientProvider>,
   );
 }
 

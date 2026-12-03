@@ -1,10 +1,12 @@
+import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import type { ActionItemFilters } from '../api/client';
 import type { ActionItemStatus } from '../api/types';
-import { AsyncView } from '../components/AsyncView';
-import { useAsync } from '../useAsync';
+import { queryKeys } from '../api/queryKeys';
+import { AsyncView, toAsyncState } from '../components/AsyncView';
 
 const STATUSES: readonly ActionItemStatus[] = ['open', 'done'];
 
@@ -17,16 +19,20 @@ export function ActionItemsPage() {
   const [params, setParams] = useSearchParams();
   const overdue = params.get('overdue') === 'true';
   const status = parseStatus(params.get('status'));
-  const [reload, setReload] = useState(0);
+  const queryClient = useQueryClient();
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [markError, setMarkError] = useState<string | null>(null);
 
-  const items = useAsync(() => {
-    const filters: ActionItemFilters = {};
-    if (overdue) filters.overdue = true;
-    if (status) filters.status = status;
-    return api.listActionItems(filters);
-  }, [api, overdue, status, reload]);
+  const filters: ActionItemFilters = {};
+  if (overdue) filters.overdue = true;
+  if (status) filters.status = status;
+  const items = toAsyncState(
+    useQuery({ queryKey: queryKeys.actionItems.list(filters), queryFn: () => api.listActionItems(filters) }),
+  );
+  const markDoneMutation = useMutation({
+    mutationFn: (id: number) => api.updateActionItem(id, { status: 'done' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.actionItems.all }),
+  });
 
   function setFilter(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -39,8 +45,7 @@ export function ActionItemsPage() {
     setPendingId(id);
     setMarkError(null);
     try {
-      await api.updateActionItem(id, { status: 'done' });
-      setReload((n) => n + 1);
+      await markDoneMutation.mutateAsync(id);
     } catch (err) {
       setMarkError(err instanceof Error ? err.message : String(err));
     } finally {

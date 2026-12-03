@@ -1,10 +1,11 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError, type WebhookInput } from '../api/client';
 import { WEBHOOK_EVENT_TYPES, type Service, type WebhookEventType, type WebhookSubscription } from '../api/types';
-import { AsyncView } from '../components/AsyncView';
-import { useAsync } from '../useAsync';
+import { AsyncView, toAsyncState } from '../components/AsyncView';
+import { queryKeys } from '../api/queryKeys';
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -197,17 +198,17 @@ function SubscriptionRow({ sub, serviceName, services, busy, onTogglePause, onDe
 
 export function NotificationsPage() {
   const api = useApi();
-  const [reloadKey, setReloadKey] = useState(0);
+  const queryClient = useQueryClient();
   const [secret, setSecret] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
 
-  const subs = useAsync(() => api.listWebhooks(), [api, reloadKey]);
-  const services = useAsync(() => api.listServices(), [api]);
+  const subs = toAsyncState(useQuery({ queryKey: queryKeys.webhooks.list(), queryFn: () => api.listWebhooks() }));
+  const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const serviceList = services.status === 'success' ? services.data : [];
   const serviceNames = new Map(serviceList.map((s) => [s.id, s.name]));
 
-  const reload = () => setReloadKey((k) => k + 1);
+  const reload = () => void queryClient.invalidateQueries({ queryKey: queryKeys.webhooks.all });
 
   async function create(input: WebhookInput) {
     setSecret(null);

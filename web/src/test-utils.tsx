@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation, type InitialEntry } from 'react-router-dom';
@@ -140,17 +141,29 @@ export function LocationDisplay() {
   return <div data-testid="location">{location.pathname + location.search}</div>;
 }
 
-export function renderWithProviders(ui: ReactNode, { route = '/', client }: { route?: InitialEntry; client: ApiClient }) {
-  return render(
-    <ApiProvider client={client}>
-      <TimeZoneProvider>
-        <MemoryRouter initialEntries={[route]}>
-          {ui}
-          <LocationDisplay />
-        </MemoryRouter>
-      </TimeZoneProvider>
-    </ApiProvider>,
-  );
+export function makeTestQueryClient(): QueryClient {
+  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, refetchOnWindowFocus: false } } });
+}
+
+export function renderWithProviders(
+  ui: ReactNode,
+  { route = '/', client, queryClient = makeTestQueryClient() }: { route?: InitialEntry; client: ApiClient; queryClient?: QueryClient },
+) {
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <ApiProvider client={client}>
+          <TimeZoneProvider>
+            <MemoryRouter initialEntries={[route]}>
+              {ui}
+              <LocationDisplay />
+            </MemoryRouter>
+          </TimeZoneProvider>
+        </ApiProvider>
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 export function makeSlo(overrides: Partial<SloReport> = {}): SloReport {

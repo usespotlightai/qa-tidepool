@@ -1,13 +1,14 @@
+import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import type { IncidentFilters } from '../api/client';
 import type { IncidentStatus, Severity } from '../api/types';
-import { AsyncView } from '../components/AsyncView';
+import { queryKeys } from '../api/queryKeys';
+import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge } from '../components/Badges';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
-import { useAsync } from '../useAsync';
 
 const STATUSES: readonly IncidentStatus[] = ['triggered', 'acknowledged', 'resolved'];
 const SEVERITIES: readonly Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
@@ -45,15 +46,16 @@ export function IncidentsPage() {
   const serviceId = parseServiceId(params.get('service_id'));
   const owner = parseOwner(params.get('owner'));
 
-  const services = useAsync(() => api.listServices(), [api]);
-  const incidents = useAsync(() => {
-    const filters: IncidentFilters = {};
-    if (status) filters.status = status;
-    if (severity) filters.severity = severity;
-    if (serviceId !== undefined) filters.service_id = serviceId;
-    if (owner) filters.owner = owner;
-    return api.listIncidents(filters);
-  }, [api, status, severity, serviceId, owner]);
+  const filters: IncidentFilters = {};
+  if (status) filters.status = status;
+  if (severity) filters.severity = severity;
+  if (serviceId !== undefined) filters.service_id = serviceId;
+  if (owner) filters.owner = owner;
+
+  const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
+  const incidents = toAsyncState(
+    useQuery({ queryKey: queryKeys.incidents.list(filters), queryFn: () => api.listIncidents(filters) }),
+  );
 
   const serviceList = services.status === 'success' ? services.data : [];
   const serviceNames = useMemo(() => new Map(serviceList.map((s) => [s.id, s.name])), [serviceList]);

@@ -1,16 +1,17 @@
+import { useQuery } from '@tanstack/react-query';
 import { useApi } from '../api/ApiContext';
-import { AsyncView } from '../components/AsyncView';
+import { queryKeys } from '../api/queryKeys';
+import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { PublicIncidentsSection } from '../components/status/PublicIncidentsSection';
 import { ServiceStatusList } from '../components/status/ServiceStatusList';
 import { UptimeNotice } from '../components/status/UptimeSection';
 import { StatusBanner } from '../components/status/StatusBanner';
 import { TimeZoneSelect } from '../TimeZoneContext';
-import { useAsync } from '../useAsync';
 
 export function StatusPage() {
   const api = useApi();
-  const state = useAsync(() => api.getPublicStatus(), [api]);
-  const uptime = useAsync(() => api.getPublicUptime(), [api]);
+  const state = toAsyncState(useQuery({ queryKey: queryKeys.public.status(), queryFn: () => api.getPublicStatus() }));
+  const uptime = toAsyncState(useQuery({ queryKey: queryKeys.public.uptime(), queryFn: () => api.getPublicUptime() }));
 
   return (
     <div className="status-page">

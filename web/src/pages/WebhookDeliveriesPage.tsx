@@ -1,13 +1,14 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import type { DeliveryStatus, WebhookDelivery, WebhookPingResult, WebhookSubscription } from '../api/types';
-import { AsyncView } from '../components/AsyncView';
+import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { DeliveryStatusBadge } from '../components/Badges';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
-import { useAsync } from '../useAsync';
+import { queryKeys } from '../api/queryKeys';
 
 // The API's default page size; a shorter page means the log is exhausted (the API reports no total).
 const PAGE_SIZE = 50;
@@ -27,22 +28,27 @@ export function WebhookDeliveriesPage() {
   const api = useApi();
   const { id: rawId } = useParams();
   const id = parseId(rawId);
-  const [fresh, setFresh] = useState<WebhookSubscription | null>(null);
+  const queryClient = useQueryClient();
 
-  const loaded = useAsync<Loaded>(async () => {
-    if (id === undefined) return { kind: 'not-found' };
-    try {
-      return { kind: 'ok', sub: await api.getWebhook(id) };
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return { kind: 'not-found' };
-      throw err;
-    }
-  }, [api, id]);
+  const loaded = toAsyncState(
+    useQuery<Loaded>({
+      queryKey: queryKeys.webhooks.detail(id ?? 0),
+      queryFn: async () => {
+        if (id === undefined) return { kind: 'not-found' };
+        try {
+          return { kind: 'ok', sub: await api.getWebhook(id) };
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 404) return { kind: 'not-found' };
+          throw err;
+        }
+      },
+    }),
+  );
 
   return (
     <AsyncView state={loaded} isEmpty={() => false} emptyText="">
       {(data) => {
-        const sub = data.kind === 'ok' ? (fresh ?? data.sub) : null;
+        const sub = data.kind === 'ok' ? data.sub : null;
         return data.kind === 'not-found' || sub === null ? (
           <section>
             <h1>Subscription not found</h1>
@@ -72,7 +78,7 @@ export function WebhookDeliveriesPage() {
               sub={sub}
               onStale={() => {
                 // A 409 means the subscription is paused elsewhere; refresh it without remounting the log.
-                api.getWebhook(sub.id).then(setFresh, () => undefined);
+                void queryClient.invalidateQueries({ queryKey: queryKeys.webhooks.detail(sub.id) });
               }}
             />
           </section>
