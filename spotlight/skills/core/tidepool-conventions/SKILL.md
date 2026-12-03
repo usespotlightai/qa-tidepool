@@ -12,6 +12,9 @@ Rules from `SPEC.md`:
 - Every endpoint has tests. Put a new API test in `api/test/`, next to the ones
   for its neighbours, and a web test next to its component.
 - Keep pull requests small and focused.
+- Pull request titles have the form `area: summary`, in lower case, where
+  area is one of api, web, cli, ingest, probe, deploy, ci or docs. For
+  example: `api: name the resource in every 404`.
 
 Commands, from the repository root:
 
@@ -26,7 +29,3 @@ CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run typecheck` and
 
 Status changes and timestamps go through the injected clock, not `Date.now()`.
 `GET /healthz` reports the database status.
-
-Tools: the shell tool is named `Bash`, with a capital B. Tool names are
-case-sensitive, so a call to `bash` fails with "No such tool available: bash".
-Call `Bash` for every shell command, including `npm`, `git` and `spotlight`.
