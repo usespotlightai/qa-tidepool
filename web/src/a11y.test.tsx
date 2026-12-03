@@ -60,7 +60,7 @@ async function runAxe(container: HTMLElement): Promise<Map<string, Found>> {
 }
 
 const service = makeService();
-const incident = makeIncident({ owner_name: 'Ada', owner_email: 'ada@example.com', assignee: 'Ada' });
+const incident = makeIncident({ owner_name: 'Ada', owner_email: 'ada@example.com', responder: 'Ada' });
 
 const clientBase = (): Partial<ApiClient> => ({
   listServices: vi.fn().mockResolvedValue([service]),

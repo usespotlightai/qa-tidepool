@@ -54,14 +54,14 @@ describe('POST /incidents', () => {
       status: 'triggered',
       acknowledged_at: null,
       resolved_at: null,
-      assignee: null,
+      responder: null,
     });
     expect(new Date(inc.created_at).toISOString()).toBe(inc.created_at);
     expect(new Date(inc.created_at).getTime()).toBeGreaterThanOrEqual(before);
   });
 
-  it('accepts an assignee', async () => {
-    expect((await create({ assignee: 'sam' })).assignee).toBe('sam');
+  it('accepts a responder', async () => {
+    expect((await create({ responder: 'sam' })).responder).toBe('sam');
   });
 
   it('ignores client-supplied status and timestamps', async () => {
@@ -78,7 +78,7 @@ describe('POST /incidents', () => {
     ['blank title', { title: '  ' }],
     ['string service_id', { service_id: '1' }],
     ['missing service_id', { service_id: undefined }],
-    ['blank assignee', { assignee: '' }],
+    ['blank responder', { responder: '' }],
   ])('returns 400 for %s', async (_label, patch) => {
     const res = await send('POST', '/incidents', {
       service_id: serviceId,
@@ -246,19 +246,19 @@ describe('GET /incidents/:id', () => {
 
 describe('PATCH /incidents/:id', () => {
   it('updates each allowed field and leaves the rest', async () => {
-    const inc = await create({ assignee: 'sam' });
+    const inc = await create({ responder: 'sam' });
     let res = await send('PATCH', `/incidents/${inc.id}`, { title: 'new title' });
     expect(await res.json()).toEqual({ ...inc, title: 'new title' });
 
     res = await send('PATCH', `/incidents/${inc.id}`, { severity: 'SEV1' });
     expect(await res.json()).toEqual({ ...inc, title: 'new title', severity: 'SEV1' });
 
-    res = await send('PATCH', `/incidents/${inc.id}`, { assignee: 'alex' });
-    expect(((await res.json()) as IncidentRow).assignee).toBe('alex');
+    res = await send('PATCH', `/incidents/${inc.id}`, { responder: 'alex' });
+    expect(((await res.json()) as IncidentRow).responder).toBe('alex');
 
-    res = await send('PATCH', `/incidents/${inc.id}`, { assignee: null });
+    res = await send('PATCH', `/incidents/${inc.id}`, { responder: null });
     expect(res.status).toBe(200);
-    expect(((await res.json()) as IncidentRow).assignee).toBeNull();
+    expect(((await res.json()) as IncidentRow).responder).toBeNull();
   });
 
   it.each([

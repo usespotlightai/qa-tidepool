@@ -19,6 +19,8 @@ const createSchema = z.object({
   service_id: z.number().int().positive(),
   title: z.string().trim().min(1),
   severity: severitySchema,
+  responder: z.string().trim().min(1).optional(),
+  // Deprecated alias for responder, accepted for one release.
   assignee: z.string().trim().min(1).optional(),
   force_severity: z.boolean().default(false),
 });
@@ -29,6 +31,8 @@ const patchSchema = z
   .strictObject({
     title: z.string().trim().min(1),
     severity: severitySchema,
+    responder: z.string().trim().min(1).nullable(),
+    // Deprecated alias for responder, accepted for one release.
     assignee: z.string().trim().min(1).nullable(),
   })
   .partial()
@@ -54,8 +58,24 @@ const listQuerySchema = z.object({
   unassigned: z.literal('true').optional(),
 });
 
+type ResponderResult<T> = { ok: true; value: T | undefined } | { ok: false };
+
+/** Folds the deprecated `assignee` alias into `responder`. Both given must match; otherwise the caller answers 400. */
+function resolveResponder<T extends string | null>(
+  c: Context,
+  body: { responder?: T; assignee?: T },
+): ResponderResult<T> {
+  const { responder, assignee } = body;
+  if (assignee === undefined) return { ok: true, value: responder };
+  if (responder !== undefined && responder !== assignee) return { ok: false };
+  if (responder === undefined) console.warn(`deprecated field assignee used route=${c.req.routePath}`);
+  return { ok: true, value: assignee };
+}
+
+const MISMATCH = { error: 'responder and assignee must match' };
+
 export const COLUMNS =
-  'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, assignee, owner_name, owner_email';
+  'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, responder, owner_name, owner_email';
 
 export const findIncident = (db: Db, id: number): IncidentRow | undefined =>
   db.prepare(`SELECT ${COLUMNS} FROM incidents WHERE id = ?`).get(id) as IncidentRow | undefined;
@@ -75,7 +95,10 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   };
 
   app.post('/', validateJson(createSchema), (c) => {
-    const { service_id, title, severity, assignee, force_severity } = c.get('body');
+    const { service_id, title, severity, force_severity, ...names } = c.get('body');
+    const resolved = resolveResponder(c, names);
+    if (!resolved.ok) return c.json(MISMATCH, 400);
+    const responder = resolved.value;
     const service = db
       .prepare('SELECT id, owner_team FROM services WHERE id = ?')
       .get(service_id) as { id: number; owner_team: string } | undefined;
@@ -83,9 +106,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     if (!service) return c.json({ error: 'unknown service_id' }, 400);
     const at = now();
     // The service's own rotation wins, then the team rotation; a rotation that has
-    // not started yet falls through, and no match leaves the assignee null.
-    let assigned = assignee ?? null;
-    if (assignee === undefined) {
+    // not started yet falls through, and no match leaves the responder null.
+    let assigned = responder ?? null;
+    if (responder === undefined) {
       const serviceRotation = loadServiceRotation(db, service.id);
       const serviceOnCall = serviceRotation && currentServiceOnCall(serviceRotation, at);
       if (serviceOnCall) {
@@ -105,7 +128,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const { id, recorded } = db.transaction(() => {
       const info = db
         .prepare(
-          `INSERT INTO incidents (service_id, title, severity, severity_rank, status, created_at, assignee)
+          `INSERT INTO incidents (service_id, title, severity, severity_rank, status, created_at, responder)
            VALUES (?, ?, ?, ?, 'triggered', ?, ?)`,
         )
         .run(service_id, title, stored, severityRank(stored), at.toISOString(), assigned);
@@ -190,14 +213,16 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     const body = c.get('body');
+    const resolved = resolveResponder(c, body);
+    if (!resolved.ok) return c.json(MISMATCH, 400);
     const severity = body.severity ?? existing.severity;
     db.prepare(
-      'UPDATE incidents SET title = ?, severity = ?, severity_rank = ?, assignee = ? WHERE id = ?',
+      'UPDATE incidents SET title = ?, severity = ?, severity_rank = ?, responder = ? WHERE id = ?',
     ).run(
       body.title ?? existing.title,
       severity,
       severityRank(severity),
-      body.assignee === undefined ? existing.assignee : body.assignee,
+      resolved.value === undefined ? existing.responder : resolved.value,
       existing.id,
     );
     return c.json(find(existing.id));

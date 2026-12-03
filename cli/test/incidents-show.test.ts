@@ -11,7 +11,7 @@ const incident: Incident = {
   created_at: '2026-01-01T00:00:00Z',
   acknowledged_at: '2026-01-01T00:07:00Z',
   resolved_at: null,
-  assignee: 'ann',
+  responder: 'ann',
   owner_name: 'Ada Lovelace',
   owner_email: 'ada@example.com',
 };
@@ -75,7 +75,7 @@ describe('incidents show', () => {
 Severity      SEV1
 Status        acknowledged
 Service       Billing
-Assignee      ann
+Responder      ann
 Owner         Ada Lovelace <ada@example.com>
 Created       2026-01-01 00:00:00Z
 Acknowledged  2026-01-01 00:07:00Z
@@ -95,12 +95,12 @@ Escalations
 
   it('prints - for null fields and falls back to #id for an unknown service', async () => {
     const t = setup({
-      inc: { ...incident, service_id: 9, assignee: null, owner_name: null, owner_email: null, acknowledged_at: null },
+      inc: { ...incident, service_id: 9, responder: null, owner_name: null, owner_email: null, acknowledged_at: null },
     });
     await t.run(['12']);
     const out = t.out();
     expect(out).toContain('Service       #9\n');
-    expect(out).toContain('Assignee      -\n');
+    expect(out).toContain('Responder      -\n');
     expect(out).toContain('Owner         -\n');
     expect(out).toContain('Acknowledged  -\n');
   });

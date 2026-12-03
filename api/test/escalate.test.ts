@@ -9,7 +9,7 @@ const T0 = '2026-01-07T12:00:00.000Z';
 const at = (min: number): Date => new Date(Date.parse(T0) + min * 60_000);
 const names = ['Ann', 'Bob', 'Cy'];
 
-function seed(opts: { people?: string[]; assignee?: string | null } = {}): { db: Db; id: number } {
+function seed(opts: { people?: string[]; responder?: string | null } = {}): { db: Db; id: number } {
   const db = openDb(':memory:');
   const s = db.prepare("INSERT INTO services (name, owner_team) VALUES ('checkout', 'pay')").run();
   const sid = Number(s.lastInsertRowid);
@@ -23,21 +23,21 @@ function seed(opts: { people?: string[]; assignee?: string | null } = {}): { db:
   }
   const i = db
     .prepare(
-      "INSERT INTO incidents (service_id, title, severity, status, created_at, assignee) VALUES (?, 'down', 'SEV2', 'triggered', ?, ?)",
+      "INSERT INTO incidents (service_id, title, severity, status, created_at, responder) VALUES (?, 'down', 'SEV2', 'triggered', ?, ?)",
     )
-    .run(sid, T0, opts.assignee === undefined ? 'Ann' : opts.assignee);
+    .run(sid, T0, opts.responder === undefined ? 'Ann' : opts.responder);
   return { db, id: Number(i.lastInsertRowid) };
 }
-const assignee = (db: Db, id: number): string | null =>
-  (db.prepare('SELECT assignee FROM incidents WHERE id = ?').get(id) as { assignee: string | null })
-    .assignee;
+const responder = (db: Db, id: number): string | null =>
+  (db.prepare('SELECT responder FROM incidents WHERE id = ?').get(id) as { responder: string | null })
+    .responder;
 
 describe('runEscalations', () => {
-  it('escalates at the timeout, writing assignee, escalation row and timeline entry', () => {
+  it('escalates at the timeout, writing responder, escalation row and timeline entry', () => {
     const { db, id } = seed();
     expect(runEscalations(db, at(14))).toBe(0);
     expect(runEscalations(db, at(15))).toBe(1);
-    expect(assignee(db, id)).toBe('Bob');
+    expect(responder(db, id)).toBe('Bob');
     const rows = listEscalations(db, id);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ from_name: 'Ann', to_name: 'Bob', to_email: 'bob@x.io', created_at: at(15).toISOString() });
@@ -67,13 +67,13 @@ describe('runEscalations', () => {
     expect(runEscalations(db, at(16))).toBe(0);
     expect(runEscalations(db, at(29))).toBe(0);
     expect(runEscalations(db, at(30))).toBe(1);
-    expect(assignee(db, id)).toBe('Cy');
+    expect(responder(db, id)).toBe('Cy');
   });
 
   it('catches up one level per call after a long outage', () => {
     const { db, id } = seed();
     expect(runEscalations(db, at(150))).toBe(1);
-    expect(assignee(db, id)).toBe('Bob');
+    expect(responder(db, id)).toBe('Bob');
     expect(listEscalations(db, id)).toHaveLength(1);
   });
 
@@ -82,7 +82,7 @@ describe('runEscalations', () => {
     runEscalations(db, at(15));
     runEscalations(db, at(30));
     expect(runEscalations(db, at(500))).toBe(0);
-    expect(assignee(db, id)).toBe('Cy');
+    expect(responder(db, id)).toBe('Cy');
     expect(listEscalations(db, id)).toHaveLength(2);
     expect(listTimeline(db, id)).toHaveLength(2);
   });
@@ -92,14 +92,14 @@ describe('runEscalations', () => {
     db.prepare("UPDATE incidents SET status = 'acknowledged' WHERE id = ?").run(id);
     expect(runEscalations(db, at(100))).toBe(0);
     expect(listEscalations(db, id)).toHaveLength(0);
-    expect(assignee(db, id)).toBe('Ann');
+    expect(responder(db, id)).toBe('Ann');
   });
 
-  it('leaves manual assignees, null assignees, single-person and rotation-less services alone', () => {
-    const manual = seed({ assignee: 'Zed' });
+  it('leaves manual responders, null responders, single-person and rotation-less services alone', () => {
+    const manual = seed({ responder: 'Zed' });
     expect(runEscalations(manual.db, at(100))).toBe(0);
-    expect(assignee(manual.db, manual.id)).toBe('Zed');
-    expect(runEscalations(seed({ assignee: null }).db, at(100))).toBe(0);
+    expect(responder(manual.db, manual.id)).toBe('Zed');
+    expect(runEscalations(seed({ responder: null }).db, at(100))).toBe(0);
     expect(runEscalations(seed({ people: ['Ann'] }).db, at(100))).toBe(0);
     expect(runEscalations(seed({ people: [] }).db, at(100))).toBe(0);
   });
@@ -133,7 +133,7 @@ describe('incident.escalated events', () => {
       id,
       title: 'down',
       status: 'triggered',
-      assignee: 'Bob',
+      responder: 'Bob',
       acknowledged_at: null,
       resolved_at: null,
     });

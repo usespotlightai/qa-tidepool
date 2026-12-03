@@ -19,7 +19,7 @@ export interface Incident {
   created_at: string;
   acknowledged_at: string | null;
   resolved_at: string | null;
-  assignee: string | null;
+  responder: string | null;
   owner_name: string | null;
   owner_email: string | null;
 }

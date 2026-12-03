@@ -165,7 +165,7 @@ function IncidentDetail({ id, incident: initialIncident, service, initialTimelin
       <p>
         Service: {service ? `${service.name} (${service.owner_team})` : `Service #${incident.service_id}`}
       </p>
-      <p>Assignee: {incident.assignee ?? 'Unassigned'}</p>
+      <p>Responder: {incident.responder ?? 'Unassigned'}</p>
       <h2>Escalations</h2>
       {escalations.length === 0 ? (
         <p>Not escalated.</p>

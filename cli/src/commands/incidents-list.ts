@@ -104,7 +104,7 @@ export const incidentsList: Subcommand = {
       sev: i.severity,
       status: i.status,
       service: names.get(i.service_id) ?? `#${i.service_id}`,
-      assignee: i.assignee ?? '-',
+      responder: i.responder ?? '-',
       created: formatAge(i.created_at, ctx.now()),
       title: i.title,
     }));
@@ -114,7 +114,7 @@ export const incidentsList: Subcommand = {
         { header: 'SEV', key: 'sev' },
         { header: 'STATUS', key: 'status' },
         { header: 'SERVICE', key: 'service' },
-        { header: 'ASSIGNEE', key: 'assignee' },
+        { header: 'RESPONDER', key: 'responder' },
         { header: 'AGE/CREATED', key: 'created' },
         { header: 'TITLE', key: 'title' },
       ]),

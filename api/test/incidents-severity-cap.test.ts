@@ -144,6 +144,6 @@ describe('POST /incidents severity cap', () => {
     advance(20);
     const { body } = await post();
     expect(body.severity).toBe('SEV3');
-    expect(body.assignee).toBe('a');
+    expect(body.responder).toBe('a');
   });
 });

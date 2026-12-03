@@ -31,7 +31,7 @@ export type IncidentInput = {
   title: string;
   severity: Severity;
   status: IncidentStatus;
-  assignee: string | null;
+  responder: string | null;
   created_at: string;
   acknowledged_at: string | null;
   resolved_at: string | null;
@@ -71,7 +71,7 @@ export function incidentEventData(
       title: i.title,
       severity: i.severity,
       status: i.status,
-      assignee: i.assignee,
+      responder: i.responder,
       created_at: i.created_at,
       acknowledged_at: i.acknowledged_at,
       resolved_at: i.resolved_at,
