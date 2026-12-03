@@ -36,3 +36,10 @@ export function listEscalations(db: Db, incidentId: number): EscalationRow[] {
     .prepare(`SELECT ${COLUMNS} FROM incident_escalations WHERE incident_id = ? ORDER BY id ASC`)
     .all(incidentId) as EscalationRow[];
 }
+
+export function countEscalations(db: Db, incidentId: number): number {
+  const row = db
+    .prepare('SELECT COUNT(*) AS n FROM incident_escalations WHERE incident_id = ?')
+    .get(incidentId) as { n: number };
+  return row.n;
+}
