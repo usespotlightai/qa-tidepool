@@ -220,4 +220,14 @@ describe('e2e against the real app', () => {
     expect(await run('channels', 'remove', '--team', 'docs', '1')).toEqual({ code: 0, out: 'removed channel 1\n', err: '' });
     expect((await run('channels', 'remove', '--team', 'docs', '1')).code).toBe(1);
   });
+
+  it('sets tags and lists by repeated --tag', async () => {
+    const id = String(ids.search3);
+    expect(await run('incidents', 'tag', id, 'db', 'prod')).toEqual({ code: 0, out: `#${id} tags: db, prod\n`, err: '' });
+    const both = await run('incidents', 'list', '--tag', 'db', '--tag', 'prod', '--json');
+    expect(JSON.parse(both.out).map((i: { id: number }) => i.id)).toEqual([ids.search3]);
+    expect(JSON.parse((await run('incidents', 'list', '--tag', 'db', '--tag', 'nope', '--json')).out)).toEqual([]);
+    expect((await run('incidents', 'tag', id, '--clear')).out).toBe(`#${id} tags: (none)\n`);
+    expect((await run('incidents', 'tag', id, 'Bad')).code).toBe(1);
+  });
 });

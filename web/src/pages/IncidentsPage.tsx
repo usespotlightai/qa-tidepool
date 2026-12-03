@@ -6,7 +6,7 @@ import type { IncidentFilters } from '../api/client';
 import type { IncidentStatus, Severity } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
-import { SeverityBadge, StatusBadge } from '../components/Badges';
+import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 
@@ -31,6 +31,11 @@ function parseOwner(value: string | null): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+function parseTag(value: string | null): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 interface OwnerOption {
   email: string;
   name: string;
@@ -45,12 +50,14 @@ export function IncidentsPage() {
   const severity = parseSeverity(params.get('severity'));
   const serviceId = parseServiceId(params.get('service_id'));
   const owner = parseOwner(params.get('owner'));
+  const tag = parseTag(params.get('tag'));
 
   const filters: IncidentFilters = {};
   if (status) filters.status = status;
   if (severity) filters.severity = severity;
   if (serviceId !== undefined) filters.service_id = serviceId;
   if (owner) filters.owner = owner;
+  if (tag) filters.tag = [tag];
 
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const incidents = toAsyncState(
@@ -71,6 +78,13 @@ export function IncidentsPage() {
     if (owner && !byEmail.has(owner.toLowerCase())) byEmail.set(owner.toLowerCase(), { email: owner, name: owner });
     return [...byEmail.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [loaded, owner]);
+  const tagOptions = useMemo(() => {
+    const all = new Set<string>();
+    for (const i of loaded ?? []) for (const t of i.tags) all.add(t);
+    if (tag) all.add(tag);
+    return [...all].sort();
+  }, [loaded, tag]);
+
   const selectedOwner = owner ? (ownerOptions.find((o) => o.email.toLowerCase() === owner.toLowerCase())?.email ?? '') : '';
 
   function setFilter(key: string, value: string) {
@@ -128,6 +142,17 @@ export function IncidentsPage() {
             ))}
           </select>
         </label>
+        <label>
+          Tag
+          <select value={tag ?? ''} onChange={(e) => setFilter('tag', e.target.value)}>
+            <option value="">All</option>
+            {tagOptions.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <AsyncView state={incidents} isEmpty={(i) => i.length === 0} emptyText="No incidents found.">
         {(list) => (
@@ -141,6 +166,7 @@ export function IncidentsPage() {
                 <th>Service</th>
                 <th>Responder</th>
                 <th>Owner</th>
+                <th>Tags</th>
                 <th>Created</th>
               </tr>
             </thead>
@@ -160,6 +186,9 @@ export function IncidentsPage() {
                   <td>{serviceNames.get(i.service_id) ?? `Service #${i.service_id}`}</td>
                   <td>{i.responder ?? '—'}</td>
                   <td title={i.owner_email ?? undefined}>{i.owner_name ?? '—'}</td>
+                  <td>
+                    <TagChips tags={i.tags} />
+                  </td>
                   <td>{formatTime(i.created_at, tz)}</td>
                 </tr>
               ))}

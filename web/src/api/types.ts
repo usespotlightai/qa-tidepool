@@ -22,6 +22,7 @@ export interface Incident {
   resolved_by?: string | null;
   owner_name: string | null;
   owner_email: string | null;
+  tags: string[];
 }
 
 export interface TimelineEntry {
