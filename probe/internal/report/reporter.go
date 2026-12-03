@@ -50,6 +50,13 @@ func (r *Reporter) logger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
+// Configure replaces the API URL and batch size, keeping the buffer. Call it
+// only from the goroutine that calls Flush.
+func (r *Reporter) Configure(apiURL string, batchSize int) {
+	r.APIURL = apiURL
+	r.BatchSize = batchSize
+}
+
 // Buffered returns the number of results waiting to be sent.
 func (r *Reporter) Buffered() int {
 	r.mu.Lock()

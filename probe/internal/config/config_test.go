@@ -140,3 +140,29 @@ func TestResolve(t *testing.T) {
 		})
 	}
 }
+
+func TestPerProbeInterval(t *testing.T) {
+	c, err := Parse([]byte(`{"api_url":"http://a","interval_seconds":30,"probes":[
+		{"name":"a","service_id":1,"url":"http://x"},
+		{"name":"b","service_id":1,"url":"http://x","interval_seconds":20}]}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.EffectiveInterval(c.Probes[0]) != 30 || c.EffectiveInterval(c.Probes[1]) != 20 {
+		t.Fatalf("intervals %v", c.Probes)
+	}
+	if c.TickSeconds() != 10 {
+		t.Fatalf("tick %d, want 10", c.TickSeconds())
+	}
+}
+
+func TestPerProbeIntervalInvalid(t *testing.T) {
+	_, err := Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","interval_seconds":-1}]}`), nil)
+	if err == nil || !strings.Contains(err.Error(), "probes[0] (a): interval_seconds must be > 0") {
+		t.Fatalf("err %v", err)
+	}
+	_, err = Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","interval_seconds":3,"timeout_seconds":5}]}`), nil)
+	if err == nil || !strings.Contains(err.Error(), "probes[0] (a): timeout_seconds (5) must be <= interval_seconds (3)") {
+		t.Fatalf("err %v", err)
+	}
+}
