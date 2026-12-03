@@ -6,7 +6,7 @@ export { ApiError };
 export interface IncidentFilters {
   service_id?: number;
   status?: IncidentStatus | '';
-  severity?: Severity | '';
+  severity?: Severity[];
   owner?: string;
   responder?: string;
   unassigned?: boolean;
@@ -220,10 +220,11 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       do {
         const params = new URLSearchParams();
         for (const [key, value] of Object.entries(filters)) {
-          if (key === 'tag') continue;
+          if (key === 'tag' || key === 'severity') continue;
           if (value !== undefined && value !== '') params.set(key, String(value));
         }
         for (const t of filters.tag ?? []) params.append('tag', t);
+        for (const s of filters.severity ?? []) params.append('severity', s);
         // The API hides incidents resolved over 30 days ago by default; the CLI lists everything.
         params.set('include_old', 'true');
         params.set('paged', 'true');

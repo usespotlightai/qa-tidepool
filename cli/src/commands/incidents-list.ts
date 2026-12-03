@@ -34,7 +34,7 @@ function compare(a: Incident, b: Incident): number {
   return severityRank(a.severity) - severityRank(b.severity) || time(b.created_at) - time(a.created_at) || b.id - a.id;
 }
 
-const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--json]';
+const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--json]';
 
 export const incidentsList: Subcommand = {
   name: 'list',
@@ -50,7 +50,7 @@ export const incidentsList: Subcommand = {
           tz: { type: 'string' },
           service: { type: 'string' },
           status: { type: 'string' },
-          severity: { type: 'string' },
+          severity: { type: 'string', multiple: true },
           responder: { type: 'string' },
           assignee: { type: 'string' },
           unassigned: { type: 'boolean' },
@@ -68,10 +68,12 @@ export const incidentsList: Subcommand = {
     if (!isStatus(status)) {
       throw new UsageError(`invalid --status "${status}"; allowed: ${STATUSES.join(', ')}`);
     }
-    const severity = values.severity;
-    if (severity !== undefined && !isSeverity(severity)) {
-      throw new UsageError(`invalid --severity "${severity}"; allowed: ${SEVERITIES.join(', ')}`);
+    const severities: Severity[] = [];
+    for (const s of values.severity ?? []) {
+      if (!isSeverity(s)) throw new UsageError(`invalid --severity "${s}"; allowed: ${SEVERITIES.join(', ')}`);
+      if (!severities.includes(s)) severities.push(s);
     }
+    const severity = severities.length > 0 ? severities : undefined;
 
     let responder = values.responder?.trim();
     const assignee = values.assignee?.trim();

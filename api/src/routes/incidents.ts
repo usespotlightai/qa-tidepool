@@ -61,7 +61,8 @@ const ownerSchema = z
 const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   status: statusSchema.optional(),
-  severity: severitySchema.optional(),
+  // Repeatable (OR); a lone value arrives as a string. An invalid value is a 400.
+  severity: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(severitySchema).min(1)).optional(),
   owner: z.string().trim().min(1).optional(),
   responder: z.string().trim().min(1).optional(),
   // Deprecated alias for responder, accepted for one release.
@@ -253,8 +254,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       params.push(status);
     }
     if (severity !== undefined) {
-      clauses.push('severity = ?');
-      params.push(severity);
+      const severities = [...new Set(severity)];
+      clauses.push(`severity IN (${severities.map(() => '?').join(',')})`);
+      params.push(...severities);
     }
     if (owner !== undefined) {
       // Matches idx_incidents_owner_email; unowned rows are NULL and never match.
