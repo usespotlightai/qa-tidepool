@@ -198,8 +198,9 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
       </p>
       <h1>{incident.title}</h1>
       <p>
-        <SeverityBadge severity={incident.severity} /> <StatusBadge status={incident.status} /> <TagChips tags={incident.tags} />
+        <SeverityBadge severity={incident.severity} /> <StatusBadge status={incident.status} />
       </p>
+      <TagChips tags={incident.tags} />
       <p>
         Service: {service ? `${service.name} (${service.owner_team})` : `Service #${incident.service_id}`}
       </p>
