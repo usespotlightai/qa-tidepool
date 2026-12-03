@@ -59,13 +59,24 @@ describe('GET /incidents paging', () => {
     expect(await walk('?paged=true&limit=3')).toEqual(all);
   });
 
-  it('defaults to 100 and accepts 500', async () => {
-    for (let n = 0; n < 101; n++) insert('2026-01-01T00:00:00.000Z');
+  it('defaults to 100 and accepts 200', async () => {
+    for (let n = 0; n < 201; n++) insert('2026-01-01T00:00:00.000Z');
     expect((await page('?paged=true')).items).toHaveLength(100);
-    expect((await page('?paged=true&limit=500')).next_cursor).toBeNull();
+    const max = await page('?paged=true&limit=200');
+    expect(max.items).toHaveLength(200);
+    expect(max.next_cursor).not.toBeNull();
   });
 
-  it.each(['501', '0', 'abc', '-1'])('rejects limit=%s with 400', async (limit) => {
+  it('rejects limit=201 with 400 naming the maximum', async () => {
+    const res = await get('?paged=true&limit=201');
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: Array<{ path: unknown[]; message: string }> };
+    expect(body.error).toBe('invalid request');
+    expect(body.issues[0]?.path).toEqual(['limit']);
+    expect(body.issues[0]?.message).toContain('200');
+  });
+
+  it.each(['201', '500', '0', 'abc', '-1'])('rejects limit=%s with 400', async (limit) => {
     expect((await get(`?paged=true&limit=${limit}`)).status).toBe(400);
   });
 
@@ -91,6 +102,7 @@ describe('GET /incidents paging', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toHaveLength(3);
     expect((await get('?limit=abc')).status).toBe(200);
+    expect((await get('?limit=201')).status).toBe(200);
   });
 
   it('combines with the owner filter (padded, mixed case)', async () => {

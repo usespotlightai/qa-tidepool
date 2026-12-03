@@ -87,7 +87,7 @@ export interface Client {
   getServiceSlo(id: number): Promise<SloReport>;
   getPublicStatus(): Promise<PublicStatus>;
   getPublicUptime(): Promise<PublicUptime>;
-  /** Every matching incident: follows `next_cursor` through the paged API, 500 rows a request. */
+  /** Every matching incident: follows `next_cursor` through the paged API, 200 rows a request. */
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number, opts?: { note?: string }): Promise<Incident>;
@@ -230,7 +230,7 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
         // The API hides incidents resolved over 30 days ago by default; the CLI lists everything.
         params.set('include_old', 'true');
         params.set('paged', 'true');
-        params.set('limit', '500');
+        params.set('limit', '200');
         if (cursor !== null) params.set('cursor', cursor);
         const page: { items: Incident[]; next_cursor: string | null } = await request(`/incidents?${params.toString()}`);
         incidents.push(...page.items);
