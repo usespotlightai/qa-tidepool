@@ -451,6 +451,7 @@ tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|
 - `--severity` filters by `SEV1`..`SEV4`.
 - `--tag` filters by tag; repeat it to require all of the tags (AND). A blank value is a usage error.
 - `--json` prints the merged incident array as JSON instead of a table.
+- `--since` keeps incidents created at or after a cutoff: a duration (`30m`, `2h`, `7d`, `1w`, counted back from now), a date (`2026-01-01`, the start of that UTC day) or an ISO-8601 time with an offset. Anything else is a usage error.
 
 Rows are sorted by severity (SEV1 first), then newest first. `AGE/CREATED` shows a short relative age (`42s`, `7m`, `3h`, `2d`); `--json` keeps the full `created_at` timestamp. Prints `no incidents` when nothing matches. An invalid `--status` or `--severity` is a usage error (exit 2) naming the allowed values.
 
