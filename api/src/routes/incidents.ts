@@ -80,7 +80,7 @@ function resolveResponder<T extends string | null>(
 const MISMATCH = { error: 'responder and assignee must match' };
 
 export const COLUMNS =
-  'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, responder, owner_name, owner_email';
+  'id, service_id, title, severity, status, created_at, acknowledged_at, resolved_at, responder, resolved_by, owner_name, owner_email';
 
 export const findIncident = (db: Db, id: number): IncidentRow | undefined =>
   db.prepare(`SELECT ${COLUMNS} FROM incidents WHERE id = ?`).get(id) as IncidentRow | undefined;
@@ -287,10 +287,17 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const column = action === 'acknowledge' ? 'acknowledged_at' : 'resolved_at';
     const at = now();
     const changedAt = at.toISOString();
+    // Resolver: X-Tidepool-User (blank counts as absent), else the responder, else NULL.
+    const resolvedBy = c.req.header('X-Tidepool-User')?.trim() || existing.responder || null;
     const recorded = db.transaction(() => {
-      const info = db
-        .prepare(`UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`)
-        .run(result.next, changedAt, existing.id, existing.status);
+      const info =
+        action === 'resolve'
+          ? db
+              .prepare('UPDATE incidents SET status = ?, resolved_at = ?, resolved_by = ? WHERE id = ? AND status = ?')
+              .run(result.next, changedAt, resolvedBy, existing.id, existing.status)
+          : db
+              .prepare(`UPDATE incidents SET status = ?, ${column} = ? WHERE id = ? AND status = ?`)
+              .run(result.next, changedAt, existing.id, existing.status);
       // A concurrent request already moved the incident: record nothing.
       if (info.changes === 0) return undefined;
       const row = find(existing.id) as IncidentRow;

@@ -1219,6 +1219,7 @@ describe("POST /incidents", () => {
       "acknowledged_at": null,
       "resolved_at": null,
       "responder": null,
+      "resolved_by": null,
       "owner_name": null,
       "owner_email": null,
       "tags": [],
@@ -1360,6 +1361,7 @@ describe("GET /incidents", () => {
         "acknowledged_at": "2026-01-01T00:00:00.000Z",
         "resolved_at": "2026-01-01T00:00:00.000Z",
         "responder": null,
+        "resolved_by": null,
         "owner_name": null,
         "owner_email": null,
         "tags": []
