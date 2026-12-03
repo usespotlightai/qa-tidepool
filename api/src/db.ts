@@ -300,6 +300,14 @@ function applySchema(db: Db): void {
     'CREATE INDEX IF NOT EXISTS idx_incident_updates_incident ON incident_updates (incident_id, id)',
   );
   db.exec(`
+    CREATE TABLE IF NOT EXISTS incident_tags (
+      incident_id INTEGER NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+      tag TEXT NOT NULL,
+      PRIMARY KEY (incident_id, tag)
+    )
+  `);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_incident_tags_tag ON incident_tags (tag)');
+  db.exec(`
     CREATE TABLE IF NOT EXISTS postmortems (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       incident_id INTEGER NOT NULL UNIQUE REFERENCES incidents(id),

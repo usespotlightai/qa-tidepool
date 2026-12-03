@@ -11,6 +11,7 @@ import { loadRotation } from './oncall.js';
 import { activeWindowAt } from '../domain/maintenance.js';
 import { loadMaintenanceWindows } from './maintenance.js';
 import { addTimelineEntry } from '../timeline.js';
+import { loadTags, loadTagsFor, replaceTags, tagsSchema } from '../incident-tags.js';
 import { incidentEventData, recordEvent, type EventRow } from '../webhook-events.js';
 
 const createSchema = z.object({
@@ -61,7 +62,10 @@ export const findIncident = (db: Db, id: number): IncidentRow | undefined =>
 export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hono {
   const app = new Hono();
 
-  const find = (id: number): IncidentRow | undefined => findIncident(db, id);
+  const find = (id: number): (IncidentRow & { tags: string[] }) | undefined => {
+    const row = findIncident(db, id);
+    return row ? { ...row, tags: loadTags(db, id) } : undefined;
+  };
 
   const logRecorded = (event: EventRow, row: IncidentRow, deliveries: number): void => {
     console.info(
@@ -165,8 +169,12 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = db
       .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC`)
-      .all(...params);
-    return c.json(rows);
+      .all(...params) as IncidentRow[];
+    const tags = loadTagsFor(
+      db,
+      rows.map((r) => r.id),
+    );
+    return c.json(rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] })));
   });
 
   // A non-numeric id never matches an incident, so it is a plain 404.
@@ -203,6 +211,17 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       body ? body.name : null,
       body ? body.email : null,
       existing.id,
+    );
+    return c.json(find(existing.id));
+  });
+
+  app.put('/:id/tags', validateJson(tagsSchema), (c) => {
+    const id = parseId(c.req.param('id'));
+    const existing = id === undefined ? undefined : find(id);
+    if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+    const result = replaceTags(db, existing.id, c.get('body').tags, now());
+    console.info(
+      `incident.tags_set incident=${existing.id} count=${result.tags.length} changed=${result.changed}`,
     );
     return c.json(find(existing.id));
   });

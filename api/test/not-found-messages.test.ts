@@ -67,3 +67,18 @@ describe('maintenance 404 messages', () => {
     expect(await call('POST', '/maintenance/42/cancel')).toEqual(want);
   });
 });
+
+describe('incident tags 404 messages', () => {
+  it('names the incident', async () => {
+    const app = createApp(openDb(':memory:'));
+    for (const id of ['9999', 'abc']) {
+      const res = await app.request(`/incidents/${id}/tags`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tags: ['db'] }),
+      });
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { error: string }).error).toBe(`incident ${id} not found`);
+    }
+  });
+});

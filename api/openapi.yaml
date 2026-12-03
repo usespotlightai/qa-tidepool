@@ -457,6 +457,43 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+  /incidents/{id}/tags:
+    put:
+      tags:
+        - Incidents
+      summary: Replace the tags
+      description: "Body is `{tags: string[]}`. Each tag is trimmed, lower-case, 1-40 chars of `[a-z0-9:_-]`. Duplicates collapse; at most 10 remain. Adds a `tags: a, b` timeline note only when the set changes."
+      operationId: setIncidentTags
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tags:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - tags
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "400": *a4
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
   /incidents/{id}/acknowledge:
     post:
       tags:
@@ -2405,6 +2442,10 @@ components:
         assignee: *a19
         owner_name: *a19
         owner_email: *a19
+        tags:
+          type: array
+          items:
+            type: string
     Postmortem:
       type: object
       properties:
