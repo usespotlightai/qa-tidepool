@@ -18,6 +18,7 @@ export interface Incident {
   status: IncidentStatus;
   created_at: string;
   acknowledged_at: string | null;
+  acknowledged_by?: string | null;
   resolved_at: string | null;
   responder: string | null;
   resolved_by?: string | null;

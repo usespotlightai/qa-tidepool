@@ -170,7 +170,7 @@ describe('domain helpers', () => {
     const data: IncidentExport = {
       version: 1,
       exported_at: 'x',
-      incident: { id: 1, service_id: 7, title: 't', severity: 'SEV3', status: 'triggered', created_at: 'c', acknowledged_at: null, resolved_at: null, responder: null, resolved_by: null, owner_name: null, owner_email: null },
+      incident: { id: 1, service_id: 7, title: 't', severity: 'SEV3', status: 'triggered', created_at: 'c', acknowledged_at: null, resolved_at: null, responder: null, resolved_by: null, acknowledged_by: null, owner_name: null, owner_email: null },
       timeline: [],
       postmortem: null,
       action_items: [],
