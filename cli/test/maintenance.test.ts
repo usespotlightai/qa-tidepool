@@ -175,3 +175,18 @@ describe('tidepool maintenance', () => {
     expect(r.out).toContain('tidepool maintenance cancel <id>');
   });
 });
+
+describe('maintenance list with --tz', () => {
+  it('shows times in the zone', async () => {
+    const { run } = setup();
+    const r = await run('maintenance', 'list', '--tz', 'Europe/Berlin');
+    expect(r.out).toContain('2026-01-07 03:00:00 CET');
+    expect(r.out).toContain('2026-01-07 04:00:00 CET');
+  });
+  it('keeps --json in UTC', async () => {
+    const { run } = setup();
+    const r = await run('maintenance', 'list', '--json', '--tz', 'Europe/Berlin');
+    expect(r.out).toContain('2026-01-07T02:00:00.000Z');
+    expect(r.out).not.toContain('CET');
+  });
+});

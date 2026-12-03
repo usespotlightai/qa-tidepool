@@ -38,7 +38,7 @@ export function makeIncidentsCommand(subcommands: Subcommand[]): Command {
       // main parses leniently, so take the subcommand from our own parse of argv.
       const { positionals } = parseArgs({
         args: ctx.argv,
-        options: { url: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+        options: { url: { type: 'string' }, tz: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
         allowPositionals: true,
         strict: false,
       });

@@ -15,8 +15,8 @@ function average(uptime: PublicUptime, id: number): string {
   return formatPercent(days.reduce((sum, d) => sum + d.uptime_percent, 0) / days.length);
 }
 
-const window = (m: PublicMaintenance | null): string =>
-  m ? `${m.title} (${formatTime(m.starts_at)} to ${formatTime(m.ends_at)})` : 'none';
+const window = (m: PublicMaintenance | null, tz: string): string =>
+  m ? `${m.title} (${formatTime(m.starts_at, tz)} to ${formatTime(m.ends_at, tz)})` : 'none';
 
 export const statusCommand: Command = {
   name: 'status',
@@ -31,6 +31,7 @@ export const statusCommand: Command = {
         options: {
           json: { type: 'boolean' },
           url: { type: 'string' },
+          tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
           version: { type: 'boolean' },
         },
@@ -76,8 +77,8 @@ export const statusCommand: Command = {
         `Service      ${s.name} (#${s.id})\n` +
           `Status       ${s.status}\n` +
           `Uptime 90d   ${average(uptime, s.id)}\n` +
-          `Maintenance  ${window(s.active_maintenance)}\n` +
-          `Next         ${window(s.next_maintenance)}\n`,
+          `Maintenance  ${window(s.active_maintenance, ctx.tz)}\n` +
+          `Next         ${window(s.next_maintenance, ctx.tz)}\n`,
       );
       return 0;
     }
@@ -90,7 +91,7 @@ export const statusCommand: Command = {
       service: s.name,
       status: s.status,
       maintenance: s.active_maintenance
-        ? `${s.active_maintenance.title} (until ${formatTime(s.active_maintenance.ends_at)})`
+        ? `${s.active_maintenance.title} (until ${formatTime(s.active_maintenance.ends_at, ctx.tz)})`
         : '',
       uptime: average(uptime, s.id),
     }));

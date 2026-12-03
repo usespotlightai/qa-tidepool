@@ -19,6 +19,7 @@ async function runIncident(ctx: Context, id: number): Promise<number> {
         out: { type: 'string' },
         output: { type: 'string' },
         url: { type: 'string' },
+        tz: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean' },
       },
@@ -53,7 +54,7 @@ export const exportCommand: Command = {
   async run(ctx) {
     const sub = parseArgs({
       args: ctx.argv,
-      options: { url: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+      options: { url: { type: 'string' }, tz: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
       allowPositionals: true,
       strict: false,
     }).positionals[1];
@@ -76,6 +77,7 @@ export const exportCommand: Command = {
           team: { type: 'string' },
           service: { type: 'string' },
           url: { type: 'string' },
+          tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
           version: { type: 'boolean' },
         },

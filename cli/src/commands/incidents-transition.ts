@@ -23,7 +23,7 @@ export function makeTransition({ name, past, summary }: TransitionSpec): Subcomm
       try {
         ({ values, positionals } = parseArgs({
           args: rest,
-          options: { url: { type: 'string' }, json: { type: 'boolean' } },
+          options: { url: { type: 'string' }, tz: { type: 'string' }, json: { type: 'boolean' } },
           allowPositionals: true,
         }));
       } catch (e) {

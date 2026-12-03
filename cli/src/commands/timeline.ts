@@ -1,3 +1,4 @@
+import { formatTime } from '../format.js';
 import { parseArgs } from 'node:util';
 import { createClient } from '../client.js';
 import type { Command } from '../commands.js';
@@ -28,6 +29,7 @@ export const timelineCommand: Command = {
         options: {
           since: { type: 'string' },
           url: { type: 'string' },
+          tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
         },
         allowPositionals: true,
@@ -64,7 +66,7 @@ export const timelineCommand: Command = {
 
     const lines = entries.map((e) => {
       const t = Date.parse(e.created_at);
-      const when = Number.isNaN(t) ? e.created_at : new Date(t).toISOString();
+      const when = Number.isNaN(t) ? e.created_at : ctx.tz === 'UTC' ? new Date(t).toISOString() : formatTime(e.created_at, ctx.tz);
       const [first = '', ...rest] = e.body.replace(/\r\n/g, '\n').split('\n');
       const author = e.author === null ? '' : ` (${e.author})`;
       return [`${when}  ${e.kind}  ${first}`, ...rest.map((l) => `    ${l}`)].join('\n') + author;

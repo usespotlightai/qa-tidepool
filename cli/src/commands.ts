@@ -36,6 +36,8 @@ export type Context = IO & {
   args: string[];
   /** The raw arguments as given, for commands that parse their own options. */
   argv: string[];
+  /** IANA zone (or `UTC`) that timestamps are printed in. */
+  tz: string;
 };
 
 export type Command = {

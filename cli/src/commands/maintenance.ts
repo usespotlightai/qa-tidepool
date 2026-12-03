@@ -17,14 +17,14 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$
 
 const USAGE = ['Usage: tidepool maintenance <subcommand> [options]', '', ...Object.values(USAGES), ''].join('\n');
 
-function detail(w: MaintenanceWindow): string {
+function detail(w: MaintenanceWindow, tz: string): string {
   return (
     `ID           ${w.id}\n` +
     `Service      #${w.service_id}\n` +
     `Title        ${w.title}\n` +
     `Description  ${w.description}\n` +
-    `Start        ${formatTime(w.starts_at)}\n` +
-    `End          ${formatTime(w.ends_at)}\n` +
+    `Start        ${formatTime(w.starts_at, tz)}\n` +
+    `End          ${formatTime(w.ends_at, tz)}\n` +
     `State        ${w.state}\n`
   );
 }
@@ -76,8 +76,8 @@ async function list(ctx: Context, client: Client, positionals: string[], json: b
           id: String(w.id),
           service: names.get(w.service_id) ?? `#${w.service_id}`,
           title: w.title,
-          start: formatTime(w.starts_at),
-          end: formatTime(w.ends_at),
+          start: formatTime(w.starts_at, ctx.tz),
+          end: formatTime(w.ends_at, ctx.tz),
           state: w.state,
         })),
         [
@@ -113,7 +113,7 @@ async function create(
     ends_at: new Date(end).toISOString(),
     ...(values.description !== undefined ? { description: values.description } : {}),
   });
-  ctx.out(json ? JSON.stringify(w, null, 2) + '\n' : detail(w));
+  ctx.out(json ? JSON.stringify(w, null, 2) + '\n' : detail(w, ctx.tz));
   return 0;
 }
 
@@ -135,7 +135,7 @@ export const maintenanceCommand: Command = {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({
       args: ctx.argv,
-      options: { url: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+      options: { url: { type: 'string' }, tz: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
       allowPositionals: true,
       strict: false,
     }).positionals[1];
@@ -155,6 +155,7 @@ export const maintenanceCommand: Command = {
         options: {
           json: { type: 'boolean' },
           url: { type: 'string' },
+          tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
           version: { type: 'boolean' },
           state: { type: 'string' },

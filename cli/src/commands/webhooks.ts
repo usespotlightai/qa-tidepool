@@ -184,7 +184,7 @@ const deliveries: Handler = async (ctx, client, positionals, json, values) => {
       code: last?.status_code != null ? String(last.status_code) : '-',
       duration: last ? `${last.duration_ms}ms` : '-',
       error: last?.error ?? '-',
-      time: formatTime(d.created_at),
+      time: formatTime(d.created_at, ctx.tz),
     };
   });
   const columns = [
@@ -207,7 +207,7 @@ const deliveries: Handler = async (ctx, client, positionals, json, values) => {
   items.forEach((d, i) => {
     out += lines[i + 1] + '\n';
     for (const a of d.attempts) {
-      out += `  #${a.attempt} ${formatTime(a.started_at)} ${a.status_code ?? '-'} ${a.duration_ms}ms ${a.succeeded ? 'ok' : (a.error ?? 'error')}\n`;
+      out += `  #${a.attempt} ${formatTime(a.started_at, ctx.tz)} ${a.status_code ?? '-'} ${a.duration_ms}ms ${a.succeeded ? 'ok' : (a.error ?? 'error')}\n`;
     }
   });
   ctx.out(out);
@@ -256,7 +256,7 @@ export const webhooksCommand: Command = {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({
       args: ctx.argv,
-      options: { url: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+      options: { url: { type: 'string' }, tz: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
       allowPositionals: true,
       strict: false,
     }).positionals[1];
@@ -275,6 +275,7 @@ export const webhooksCommand: Command = {
         options: {
           json: { type: 'boolean' },
           url: { type: 'string' },
+          tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
           version: { type: 'boolean' },
           service: { type: 'string' },

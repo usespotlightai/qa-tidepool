@@ -27,9 +27,9 @@ function section(title: string, body: string): string {
   return `${title}\n${body}`;
 }
 
-export function renderReport(r: WeeklyReport): string {
+export function renderReport(r: WeeklyReport, tz = 'UTC'): string {
   const parts: string[] = [];
-  parts.push(`Weekly report ${formatTime(r.from)} .. ${formatTime(r.to)}\n` + (r.team !== null ? `Team: ${r.team}\n` : ''));
+  parts.push(`Weekly report ${formatTime(r.from, tz)} .. ${formatTime(r.to, tz)}\n` + (r.team !== null ? `Team: ${r.team}\n` : ''));
 
   const services = r.response_times.services;
   parts.push(
@@ -139,6 +139,7 @@ export const reportCommand: Command = {
           team: { type: 'string' },
           json: { type: 'boolean' },
           url: { type: 'string' },
+          tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
           version: { type: 'boolean' },
         },
@@ -159,7 +160,7 @@ export const reportCommand: Command = {
       ...(to !== undefined ? { to: new Date(to).toISOString() } : {}),
       ...(values.team !== undefined ? { team: values.team } : {}),
     });
-    ctx.out(values.json === true ? JSON.stringify(report, null, 2) + '\n' : renderReport(report));
+    ctx.out(values.json === true ? JSON.stringify(report, null, 2) + '\n' : renderReport(report, ctx.tz));
     return 0;
   },
 };

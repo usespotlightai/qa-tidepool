@@ -25,7 +25,7 @@ export const incidentsShow: Subcommand = {
     try {
       ({ values, positionals } = parseArgs({
         args: rest,
-        options: { url: { type: 'string' }, json: { type: 'boolean' } },
+        options: { url: { type: 'string' }, tz: { type: 'string' }, json: { type: 'boolean' } },
         allowPositionals: true,
       }));
     } catch (e) {
@@ -62,7 +62,7 @@ export const incidentsShow: Subcommand = {
 
     const service = services.find((s) => s.id === incident.service_id)?.name ?? `#${incident.service_id}`;
     const owner = incident.owner_email === null ? '-' : `${incident.owner_name ?? '-'} <${incident.owner_email}>`;
-    const t = (s: string | null) => (s === null ? '-' : formatTime(s));
+    const t = (s: string | null) => (s === null ? '-' : formatTime(s, ctx.tz));
     const section = (lines: string[]) => (lines.length === 0 ? '  (none)\n' : lines.map((l) => `  ${l}\n`).join(''));
 
     ctx.out(
@@ -76,9 +76,9 @@ export const incidentsShow: Subcommand = {
         `Acknowledged  ${t(incident.acknowledged_at)}\n` +
         `Resolved      ${t(incident.resolved_at)}\n` +
         '\nTimeline\n' +
-        section(oldestFirst(timeline).map((e) => `${formatTime(e.created_at)}  ${e.kind}  ${e.author ?? '-'}  ${e.body}`)) +
+        section(oldestFirst(timeline).map((e) => `${formatTime(e.created_at, ctx.tz)}  ${e.kind}  ${e.author ?? '-'}  ${e.body}`)) +
         '\nEscalations\n' +
-        section(oldestFirst(escalations).map((e) => `${formatTime(e.created_at)}  ${e.from_name} -> ${e.to_name} <${e.to_email}>`)),
+        section(oldestFirst(escalations).map((e) => `${formatTime(e.created_at, ctx.tz)}  ${e.from_name} -> ${e.to_name} <${e.to_email}>`)),
     );
     return 0;
   },

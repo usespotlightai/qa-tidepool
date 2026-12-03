@@ -108,3 +108,16 @@ describe('timeline', () => {
     expect(old.out()).toBe('');
   });
 });
+
+describe('timeline with --tz', () => {
+  it('keeps ISO output in UTC by default', async () => {
+    const t = setup({ tl: [tl(1, '2026-01-01T00:09:00Z', null, 'hi')] });
+    await t.run(['12']);
+    expect(t.out()).toBe('2026-01-01T00:09:00.000Z  note  hi\n');
+  });
+  it('uses the zone with its abbreviation', async () => {
+    const t = setup({ tl: [tl(1, '2026-01-01T00:09:00Z', null, 'hi')] });
+    await t.run(['12', '--tz', 'Europe/Berlin']);
+    expect(t.out()).toBe('2026-01-01 01:09:00 CET  note  hi\n');
+  });
+});
