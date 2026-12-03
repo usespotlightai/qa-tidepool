@@ -23,7 +23,7 @@
   - `GET /public/incidents`: public incidents that are unresolved or were resolved in the last 90 days, newest first: `{ id, service_id, service_name, title, status (the latest public update's status), started_at (incident created_at), updates: [{status, message, created_at}] oldest first }`. `?service_id=` filter.
 
 ## Milestones
-1. API: CRUD for services and incidents, status transitions with validation (no resolve before acknowledge, except SEV4), timeline, SQLite persistence, tests.
+1. API: CRUD for services (`GET /services?q=` filters by name substring, case-insensitive, ANDed with `team`/`archived`) and incidents, status transitions with validation (no resolve before acknowledge, except SEV4), timeline, SQLite persistence, tests.
 2. On-call: rotations, `GET /oncall/:team` (who is on call now), auto-assign new incidents to the current on-call person.
 3. Web: incident list with filters, incident detail with timeline, acknowledge/resolve buttons, service list.
 4. Metrics: MTTA / MTTR per service over a time window, `GET /metrics`.

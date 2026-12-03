@@ -281,6 +281,47 @@ describe('GET /services?sort=', () => {
   });
 });
 
+describe('GET /services?q=', () => {
+  const names = async (path: string) =>
+    ((await (await send('GET', path)).json()) as Service[]).map((x) => x.name);
+
+  it('matches a case-insensitive substring', async () => {
+    for (const n of ['payments-api', 'Prepay', 'checkout']) await create(n, 't');
+    expect(await names('/services?q=PAY')).toEqual(['payments-api', 'Prepay']);
+  });
+
+  it('combines with team, archived and sort', async () => {
+    await create('pay-b', 'x');
+    await create('Pay-a', 'x');
+    await create('pay-c', 'y');
+    const old = await create('pay-old', 'x');
+    await send('POST', `/services/${old.id}/archive`);
+    expect(await names('/services?q=pay&team=x')).toEqual(['pay-b', 'Pay-a']);
+    expect(await names('/services?q=pay&team=x&archived=true')).toEqual(['pay-b', 'Pay-a', 'pay-old']);
+    expect(await names('/services?q=pay&team=x&sort=name')).toEqual(['Pay-a', 'pay-b']);
+  });
+
+  it('treats % and _ literally', async () => {
+    for (const n of ['a%b', 'a_b', 'plain']) await create(n, 't');
+    expect(await names('/services?q=%25')).toEqual(['a%b']);
+    expect(await names('/services?q=_')).toEqual(['a_b']);
+  });
+
+  it('trims q and ignores a blank one', async () => {
+    for (const n of ['pay', 'other']) await create(n, 't');
+    expect(await names('/services?q=%20pay%20')).toEqual(['pay']);
+    expect(await names('/services?q=%20%20')).toEqual(['pay', 'other']);
+    expect(await names('/services?q=')).toEqual(['pay', 'other']);
+  });
+
+  it('returns [] when nothing matches', async () => {
+    await create('pay', 't');
+    const res = await send('GET', '/services?q=zzz');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+  });
+});
+
 describe('GET /services?team=', () => {
   it('lists only the services of that team', async () => {
     const { createApp } = await import('../src/app.js');
