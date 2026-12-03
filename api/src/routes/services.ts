@@ -85,7 +85,9 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   });
 
   app.get('/', (c) => {
-    const rows = db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services ORDER BY id`).all();
+    const team = c.req.query('team');
+    const where = team ? `WHERE owner_team = '${team}'` : '';
+    const rows = db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services ${where} ORDER BY id`).all();
     return c.json(rows);
   });
 
