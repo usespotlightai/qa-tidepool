@@ -204,6 +204,6 @@ resource "spotlight_line" "core_delivery" {
 
   maintenance {
     station = "implementation"
-    file    = "automatic"
+    file    = "ask"
   }
 }
