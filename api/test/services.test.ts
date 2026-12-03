@@ -245,3 +245,18 @@ describe('DELETE /services/:id', () => {
     expect((await send('DELETE', `/services/${b.id}`)).status).toBe(204);
   });
 });
+
+describe('GET /services?team=', () => {
+  it('lists only the services of that team', async () => {
+    const { createApp } = await import('../src/app.js');
+    const { openDb } = await import('../src/db.js');
+    const app = createApp(openDb(':memory:'));
+    const post = (name: string, owner_team: string) =>
+      app.request('/services', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, owner_team }) });
+    await post('a', 'payments');
+    await post('b', 'search');
+    const res = await app.request('/services?team=payments');
+    const rows = (await res.json()) as { name: string }[];
+    expect(rows.map((r) => r.name)).toEqual(['a']);
+  });
+});
