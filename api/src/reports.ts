@@ -215,3 +215,12 @@ export function queryActionItemSummary(db: Db, today: string): ActionItemSummary
     )
     .all(today) as ActionItemSummaryRow[];
 }
+
+export type OwnerCountRow = { owner: string; open: number; done: number };
+
+/** Per-owner open/done counts from summary rows, most open first; ties break by owner so the order is stable. */
+export function toByOwner(rows: ActionItemSummaryRow[]): OwnerCountRow[] {
+  return rows
+    .map((r) => ({ owner: r.owner_email, open: r.open, done: r.done }))
+    .sort((a, b) => b.open - a.open || (a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : 0));
+}
