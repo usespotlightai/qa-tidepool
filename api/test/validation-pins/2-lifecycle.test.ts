@@ -203,7 +203,7 @@ describe("POST /services/:id/maintenance", () => {
       ]
     });
   });
-  it("window longer than 30 days", async () => {
+  it("window longer than 7 days", async () => {
     // DIVERGES: hand-built issues entry (code 'custom'), not a zod-native issue.
     const res = await send(app, "POST", "/services/1/maintenance", { json: {"title":"t","starts_at":"2026-02-01T00:00:00.000Z","ends_at":"2026-03-15T00:00:00.000Z"} });
     expect(res.status).toBe(400);
@@ -215,7 +215,7 @@ describe("POST /services/:id/maintenance", () => {
           "path": [
             "ends_at"
           ],
-          "message": "window may not be longer than 30 days"
+          "message": "window may not be longer than 7 days"
         }
       ]
     });
@@ -651,7 +651,7 @@ describe("PATCH /maintenance/:id", () => {
       ]
     });
   });
-  it("window longer than 30 days", async () => {
+  it("window longer than 7 days", async () => {
     // DIVERGES: hand-built issues entry (code 'custom'), not a zod-native issue.
     const res = await send(app, "PATCH", "/maintenance/1", { json: {"ends_at":"2026-03-15T00:00:00.000Z"} });
     expect(res.status).toBe(400);
@@ -663,7 +663,7 @@ describe("PATCH /maintenance/:id", () => {
           "path": [
             "ends_at"
           ],
-          "message": "window may not be longer than 30 days"
+          "message": "window may not be longer than 7 days"
         }
       ]
     });
@@ -680,7 +680,7 @@ describe("PATCH /maintenance/:id", () => {
           "path": [
             "ends_at"
           ],
-          "message": "window may not be longer than 30 days"
+          "message": "window may not be longer than 7 days"
         }
       ]
     });

@@ -97,9 +97,15 @@ describe('POST /services/:id/maintenance', () => {
     expect((await create(svc, 2, 2)).status).toBe(400);
     expect((await create(svc, 3, 2)).status).toBe(400);
   });
-  it('rejects longer than 30 days, accepts exactly 30', async () => {
-    expect((await create(svc, 1, 1 + 30 * 24 + 1)).status).toBe(400);
-    expect((await create(svc, 1, 1 + 30 * 24)).status).toBe(201);
+  it('accepts exactly 7 days', async () => {
+    expect((await create(svc, 1, 1 + 7 * 24)).status).toBe(201);
+  });
+  it('rejects 7 days + 1 minute, naming the limit on ends_at', async () => {
+    const res = await create(svc, 1, 1 + 7 * 24, { ends_at: new Date(Date.parse(at(1 + 7 * 24)) + 60_000).toISOString() });
+    expect(res.status).toBe(400);
+    const j = (await res.json()) as { issues: { path: string[]; message: string }[] };
+    expect(j.issues[0]?.message).toContain('7 days');
+    expect(j.issues[0]?.path).toEqual(['ends_at']);
   });
   it('rejects blank title and bad dates', async () => {
     expect((await create(svc, 1, 2, { title: '  ' })).status).toBe(400);
@@ -177,6 +183,7 @@ describe('PATCH /maintenance/:id', () => {
     expect((await json('PATCH', `/maintenance/${a.id}`, { starts_at: at(-1) })).status).toBe(400);
     expect((await json('PATCH', `/maintenance/${a.id}`, { ends_at: at(1) })).status).toBe(400);
     expect((await json('PATCH', `/maintenance/${a.id}`, { ends_at: at(1 + 31 * 24) })).status).toBe(400);
+    expect((await json('PATCH', `/maintenance/${a.id}`, { ends_at: at(1 + 7 * 24 + 1) })).status).toBe(400);
   });
   it('409s when an edit overlaps another window, not itself', async () => {
     const a = await mk(svc, 1, 2);

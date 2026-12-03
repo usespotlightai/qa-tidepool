@@ -7,7 +7,7 @@ import type { RegisterFn } from './deps.js';
 
 const COLUMNS =
   'id, service_id, title, description, starts_at, ends_at, canceled_at, created_at, updated_at';
-const MAX_MS = 30 * 24 * 3_600_000;
+const MAX_MS = 7 * 24 * 3_600_000;
 const START_GRACE_MS = 60_000;
 const STATES = ['scheduled', 'active', 'completed', 'canceled'] as const;
 
@@ -89,7 +89,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     const s = Date.parse(start);
     const e = Date.parse(end);
     if (e <= s) return invalid('ends_at must be after starts_at', 'ends_at');
-    if (e - s > MAX_MS) return invalid('window may not be longer than 30 days', 'ends_at');
+    if (e - s > MAX_MS) return invalid('window may not be longer than 7 days', 'ends_at');
     return undefined;
   };
   const overlapping = (serviceId: number, start: string, end: string, exceptId?: number) =>
@@ -116,7 +116,13 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     const starts_at = canon(body.starts_at);
     const ends_at = canon(body.ends_at);
     const bad = checkTimes(starts_at, ends_at);
-    if (bad) return invalidRequest(c, bad.issues);
+    if (bad) {
+      const duration = Date.parse(ends_at) - Date.parse(starts_at);
+      if (duration > MAX_MS) {
+        console.log(JSON.stringify({ event: 'maintenance.duration_rejected', service_id: sid, duration_ms: duration }));
+      }
+      return invalidRequest(c, bad.issues);
+    }
     const startOffset = at.getTime() - Date.parse(starts_at);
     if (startOffset > START_GRACE_MS) {
       console.log(
