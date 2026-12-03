@@ -126,7 +126,15 @@ describe('oncall endpoints', () => {
   });
 
   it('404s without a rotation', async () => {
-    expect((await send('GET', '/oncall/none')).status).toBe(404);
+    const res = await send('GET', '/oncall/none');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'no rotation for team: none' });
+  });
+
+  it('404 names the decoded team', async () => {
+    const res = await send('GET', '/oncall/a%20b');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'no rotation for team: a b' });
   });
 
   it('GET /next returns the next shift and follows the clock', async () => {
