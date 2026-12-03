@@ -121,8 +121,10 @@ def store(tmp_path):
 def make_ingest(fake, store):
     servers = []
 
-    def build(default_service_id: int | None = None):
-        cfg = Config(fake.url, 0, ":memory:", default_service_id)
+    def build(default_service_id: int | None = None, pagerduty_secret: str | None = None):
+        cfg = Config(
+            fake.url, 0, ":memory:", default_service_id, pagerduty_webhook_secret=pagerduty_secret
+        )
         srv = make_server(cfg, store, TidepoolClient(fake.url, timeout=2))
         threading.Thread(
             target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
@@ -141,9 +143,11 @@ def ingest(make_ingest):
     return make_ingest()
 
 
-def post(base: str, path: str, body: Any, raw: bool = False) -> tuple[int, Any]:
+def post(
+    base: str, path: str, body: Any, raw: bool = False, headers: dict[str, str] | None = None
+) -> tuple[int, Any]:
     data = body if raw else json.dumps(body).encode()
-    req = urllib.request.Request(base + path, data=data, method="POST")
+    req = urllib.request.Request(base + path, data=data, method="POST", headers=headers or {})
     try:
         with urllib.request.urlopen(req, timeout=5) as r:
             return r.status, json.loads(r.read())

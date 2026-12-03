@@ -10,8 +10,8 @@ incidents through the existing API. Python 3.11, standard library only (no runti
 | `POST /webhooks/pagerduty` | PagerDuty Webhooks V3 event (`incident.triggered`, `incident.resolved`) |
 | `GET /healthz` | `{"status":"ok"}`, 503 if the local SQLite file is unusable |
 
-Webhook responses: `200 {"processed": n, "ignored": n}`; `400` for a body that is not a JSON object
-with an `alerts` array; `413` above 1 MiB; `502` when the Tidepool API failed in a retryable way
+Webhook responses: `200 {"processed": n, "ignored": n}`; `202` for an unsupported PagerDuty event type; `400` for a body that is not a JSON object
+with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty when `PAGERDUTY_WEBHOOK_SECRET` is unset; `413` above 1 MiB; `502` when the Tidepool API failed in a retryable way
 (see Retries).
 
 ## Configuration
@@ -22,6 +22,7 @@ with an `alerts` array; `413` above 1 MiB; `502` when the Tidepool API failed in
 | `INGEST_PORT` | `8080` | Listen port |
 | `INGEST_DB_PATH` | `ingest.sqlite` | SQLite file holding fingerprint -> incident |
 | `INGEST_DEFAULT_SERVICE_ID` | unset | Service used when no label maps to one |
+| `PAGERDUTY_WEBHOOK_SECRET` | unset | Signing secret of the PagerDuty webhook subscription. Unset: `POST /webhooks/pagerduty` answers 503 |
 | `INGEST_RETENTION_DAYS` | `30` | Forget resolved fingerprints this many days after they were resolved; `0` turns pruning off |
 | `INGEST_PRUNE_INTERVAL_SECONDS` | `3600` | How often the pruner runs (it also runs once at startup) |
 
@@ -63,11 +64,11 @@ Tests run a fake Tidepool API in-process and never use a real network.
 The body is converted into the alert shape above, so dedupe, ack-then-resolve and retries behave the same.
 
 - `incident.triggered` is `firing`, `incident.resolved` is `resolved`; the fingerprint is `pagerduty:<data.id>`. A blank or missing `data.id` is ignored (`no_fingerprint`).
-- Any other `event_type` answers `200 {"processed": 0, "ignored": 1}` and logs `alert.ignored` with `reason=unsupported_event` and the `event_type`.
+- Any other `event_type` answers `202 {"processed": 0, "ignored": 1}` and logs `alert.ignored` with `reason=unsupported_event` and the `event_type`.
 - Severity: `data.priority.summary` P1 SEV1, P2 SEV2, P3 SEV3, P4/P5 SEV4; otherwise `urgency` high SEV2, low SEV3; anything else SEV3.
 - Title is `data.title` (else `PagerDuty incident <id>`). `data.service.summary` is used as the `service` label: matched against `GET /services` names, else `INGEST_DEFAULT_SERVICE_ID`.
 - A body that is not an object with an `event` object (string `event_type`, object `data`) is `400 {"error": "body must be a PagerDuty v3 webhook event"}`.
-- Signatures are not verified (see Caveats).
+- `X-PagerDuty-Signature` is verified against the raw body (HMAC-SHA256 with `PAGERDUTY_WEBHOOK_SECRET`; any listed `v1=` value may match, other versions are ignored) before the body is parsed. A missing or bad signature is `401 {"error": "invalid signature"}`; an unset secret is `503` (fail closed).
 
 ### Mapping (assumed defaults)
 
@@ -104,12 +105,12 @@ receivers:
 Grafana: add a contact point of type Webhook with URL `http://ingest:8080/webhooks/grafana`
 (POST, JSON).
 
-PagerDuty: add a Webhooks V3 subscription to URL `http://ingest:8080/webhooks/pagerduty` for the `incident.triggered` and `incident.resolved` events.
+PagerDuty: add a Webhooks V3 subscription to URL `http://ingest:8080/webhooks/pagerduty` for the `incident.triggered` and `incident.resolved` events, and put the subscription's signing secret in `PAGERDUTY_WEBHOOK_SECRET`.
 
 ## Logs
 
 One JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`,
-`incident.resolved`, `alert.ignored` (`reason`), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `http.request`, `shutdown`. SIGTERM and
+`incident.resolved`, `alert.ignored` (`reason`), `webhook.rejected` (warning; `source`, `reason`), `pagerduty.secret_missing` (startup warning), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `http.request`, `shutdown`. SIGTERM and
 SIGINT stop the server gracefully and exit 0. No metrics or alerts exist yet; watch for `api.error`,
 502s and `alert.ignored` with `reason=no_service`.
 
@@ -120,7 +121,6 @@ SIGINT stop the server gracefully and exit 0. No metrics or alerts exist yet; wa
 - Single instance only: dedupe uses a process-wide lock plus a local SQLite file.
 - If ingest crashes after the API created an incident but before the local row is written, the
   redelivery opens a duplicate. Closing that needs an idempotency key in the API.
-- PagerDuty webhook signatures (`X-PagerDuty-Signature`) are not verified; same private-network rule as above.
 - Fingerprints are not namespaced by source (PagerDuty ones carry a `pagerduty:` prefix); Alertmanager and Grafana fingerprints share one table.
 - The API rate limit (100 requests/min/IP) applies to ingest; a 429 is retried via 502.
 

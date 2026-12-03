@@ -33,6 +33,7 @@ class Config:
     default_service_id: int | None
     retention_days: int | None = None
     prune_interval_s: int = 3600
+    pagerduty_webhook_secret: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -52,4 +53,5 @@ class Config:
             default_service_id=_int(env, "INGEST_DEFAULT_SERVICE_ID", None),
             retention_days=retention_days or None,
             prune_interval_s=prune_interval_s,
+            pagerduty_webhook_secret=(env.get("PAGERDUTY_WEBHOOK_SECRET") or "").strip() or None,
         )

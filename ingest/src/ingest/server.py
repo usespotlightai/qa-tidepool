@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,6 +11,7 @@ from .config import Config
 from .handler import process_payload
 from .logging_ import log
 from .mapping import pagerduty_alert
+from .signature import verify_pagerduty
 from .store import Store
 from .tidepool import TidepoolClient
 
@@ -86,8 +88,26 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             if length > MAX_BODY:
                 self._send(413, {"error": "body too large"})
                 return
+            raw = self.rfile.read(length)
+            if source == "pagerduty":
+                secret = config.pagerduty_webhook_secret
+                if secret is None:
+                    log(
+                        "webhook.rejected",
+                        level=logging.WARNING,
+                        source=source,
+                        reason="secret_unset",
+                    )
+                    self._send(503, {"error": "pagerduty webhook secret not configured"})
+                    return
+                signature = self.headers.get("X-PagerDuty-Signature")
+                if not verify_pagerduty(secret, raw, signature):
+                    reason = "bad_signature" if signature else "missing_signature"
+                    log("webhook.rejected", level=logging.WARNING, source=source, reason=reason)
+                    self._send(401, {"error": "invalid signature"})
+                    return
             try:
-                body = json.loads(self.rfile.read(length))
+                body = json.loads(raw)
             except ValueError:
                 self._send(400, {"error": "body is not valid JSON"})
                 return
@@ -100,7 +120,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 if converted_alert is None:
                     log("webhook.received", source=source, alerts=1)
                     log("alert.ignored", reason="unsupported_event", event_type=event_type)
-                    self._send(200, {"processed": 0, "ignored": 1})
+                    self._send(202, {"processed": 0, "ignored": 1})
                     return
                 body = {"alerts": [converted_alert]}
             alerts = body.get("alerts") if isinstance(body, dict) else None
