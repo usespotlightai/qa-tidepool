@@ -1225,6 +1225,7 @@ describe("POST /incidents", () => {
       "owner_name": null,
       "owner_email": null,
       "tags": [],
+      "watchers": [],
       "severity_capped_from": null
     });
   });
