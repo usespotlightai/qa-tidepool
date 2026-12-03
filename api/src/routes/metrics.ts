@@ -7,6 +7,7 @@ import {
   type MetricsService,
 } from '../domain/metrics.js';
 import { invalidRequest, validateQuery } from '../validation.js';
+import type { RegisterFn } from './deps.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -52,3 +53,7 @@ export function metricsRoutes(db: Db): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/metrics', metricsRoutes(d.db));
+};

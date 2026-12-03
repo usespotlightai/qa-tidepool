@@ -5,6 +5,7 @@ import { EVENT_TYPES } from '../webhook-subscriptions.js';
 import { parseId, validateQuery } from '../validation.js';
 import { isLeased, type AttemptRow } from '../webhook-delivery.js';
 import type { DeliveryRow, EventRow } from '../webhook-events.js';
+import type { RegisterFn } from './deps.js';
 
 const listQuery = z.object({
   status: z.enum(['pending', 'succeeded', 'failed']).optional(),
@@ -170,3 +171,7 @@ export function webhookDeliveriesRoutes(
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/webhooks', webhookDeliveriesRoutes(d.db, d.now, { timeoutMs: d.webhookTimeoutMs }));
+};

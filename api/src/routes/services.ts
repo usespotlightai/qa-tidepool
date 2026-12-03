@@ -5,6 +5,7 @@ import { isValidIsoDate } from '../domain/oncall.js';
 import { currentServiceOnCall, type ServiceRotation } from '../domain/service-oncall.js';
 import { parseId, validateJson } from '../validation.js';
 import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
+import type { RegisterFn } from './deps.js';
 
 const SERVICE_COLUMNS = 'id, name, owner_team, priority, escalation_timeout_minutes, slo_target';
 
@@ -171,3 +172,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/services', servicesRoutes(d.db, d.now));
+};

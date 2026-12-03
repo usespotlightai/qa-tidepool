@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { validateJson } from '../validation.js';
 import type { Db } from '../db.js';
 import { currentOnCall, isValidIsoDate, type Rotation } from '../domain/oncall.js';
+import type { RegisterFn } from './deps.js';
 
 type OncallRow = { person: string; rotation_start: string };
 
@@ -74,3 +75,7 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/oncall', oncallRoutes(d.db, d.now));
+};

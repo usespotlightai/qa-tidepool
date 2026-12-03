@@ -9,6 +9,7 @@ import {
 } from '../notification-channels.js';
 import type { SecretBox } from '../webhook-secrets.js';
 import { invalidRequest, parseId, validateJson } from '../validation.js';
+import type { RegisterFn } from './deps.js';
 
 export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hono {
   const app = new Hono();
@@ -84,3 +85,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/teams', channelsRoutes(d.db, d.now, d.secrets));
+};

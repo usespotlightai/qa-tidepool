@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { validateJson } from '../validation.js';
+import type { RegisterFn } from './deps.js';
 
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -93,3 +94,7 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
 
   return app;
 }
+
+export const register: RegisterFn = (app, d) => {
+  app.route('/probes', probesRoutes(d.db, d.now));
+};
