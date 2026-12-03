@@ -70,7 +70,24 @@ jobs:
       - run: npm ci
       - run: npm run build -w cli
       - run: npm run typecheck
-      - run: npm test
+      - run: npm test -w web -w cli
+
+  api-test:
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test -w api -- --shard=${{ matrix.shard }}/2
 
   python:
     needs: changes
@@ -147,7 +164,7 @@ jobs:
         working-directory: deploy/terraform/examples/basic
 
   ci-ok:
-    needs: [changes, check, python, go, terraform]
+    needs: [changes, check, api-test, python, go, terraform]
     if: always()
     runs-on: ubuntu-latest
     steps:
