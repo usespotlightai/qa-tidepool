@@ -51,7 +51,10 @@ report does not suppress it:
 ```
 
 Each line is the same object sent to `POST /probes/results` (`probe`, `service_id`, `url`, `ok`,
-`status_code`, `latency_ms`, `error`, `checked_at`; see `internal/check`). stdout carries
+`status_code`, `latency_ms`, `error`, `checked_at`, and `p95_ms`; see `internal/check`).
+`p95_ms` is the nearest-rank 95th percentile of that probe's latencies over the last hour,
+kept in memory (failed and timed-out checks count; "canceled" ones do not). It is omitted
+when the probe has no samples in the window, and history is lost on restart. stdout carries
 only these lines; logs stay on stderr. Exit codes are unchanged. On shutdown mid-cycle,
 probes cut short ("canceled") are not printed. Without `-json`, nothing is written to stdout.
 
