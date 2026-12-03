@@ -45,7 +45,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   app.get('/slo', (c) => {
     const at = now();
     evaluateBudgetAlerts(db, at, threshold);
-    const services = db.prepare('SELECT id, name, slo_target FROM services ORDER BY id').all() as SloService[];
+    const services = db.prepare('SELECT id, name, slo_target FROM services ORDER BY lower(name), id').all() as SloService[];
     const byService = new Map<number, IncidentRow[]>();
     for (const i of loadSloIncidents(db, at)) {
       const list = byService.get(i.service_id);
