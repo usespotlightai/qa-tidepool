@@ -12,7 +12,7 @@ interface TransitionSpec {
 
 /** Builds `incidents ack` / `incidents resolve`: POST the transition and print the result. The API owns the rules. */
 export function makeTransition({ name, past, summary }: TransitionSpec): Subcommand {
-  const usage = `tidepool incidents ${name} <id> [--json]`;
+  const usage = `tidepool incidents ${name} <id> ${name === 'ack' ? '[--note <text>] ' : ''}[--json]`;
   return {
     name,
     summary,
@@ -23,7 +23,7 @@ export function makeTransition({ name, past, summary }: TransitionSpec): Subcomm
       try {
         ({ values, positionals } = parseArgs({
           args: rest,
-          options: { url: { type: 'string' }, tz: { type: 'string' }, json: { type: 'boolean' } },
+          options: { url: { type: 'string' }, tz: { type: 'string' }, note: { type: 'string' }, json: { type: 'boolean' } },
           allowPositionals: true,
         }));
       } catch (e) {
@@ -34,10 +34,15 @@ export function makeTransition({ name, past, summary }: TransitionSpec): Subcomm
         throw new UsageError(`usage: ${usage}`);
       }
       const id = Number(raw);
+      let note: string | undefined;
+      if (values.note !== undefined) {
+        note = values.note.trim();
+        if (name !== 'ack' || note === '') throw new UsageError(`usage: ${usage}`);
+      }
 
       const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
       try {
-        const incident = await (name === 'ack' ? client.acknowledgeIncident(id) : client.resolveIncident(id));
+        const incident = await (name === 'ack' ? client.acknowledgeIncident(id, note === undefined ? undefined : { note }) : client.resolveIncident(id));
         ctx.out(values.json === true ? JSON.stringify(incident, null, 2) + '\n' : `#${incident.id} ${past} — ${incident.title}\n`);
         return 0;
       } catch (e) {

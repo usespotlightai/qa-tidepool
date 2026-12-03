@@ -29,6 +29,13 @@ describe('requests', () => {
     ['listActionItems', (c) => c.listActionItems(7), 'GET', '/postmortems/7/action-items'],
     ['addNote', (c) => c.addNote(4, { body: 'hi', author: 'me' }), 'POST', '/incidents/4/timeline'],
   ];
+  it('acknowledgeIncident sends the note as a JSON body only when given', async () => {
+    const { client, calls } = fake();
+    await client.acknowledgeIncident(4, { note: 'on it' });
+    expect(calls[0]?.init?.body).toBe(JSON.stringify({ note: 'on it' }));
+    await client.acknowledgeIncident(4);
+    expect(calls[1]?.init?.body).toBeUndefined();
+  });
   for (const [name, run, method, path] of cases) {
     it(`${name} uses ${method} ${path}`, async () => {
       const { client, calls } = fake();
