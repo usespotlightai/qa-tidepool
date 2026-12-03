@@ -11,6 +11,8 @@ export interface IncidentFilters {
   responder?: string;
   unassigned?: boolean;
   tag?: string[];
+  created_after?: string;
+  created_before?: string;
 }
 
 export interface MaintenanceFilters {
