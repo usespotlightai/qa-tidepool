@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -56,6 +57,15 @@ class FakeTidepool:
                 parts = self.path.strip("/").split("/")
                 if self.command == "GET" and parts == ["services"]:
                     self._reply(200, fake.services)
+                elif self.command == "POST" and parts == ["services"]:
+                    body = json.loads(raw)
+                    key = body["name"].strip().lower()
+                    if any(x["name"].strip().lower() == key for x in fake.services):
+                        self._reply(409, {"error": "service name already in use"})
+                        return
+                    svc = {"id": max(x["id"] for x in fake.services) + 1, **body}
+                    fake.services.append(svc)
+                    self._reply(201, svc)
                 elif self.command == "POST" and parts == ["incidents"]:
                     body = json.loads(raw)
                     if body["service_id"] not in [s["id"] for s in fake.services]:
@@ -101,6 +111,53 @@ class FakeTidepool:
     def close(self) -> None:
         self.httpd.shutdown()
         self.httpd.server_close()
+
+
+class FakePagerDuty:
+    """Serves GET /services in pages of `page_size` and records auth headers."""
+
+    def __init__(self, services: list[dict[str, Any]], page_size: int = 100) -> None:
+        self.services = services
+        self.page_size = page_size
+        self.auth: list[str | None] = []
+        self.status: int | None = None
+        fake = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a: Any) -> None:
+                pass
+
+            def do_GET(self) -> None:
+                fake.auth.append(self.headers.get("Authorization"))
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                offset = int(q.get("offset", ["0"])[0])
+                if fake.status:
+                    data, code = b"{}", fake.status
+                else:
+                    page = fake.services[offset : offset + fake.page_size]
+                    more = offset + fake.page_size < len(fake.services)
+                    data, code = json.dumps({"services": page, "more": more}).encode(), 200
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(
+            target=self.httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+        ).start()
+
+    def close(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+@pytest.fixture
+def fake_pd():
+    f = FakePagerDuty([])
+    yield f
+    f.close()
 
 
 @pytest.fixture

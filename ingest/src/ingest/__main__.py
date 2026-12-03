@@ -8,6 +8,7 @@ from types import FrameType
 
 from .config import Config, ConfigError
 from .logging_ import log, setup_logging
+from .pagerduty_sync import PagerDutyClient, start_sync
 from .pruner import start_pruner
 from .server import make_server
 from .store import Store
@@ -33,7 +34,21 @@ def main() -> int:
             level=logging.WARNING,
             detail="pagerduty webhook disabled: PAGERDUTY_WEBHOOK_SECRET is not set",
         )
-    server = make_server(config, store, TidepoolClient(config.api_url))
+    tidepool = TidepoolClient(config.api_url)
+    stop_sync: threading.Event | None = None
+    if config.pagerduty_api_token:
+        stop_sync = start_sync(
+            PagerDutyClient(config.pagerduty_api_url, config.pagerduty_api_token),
+            tidepool,
+            config.pagerduty_sync_hour_utc,
+        )
+    else:
+        log(
+            "pagerduty.sync_disabled",
+            level=logging.WARNING,
+            detail="pagerduty service sync disabled: PAGERDUTY_API_TOKEN is not set",
+        )
+    server = make_server(config, store, tidepool)
 
     def stop(signum: int, _frame: FrameType | None) -> None:
         log("signal", signal=signum)
@@ -47,11 +62,14 @@ def main() -> int:
         port=server.server_address[1],
         api_url=config.api_url,
         retention_days=config.retention_days,
+        pagerduty_sync_hour_utc=config.pagerduty_sync_hour_utc if stop_sync else None,
     )
     server.serve_forever()
     server.server_close()
     if stop_pruner is not None:
         stop_pruner.set()
+    if stop_sync is not None:
+        stop_sync.set()
     store.close()
     log("shutdown")
     return 0

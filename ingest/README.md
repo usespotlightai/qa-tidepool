@@ -23,6 +23,9 @@ with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty
 | `INGEST_DB_PATH` | `ingest.sqlite` | SQLite file holding fingerprint -> incident |
 | `INGEST_DEFAULT_SERVICE_ID` | unset | Service used when no label maps to one |
 | `PAGERDUTY_WEBHOOK_SECRET` | unset | Signing secret of the PagerDuty webhook subscription. Unset: `POST /webhooks/pagerduty` answers 503 |
+| `PAGERDUTY_API_TOKEN` | unset | PagerDuty REST API token. Set: ingest creates, nightly and at startup, any PagerDuty service missing from Tidepool (matched by name, case-insensitively; `owner_team` is the first PD team, else `unassigned`). Existing services are never changed. Unset: sync is off |
+| `INGEST_PD_SYNC_HOUR_UTC` | `2` | Hour (0-23, UTC) of the daily sync |
+| `PAGERDUTY_API_URL` | `https://api.pagerduty.com` | PagerDuty API base URL (for tests/EU region) |
 | `INGEST_RETENTION_DAYS` | `30` | Forget resolved fingerprints this many days after they were resolved; `0` turns pruning off |
 | `INGEST_PRUNE_INTERVAL_SECONDS` | `3600` | How often the pruner runs (it also runs once at startup) |
 
@@ -110,7 +113,7 @@ PagerDuty: add a Webhooks V3 subscription to URL `http://ingest:8080/webhooks/pa
 ## Logs
 
 One JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`,
-`incident.resolved`, `alert.ignored` (`reason`), `webhook.rejected` (warning; `source`, `reason`), `pagerduty.secret_missing` (startup warning), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `http.request`, `shutdown`. SIGTERM and
+`incident.resolved`, `alert.ignored` (`reason`), `webhook.rejected` (warning; `source`, `reason`), `pagerduty.secret_missing` (startup warning), `pagerduty.sync_disabled` (startup warning), `pagerduty.service_created` (`name`, `owner_team`, `teams`, `tidepool_id`), `pagerduty.service_failed` (warning), `pagerduty.sync_done` (`seen`, `created`, `existing`, `failed`, `duration_ms`), `pagerduty.sync_failed` (warning), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `http.request`, `shutdown`. SIGTERM and
 SIGINT stop the server gracefully and exit 0. No metrics or alerts exist yet; watch for `api.error`,
 502s and `alert.ignored` with `reason=no_service`.
 
