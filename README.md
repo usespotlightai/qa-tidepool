@@ -94,10 +94,10 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /health`: liveness check with version
 - `GET /healthz`: health check
 - `GET /metrics`: incident metrics
-- Reports: `GET /reports/response-times`: MTTA/MTTR (median, p90) per service and team over `from`/`to`, excluding maintenance time
-- `GET /reports/volume`: incident counts by severity per UTC Monday-start week, zero-filled (`from`, `to`, `team`, `service_id`; 400 on bad input or `from` after `to`)
+- Reports: `GET /reports/response-times`: MTTA/MTTR (median, p90) per service and team over `from`/`to`, excluding maintenance time; excludes services whose name starts with `loadtest-` by default (case-sensitive prefix); `?include_loadtest=true` brings them back (only `true`/`false` accepted, else 400)
+- `GET /reports/volume`: incident counts by severity per UTC Monday-start week, zero-filled (`from`, `to`, `team`, `service_id`, `include_loadtest`; 400 on bad input or `from` after `to`); excludes `loadtest-` services by default, `?include_loadtest=true` keeps them
 - `GET /reports/incidents.csv`: CSV export of incidents created in `from`..`to` (ISO-8601 with offset, both required, max 366 days; optional `team`, `service_id`), ordered by `created_at` then `id`
-- `GET /reports/weekly`: combined response times, volume, current 30-day SLO budget per service and open action items (`from`, `to` default last 7 days, `team`; 400 on bad input or `from` after `to`)
+- `GET /reports/weekly`: combined response times, volume, current 30-day SLO budget per service and open action items (`from`, `to` default last 7 days, `team`, `include_loadtest`; 400 on bad input or `from` after `to`); excludes `loadtest-` services by default from all sections, including `slo` and `action_items`; `?include_loadtest=true` keeps them
 - `POST /probes/results`: record a batch of 1-100 probe results (`probe`, `service_id`, `url`, `ok`, `status_code`, `latency_ms`, `error`, `checked_at`); 201 `{accepted}`, 400 on a bad body, 404 naming an unknown service id (nothing stored). No auth (private network); rows older than 7 days are deleted on insert
 - `GET /probes`: latest result per (probe, service_id), ordered by `service_id` then `probe`, with `received_at`
 - `GET /public/status`: unauthenticated derived service status and maintenance (rate limited); a probe failing within the last 3 minutes makes a service `degraded`

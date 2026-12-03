@@ -9,6 +9,10 @@ const querySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   team: z.string().min(1).optional(),
+  include_loadtest: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
 });
 
 export function reportsWeeklyRoutes(db: Db, now: () => Date): Hono {
@@ -17,15 +21,20 @@ export function reportsWeeklyRoutes(db: Db, now: () => Date): Hono {
   app.get('/', validateQuery(querySchema), (c) => {
     const startedAt = performance.now();
     const q = c.req.valid('query');
+    const includeLoadtest = q.include_loadtest === true;
     const at = now();
     const range = parseRange(q, at, 7);
     if ('issues' in range) return invalidRequest(c, range.issues);
     const { from, to } = range;
 
-    const rt = loadResponseTimes(db, at, range, { team: q.team });
-    const { weeks } = loadVolume(db, range, { team: q.team });
-    const slo = loadSloRows(db, at, q.team);
-    const items = queryActionItems(db, at.toISOString().slice(0, 10), { status: 'open', team: q.team }).map(
+    const rt = loadResponseTimes(db, at, range, { team: q.team, includeLoadtest });
+    const { weeks } = loadVolume(db, range, { team: q.team, includeLoadtest });
+    const slo = loadSloRows(db, at, q.team, includeLoadtest);
+    const items = queryActionItems(db, at.toISOString().slice(0, 10), {
+      status: 'open',
+      team: q.team,
+      includeLoadtest,
+    }).map(
       (r) => ({
         id: r.id,
         title: r.title,
@@ -39,7 +48,7 @@ export function reportsWeeklyRoutes(db: Db, now: () => Date): Hono {
     );
     const overdueCount = items.filter((i) => i.overdue).length;
     console.log(
-      `reports.weekly from=${from} to=${to} team=${q.team ?? ''} services=${slo.length} open_items=${items.length} overdue_items=${overdueCount} ms=${Math.round(performance.now() - startedAt)}`,
+      `reports.weekly from=${from} to=${to} team=${q.team ?? ''} include_loadtest=${includeLoadtest} services=${slo.length} open_items=${items.length} overdue_items=${overdueCount} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.json({
       from,
