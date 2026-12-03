@@ -6,6 +6,7 @@ import type { IncidentStatus, Severity } from '../api/types';
 import { AsyncView } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge } from '../components/Badges';
 import { formatTime } from '../format';
+import { useTimeZone } from '../TimeZoneContext';
 import { useAsync } from '../useAsync';
 
 const STATUSES: readonly IncidentStatus[] = ['triggered', 'acknowledged', 'resolved'];
@@ -35,6 +36,7 @@ interface OwnerOption {
 }
 
 export function IncidentsPage() {
+  const { tz } = useTimeZone();
   const api = useApi();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -156,7 +158,7 @@ export function IncidentsPage() {
                   <td>{serviceNames.get(i.service_id) ?? `Service #${i.service_id}`}</td>
                   <td>{i.assignee ?? '—'}</td>
                   <td title={i.owner_email ?? undefined}>{i.owner_name ?? '—'}</td>
-                  <td>{formatTime(i.created_at)}</td>
+                  <td>{formatTime(i.created_at, tz)}</td>
                 </tr>
               ))}
             </tbody>

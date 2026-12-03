@@ -6,6 +6,7 @@ import type { Escalation, Incident, Service, TimelineEntry } from '../api/types'
 import { AsyncView } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge } from '../components/Badges';
 import { formatTime } from '../format';
+import { useTimeZone } from '../TimeZoneContext';
 import { availableActions, postmortemApplies, type TransitionAction } from '../transitions';
 import { useAsync } from '../useAsync';
 
@@ -86,6 +87,7 @@ interface DetailProps {
 }
 
 function IncidentDetail({ id, incident: initialIncident, service, initialTimeline, initialEscalations, backTo }: DetailProps) {
+  const { tz } = useTimeZone();
   const api = useApi();
   const [incident, setIncident] = useState(initialIncident);
   const [timeline, setTimeline] = useState(initialTimeline);
@@ -173,24 +175,24 @@ function IncidentDetail({ id, incident: initialIncident, service, initialTimelin
         <ol data-testid="escalations">
           {escalations.map((e) => (
             <li key={e.id}>
-              {formatTime(e.created_at)} · {e.from_name} → {e.to_name}
+              {formatTime(e.created_at, tz)} · {e.from_name} → {e.to_name}
             </li>
           ))}
         </ol>
       )}
       <dl>
         <dt>Created</dt>
-        <dd>{formatTime(incident.created_at)}</dd>
+        <dd>{formatTime(incident.created_at, tz)}</dd>
         {incident.acknowledged_at && (
           <>
             <dt>Acknowledged</dt>
-            <dd>{formatTime(incident.acknowledged_at)}</dd>
+            <dd>{formatTime(incident.acknowledged_at, tz)}</dd>
           </>
         )}
         {incident.resolved_at && (
           <>
             <dt>Resolved</dt>
-            <dd>{formatTime(incident.resolved_at)}</dd>
+            <dd>{formatTime(incident.resolved_at, tz)}</dd>
           </>
         )}
       </dl>
@@ -212,7 +214,7 @@ function IncidentDetail({ id, incident: initialIncident, service, initialTimelin
           {timeline.map((t) => (
             <li key={t.id} data-kind={t.kind} className={`timeline-entry timeline-${t.kind}`}>
               <div className="timeline-meta">
-                {formatTime(t.created_at)} · {t.author ?? 'system'}
+                {formatTime(t.created_at, tz)} · {t.author ?? 'system'}
                 {t.kind === 'status_change' && <span className="badge"> Status change</span>}
                 {t.kind === 'escalation' && <span className="badge"> Escalation</span>}
                 {t.kind === 'notification' && <span className="badge"> Notification</span>}

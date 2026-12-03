@@ -3,9 +3,11 @@ import { useApi } from '../api/ApiContext';
 import { AsyncView } from '../components/AsyncView';
 import { BudgetBar } from '../components/BudgetBar';
 import { formatTime } from '../format';
+import { useTimeZone } from '../TimeZoneContext';
 import { useAsync } from '../useAsync';
 
 export function SloPage() {
+  const { tz } = useTimeZone();
   const api = useApi();
   const state = useAsync(() => api.getSlo(), [api]);
 
@@ -48,7 +50,7 @@ export function SloPage() {
                   <td>
                     {r.alert && (
                       <span className="badge alert">
-                        Alert: {r.alert.burn_rate_1h.toFixed(1)}× burn at {formatTime(r.alert.triggered_at)}
+                        Alert: {r.alert.burn_rate_1h.toFixed(1)}× burn at {formatTime(r.alert.triggered_at, tz)}
                       </span>
                     )}
                   </td>

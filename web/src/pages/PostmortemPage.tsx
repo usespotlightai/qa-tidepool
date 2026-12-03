@@ -5,6 +5,7 @@ import { ApiError } from '../api/client';
 import type { Incident, Postmortem } from '../api/types';
 import { AsyncView } from '../components/AsyncView';
 import { formatTime } from '../format';
+import { useTimeZone } from '../TimeZoneContext';
 import { postmortemApplies } from '../transitions';
 import { useAsync } from '../useAsync';
 
@@ -77,6 +78,7 @@ interface ViewProps {
 }
 
 function PostmortemView({ id, incident, initial }: ViewProps) {
+  const { tz } = useTimeZone();
   const api = useApi();
   const [postmortem, setPostmortem] = useState(initial);
   const [summary, setSummary] = useState(initial?.summary ?? '');
@@ -145,7 +147,7 @@ function PostmortemView({ id, incident, initial }: ViewProps) {
       {postmortem.timeline.map((t, i) => (
         <li key={i} data-kind={t.kind} className={`timeline-entry timeline-${t.kind}`}>
           <div className="timeline-meta">
-            {formatTime(t.at)} · {t.kind}
+            {formatTime(t.at, tz)} · {t.kind}
           </div>
           <div>{t.text}</div>
         </li>
@@ -158,7 +160,7 @@ function PostmortemView({ id, incident, initial }: ViewProps) {
       <section>
         <BackLink id={id} />
         <h1>Postmortem</h1>
-        {postmortem.published_at && <p>Published {formatTime(postmortem.published_at)}</p>}
+        {postmortem.published_at && <p>Published {formatTime(postmortem.published_at, tz)}</p>}
         <h2>Summary</h2>
         <p>{postmortem.summary}</p>
         <h2>Impact</h2>

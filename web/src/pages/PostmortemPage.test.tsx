@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../api/ApiContext';
 import { ApiError, type ApiClient } from '../api/client';
-import { formatTime } from '../format';
+import { browserTimeZone, formatTime } from '../format';
 import { makeFakeClient, makeIncident, makePostmortem } from '../test-utils';
 import { PostmortemPage } from './PostmortemPage';
 
@@ -88,7 +88,7 @@ describe('PostmortemPage', () => {
       expect(screen.getByLabelText('Impact')).toHaveValue('I');
       expect(screen.getByLabelText('Root cause')).toHaveValue('R');
       expect(screen.getByText('first entry')).toBeInTheDocument();
-      expect(screen.getByText(new RegExp(formatTime('2026-01-01T10:00:00.000Z')))).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(formatTime('2026-01-01T10:00:00.000Z', browserTimeZone())))).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Submit for review' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
@@ -162,7 +162,7 @@ describe('PostmortemPage', () => {
       const publishPostmortem = vi.fn().mockResolvedValue(makePostmortem({ state: 'published', summary: 'S', published_at: '2026-01-02T09:00:00.000Z' }));
       setup({ getIncidentPostmortem: inReview(), updatePostmortem, publishPostmortem });
       await userEvent.setup().click(await button('Publish'));
-      expect(await screen.findByText(`Published ${formatTime('2026-01-02T09:00:00.000Z')}`)).toBeInTheDocument();
+      expect(await screen.findByText(`Published ${formatTime('2026-01-02T09:00:00.000Z', browserTimeZone())}`)).toBeInTheDocument();
       expect(updatePostmortem).toHaveBeenCalledWith(10, { summary: 'S', impact: 'I', root_cause: 'R' });
       expect(publishPostmortem).toHaveBeenCalledWith(10);
     });
@@ -198,7 +198,7 @@ describe('PostmortemPage', () => {
           makePostmortem({ state: 'published', summary: 'Sum', impact: 'Imp', root_cause: 'Cause', published_at: '2026-01-02T09:00:00.000Z' }),
         ),
       });
-      expect(await screen.findByText(`Published ${formatTime('2026-01-02T09:00:00.000Z')}`)).toBeInTheDocument();
+      expect(await screen.findByText(`Published ${formatTime('2026-01-02T09:00:00.000Z', browserTimeZone())}`)).toBeInTheDocument();
       expect(screen.getByText('Sum')).toBeInTheDocument();
       expect(screen.getByText('Imp')).toBeInTheDocument();
       expect(screen.getByText('Cause')).toBeInTheDocument();
