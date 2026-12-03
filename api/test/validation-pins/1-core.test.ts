@@ -1221,6 +1221,7 @@ describe("POST /incidents", () => {
       "assignee": null,
       "owner_name": null,
       "owner_email": null,
+      "tags": [],
       "severity_capped_from": null
     });
   });
@@ -1360,7 +1361,8 @@ describe("GET /incidents", () => {
         "resolved_at": "2026-01-01T00:00:00.000Z",
         "assignee": null,
         "owner_name": null,
-        "owner_email": null
+        "owner_email": null,
+        "tags": []
       }
     ]);
   });
