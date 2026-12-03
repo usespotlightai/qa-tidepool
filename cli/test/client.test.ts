@@ -71,11 +71,11 @@ describe('requests', () => {
   });
 
   it('appends one tag param per tag', async () => {
-    const { client, calls } = fake();
+    const { client, calls } = fake(emptyPage);
     await client.listIncidents({ tag: ['a', 'b'] });
-    expect(calls[0]?.url).toBe('http://x/api/incidents?tag=a&tag=b');
+    expect(calls[0]?.url).toBe('http://x/api/incidents?tag=a&tag=b&paged=true&limit=500');
     await client.listIncidents({ tag: [] });
-    expect(calls[1]?.url).toBe('http://x/api/incidents');
+    expect(calls[1]?.url).toBe('http://x/api/incidents?paged=true&limit=500');
   });
 
   it('PUTs the tags as JSON', async () => {
