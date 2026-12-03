@@ -67,6 +67,16 @@ class TidepoolClient:
             self._services = (time.monotonic(), services)
         return services
 
+    def create_service(self, name: str, owner_team: str) -> dict[str, Any]:
+        out = self._request(
+            "create_service", "POST", "/services", {"name": name, "owner_team": owner_team}
+        )
+        with self._lock:
+            self._services = None
+        if not isinstance(out, dict):
+            raise Retryable("create_service", None, "response was not an object")
+        return out
+
     def create_incident(self, service_id: int, title: str, severity: str) -> int:
         out = self._request(
             "create_incident",

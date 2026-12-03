@@ -34,6 +34,9 @@ class Config:
     retention_days: int | None = None
     prune_interval_s: int = 3600
     pagerduty_webhook_secret: str | None = None
+    pagerduty_api_token: str | None = None
+    pagerduty_sync_hour_utc: int = 2
+    pagerduty_api_url: str = "https://api.pagerduty.com"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -46,6 +49,10 @@ class Config:
         retention_days = _int(env, "INGEST_RETENTION_DAYS", 30, allow_zero=True)
         prune_interval_s = _int(env, "INGEST_PRUNE_INTERVAL_SECONDS", 3600)
         assert prune_interval_s is not None
+        sync_hour = _int(env, "INGEST_PD_SYNC_HOUR_UTC", 2, allow_zero=True)
+        assert sync_hour is not None
+        if sync_hour > 23:
+            raise ConfigError(f"INGEST_PD_SYNC_HOUR_UTC must be 0-23, got {sync_hour}")
         return cls(
             api_url=api_url,
             port=port,
@@ -54,4 +61,8 @@ class Config:
             retention_days=retention_days or None,
             prune_interval_s=prune_interval_s,
             pagerduty_webhook_secret=(env.get("PAGERDUTY_WEBHOOK_SECRET") or "").strip() or None,
+            pagerduty_api_token=(env.get("PAGERDUTY_API_TOKEN") or "").strip() or None,
+            pagerduty_sync_hour_utc=sync_hour,
+            pagerduty_api_url=(env.get("PAGERDUTY_API_URL") or "").strip().rstrip("/")
+            or "https://api.pagerduty.com",
         )
