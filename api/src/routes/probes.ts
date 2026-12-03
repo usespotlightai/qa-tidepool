@@ -89,7 +89,7 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
 
   app.get('/', (c) => {
     const rows = latestProbeResults(db);
-    return c.json(rows.map((r) => ({ ...r, ok: r.ok === 1 })));
+    return c.json(rows.map((r) => ({ ...r, ok: r.ok === 1, last_checked_at: r.checked_at ?? null })));
   });
 
   return app;
