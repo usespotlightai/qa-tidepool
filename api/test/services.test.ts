@@ -248,6 +248,39 @@ describe('DELETE /services/:id', () => {
   });
 });
 
+describe('GET /services?sort=', () => {
+  const names = async (path: string) =>
+    ((await (await send('GET', path)).json()) as Service[]).map((x) => x.name);
+
+  it('sorts by name case-insensitively', async () => {
+    for (const n of ['beta', 'Alpha', 'alpha2', 'Zed']) await create(n, 't');
+    expect(await names('/services?sort=name')).toEqual(['Alpha', 'alpha2', 'beta', 'Zed']);
+  });
+
+  it('keeps id order without the param', async () => {
+    for (const n of ['beta', 'Alpha', 'Zed']) await create(n, 't');
+    expect(await names('/services')).toEqual(['beta', 'Alpha', 'Zed']);
+  });
+
+  it('composes with team and archived filters', async () => {
+    await create('b', 'x');
+    await create('A', 'x');
+    await create('c', 'y');
+    const old = await create('B2', 'x');
+    await send('POST', `/services/${old.id}/archive`);
+    expect(await names('/services?sort=name&team=x')).toEqual(['A', 'b']);
+    expect(await names('/services?sort=name&team=x&archived=true')).toEqual(['A', 'b', 'B2']);
+  });
+
+  it('rejects unknown and empty sort values', async () => {
+    for (const q of ['bogus', '']) {
+      const res = await send('GET', `/services?sort=${q}`);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "sort must be 'name'" });
+    }
+  });
+});
+
 describe('GET /services?team=', () => {
   it('lists only the services of that team', async () => {
     const { createApp } = await import('../src/app.js');
