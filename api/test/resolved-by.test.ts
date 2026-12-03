@@ -1,5 +1,4 @@
 import { join } from 'node:path';
-import { copyFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
@@ -59,18 +58,51 @@ describe('resolve sets resolved_by', () => {
     expect((await post(`/incidents/${id}/resolve`, { 'X-Tidepool-User': 'eve' })).status).toBe(409);
     expect(resolvedBy(id)).toBe('bob');
   });
+
+  const entries = (id: number) =>
+    db.prepare("SELECT body, author, created_at AS at FROM incident_timeline WHERE incident_id = ? AND kind = 'status_change' ORDER BY id")
+      .all(id) as { body: string; author: string | null; at: string }[];
+
+  it('acknowledge and resolve write status_change entries with the header author, else the responder', async () => {
+    const id = await mk('alice', 'SEV1');
+    await post(`/incidents/${id}/acknowledge`, { 'X-Tidepool-User': ' bob ' });
+    await post(`/incidents/${id}/resolve`, { 'X-Tidepool-User': '  ' });
+    const inc = (await (await app().request(`/incidents/${id}`)).json()) as { acknowledged_at: string; resolved_at: string };
+    expect(entries(id)).toEqual([
+      { body: 'Incident acknowledged', author: 'bob', at: inc.acknowledged_at },
+      { body: 'Incident resolved', author: 'alice', at: inc.resolved_at },
+    ]);
+  });
+
+  it('author is null with neither header nor responder', async () => {
+    const id = await mk();
+    await post(`/incidents/${id}/resolve`);
+    expect(entries(id).map((e) => [e.body, e.author])).toEqual([['Incident resolved', null]]);
+  });
+
+  it('a 409 writes no entry', async () => {
+    const a = await mk('alice', 'SEV1');
+    await post(`/incidents/${a}/resolve`);
+    expect(entries(a)).toEqual([]);
+    await post(`/incidents/${a}/acknowledge`);
+    await post(`/incidents/${a}/acknowledge`);
+    expect(entries(a)).toHaveLength(1);
+  });
+
+  it('a postmortem draft has no duplicate status entries', async () => {
+    const id = await mk('alice', 'SEV1');
+    await post(`/incidents/${id}/acknowledge`);
+    await post(`/incidents/${id}/resolve`);
+    const pm = (await (await post(`/incidents/${id}/postmortem`)).json()) as { timeline: { kind: string; text: string }[] };
+    const texts = pm.timeline.filter((t) => t.kind === 'status_change').map((t) => t.text);
+    expect(texts.filter((t) => /acknowledged/.test(t))).toHaveLength(1);
+    expect(texts.filter((t) => /resolved/.test(t))).toHaveLength(1);
+  });
 });
 
-describe('resolved_by backfill', () => {
-  let info: ReturnType<typeof vi.spyOn>;
-  beforeEach(() => {
-    info = vi.spyOn(console, 'info').mockImplementation(() => {});
-  });
-  afterEach(() => info.mockRestore());
-  const filled = (): string[] =>
-    info.mock.calls.map((c: unknown[]) => String(c[0])).filter((l: string) => l.startsWith('migration resolved_by_backfill'));
-
-  it('adds the column, fills from the latest qualifying entry, and is idempotent', () => {
+describe('resolved_by on old databases', () => {
+  it('adds the column, logs no backfill and leaves old rows NULL', () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const path = join(dir, 'old.db');
     buildOldDb(path, (old) => {
       old.exec(`
@@ -84,37 +116,14 @@ describe('resolved_by backfill', () => {
           kind TEXT NOT NULL CHECK (kind IN ('note','status_change','escalation','notification')),
           body TEXT NOT NULL, author TEXT, created_at TEXT NOT NULL);
         INSERT INTO services (name, owner_team) VALUES ('s', 't');
-        INSERT INTO incidents (service_id, title, severity, status, created_at, assignee, severity_rank) VALUES
-          (1,'latest wins','SEV1','resolved','x','asg',1),
-          (1,'ignored','SEV1','resolved','x','asg',1),
-          (1,'open','SEV1','triggered','x','asg',1),
-          (1,'manual','SEV1','resolved','x','asg',1);
-        INSERT INTO incident_timeline (incident_id, kind, body, author, created_at) VALUES
-          (1,'status_change','Resolved','first','x'),
-          (1,'status_change','status resolved',' second ','x'),
-          (2,'status_change','Resolved',NULL,'x'),
-          (2,'status_change','Resolved','  ','x'),
-          (2,'status_change','Acknowledged','ann','x'),
-          (2,'note','Resolved','bob','x'),
-          (3,'status_change','Resolved','cat','x'),
-          (4,'status_change','Resolved','dan','x');
+        INSERT INTO incidents (service_id, title, severity, status, created_at, assignee, severity_rank)
+          VALUES (1,'old','SEV1','resolved','x','asg',1);
+        INSERT INTO incident_timeline (incident_id, kind, body, author, created_at) VALUES (1,'status_change','Resolved','dan','x');
       `);
     });
-    const first = openDb(path);
-    const rows = () =>
-      first.prepare('SELECT id, resolved_by AS r FROM incidents ORDER BY id').all() as { id: number; r: string | null }[];
-    expect(rows().map((r) => r.r)).toEqual(['second', null, null, 'dan']);
-    expect(filled()).toEqual(['migration resolved_by_backfill filled=2']);
-    first.exec("UPDATE incidents SET resolved_by = 'manual' WHERE id = 4");
-    first.close();
-    // Reopen a copy so manual values persist across the second startup.
-    const copy = join(dir, 'copy.db');
-    copyFileSync(path, copy);
-    info.mockClear();
-    const second = openDb(copy);
-    expect(
-      (second.prepare('SELECT resolved_by AS r FROM incidents ORDER BY id').all() as { r: string | null }[]).map((r) => r.r),
-    ).toEqual(['second', null, null, 'manual']);
-    expect(filled()).toEqual(['migration resolved_by_backfill filled=0']);
+    const db = openDb(path);
+    expect((db.prepare('SELECT resolved_by AS r FROM incidents').get() as { r: string | null }).r).toBeNull();
+    expect(info.mock.calls.some((c: unknown[]) => String(c[0]).includes('resolved_by_backfill'))).toBe(false);
+    info.mockRestore();
   });
 });
