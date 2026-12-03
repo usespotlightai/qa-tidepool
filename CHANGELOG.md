@@ -2,6 +2,10 @@
 
 Shipped milestones, newest first. Links are the main PRs.
 
+## Old incidents hidden from lists
+
+**Behaviour change.** `GET /incidents` and the web incident list hide incidents resolved more than 30 days ago unless `?include_old=true` (web: "Show older"). Nothing is deleted; the retention worker is unchanged. The CLI sends `include_old=true`, so its output is unchanged.
+
 ## Service archiving
 
 Services can be archived and unarchived. `POST /services/:id/archive` and `/unarchive` are idempotent, `GET /services` hides archived services unless `?archived=true`, and `POST /incidents` on an archived service answers 409. The web services page has a "Show archived" filter and an Archive/Unarchive button, and the CLI has `tidepool services list --archived|archive|unarchive`. Webhooks and escalation for already-open incidents are not paused; see RUNBOOK.md.

@@ -86,6 +86,31 @@ describe('IncidentsPage', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/incidents$/);
   });
 
+  it('hides older incidents by default and the Show older toggle sets include_old', async () => {
+    const { listIncidentsPage } = setup();
+    await screen.findByRole('link');
+    expect(listIncidentsPage).toHaveBeenLastCalledWith({});
+    const box = screen.getByRole('checkbox', { name: 'Show older' });
+    expect(box).not.toBeChecked();
+    await userEvent.setup().click(box);
+    await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ include_old: true }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/incidents?include_old=true');
+    expect(screen.getByRole('checkbox', { name: 'Show older' })).toBeChecked();
+  });
+
+  it('reads include_old from the URL and keeps it when loading more', async () => {
+    const listIncidentsPage = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [makeIncident({ id: 1 })], next_cursor: 'c1' })
+      .mockResolvedValue({ items: [makeIncident({ id: 2, title: 'Second' })], next_cursor: null });
+    const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidentsPage });
+    renderWithProviders(<IncidentsPage />, { route: '/incidents?include_old=true', client });
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Load more' }));
+    await waitFor(() =>
+      expect(listIncidentsPage).toHaveBeenLastCalledWith({ include_old: true, cursor: 'c1' }),
+    );
+  });
+
   describe('owner filter', () => {
     const ada = { owner_name: 'Ada Lovelace', owner_email: 'ada@example.com' };
     const bob = { owner_name: 'Bob Ray', owner_email: 'bob@example.com' };

@@ -23,6 +23,8 @@ export interface IncidentFilters {
   severity?: Severity | '';
   owner?: string;
   tag?: string[];
+  /** Also list incidents resolved more than 30 days ago; the API hides them by default. */
+  include_old?: boolean;
 }
 
 export interface Page<T> {
@@ -205,20 +207,22 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     listIncidents: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {
-        if (key === 'tag') continue;
+        if (key === 'tag' || key === 'include_old') continue;
         if (value !== undefined && value !== '') params.set(key, String(value));
       }
       for (const t of filters.tag ?? []) params.append('tag', t);
+      if (filters.include_old) params.set('include_old', 'true');
       const qs = params.toString();
       return request<Incident[]>(qs ? `/incidents?${qs}` : '/incidents');
     },
     listIncidentsPage: (options = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(options)) {
-        if (key === 'tag') continue;
+        if (key === 'tag' || key === 'include_old') continue;
         if (value !== undefined && value !== '') params.set(key, String(value));
       }
       for (const t of options.tag ?? []) params.append('tag', t);
+      if (options.include_old) params.set('include_old', 'true');
       params.set('paged', 'true');
       return request<Page<Incident>>(`/incidents?${params.toString()}`);
     },
