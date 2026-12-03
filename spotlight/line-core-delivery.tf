@@ -24,7 +24,7 @@ resource "spotlight_line" "core_delivery" {
 
   # Raised from the default 3 for the default-on verification (DOP-12).
   search {
-    requests_per_day = 10
+    requests_per_day = 12
   }
 
   station {
