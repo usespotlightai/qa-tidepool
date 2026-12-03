@@ -48,6 +48,13 @@ export interface ServiceOnCall {
   shift_end: string;
 }
 
+export interface TeamNextOnCall {
+  team: string;
+  person: string;
+  week_start: string;
+  week_end: string;
+}
+
 export interface Escalation {
   id: number;
   incident_id: number;

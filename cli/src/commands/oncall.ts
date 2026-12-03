@@ -4,7 +4,36 @@ import { ApiError, UsageError } from '../errors.js';
 import { formatTime } from '../format.js';
 import { resolveService } from '../resolve.js';
 
-const USAGE = 'tidepool oncall <name|id> [--json]';
+const USAGE = 'tidepool oncall <name|id> [--json] | tidepool oncall next <team> [--json]';
+
+// The API anchors weeks at UTC midnight, so a week's date is the instant `<date>T00:00:00Z`.
+const weekInstant = (date: string) => `${date}T00:00:00Z`;
+
+async function runNext(ctx: Parameters<Command['run']>[0], rest: string[]): Promise<number> {
+  const team = rest[0];
+  if (rest.length !== 1 || team === undefined) throw new UsageError(`usage: ${USAGE}`);
+  const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
+  let next;
+  try {
+    next = await client.getTeamNextOnCall(team);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      ctx.err(`error: ${team}: ${e.message}\n`);
+      return 1;
+    }
+    throw e;
+  }
+  if (ctx.argv.includes('--json')) {
+    ctx.out(JSON.stringify(next, null, 2) + '\n');
+    return 0;
+  }
+  ctx.out(
+    `Team     ${next.team}\n` +
+      `Next     ${next.person}\n` +
+      `Shift    ${formatTime(weekInstant(next.week_start), ctx.tz)} -> ${formatTime(weekInstant(next.week_end), ctx.tz)}\n`,
+  );
+  return 0;
+}
 
 export const oncallCommand: Command = {
   name: 'oncall',
@@ -12,6 +41,7 @@ export const oncallCommand: Command = {
   usage: USAGE,
   async run(ctx) {
     const ref = ctx.args.filter((a) => a !== '--json');
+    if (ref[0] === 'next') return runNext(ctx, ref.slice(1));
     if (ref.length !== 1 || ref[0] === undefined) throw new UsageError(`usage: ${USAGE}`);
     const json = ctx.argv.includes('--json');
 
