@@ -1,10 +1,11 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError, type ChannelInput } from '../api/client';
 import type { Channel, ChannelKind } from '../api/types';
-import { AsyncView } from '../components/AsyncView';
-import { useAsync } from '../useAsync';
+import { AsyncView, toAsyncState } from '../components/AsyncView';
+import { queryKeys } from '../api/queryKeys';
 
 const SLACK_URL_MESSAGE = 'must be an https://hooks.slack.com/services/ URL';
 const FIELDS = ['address', 'webhook_url', 'name'] as const;
@@ -146,12 +147,12 @@ function AddChannelForm({ team, onCreated }: { team: string; onCreated: () => vo
 export function ChannelsPage() {
   const api = useApi();
   const { team = '' } = useParams();
-  const [reloadKey, setReloadKey] = useState(0);
+  const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
 
-  const channels = useAsync(() => api.listChannels(team), [api, team, reloadKey]);
-  const reload = () => setReloadKey((k) => k + 1);
+  const channels = toAsyncState(useQuery({ queryKey: queryKeys.channels.list(team), queryFn: () => api.listChannels(team) }));
+  const reload = () => void queryClient.invalidateQueries({ queryKey: queryKeys.channels.list(team) });
 
   async function remove(channel: Channel) {
     if (!window.confirm(`Remove channel ${label(channel)}?`)) return;

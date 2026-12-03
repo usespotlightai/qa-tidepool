@@ -1,7 +1,7 @@
 import type { PublicService, PublicUptime } from '../../api/types';
 import { formatUtc } from '../../format';
 import { useTimeZone } from '../../TimeZoneContext';
-import type { AsyncState } from '../../useAsync';
+import type { AsyncState } from '../AsyncView';
 import { StatusBadge } from './StatusBadge';
 import { UptimeSection } from './UptimeSection';
 

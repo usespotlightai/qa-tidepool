@@ -1,9 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
 import { useApi } from '../../api/ApiContext';
 import type { PublicIncident } from '../../api/types';
 import { formatUtc } from '../../format';
 import { useTimeZone } from '../../TimeZoneContext';
-import { useAsync } from '../../useAsync';
-import { AsyncView } from '../AsyncView';
+import { queryKeys } from '../../api/queryKeys';
+import { AsyncView, toAsyncState } from '../AsyncView';
 
 // Stable: active incidents first, then resolved; API order is kept within each group.
 export function orderIncidents(list: PublicIncident[]): PublicIncident[] {
@@ -13,7 +14,7 @@ export function orderIncidents(list: PublicIncident[]): PublicIncident[] {
 export function PublicIncidentsSection() {
   const { tz } = useTimeZone();
   const api = useApi();
-  const state = useAsync(() => api.getPublicIncidents(), [api]);
+  const state = toAsyncState(useQuery({ queryKey: queryKeys.public.incidents(), queryFn: () => api.getPublicIncidents() }));
 
   return (
     <section aria-labelledby="public-incidents-heading">

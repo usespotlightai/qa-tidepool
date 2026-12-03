@@ -1,0 +1,53 @@
+import type { ActionItemFilters, DeliveryFilters, IncidentFilters, ReportFilters } from './client';
+
+/** One key factory per resource; keys are hierarchical so invalidating `all` covers every variant. */
+export const queryKeys = {
+  services: {
+    all: ['services'] as const,
+    list: () => ['services', 'list'] as const,
+    detail: (id: number) => ['services', 'detail', id] as const,
+  },
+  incidents: {
+    all: ['incidents'] as const,
+    lists: () => ['incidents', 'list'] as const,
+    list: (filters: IncidentFilters) => ['incidents', 'list', filters] as const,
+    detail: (id: number) => ['incidents', 'detail', id] as const,
+    timeline: (id: number) => ['incidents', 'timeline', id] as const,
+    escalations: (id: number) => ['incidents', 'escalations', id] as const,
+  },
+  postmortems: {
+    all: ['postmortems'] as const,
+    byIncident: (incidentId: number) => ['postmortems', 'incident', incidentId] as const,
+  },
+  actionItems: {
+    all: ['actionItems'] as const,
+    list: (filters: ActionItemFilters) => ['actionItems', 'list', filters] as const,
+  },
+  slo: { all: ['slo'] as const },
+  maintenance: {
+    byService: (serviceId: number) => ['maintenance', 'service', serviceId] as const,
+  },
+  oncall: {
+    service: (serviceId: number) => ['oncall', 'service', serviceId] as const,
+  },
+  webhooks: {
+    all: ['webhooks'] as const,
+    list: () => ['webhooks', 'list'] as const,
+    detail: (id: number) => ['webhooks', 'detail', id] as const,
+    deliveries: (id: number, filters: DeliveryFilters) => ['webhooks', 'deliveries', id, filters] as const,
+  },
+  channels: {
+    all: ['channels'] as const,
+    list: (team: string) => ['channels', 'list', team] as const,
+  },
+  reports: {
+    all: ['reports'] as const,
+    summary: (filters: ReportFilters) => ['reports', 'summary', filters] as const,
+  },
+  public: {
+    all: ['public'] as const,
+    status: () => ['public', 'status'] as const,
+    incidents: () => ['public', 'incidents'] as const,
+    uptime: () => ['public', 'uptime'] as const,
+  },
+};

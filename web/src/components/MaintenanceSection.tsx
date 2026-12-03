@@ -1,11 +1,12 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import type { MaintenanceWindow } from '../api/types';
 import { formatUtc } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
-import { useAsync } from '../useAsync';
-import { AsyncView } from './AsyncView';
+import { queryKeys } from '../api/queryKeys';
+import { AsyncView, toAsyncState } from './AsyncView';
 import { MaintenanceStateBadge } from './Badges';
 
 function isOpen(w: MaintenanceWindow): boolean {
@@ -24,7 +25,7 @@ function toUtcIso(value: string): string {
 export function MaintenanceSection({ serviceId }: { serviceId: number }) {
   const { tz } = useTimeZone();
   const api = useApi();
-  const [reloadKey, setReloadKey] = useState(0);
+  const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [start, setStart] = useState('');
@@ -33,7 +34,15 @@ export function MaintenanceSection({ serviceId }: { serviceId: number }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
-  const loaded = useAsync(() => api.listMaintenance(serviceId), [api, serviceId, reloadKey]);
+  const loaded = toAsyncState(
+    useQuery({ queryKey: queryKeys.maintenance.byService(serviceId), queryFn: () => api.listMaintenance(serviceId) }),
+  );
+
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.maintenance.byService(serviceId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.public.status() }),
+    ]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -50,7 +59,7 @@ export function MaintenanceSection({ serviceId }: { serviceId: number }) {
       setDescription('');
       setStart('');
       setEnd('');
-      setReloadKey((k) => k + 1);
+      void refresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -63,10 +72,10 @@ export function MaintenanceSection({ serviceId }: { serviceId: number }) {
     setCancelError(null);
     try {
       await api.cancelMaintenance(w.id);
-      setReloadKey((k) => k + 1);
+      void refresh();
     } catch (err) {
       setCancelError(err instanceof Error ? err.message : String(err));
-      if (err instanceof ApiError && err.status === 409) setReloadKey((k) => k + 1);
+      if (err instanceof ApiError && err.status === 409) void refresh();
     }
   }
 

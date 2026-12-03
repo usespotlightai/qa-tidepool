@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -5,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../api/ApiContext';
 import { ApiError, type ApiClient } from '../api/client';
 import { browserTimeZone, formatTime } from '../format';
-import { makeFakeClient, makeIncident, makePostmortem } from '../test-utils';
+import { makeTestQueryClient, makeFakeClient, makeIncident, makePostmortem } from '../test-utils';
 import { PostmortemPage } from './PostmortemPage';
 
 const resolved = () => makeIncident({ status: 'resolved', severity: 'SEV1' });
@@ -18,13 +19,15 @@ function setup(overrides: Partial<ApiClient> = {}, route = '/incidents/1/postmor
     ...overrides,
   });
   render(
-    <ApiProvider client={client}>
+    <QueryClientProvider client={makeTestQueryClient()}>
+<ApiProvider client={client}>
       <MemoryRouter initialEntries={[route]}>
         <Routes>
           <Route path="/incidents/:id/postmortem" element={<PostmortemPage />} />
         </Routes>
       </MemoryRouter>
-    </ApiProvider>,
+    </ApiProvider>
+</QueryClientProvider>,
   );
   return client;
 }

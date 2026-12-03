@@ -1,14 +1,15 @@
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
-import { ApiError } from '../api/client';
+import { ApiError, type NoteInput } from '../api/client';
+import { queryKeys } from '../api/queryKeys';
 import type { Escalation, Incident, Service, TimelineEntry } from '../api/types';
-import { AsyncView } from '../components/AsyncView';
+import { AsyncView, toAsyncState, type AsyncState } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge } from '../components/Badges';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { availableActions, postmortemApplies, type TransitionAction } from '../transitions';
-import { useAsync } from '../useAsync';
 
 type Loaded =
   | { kind: 'not-found' }
@@ -35,26 +36,58 @@ function NotFound({ backTo }: { backTo: string }) {
   );
 }
 
+function combine(
+  id: number | undefined,
+  incident: UseQueryResult<Incident | null>,
+  services: UseQueryResult<Service[]>,
+  timeline: UseQueryResult<TimelineEntry[]>,
+  escalations: UseQueryResult<Escalation[]>,
+): AsyncState<Loaded> {
+  if (id === undefined) return { status: 'success', data: { kind: 'not-found' } };
+  const failed = [incident, services, timeline, escalations].find((q) => q.isError && q.data === undefined);
+  if (failed) return { status: 'error', error: failed.error instanceof Error ? failed.error.message : String(failed.error) };
+  if (incident.isPending || services.isPending || timeline.isPending || escalations.isPending) return { status: 'loading' };
+  if (incident.data === null || incident.data === undefined) return { status: 'success', data: { kind: 'not-found' } };
+  return {
+    status: 'success',
+    data: {
+      kind: 'ok',
+      incident: incident.data,
+      service: services.data?.find((s) => s.id === incident.data?.service_id),
+      timeline: timeline.data ?? [],
+      escalations: escalations.data ?? [],
+    },
+  };
+}
+
 export function IncidentDetailPage() {
   const api = useApi();
   const { id: rawId } = useParams();
   const id = parseId(rawId);
   const backTo = backTarget(useLocation().state);
 
-  const loaded = useAsync<Loaded>(async () => {
-    if (id === undefined) return { kind: 'not-found' };
-    const [incident, services, timeline, escalations] = await Promise.all([
-      api.getIncident(id).catch((err: unknown) => {
+  const incident = useQuery({
+    queryKey: queryKeys.incidents.detail(id ?? 0),
+    queryFn: () =>
+      api.getIncident(id ?? 0).catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 404) return null;
         throw err;
       }),
-      api.listServices(),
-      api.listTimeline(id),
-      api.listEscalations(id),
-    ]);
-    if (incident === null) return { kind: 'not-found' };
-    return { kind: 'ok', incident, service: services.find((s) => s.id === incident.service_id), timeline, escalations };
-  }, [api, id]);
+    enabled: id !== undefined,
+  });
+  const services = useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices(), enabled: id !== undefined });
+  const timeline = useQuery({
+    queryKey: queryKeys.incidents.timeline(id ?? 0),
+    queryFn: () => api.listTimeline(id ?? 0),
+    enabled: id !== undefined,
+  });
+  const escalations = useQuery({
+    queryKey: queryKeys.incidents.escalations(id ?? 0),
+    queryFn: () => api.listEscalations(id ?? 0),
+    enabled: id !== undefined,
+  });
+
+  const loaded = combine(id, incident, services, timeline, escalations);
 
   return (
     <AsyncView state={loaded} isEmpty={() => false} emptyText="">
@@ -67,8 +100,8 @@ export function IncidentDetailPage() {
             id={id}
             incident={data.incident}
             service={data.service}
-            initialTimeline={data.timeline}
-            initialEscalations={data.escalations}
+            timeline={data.timeline}
+            escalations={data.escalations}
             backTo={backTo}
           />
         )
@@ -81,55 +114,62 @@ interface DetailProps {
   id: number;
   incident: Incident;
   service: Service | undefined;
-  initialTimeline: TimelineEntry[];
-  initialEscalations: Escalation[];
+  timeline: TimelineEntry[];
+  escalations: Escalation[];
   backTo: string;
 }
 
-function IncidentDetail({ id, incident: initialIncident, service, initialTimeline, initialEscalations, backTo }: DetailProps) {
+function IncidentDetail({ id, incident, service, timeline, escalations, backTo }: DetailProps) {
   const { tz } = useTimeZone();
   const api = useApi();
-  const [incident, setIncident] = useState(initialIncident);
-  const [timeline, setTimeline] = useState(initialTimeline);
-  const [escalations, setEscalations] = useState(initialEscalations);
-  const [pending, setPending] = useState(false);
+  const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
   const [body, setBody] = useState('');
   const [author, setAuthor] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   // The API does not yet write a status_change entry on transitions (follow-up API task);
-  // we refetch anyway so the entry shows up once it does.
-  async function refetchTimeline() {
-    setTimeline(await api.listTimeline(id));
-  }
+  // we invalidate the timeline anyway so the entry shows up once it does.
+  const transition = useMutation({
+    mutationFn: (action: TransitionAction) => (action === 'acknowledge' ? api.acknowledgeIncident(id) : api.resolveIncident(id)),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(queryKeys.incidents.detail(id), updated);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.incidents.timeline(id) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.incidents.escalations(id) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.incidents.lists() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.slo.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.public.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.services.all }),
+      ]);
+    },
+    onError: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.incidents.detail(id) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.incidents.timeline(id) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.incidents.escalations(id) }),
+      ]),
+  });
+  const pending = transition.isPending;
 
-  async function refetchEscalations() {
-    setEscalations(await api.listEscalations(id));
-  }
+  const addNote = useMutation({
+    mutationFn: (input: NoteInput) => api.addNote(id, input),
+    // The API returns the new entry, so append it rather than refetching the whole timeline.
+    onSuccess: (entry) =>
+      queryClient.setQueryData<TimelineEntry[]>(queryKeys.incidents.timeline(id), (prev) => (prev ? [...prev, entry] : [entry])),
+  });
+  const submitting = addNote.isPending;
 
   async function run(action: TransitionAction) {
-    setPending(true);
     setActionError(null);
     try {
-      const updated = await (action === 'acknowledge' ? api.acknowledgeIncident(id) : api.resolveIncident(id));
-      setIncident(updated);
-      try {
-        await Promise.all([refetchTimeline(), refetchEscalations()]);
-      } catch {
-        setActionError('Status updated, but the timeline or escalations could not be refreshed');
-      }
+      await transition.mutateAsync(action);
+      const stale = [queryKeys.incidents.timeline(id), queryKeys.incidents.escalations(id)].some(
+        (key) => queryClient.getQueryState(key)?.status === 'error',
+      );
+      if (stale) setActionError('Status updated, but the timeline or escalations could not be refreshed');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
-      try {
-        setIncident(await api.getIncident(id));
-        await Promise.all([refetchTimeline(), refetchEscalations()]);
-      } catch {
-        // keep the original error shown
-      }
-    } finally {
-      setPending(false);
     }
   }
 
@@ -142,16 +182,12 @@ function IncidentDetail({ id, incident: initialIncident, service, initialTimelin
     }
     const trimmedAuthor = author.trim();
     setFormError(null);
-    setSubmitting(true);
     try {
-      const entry = await api.addNote(id, trimmedAuthor ? { body: trimmed, author: trimmedAuthor } : { body: trimmed });
-      setTimeline((prev) => [...prev, entry]);
+      await addNote.mutateAsync(trimmedAuthor ? { body: trimmed, author: trimmedAuthor } : { body: trimmed });
       setBody('');
       setAuthor('');
     } catch (err) {
       setFormError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSubmitting(false);
     }
   }
 
