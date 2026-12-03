@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db, ServiceRow } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
 import { currentServiceOnCall, type ServiceRotation } from '../domain/service-oncall.js';
-import { parseId, validateJson } from '../validation.js';
+import { invalidRequest, parseId, validateJson } from '../validation.js';
 import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
 import type { RegisterFn } from './deps.js';
 
@@ -95,6 +95,12 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     if (team) {
       clauses.push('owner_team = ?');
       params.push(team);
+    }
+    const ownerTeam = c.req.query('owner_team')?.trim();
+    if (ownerTeam !== undefined) {
+      if (!ownerTeam) return invalidRequest(c, [{ code: 'custom', path: ['owner_team'], message: 'must be a non-empty string' }]);
+      clauses.push('owner_team = ?');
+      params.push(ownerTeam);
     }
     // instr, not LIKE: % and _ in q stay literal. LOWER folds ASCII only, like the name index.
     const q = c.req.query('q')?.trim();
