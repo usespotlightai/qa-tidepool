@@ -11,6 +11,7 @@ export const queryKeys = {
     all: ['incidents'] as const,
     lists: () => ['incidents', 'list'] as const,
     list: (filters: IncidentFilters) => ['incidents', 'list', filters] as const,
+    page: (filters: IncidentFilters) => ['incidents', 'list', 'paged', filters] as const,
     detail: (id: number) => ['incidents', 'detail', id] as const,
     timeline: (id: number) => ['incidents', 'timeline', id] as const,
     escalations: (id: number) => ['incidents', 'escalations', id] as const,

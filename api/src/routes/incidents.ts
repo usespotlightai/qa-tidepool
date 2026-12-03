@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 import type { Db, IncidentRow } from '../db.js';
+import { decodeCursor, encodeCursor } from '../domain/incident-cursor.js';
 import { currentOnCall } from '../domain/oncall.js';
 import { nextStatus, type TransitionAction } from '../domain/transitions.js';
 import { severityRank, severitySchema, statusSchema } from '../domain/types.js';
@@ -65,6 +66,15 @@ const listQuerySchema = z.object({
   // Repeatable; a lone value arrives as a string. Trimmed only: stored tags are lower-case
   // [a-z0-9:_-], so anything else simply matches nothing.
   tag: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.string().trim())).optional(),
+  paged: z.literal('true').optional(),
+  limit: z.string().optional(),
+  cursor: z.string().optional(),
+});
+
+// Only read when paged=true; without it a stray limit or cursor from an old client is ignored.
+const pageQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  cursor: z.string().min(1).optional(),
 });
 
 type ResponderResult<T> = { ok: true; value: T | undefined } | { ok: false };
@@ -170,7 +180,18 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', validateQuery(listQuerySchema), (c) => {
-    const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before } = c.req.valid('query');
+    const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, paged } = c.req.valid('query');
+    let page: { limit: number; cursor: ReturnType<typeof decodeCursor> } | undefined;
+    if (paged !== undefined) {
+      const { limit, cursor } = c.req.valid('query');
+      const parsed = pageQuerySchema.safeParse({ limit, cursor });
+      if (!parsed.success) return invalidRequest(c, parsed.error.issues);
+      const decoded = parsed.data.cursor === undefined ? undefined : decodeCursor(parsed.data.cursor);
+      if (parsed.data.cursor !== undefined && decoded === undefined) {
+        return invalidRequest(c, [{ code: 'custom', path: ['cursor'], message: 'invalid cursor' }]);
+      }
+      page = { limit: parsed.data.limit, cursor: decoded };
+    }
     const queryResponder = c.req.valid('query').responder;
     // The filter matches case-insensitively, so the alias must match the same way.
     if (
@@ -236,16 +257,33 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       );
       params.push(...tags, tags.length);
     }
+    if (page?.cursor !== undefined) {
+      clauses.push('(created_at < ? OR (created_at = ? AND id < ?))');
+      params.push(page.cursor.created_at, page.cursor.created_at, page.cursor.id);
+    }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-    const rows = db
-      .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC`)
+    // One extra row tells us whether another page exists.
+    const limitSql = page ? ` LIMIT ${page.limit + 1}` : '';
+    const found = db
+      .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC${limitSql}`)
       .all(...params) as IncidentRow[];
+    const hasNext = page !== undefined && found.length > page.limit;
+    const rows = hasNext ? found.slice(0, page?.limit) : found;
     const tags = loadTagsFor(
       db,
       rows.map((r) => r.id),
     );
     console.log(`incidents.list created_after=${afterIso ?? '-'} created_before=${beforeIso ?? '-'} count=${rows.length}`);
-    return c.json(rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] })));
+    const items = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
+    if (!page) {
+      console.info('incidents.list.legacy');
+      return c.json(items);
+    }
+    const last = rows[rows.length - 1];
+    console.info(
+      `incidents.list paged=true limit=${page.limit} returned=${rows.length} has_next=${hasNext} cursor=${page.cursor !== undefined}`,
+    );
+    return c.json({ items, next_cursor: hasNext && last ? encodeCursor(last) : null });
   });
 
   // A non-numeric id never matches an incident, so it is a plain 404.

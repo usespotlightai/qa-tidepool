@@ -7,10 +7,10 @@ import { IncidentsPage } from './IncidentsPage';
 const services = [makeService(), makeService({ id: 2, name: 'db', owner_team: 'data' })];
 
 function setup(route = '/incidents', incidents = [makeIncident()]) {
-  const listIncidents = vi.fn().mockResolvedValue(incidents);
-  const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidents });
+  const listIncidentsPage = vi.fn().mockResolvedValue({ items: incidents, next_cursor: null });
+  const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidentsPage });
   renderWithProviders(<IncidentsPage />, { route, client });
-  return { listIncidents };
+  return { listIncidentsPage };
 }
 
 describe('IncidentsPage', () => {
@@ -50,18 +50,18 @@ describe('IncidentsPage', () => {
   });
 
   it('reads initial filters from the URL', async () => {
-    const { listIncidents } = setup('/incidents?status=resolved&severity=SEV1&service_id=2');
+    const { listIncidentsPage } = setup('/incidents?status=resolved&severity=SEV1&service_id=2');
     await screen.findByRole('link');
-    expect(listIncidents).toHaveBeenCalledWith({ status: 'resolved', severity: 'SEV1', service_id: 2 });
+    expect(listIncidentsPage).toHaveBeenCalledWith({ status: 'resolved', severity: 'SEV1', service_id: 2 });
     expect(screen.getByLabelText('Status')).toHaveValue('resolved');
     expect(screen.getByLabelText('Severity')).toHaveValue('SEV1');
     await waitFor(() => expect(screen.getByLabelText('Service')).toHaveValue('2'));
   });
 
   it('ignores invalid query values', async () => {
-    const { listIncidents } = setup('/incidents?status=bogus&severity=SEV9&service_id=abc');
+    const { listIncidentsPage } = setup('/incidents?status=bogus&severity=SEV9&service_id=abc');
     await screen.findByRole('link');
-    expect(listIncidents).toHaveBeenCalledWith({});
+    expect(listIncidentsPage).toHaveBeenCalledWith({});
     expect(screen.getByLabelText('Status')).toHaveValue('');
   });
 
@@ -70,19 +70,19 @@ describe('IncidentsPage', () => {
     ['Severity', 'SEV3', '?severity=SEV3', { severity: 'SEV3' }],
     ['Service', 'db', '?service_id=2', { service_id: 2 }],
   ])('changing %s refetches and updates the URL', async (label, option, search, expected) => {
-    const { listIncidents } = setup();
+    const { listIncidentsPage } = setup();
     await screen.findByRole('link');
     await waitFor(() => expect(screen.getByRole('option', { name: 'db' })).toBeInTheDocument());
     await userEvent.setup().selectOptions(screen.getByLabelText(label), option);
-    await waitFor(() => expect(listIncidents).toHaveBeenLastCalledWith(expected));
+    await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith(expected));
     expect(screen.getByTestId('location')).toHaveTextContent(`/incidents${search}`);
   });
 
   it('selecting All removes the param', async () => {
-    const { listIncidents } = setup('/incidents?status=resolved');
+    const { listIncidentsPage } = setup('/incidents?status=resolved');
     await screen.findByRole('link');
     await userEvent.setup().selectOptions(screen.getByLabelText('Status'), 'All');
-    await waitFor(() => expect(listIncidents).toHaveBeenLastCalledWith({}));
+    await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({}));
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/incidents$/);
   });
 
@@ -104,49 +104,49 @@ describe('IncidentsPage', () => {
     });
 
     it('selecting an owner refetches with owner and updates the URL', async () => {
-      const { listIncidents } = setup('/incidents', [makeIncident(ada)]);
+      const { listIncidentsPage } = setup('/incidents', [makeIncident(ada)]);
       await screen.findByRole('link');
       await userEvent.setup().selectOptions(screen.getByLabelText('Owner'), 'Ada Lovelace');
-      await waitFor(() => expect(listIncidents).toHaveBeenLastCalledWith(expect.objectContaining({ owner: 'ada@example.com' })));
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ owner: 'ada@example.com' })));
       expect(screen.getByTestId('location')).toHaveTextContent('/incidents?owner=ada%40example.com');
     });
 
     it('reads the owner from the URL on load and shows it selected', async () => {
-      const { listIncidents } = setup('/incidents?owner=ada@example.com', [makeIncident(ada)]);
+      const { listIncidentsPage } = setup('/incidents?owner=ada@example.com', [makeIncident(ada)]);
       await screen.findByRole('link');
-      expect(listIncidents).toHaveBeenCalledWith({ owner: 'ada@example.com' });
+      expect(listIncidentsPage).toHaveBeenCalledWith({ owner: 'ada@example.com' });
       expect(screen.getByLabelText('Owner')).toHaveValue('ada@example.com');
     });
 
     it('selecting All removes the param', async () => {
-      const { listIncidents } = setup('/incidents?owner=ada@example.com', [makeIncident(ada)]);
+      const { listIncidentsPage } = setup('/incidents?owner=ada@example.com', [makeIncident(ada)]);
       await screen.findByRole('link');
       await userEvent.setup().selectOptions(screen.getByLabelText('Owner'), 'All');
-      await waitFor(() => expect(listIncidents).toHaveBeenLastCalledWith({}));
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({}));
       expect(screen.getByTestId('location')).toHaveTextContent(/^\/incidents$/);
     });
 
     it('combines with other filters', async () => {
-      const { listIncidents } = setup('/incidents?status=triggered&owner=ada@example.com', [makeIncident(ada)]);
+      const { listIncidentsPage } = setup('/incidents?status=triggered&owner=ada@example.com', [makeIncident(ada)]);
       await screen.findByRole('link');
-      expect(listIncidents).toHaveBeenCalledWith({ status: 'triggered', owner: 'ada@example.com' });
+      expect(listIncidentsPage).toHaveBeenCalledWith({ status: 'triggered', owner: 'ada@example.com' });
       await userEvent.setup().selectOptions(screen.getByLabelText('Severity'), 'SEV3');
       await waitFor(() =>
-        expect(listIncidents).toHaveBeenLastCalledWith({ status: 'triggered', severity: 'SEV3', owner: 'ada@example.com' }),
+        expect(listIncidentsPage).toHaveBeenLastCalledWith({ status: 'triggered', severity: 'SEV3', owner: 'ada@example.com' }),
       );
     });
 
     it('selecting an owner keeps other filters in the URL', async () => {
-      const { listIncidents } = setup('/incidents?status=triggered', [makeIncident(ada)]);
+      const { listIncidentsPage } = setup('/incidents?status=triggered', [makeIncident(ada)]);
       await screen.findByRole('link');
       await userEvent.setup().selectOptions(screen.getByLabelText('Owner'), 'Ada Lovelace');
-      await waitFor(() => expect(listIncidents).toHaveBeenLastCalledWith({ status: 'triggered', owner: 'ada@example.com' }));
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ status: 'triggered', owner: 'ada@example.com' }));
     });
 
     it('treats a blank param as no filter', async () => {
-      const { listIncidents } = setup('/incidents?owner=%20', [makeIncident()]);
+      const { listIncidentsPage } = setup('/incidents?owner=%20', [makeIncident()]);
       await screen.findByRole('link');
-      expect(listIncidents).toHaveBeenCalledWith({});
+      expect(listIncidentsPage).toHaveBeenCalledWith({});
       expect(screen.getByLabelText('Owner')).toHaveValue('');
     });
 
@@ -166,7 +166,7 @@ describe('IncidentsPage', () => {
   it('shows the error state', async () => {
     const client = makeFakeClient({
       listServices: vi.fn().mockResolvedValue(services),
-      listIncidents: vi.fn().mockRejectedValue(new Error('boom')),
+      listIncidentsPage: vi.fn().mockRejectedValue(new Error('boom')),
     });
     renderWithProviders(<IncidentsPage />, { client });
     expect(await screen.findByRole('alert')).toHaveTextContent('boom');
@@ -175,7 +175,7 @@ describe('IncidentsPage', () => {
   it('still lists incidents when services fail to load', async () => {
     const client = makeFakeClient({
       listServices: vi.fn().mockRejectedValue(new Error('nope')),
-      listIncidents: vi.fn().mockResolvedValue([makeIncident({ service_id: 3 })]),
+      listIncidentsPage: vi.fn().mockResolvedValue({ items: [makeIncident({ service_id: 3 })], next_cursor: null }),
     });
     renderWithProviders(<IncidentsPage />, { client });
     expect(await screen.findByRole('cell', { name: 'Service #3' })).toBeInTheDocument();
@@ -208,6 +208,40 @@ describe('IncidentsPage', () => {
       const { listIncidents } = setup('/incidents?tag=%20');
       await screen.findByRole('link');
       expect(listIncidents).toHaveBeenCalledWith({});
+    });
+  });
+
+  describe('paging', () => {
+    function setupPages() {
+      const listIncidentsPage = vi
+        .fn()
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 2, title: 'Newer' })], next_cursor: 'c1' })
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 1, title: 'Older' })], next_cursor: null })
+        .mockResolvedValue({ items: [makeIncident({ id: 9, title: 'Filtered' })], next_cursor: null });
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidentsPage });
+      renderWithProviders(<IncidentsPage />, { route: '/incidents?status=triggered', client });
+      return { listIncidentsPage };
+    }
+
+    it('appends the next page on Load more and hides the button at the end', async () => {
+      const { listIncidentsPage } = setupPages();
+      await screen.findByRole('link', { name: 'Newer' });
+      await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      await screen.findByRole('link', { name: 'Older' });
+      expect(screen.getByRole('link', { name: 'Newer' })).toBeInTheDocument();
+      expect(listIncidentsPage).toHaveBeenLastCalledWith({ status: 'triggered', cursor: 'c1' });
+      expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+    });
+
+    it('drops loaded pages when a filter changes', async () => {
+      setupPages();
+      await screen.findByRole('link', { name: 'Newer' });
+      await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      await screen.findByRole('link', { name: 'Older' });
+      await userEvent.selectOptions(screen.getByLabelText('Severity'), 'SEV1');
+      await screen.findByRole('link', { name: 'Filtered' });
+      expect(screen.queryByRole('link', { name: 'Older' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Newer' })).not.toBeInTheDocument();
     });
   });
 });

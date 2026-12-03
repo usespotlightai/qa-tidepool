@@ -25,6 +25,16 @@ export interface IncidentFilters {
   tag?: string[];
 }
 
+export interface Page<T> {
+  items: T[];
+  next_cursor: string | null;
+}
+
+export interface IncidentPageOptions extends IncidentFilters {
+  limit?: number;
+  cursor?: string;
+}
+
 export interface ActionItemFilters {
   overdue?: boolean;
   status?: ActionItemStatus | '';
@@ -100,6 +110,8 @@ export interface ApiClient {
   getServiceRotation(id: number): Promise<ServiceRotation>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
+  /** One page, newest first; pass the previous page's `next_cursor` (and the same filters) for the next. */
+  listIncidentsPage(options?: IncidentPageOptions): Promise<Page<Incident>>;
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number): Promise<Incident>;
   resolveIncident(id: number): Promise<Incident>;
@@ -195,6 +207,14 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
       for (const t of filters.tag ?? []) params.append('tag', t);
       const qs = params.toString();
       return request<Incident[]>(qs ? `/incidents?${qs}` : '/incidents');
+    },
+    listIncidentsPage: (options = {}) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(options)) {
+        if (value !== undefined && value !== '') params.set(key, String(value));
+      }
+      params.set('paged', 'true');
+      return request<Page<Incident>>(`/incidents?${params.toString()}`);
     },
     getIncident: (id) => request<Incident>(`/incidents/${id}`),
     acknowledgeIncident: (id) => request<Incident>(`/incidents/${id}/acknowledge`, { method: 'POST' }),

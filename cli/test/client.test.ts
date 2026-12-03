@@ -17,7 +17,6 @@ describe('requests', () => {
     ['pauseWebhook', (c) => c.pauseWebhook(3), 'POST', '/webhooks/3/pause'],
     ['resumeWebhook', (c) => c.resumeWebhook(3), 'POST', '/webhooks/3/resume'],
     ['getServiceOnCall', (c) => c.getServiceOnCall(3), 'GET', '/services/3/on-call'],
-    ['listIncidents', (c) => c.listIncidents(), 'GET', '/incidents'],
     ['getIncident', (c) => c.getIncident(4), 'GET', '/incidents/4'],
     ['acknowledgeIncident', (c) => c.acknowledgeIncident(4), 'POST', '/incidents/4/acknowledge'],
     ['resolveIncident', (c) => c.resolveIncident(4), 'POST', '/incidents/4/resolve'],
@@ -50,10 +49,25 @@ describe('requests', () => {
     expect(calls[0]?.init?.body).toBeUndefined();
   });
 
-  it('omits empty filters from the query string', async () => {
-    const { client, calls } = fake();
+  const emptyPage = () => new Response(JSON.stringify({ items: [], next_cursor: null }));
+
+  it('omits empty filters from the query string and asks for 500-row pages', async () => {
+    const { client, calls } = fake(emptyPage);
     await client.listIncidents({ service_id: 2, status: '', severity: undefined, owner: '' });
-    expect(calls[0]?.url).toBe('http://x/api/incidents?service_id=2');
+    expect(calls[0]?.url).toBe('http://x/api/incidents?service_id=2&paged=true&limit=500');
+  });
+
+  it('follows next_cursor and concatenates pages', async () => {
+    const pages = [
+      { items: [{ id: 3 }], next_cursor: 'c1' },
+      { items: [{ id: 2 }], next_cursor: 'c2' },
+      { items: [{ id: 1 }], next_cursor: null },
+    ];
+    const { client, calls } = fake(() => new Response(JSON.stringify(pages.shift())));
+    const all = await client.listIncidents({ status: 'triggered' });
+    expect(all.map((i) => i.id)).toEqual([3, 2, 1]);
+    expect(calls.map((c) => new URL(c.url).searchParams.get('cursor'))).toEqual([null, 'c1', 'c2']);
+    expect(new URL(calls[2]?.url ?? '').searchParams.get('status')).toBe('triggered');
   });
 
   it('appends one tag param per tag', async () => {
@@ -73,7 +87,7 @@ describe('requests', () => {
   });
 
   it('passes owner through verbatim', async () => {
-    const { client, calls } = fake();
+    const { client, calls } = fake(emptyPage);
     await client.listIncidents({ status: 'triggered', severity: 'SEV1', owner: 'Foo@X.com ' });
     const url = new URL(calls[0]?.url ?? '');
     expect(url.searchParams.get('owner')).toBe('Foo@X.com ');
