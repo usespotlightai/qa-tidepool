@@ -13,3 +13,7 @@ The glossary explains the words tidepool's API, CLI and web app use, one term pe
 8. Add the term to `docs/glossary/README.md`, keeping its list in alphabetical order.
 
 Run `bash scripts/docs-lint.sh` before you hand over; it must pass.
+
+## Running commands
+
+Your shell already starts in the repository root. Run commands from there with repository-relative paths (`ls docs/glossary`, `bash scripts/docs-lint.sh`) and do not prefix them with `cd <dir> &&`. In auto mode a command with a leading `cd` is not reviewed, and the call is refused with "The server-side auto mode classifier gave no verdict". `scripts/docs-lint.sh` changes to the repository root itself, so it works from any directory.
