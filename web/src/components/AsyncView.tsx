@@ -9,11 +9,12 @@ export type AsyncState<T> =
 /** Maps a query result onto the three states the UI renders. */
 export function toAsyncState<T>(query: UseQueryResult<T>): AsyncState<T> {
   if (query.status === 'pending') return { status: 'loading' };
-  if (query.status === 'error') {
+  // A failed background refetch keeps the data; only show the error when there is nothing to show.
+  if (query.status === 'error' && query.data === undefined) {
     const err: unknown = query.error;
     return { status: 'error', error: err instanceof Error ? err.message : String(err) };
   }
-  return { status: 'success', data: query.data };
+  return { status: 'success', data: query.data as T };
 }
 
 interface Props<T> {

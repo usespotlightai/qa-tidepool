@@ -56,6 +56,17 @@ describe.each([
   });
 });
 
+describe('failed refresh after a transition', () => {
+  it('keeps the page and says the timeline could not be refreshed', async () => {
+    const updated = makeIncident({ status: 'acknowledged' });
+    const listTimeline = vi.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('429'));
+    setup(makeIncident({ status: 'triggered' }), { acknowledgeIncident: vi.fn().mockResolvedValue(updated), listTimeline });
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Acknowledge' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Status updated, but the timeline or escalations could not be refreshed');
+    expect(screen.getByText('acknowledged')).toBeInTheDocument();
+  });
+});
+
 describe('incident list after a transition', () => {
   it('refetches a mounted incidents list', async () => {
     const client = makeFakeClient({

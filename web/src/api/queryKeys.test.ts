@@ -22,4 +22,8 @@ describe('toAsyncState', () => {
     expect(toAsyncState({ ...base, status: 'error', error: new Error('boom') } as Parameters<typeof toAsyncState>[0])).toEqual({ status: 'error', error: 'boom' });
     expect(toAsyncState({ ...base, status: 'success', data: [] } as Parameters<typeof toAsyncState>[0])).toEqual({ status: 'success', data: [] });
   });
+  it('keeps data when a background refetch failed', () => {
+    const q = { status: 'error', data: [1], error: new Error('boom') } as unknown as Parameters<typeof toAsyncState>[0];
+    expect(toAsyncState(q)).toEqual({ status: 'success', data: [1] });
+  });
 });
