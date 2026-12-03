@@ -8,6 +8,9 @@ services:
     ports:
       - "3000:3000"
     environment:
+      # The web proxy's fixed address only. The subnet would include the bridge gateway,
+      # which is where host requests to localhost:3000 arrive from.
+      TRUSTED_PROXIES: "172.30.0.10"
       # Development key only (32 bytes, hex). Never reuse it outside local use.
       TIDEPOOL_SECRET_KEY: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
     volumes:
@@ -27,6 +30,9 @@ services:
       - "8081:80"
     environment:
       API_UPSTREAM: http://api:3000
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
     depends_on:
       api:
         condition: service_healthy
@@ -55,6 +61,12 @@ services:
         condition: service_healthy
       web:
         condition: service_healthy
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 volumes:
   api-data:
