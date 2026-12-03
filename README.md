@@ -168,6 +168,16 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /oncall/:team`: get a team's rotation
 - `POST /oncall/:team/rotation`: set a team's rotation
 
+## Service archiving
+
+Archiving retires a service without deleting it: history stays, and new incidents are refused. Archiving does **not** pause webhooks or escalation for incidents that are already open (see [RUNBOOK.md](RUNBOOK.md#archived-services-webhooks-and-on-call)).
+
+**API.** `POST /services/:id/archive` and `POST /services/:id/unarchive` are idempotent; archiving again keeps the first `archived_at`. `GET /services` hides archived services unless `?archived=true`. `POST /incidents` for an archived service returns 409. See the endpoint list above.
+
+**Web.** The services page has a "Show archived" checkbox and marks archived services "Archived". The service page has an "Archive service" / "Unarchive service" button.
+
+**CLI.** `tidepool services list [--archived] [--json]` (with `--archived`, only archived services), `tidepool services archive <name|id> [--json]` and `tidepool services unarchive <name|id> [--json]`. Both find archived services by name, and print "already archived" or "not archived" when there is nothing to do.
+
 ## Planned maintenance and public status
 
 A service can have scheduled maintenance windows. Time inside a window is not
