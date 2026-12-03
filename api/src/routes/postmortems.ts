@@ -12,7 +12,7 @@ import {
 } from '../domain/postmortem.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
-import { parseId, parseJson } from '../validation.js';
+import { parseId, parseJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const patchSchema = z
@@ -24,6 +24,11 @@ const patchSchema = z
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field is required' });
+
+const listQuerySchema = z.object({
+  state: z.enum(['draft', 'in_review', 'published']).optional(),
+  service_id: z.coerce.number().int().positive().optional(),
+});
 
 export const serializePostmortem = (row: PostmortemRow) => ({ ...row, timeline: JSON.parse(row.timeline) as unknown });
 
@@ -92,6 +97,29 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       | undefined;
     if (!row) return c.json({ error: `postmortem for incident ${rawId} not found` }, 404);
     return c.json(serializePostmortem(row));
+  });
+
+  app.get('/postmortems', validateQuery(listQuerySchema), (c) => {
+    const q = c.req.valid('query');
+    const where: string[] = [];
+    const params: (string | number)[] = [];
+    if (q.state !== undefined) {
+      where.push('pm.state = ?');
+      params.push(q.state);
+    }
+    if (q.service_id !== undefined) {
+      where.push('i.service_id = ?');
+      params.push(q.service_id);
+    }
+    const rows = db
+      .prepare(
+        `SELECT pm.* FROM postmortems pm JOIN incidents i ON i.id = pm.incident_id${
+          where.length > 0 ? ` WHERE ${where.join(' AND ')}` : ''
+        } ORDER BY pm.created_at DESC, pm.id DESC`,
+      )
+      .all(...params) as PostmortemRow[];
+    console.log(`postmortems.listed count=${rows.length} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'}`);
+    return c.json(rows.map(serializePostmortem));
   });
 
   app.get('/postmortems/:id', (c) => {

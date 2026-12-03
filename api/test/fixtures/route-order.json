@@ -41,6 +41,8 @@
  "GET /incidents/:id/escalations",
  "POST /incidents/:id/postmortem",
  "GET /incidents/:id/postmortem",
+ "GET /postmortems",
+ "GET /postmortems",
  "GET /postmortems/:id",
  "PATCH /postmortems/:id",
  "POST /postmortems/:id/submit",

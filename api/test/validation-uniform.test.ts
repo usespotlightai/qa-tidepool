@@ -25,6 +25,7 @@ const INVALID: Record<string, Invalid> = {
   'POST /incidents/:id/public-updates': { raw: '{' },
   'PATCH /postmortems/:id': { raw: '{' },
   'GET /action-items': { query: BAD_QUERY },
+  'GET /postmortems': { query: BAD_QUERY },
   'POST /postmortems/:id/action-items': { raw: '{' },
   'PATCH /action-items/:id': { raw: '{' },
   'POST /services/:id/maintenance': { raw: '{' },
