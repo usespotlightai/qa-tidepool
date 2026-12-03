@@ -71,8 +71,22 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
 
 - `interval_seconds` defaults to 30, `batch_size` to 100 (max 100, the API limit).
 - Per probe: `name` (non-empty, unique, max 100), `service_id` > 0, http/https `url`,
-  `timeout_seconds` (default 5; must be <= `interval_seconds`), `expected_status` (default: any 2xx).
+  `interval_seconds` (default: the global one), `timeout_seconds` (default 5; must be <= the
+  probe's effective interval; keep intervals under about 180s so the API-side probe-down
+  window does not go stale), `expected_status` (default: any 2xx).
 - Unknown fields and invalid values fail at startup with all problems listed.
+
+## Reload
+
+`SIGHUP` re-reads the config file (`-config` or `$PROBE_CONFIG`) and replaces the whole
+config: `api_url`, `batch_size`, intervals and probes (not `-retries`/`-retry-base`). The
+buffer is kept; new or changed probes run at once. An invalid file is logged
+(`config reload failed err=...`) and the old config keeps running. A reload waits for the
+running cycle to finish. With `$PROBE_CONFIG_JSON` there is nothing to re-read: SIGHUP logs
+`SIGHUP ignored` and does nothing.
+
+Probes are scheduled on a tick equal to the gcd of all intervals (logged as `tick_seconds`),
+so a probe can start up to one tick late.
 
 ## Behavior
 
@@ -91,7 +105,7 @@ There is no authentication on the API; call it over the private network.
 
 ## Logs and alerting
 
-Logs go to stderr: `probe cycle`, `report ok accepted=N`, `report failed retry=true`,
+Logs go to stderr: `probe cycle`, `config reloaded`, `config reload failed`, `SIGHUP ignored`, `report ok accepted=N`, `report failed retry=true`,
 `report rejected dropped=N status=...`, `buffer overflow dropped=N`. The probe has no
 listener or metrics. To alert on a dead probe, alert API-side on no results for a
 (probe, service_id) for more than 3 intervals.

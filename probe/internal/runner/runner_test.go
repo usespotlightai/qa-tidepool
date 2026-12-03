@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -42,7 +43,10 @@ func build(t *testing.T, apiURL string, targets ...string) (*Runner, chan time.T
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ticks := make(chan time.Time)
+	// Each reading of the clock is one global interval later, so every tick finds all probes due.
+	clock := fixedNow()
 	return &Runner{
+		Now:       func() time.Time { clock = clock.Add(30 * time.Second); return clock },
 		Cfg:       cfg,
 		Checker:   &check.Checker{Client: check.NewClient(), Now: fixedNow},
 		Reporter:  &report.Reporter{Client: http.DefaultClient, APIURL: apiURL, BatchSize: 100, Log: log},
@@ -66,7 +70,7 @@ func TestRunImmediateThenTicksThenShutdown(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { r.Run(ctx); close(done) }()
+	go func() { r.Run(ctx, nil); close(done) }()
 
 	recv(t, posted) // immediate cycle
 	ticks <- fixedNow()
@@ -297,5 +301,122 @@ func TestShutdownDuringRetryIsDropped(t *testing.T) {
 	_ = r.Cycle(ctx)
 	if out.Len() != 0 {
 		t.Fatalf("canceled retry printed: %q", out.String())
+	}
+}
+
+func probeCfg(api string, probes ...config.Probe) *config.Config {
+	return &config.Config{APIURL: api, IntervalSeconds: 30, BatchSize: 100, Probes: probes}
+}
+
+func TestRunPerProbeIntervalsAndReload(t *testing.T) {
+	hits := make(chan string, 100)
+	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) { hits <- req.URL.Path }))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	r, ticks := build(t, api.URL, target.URL)
+	mk := func(name, path string, iv int) config.Probe {
+		return config.Probe{Name: name, ServiceID: 1, URL: target.URL + path, TimeoutSeconds: 1, IntervalSeconds: iv}
+	}
+	r.Cfg = probeCfg(api.URL, mk("fast", "/fast", 5), mk("slow", "/slow", 15))
+	var mu sync.Mutex
+	now := fixedNow()
+	r.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	advance := func(d time.Duration) time.Time { mu.Lock(); defer mu.Unlock(); now = now.Add(d); return now }
+	loaded := probeCfg(api.URL, mk("fast", "/fast", 5), mk("new", "/new", 5))
+	loadErr := errors.New("boom")
+	loads := make(chan struct{}, 10)
+	r.Load = func() (*config.Config, error) { defer func() { loads <- struct{}{} }(); return loaded, loadErr }
+	reload := make(chan struct{}, 1)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { r.Run(ctx, reload); close(done) }()
+	got := func(n int) map[string]int {
+		m := map[string]int{}
+		for range n {
+			m[recv(t, hits)]++
+		}
+		return m
+	}
+	if m := got(2); m["/fast"] != 1 || m["/slow"] != 1 {
+		t.Fatalf("start: %v", m)
+	}
+	ticks <- advance(5 * time.Second)
+	if m := got(1); m["/fast"] != 1 {
+		t.Fatalf("t=5: %v", m)
+	}
+	ticks <- advance(10 * time.Second) // t=15: slow is due again, fast too
+	if m := got(2); m["/fast"] != 1 || m["/slow"] != 1 {
+		t.Fatalf("t=15: %v", m)
+	}
+
+	// Invalid reload keeps the old config.
+	reload <- struct{}{}
+	recv(t, loads)
+	ticks <- advance(5 * time.Second)
+	if m := got(1); m["/fast"] != 1 {
+		t.Fatalf("after bad reload: %v", m)
+	}
+
+	// Valid reload: "new" runs at once, "slow" is gone.
+	loadErr = nil // safe: the Run goroutine is idle after the tick above
+	reload <- struct{}{}
+	if m := got(1); m["/new"] != 1 {
+		t.Fatalf("after reload: %v", m)
+	}
+	ticks <- advance(5 * time.Second)
+	if m := got(2); m["/fast"] != 1 || m["/new"] != 1 {
+		t.Fatalf("post reload tick: %v", m)
+	}
+	cancel()
+	recv(t, done)
+	if len(r.Cfg.Probes) != 2 || r.Cfg.Probes[1].Name != "new" {
+		t.Fatalf("cfg not swapped: %+v", r.Cfg.Probes)
+	}
+}
+
+func TestReloadFailureLogsAndKeepsConfig(t *testing.T) {
+	var buf bytes.Buffer
+	r, _ := build(t, "http://api", "http://x")
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	old := r.Cfg
+	r.Load = func() (*config.Config, error) { return nil, errors.New("invalid config: bad") }
+	if r.reload(map[string]time.Time{}) != 0 || r.Cfg != old {
+		t.Fatal("config changed on failed reload")
+	}
+	if !strings.Contains(buf.String(), "config reload failed") || !strings.Contains(buf.String(), "invalid config: bad") {
+		t.Fatalf("log: %s", buf.String())
+	}
+}
+
+func TestReloadKeepsBufferAndAppliesAPIURL(t *testing.T) {
+	r, _ := build(t, "http://old", "http://x")
+	r.Reporter.Add([]check.Result{{}})
+	r.Load = func() (*config.Config, error) {
+		c := probeCfg("http://new", config.Probe{Name: "pa", ServiceID: 1, URL: "http://x", TimeoutSeconds: 5})
+		c.BatchSize = 7
+		return c, nil
+	}
+	r.reload(map[string]time.Time{})
+	if r.Reporter.APIURL != "http://new" || r.Reporter.BatchSize != 7 || r.Reporter.Buffered() != 1 {
+		t.Fatalf("reporter %+v buffered %d", r.Reporter, r.Reporter.Buffered())
+	}
+}
+
+func TestDueToleratesTickJitter(t *testing.T) {
+	r, _ := build(t, "http://127.0.0.1:1", "http://127.0.0.1:1")
+	now := fixedNow()
+	r.Now = func() time.Time { return now }
+	last := map[string]time.Time{}
+	if len(r.due(last)) != 1 {
+		t.Fatal("first call should run the probe")
+	}
+	// Ticks wake alternately 1ms early and 1ms late relative to the interval.
+	for i, d := range []time.Duration{30*time.Second - time.Millisecond, 30*time.Second + time.Millisecond, 30*time.Second - time.Millisecond} {
+		now = now.Add(d)
+		if len(r.due(last)) != 1 {
+			t.Fatalf("tick %d: probe skipped under jitter", i)
+		}
 	}
 }
