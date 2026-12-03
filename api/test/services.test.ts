@@ -340,3 +340,36 @@ describe('GET /services?team=', () => {
     expect(((await (await app.request('/services?team=')).json()) as unknown[]).length).toBe(2);
   });
 });
+
+describe('GET /services?owner_team=', () => {
+  const list = async (qs: string) => (await app.request(`/services${qs}`)).json() as Promise<Service[]>;
+
+  it('returns only that team, trimmed, case-sensitive', async () => {
+    await create('checkout', 'payments');
+    await create('search', 'discovery');
+    expect((await list('?owner_team=payments')).map((s) => s.name)).toEqual(['checkout']);
+    expect((await list('?owner_team=%20payments%20')).map((s) => s.name)).toEqual(['checkout']);
+    expect(await list('?owner_team=Payments')).toEqual([]);
+    expect(await list('?owner_team=nobody')).toEqual([]);
+  });
+
+  it('rejects empty or blank values with 400', async () => {
+    for (const qs of ['?owner_team=', '?owner_team=%20%20']) {
+      const res = await app.request(`/services${qs}`);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string; issues: { path: string[] }[] };
+      expect(body.error).toBe('invalid request');
+      expect(body.issues[0]?.path).toEqual(['owner_team']);
+    }
+  });
+
+  it('combines with q, archived and team', async () => {
+    await create('checkout', 'payments');
+    const old = await create('checkin', 'payments');
+    await create('search', 'discovery');
+    await send('POST', `/services/${old.id}/archive`);
+    expect((await list('?owner_team=payments&q=check')).map((s) => s.name)).toEqual(['checkout']);
+    expect((await list('?owner_team=payments&archived=true')).map((s) => s.name)).toEqual(['checkout', 'checkin']);
+    expect(await list('?owner_team=payments&team=discovery')).toEqual([]);
+  });
+});
