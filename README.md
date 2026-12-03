@@ -266,8 +266,15 @@ rotate.
   With no webhooks it starts, and `POST /webhooks` and a secret rotation return 503.
 - A wrong or changed key makes deliveries fail (attempt error, `webhook.secret_decrypt_failed` log
   line); it never signs with a wrong secret.
-- Key rotation is out of scope. Losing the key makes stored secrets unrecoverable: rotate each
-  secret with `PATCH /webhooks/:id`.
+- Key rotation: set the new key in `TIDEPOOL_SECRET_KEY` and the old one in the optional
+  `TIDEPOOL_SECRET_KEY_PREVIOUS`. Decrypt tries the current key, then the previous one. On start every
+  webhook secret and Slack URL that is plaintext or only readable with the previous key is re-encrypted
+  under the current key and `{"event":"secrets.reencrypted","rewritten":N,"failed":M}` is logged
+  (`rewritten` is 0 on later starts). A row readable under neither key is logged as
+  `secrets.reencrypt_failed` (id only), counted in `failed`, and left as is; startup continues.
+  The API refuses to start if the previous key is set without the current key, or is malformed
+  (`webhook.secret_key_invalid`). See the runbook before dropping the previous key.
+  Losing both keys makes stored secrets unrecoverable: rotate each secret with `PATCH /webhooks/:id`.
 
 A test ping (`POST /webhooks/:id/ping`) is signed and headed like any delivery, uses a fixed 10 s timeout (not `WEBHOOK_TIMEOUT_MS`) and is logged as `webhook.ping`. It adds no env vars.
 

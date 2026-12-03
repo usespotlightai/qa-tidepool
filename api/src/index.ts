@@ -8,22 +8,27 @@ import { startBudgetAlertWorker } from './budget-alert-worker.js';
 import { startMaintenanceWorker } from './maintenance-worker.js';
 import { startWebhookWorker } from './webhook-worker.js';
 import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
-import { assertKeyForExistingWebhooks, createSecretBox, migrateWebhookSecrets, parseKey } from './webhook-secrets.js';
+import { assertKeyForExistingWebhooks, createSecretBox, migrateWebhookSecrets, parseKey, parsePreviousKey, assertPreviousKeyConfig, reencryptSecrets } from './webhook-secrets.js';
 import { nonNegativeInt, parseTrustedProxies, positiveInt, positiveNumber } from './rate-limit.js';
 
 const db = openDb(process.env.DB_PATH ?? 'tidepool.sqlite');
 let secretKey: Buffer | null = null;
+let previousKey: Buffer | null = null;
 try {
   secretKey = process.env.TIDEPOOL_SECRET_KEY ? parseKey(process.env.TIDEPOOL_SECRET_KEY) : null;
+  previousKey = parsePreviousKey(process.env.TIDEPOOL_SECRET_KEY_PREVIOUS);
+  assertPreviousKeyConfig(secretKey, previousKey);
   assertKeyForExistingWebhooks(db, secretKey);
 } catch (err) {
-  console.error(JSON.stringify({ event: 'webhook.secret_key_missing', level: 'fatal' }));
+  const invalid = err instanceof Error && err.message.startsWith('TIDEPOOL_SECRET_KEY_PREVIOUS must');
+  console.error(JSON.stringify({ event: invalid ? 'webhook.secret_key_invalid' : 'webhook.secret_key_missing', level: 'fatal' }));
   console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);
 }
-const secrets = createSecretBox(secretKey);
+const secrets = createSecretBox(secretKey, previousKey);
 if (secretKey) {
   console.log(JSON.stringify({ event: 'webhook.secrets_migrated', count: migrateWebhookSecrets(db, secrets) }));
+  console.log(JSON.stringify({ event: 'secrets.reencrypted', ...reencryptSecrets(db, secrets) }));
 }
 const port = Number(process.env.PORT ?? 3000);
 
@@ -38,7 +43,7 @@ const rateLimit = {
 
 const burnThreshold = positiveNumber(process.env.SLO_BURN_THRESHOLD, DEFAULT_BURN_THRESHOLD);
 
-serve({ fetch: createApp(db, { secretKey: secretKey ?? undefined, rateLimit, sloBurnThreshold: burnThreshold, webhookTimeoutMs: positiveInt(process.env.WEBHOOK_TIMEOUT_MS, 10000) }).fetch, port }, (info) => {
+serve({ fetch: createApp(db, { secretKey: secretKey ?? undefined, previousSecretKey: previousKey ?? undefined, rateLimit, sloBurnThreshold: burnThreshold, webhookTimeoutMs: positiveInt(process.env.WEBHOOK_TIMEOUT_MS, 10000) }).fetch, port }, (info) => {
   console.log(`tidepool api listening on :${info.port}`);
 });
 
