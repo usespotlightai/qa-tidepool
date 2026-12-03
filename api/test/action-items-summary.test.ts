@@ -109,7 +109,7 @@ describe('GET /action-items/summary?by=owner', () => {
     expect(body.summary).toEqual(await summary());
   });
 
-  it('folds case and whitespace variants into one owner', async () => {
+  it('folds case variants into one owner', async () => {
     await add('ann@example.io', '2026-07-01');
     await add('ANN@Example.io', '2026-07-01');
     const body = await json<ByOwner>(await byOwner());
