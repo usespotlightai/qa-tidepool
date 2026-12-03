@@ -1961,7 +1961,15 @@ paths:
             application/json:
               schema:
                 type: array
-                items: *a6
+                items:
+                  type: object
+                  additionalProperties: true
+                  properties:
+                    last_checked_at:
+                      type: string
+                      format: date-time
+                      nullable: true
+                      description: ISO time of the newest check for this probe and service (the row's `checked_at`)
         "429": *a2
   /oncall/{team}/rotation:
     post:
