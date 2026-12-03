@@ -13,6 +13,8 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   return {
     listServices: notImplemented(),
     getService: notImplemented(),
+    archiveService: notImplemented(),
+    unarchiveService: notImplemented(),
     getServiceRotation: notImplemented(),
     getServiceOnCall: notImplemented(),
     listIncidents: notImplemented(),
@@ -59,7 +61,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
 }
 
 export function makeService(overrides: Partial<Service> = {}): Service {
-  return { id: 1, name: 'api', owner_team: 'platform', priority: 3, escalation_timeout_minutes: 15, ...overrides };
+  return { id: 1, name: 'api', owner_team: 'platform', priority: 3, escalation_timeout_minutes: 15, archived_at: null, ...overrides };
 }
 
 export function makeRotation(overrides: Partial<ServiceRotation> = {}): ServiceRotation {

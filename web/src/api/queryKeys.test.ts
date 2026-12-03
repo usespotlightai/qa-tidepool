@@ -9,6 +9,13 @@ describe('queryKeys', () => {
     expect(queryKeys.incidents.detail(1)).not.toEqual(queryKeys.incidents.detail(2));
   });
 
+  it('keeps the default services list key and separates the archived one', () => {
+    expect(queryKeys.services.list()).toEqual(['services', 'list']);
+    expect(queryKeys.services.list({ archived: false })).toEqual(['services', 'list']);
+    expect(queryKeys.services.list({ archived: true })).toEqual(['services', 'list', { archived: true }]);
+    expect(queryKeys.services.lists()).toEqual(['services', 'list']);
+  });
+
   it('nests list and detail keys under the resource key', () => {
     expect(queryKeys.incidents.list({})[0]).toBe(queryKeys.incidents.all[0]);
     expect(queryKeys.incidents.detail(3)[0]).toBe(queryKeys.incidents.all[0]);

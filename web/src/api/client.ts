@@ -105,8 +105,10 @@ export function incidentsCsvUrl(from: string, to: string, team?: string, baseUrl
 }
 
 export interface ApiClient {
-  listServices(): Promise<Service[]>;
+  listServices(options?: { archived?: boolean }): Promise<Service[]>;
   getService(id: number): Promise<Service>;
+  archiveService(id: number): Promise<Service>;
+  unarchiveService(id: number): Promise<Service>;
   getServiceRotation(id: number): Promise<ServiceRotation>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
@@ -194,8 +196,10 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
   }
 
   return {
-    listServices: () => request<Service[]>('/services'),
+    listServices: (options) => request<Service[]>(options?.archived ? '/services?archived=true' : '/services'),
     getService: (id) => request<Service>(`/services/${id}`),
+    archiveService: (id) => request<Service>(`/services/${id}/archive`, { method: 'POST' }),
+    unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),
     getServiceRotation: (id) => request<ServiceRotation>(`/services/${id}/rotation`),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
     listIncidents: (filters = {}) => {
