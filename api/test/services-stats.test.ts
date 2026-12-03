@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { createApp } from '../src/app.js';
+import { openDb, type Db } from '../src/db.js';
+
+const NOW = new Date('2026-06-30T12:00:00.000Z');
+const DAY = 24 * 60 * 60 * 1000;
+const ago = (ms: number): string => new Date(NOW.getTime() - ms).toISOString();
+
+let app: Hono;
+let db: Db;
+
+beforeEach(() => {
+  db = openDb(':memory:');
+  app = createApp(db, { now: () => NOW });
+  db.prepare("INSERT INTO services (name, owner_team) VALUES ('a', 't'), ('b', 't')").run();
+});
+
+const add = (service: number, severity: string, status: string, created: string, resolved: string | null = null) =>
+  Number(
+    db
+      .prepare('INSERT INTO incidents (service_id, title, severity, status, created_at, resolved_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(service, 'x', severity, status, created, resolved).lastInsertRowid,
+  );
+
+const stats = async (id: string | number = 1) => {
+  const res = await app.request(`/services/${id}/stats`);
+  return { res, body: (await res.json()) as Record<string, unknown> };
+};
+
+describe('GET /services/:id/stats', () => {
+  it('returns zeros and null for an empty service', async () => {
+    const { res, body } = await stats();
+    expect(res.status).toBe(200);
+    expect(body).toEqual({
+      service_id: 1,
+      open: { total: 0, by_severity: { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 } },
+      created: { last_7_days: 0, last_30_days: 0 },
+      last_resolved: null,
+    });
+  });
+
+  it('counts only triggered and acknowledged as open, by severity', async () => {
+    add(1, 'SEV1', 'triggered', ago(DAY));
+    add(1, 'SEV1', 'acknowledged', ago(DAY));
+    add(1, 'SEV3', 'triggered', ago(DAY));
+    add(1, 'SEV2', 'resolved', ago(DAY), ago(1000));
+    const { body } = await stats();
+    expect(body.open).toEqual({ total: 3, by_severity: { SEV1: 2, SEV2: 0, SEV3: 1, SEV4: 0 } });
+  });
+
+  it('applies inclusive 7 and 30 day boundaries by created_at', async () => {
+    add(1, 'SEV4', 'triggered', ago(7 * DAY));
+    add(1, 'SEV4', 'triggered', ago(7 * DAY + 1000));
+    add(1, 'SEV4', 'triggered', ago(30 * DAY));
+    add(1, 'SEV4', 'triggered', ago(30 * DAY + 1000));
+    add(1, 'SEV4', 'resolved', ago(DAY), ago(1000));
+    const { body } = await stats();
+    expect(body.created).toEqual({ last_7_days: 2, last_30_days: 4 });
+  });
+
+  it('picks the latest resolved_at, id as tiebreak', async () => {
+    add(1, 'SEV4', 'resolved', ago(5 * DAY), ago(4 * DAY));
+    add(1, 'SEV4', 'resolved', ago(5 * DAY), ago(2 * DAY));
+    const tied = add(1, 'SEV4', 'resolved', ago(5 * DAY), ago(2 * DAY));
+    const { body } = await stats();
+    expect(body.last_resolved).toEqual({ id: tied, resolved_at: ago(2 * DAY) });
+  });
+
+  it('excludes other services', async () => {
+    add(2, 'SEV1', 'triggered', ago(DAY));
+    add(2, 'SEV1', 'resolved', ago(DAY), ago(1000));
+    const { body } = await stats();
+    expect(body.open).toEqual({ total: 0, by_severity: { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 } });
+    expect(body.created).toEqual({ last_7_days: 0, last_30_days: 0 });
+    expect(body.last_resolved).toBeNull();
+  });
+
+  it.each(['999', 'abc'])('404 naming the service for id %s', async (id) => {
+    const { res, body } = await stats(id);
+    expect(res.status).toBe(404);
+    expect(body).toEqual({ error: `service ${id} not found` });
+  });
+});

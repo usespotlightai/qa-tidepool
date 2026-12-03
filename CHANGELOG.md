@@ -2,6 +2,10 @@
 
 Shipped milestones, newest first. Links are the main PRs.
 
+## Service stats
+
+`GET /services/:id/stats` returns open incident counts by severity, incidents created in the last 7 and 30 days, and the last resolved incident.
+
 ## Service archiving
 
 Services can be archived and unarchived. `POST /services/:id/archive` and `/unarchive` are idempotent, `GET /services` hides archived services unless `?archived=true`, and `POST /incidents` on an archived service answers 409. The web services page has a "Show archived" filter and an Archive/Unarchive button, and the CLI has `tidepool services list --archived|archive|unarchive`. Webhooks and escalation for already-open incidents are not paused; see RUNBOOK.md.
