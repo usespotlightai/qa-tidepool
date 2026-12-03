@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeSlo, downtimeMs, type SloIncident } from '../src/domain/slo.js';
+import { computeSlo, downtimeIntervals, downtimeMs, overlapMs, type SloIncident } from '../src/domain/slo.js';
 
 const now = new Date('2026-06-30T00:00:00.000Z');
 const MIN = 60_000;
@@ -103,5 +103,57 @@ describe('maintenance exclusion', () => {
     const partial = computeSlo({ target: 99.9, incidents, now, maintenance: [win(40 * MIN, 20 * MIN)] });
     expect(partial.burn_rate_1h).toBeCloseTo(before.burn_rate_1h / 2, 6);
     expect(partial.availability_percent).toBeCloseTo(100 * (1 - (20 * MIN) / (30 * DAY)), 9);
+  });
+});
+
+describe('downtimeIntervals + overlapMs', () => {
+  const mkRand = (seed: number) => () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
+  const H = 3_600_000;
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  it('agrees with a per-window clip of the raw incidents on random inputs', () => {
+    const rand = mkRand(42);
+    const now = new Date('2026-06-30T12:00:00.000Z');
+    const base = now.getTime() - 10 * 24 * H;
+    for (let round = 0; round < 50; round++) {
+      const incidents = Array.from({ length: 30 }, () => {
+        const start = base + Math.floor(rand() * 10 * 24) * H + Math.floor(rand() * 4) * 900_000;
+        return {
+          severity: (['SEV1', 'SEV2', 'SEV3'] as const)[Math.floor(rand() * 3)]!,
+          created_at: iso(start),
+          resolved_at: rand() < 0.1 ? null : iso(start + Math.floor(rand() * 60) * 900_000),
+        };
+      });
+      const maintenance: [number, number][] = [[base + 30 * H, base + 40 * H], [base + 100 * H, base + 101 * H]];
+      const net = downtimeIntervals(incidents, now, maintenance);
+      for (let d = 0; d < 11; d++) {
+        const lo = base + d * 24 * H;
+        const hi = Math.min(lo + 24 * H, now.getTime());
+        // Brute force: count each minute-quarter in the window.
+        let expected = 0;
+        for (let t = lo; t < hi; t += 900_000) {
+          const down = incidents.some(
+            (i) =>
+              (i.severity === 'SEV1' || i.severity === 'SEV2') &&
+              Date.parse(i.created_at) <= t &&
+              t < (i.resolved_at === null ? now.getTime() : Date.parse(i.resolved_at)),
+          );
+          const inMaint = maintenance.some(([s, e]) => s <= t && t < e);
+          if (down && !inMaint) expected += 900_000;
+        }
+        expect(overlapMs(net, lo, hi)).toBe(expected);
+      }
+    }
+  });
+
+  it('keeps disjoint sorted output and handles an incident fully inside maintenance', () => {
+    const now = new Date('2026-06-30T12:00:00.000Z');
+    const t = Date.parse('2026-06-29T00:00:00.000Z');
+    const inc = [
+      { severity: 'SEV1' as const, created_at: iso(t + H), resolved_at: iso(t + 2 * H) },
+      { severity: 'SEV2' as const, created_at: iso(t + 5 * H), resolved_at: null },
+    ];
+    expect(downtimeIntervals(inc, now, [[t, t + 3 * H]])).toEqual([[t + 5 * H, now.getTime()]]);
+    expect(downtimeIntervals(inc, now)).toEqual([[t + H, t + 2 * H], [t + 5 * H, now.getTime()]]);
   });
 });
