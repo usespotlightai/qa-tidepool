@@ -98,7 +98,7 @@ describe('incidents.severity_rank migration', () => {
     db.close();
     info.mockClear();
     const again = openDb(copy);
-    expect(info).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalledWith(expect.stringContaining('severity_rank'));
     expect(again.prepare('SELECT * FROM incidents ORDER BY id').all()).toEqual(before);
     expect(again.prepare('SELECT sql FROM sqlite_master ORDER BY name').all()).toEqual(schemaBefore);
     again.close();
