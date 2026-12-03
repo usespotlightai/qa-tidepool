@@ -351,6 +351,20 @@ paths:
           required: false
           schema: *a1
           description: Owner email
+        - name: created_after
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Inclusive lower bound on created_at. ISO-8601 with offset; encode `+` as %2B.
+        - name: created_before
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Inclusive upper bound on created_at. ISO-8601 with offset; 400 if before created_after.
       responses:
         "200":
           description: Incidents
