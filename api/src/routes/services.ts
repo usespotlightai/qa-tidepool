@@ -96,6 +96,12 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       clauses.push('owner_team = ?');
       params.push(team);
     }
+    // instr, not LIKE: % and _ in q stay literal. LOWER folds ASCII only, like the name index.
+    const q = c.req.query('q')?.trim();
+    if (q) {
+      clauses.push('instr(LOWER(name), LOWER(?)) > 0');
+      params.push(q);
+    }
     const where = clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '';
     return c.json(db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services${where} ORDER BY ${orderBy}`).all(...params));
   });
