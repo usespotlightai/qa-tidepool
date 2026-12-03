@@ -104,11 +104,15 @@ describe('GET /services/:id', () => {
   });
 
   it('returns 404 for an unknown id', async () => {
-    expect((await send('GET', '/services/999')).status).toBe(404);
+    const res = await send('GET', '/services/999');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'service 999 not found' });
   });
 
   it('returns 404 for a non-numeric id', async () => {
-    expect((await send('GET', '/services/abc')).status).toBe(404);
+    const res = await send('GET', '/services/abc');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'service abc not found' });
   });
 });
 
