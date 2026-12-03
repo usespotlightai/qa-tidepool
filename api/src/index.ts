@@ -6,6 +6,7 @@ import { logSmsSender } from './sms.js';
 import { logEmailSender } from './email.js';
 import { startBudgetAlertWorker } from './budget-alert-worker.js';
 import { startMaintenanceWorker } from './maintenance-worker.js';
+import { startRetentionWorker } from './retention-worker.js';
 import { startWebhookWorker } from './webhook-worker.js';
 import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
 import { assertKeyForExistingWebhooks, createSecretBox, migrateWebhookSecrets, parseKey, parsePreviousKey, assertPreviousKeyConfig, reencryptSecrets } from './webhook-secrets.js';
@@ -77,6 +78,22 @@ console.log(
     : 'maintenance worker disabled',
 );
 
+const DEFAULT_RETENTION_DAYS = 365;
+const retentionDays = positiveInt(process.env.TIDEPOOL_RETENTION_DAYS, DEFAULT_RETENTION_DAYS);
+if (process.env.TIDEPOOL_RETENTION_DAYS !== undefined && String(retentionDays) !== process.env.TIDEPOOL_RETENTION_DAYS) {
+  console.warn(
+    JSON.stringify({ event: 'retention_days_invalid', value: process.env.TIDEPOOL_RETENTION_DAYS, using: retentionDays }),
+  );
+}
+const retentionTickMs = nonNegativeInt(process.env.RETENTION_TICK_MS, 3600000);
+const retentionWorker =
+  retentionTickMs > 0 ? startRetentionWorker(db, { intervalMs: retentionTickMs, retentionDays }) : undefined;
+console.log(
+  retentionWorker
+    ? `retention worker started (retention ${retentionDays} days, interval ${retentionTickMs}ms)`
+    : 'retention worker disabled',
+);
+
 const webhookTickMs = nonNegativeInt(process.env.WEBHOOK_TICK_MS, 5000);
 const webhookWorker =
   webhookTickMs > 0
@@ -98,6 +115,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     worker?.stop();
     budgetWorker?.stop();
     maintenanceWorker?.stop();
+    retentionWorker?.stop();
     webhookWorker?.stop();
     process.exit(0);
   });
