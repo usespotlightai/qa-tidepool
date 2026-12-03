@@ -81,3 +81,44 @@ describe('GET /action-items/summary', () => {
     expect(await summary()).toEqual([{ owner_email: 'ann@example.io', open: 1, overdue: 1, done: 0 }]);
   });
 });
+
+describe('GET /action-items/summary?by=owner', () => {
+  type ByOwner = { summary: ActionItemSummaryRow[]; byOwner: { owner: string; open: number; done: number }[] };
+  const byOwner = () => send('GET', '/action-items/summary?by=owner');
+
+  it('returns empty envelope when there are none', async () => {
+    const res = await byOwner();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ summary: [], byOwner: [] });
+  });
+
+  it('sorts by open desc, ties by owner asc; done-only owners have open 0', async () => {
+    await add('zed@example.io', '2026-07-01');
+    await add('bob@example.io', '2026-07-01');
+    await add('ann@example.io', '2026-07-01');
+    await add('ann@example.io', '2026-07-01');
+    const d = await add('cy@example.io', '2026-07-01');
+    await send('PATCH', `/action-items/${d.id}`, { status: 'done' });
+    const body = await json<ByOwner>(await byOwner());
+    expect(body.byOwner).toEqual([
+      { owner: 'ann@example.io', open: 2, done: 0 },
+      { owner: 'bob@example.io', open: 1, done: 0 },
+      { owner: 'zed@example.io', open: 1, done: 0 },
+      { owner: 'cy@example.io', open: 0, done: 1 },
+    ]);
+    expect(body.summary).toEqual(await summary());
+  });
+
+  it('folds case and whitespace variants into one owner', async () => {
+    await add('ann@example.io', '2026-07-01');
+    await add('ANN@Example.io', '2026-07-01');
+    const body = await json<ByOwner>(await byOwner());
+    expect(body.byOwner).toEqual([{ owner: 'ann@example.io', open: 2, done: 0 }]);
+  });
+
+  it.each(['team', '', 'Owner'])('rejects by=%s with 400', async (v) => {
+    const res = await send('GET', `/action-items/summary?by=${v}`);
+    expect(res.status).toBe(400);
+    expect(await json<{ error: string }>(res)).toHaveProperty('error');
+  });
+});
