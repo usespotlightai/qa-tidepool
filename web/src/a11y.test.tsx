@@ -65,6 +65,7 @@ const incident = makeIncident({ owner_name: 'Ada', owner_email: 'ada@example.com
 const clientBase = (): Partial<ApiClient> => ({
   listServices: vi.fn().mockResolvedValue([service]),
   listIncidents: vi.fn().mockResolvedValue([incident, makeIncident({ id: 2, title: 'Other', status: 'resolved', severity: 'SEV1' })]),
+  listIncidentsPage: vi.fn().mockResolvedValue({ items: [incident, makeIncident({ id: 2, title: 'Other', status: 'resolved', severity: 'SEV1' })], next_cursor: null }),
   getIncident: vi.fn().mockResolvedValue(incident),
   listTimeline: vi.fn().mockResolvedValue([
     { id: 1, incident_id: 1, kind: 'note', body: 'A note', author: 'Ada', created_at: '2026-01-01T10:00:00.000Z' },

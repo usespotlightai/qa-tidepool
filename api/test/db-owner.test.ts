@@ -121,12 +121,12 @@ describe('incident owner columns', () => {
     const indexes = (db: Db): string[] =>
       (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'incidents' AND name LIKE 'idx_%'").all() as { name: string }[]).map((r) => r.name);
     const fresh = openDb(':memory:');
-    expect(indexes(fresh)).toEqual(['idx_incidents_owner_email']);
+    expect(indexes(fresh)).toEqual(['idx_incidents_owner_email', 'idx_incidents_created_id']);
     const path = tmpPath();
     makeOldDb(path);
     openDb(path).close();
     const migrated = openDb(path);
-    expect(indexes(migrated)).toEqual(['idx_incidents_owner_email']);
+    expect(indexes(migrated)).toEqual(['idx_incidents_owner_email', 'idx_incidents_created_id']);
     const plan = migrated
       .prepare("EXPLAIN QUERY PLAN SELECT id FROM incidents WHERE lower(owner_email) = 'a@x.io'")
       .all() as { detail: string }[];

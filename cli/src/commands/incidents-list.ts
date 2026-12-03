@@ -100,7 +100,8 @@ export const incidentsList: Subcommand = {
       createdAfter = new Date(cutoff!).toISOString();
     }
 
-    const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
+    const sleep = ctx.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch, retry429: { sleep, max: 3 } });
     const service_id = values.service === undefined ? undefined : (await resolveService(client, values.service)).id;
     const base = { service_id, severity, responder, unassigned: values.unassigned === true ? true : undefined, tag, created_after: createdAfter };
 
