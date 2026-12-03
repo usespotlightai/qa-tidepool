@@ -211,8 +211,10 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     listIncidentsPage: (options = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(options)) {
+        if (key === 'tag') continue;
         if (value !== undefined && value !== '') params.set(key, String(value));
       }
+      for (const t of options.tag ?? []) params.append('tag', t);
       params.set('paged', 'true');
       return request<Page<Incident>>(`/incidents?${params.toString()}`);
     },
