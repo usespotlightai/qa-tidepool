@@ -63,6 +63,48 @@ describe('POST /teams/:team/channels', () => {
     expect(testSecrets.decrypt(stored)).toBe(SLACK);
   });
 
+  describe('duplicate names', () => {
+    const named = (name: string) => ({ ...email, name });
+    it('rejects the same name with 409 and keeps one row', async () => {
+      expect((await call('POST', '/teams/platform/channels', named('Ops'))).status).toBe(201);
+      const res = await call('POST', '/teams/platform/channels', named('Ops'));
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'channel name already in use' });
+      expect(await (await call('GET', '/teams/platform/channels')).json()).toHaveLength(1);
+    });
+    it('ignores case and surrounding spaces', async () => {
+      await call('POST', '/teams/platform/channels', named('Ops'));
+      expect((await call('POST', '/teams/platform/channels', named(' ops '))).status).toBe(409);
+    });
+    it('allows the same name in another team', async () => {
+      await call('POST', '/teams/platform/channels', named('Ops'));
+      expect((await call('POST', '/teams/growth%20team/channels', named('Ops'))).status).toBe(201);
+    });
+    it('applies across kinds', async () => {
+      await call('POST', '/teams/platform/channels', named('#oncall'));
+      expect((await call('POST', '/teams/platform/channels', slack)).status).toBe(409);
+    });
+    it('exempts empty and omitted names', async () => {
+      expect((await call('POST', '/teams/platform/channels', email)).status).toBe(201);
+      expect((await call('POST', '/teams/platform/channels', email)).status).toBe(201);
+      expect((await call('POST', '/teams/platform/channels', named(''))).status).toBe(201);
+    });
+    it('allows re-creating a name after delete', async () => {
+      const first = (await (await call('POST', '/teams/platform/channels', named('Ops'))).json()) as Ch;
+      await call('DELETE', `/teams/platform/channels/${first.id}`);
+      expect((await call('POST', '/teams/platform/channels', named('Ops'))).status).toBe(201);
+    });
+    it('still 404s for an unknown team', async () => {
+      expect((await call('POST', '/teams/nope/channels', named('Ops'))).status).toBe(404);
+    });
+    it('answers 409, not 503, for a slack duplicate without a secret key', async () => {
+      await call('POST', '/teams/platform/channels', named('#oncall'));
+      const noKey = createApp(db, { now: () => new Date('2026-06-01T12:00:00.000Z') });
+      expect((await call('POST', '/teams/platform/channels', slack, noKey)).status).toBe(409);
+    });
+    // PATCH is unchanged: a rename to an existing name is not checked (follow-up).
+  });
+
   it('url-encoded team names work', async () => {
     const res = await call('POST', '/teams/growth%20team/channels', email);
     expect(res.status).toBe(201);
