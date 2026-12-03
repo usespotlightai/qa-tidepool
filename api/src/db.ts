@@ -272,6 +272,17 @@ function applySchema(db: Db): void {
     'CREATE INDEX IF NOT EXISTS idx_action_items_postmortem ON action_items (postmortem_id, due_date, id)',
   );
   db.exec(`
+    CREATE TABLE IF NOT EXISTS incident_archive (
+      id INTEGER PRIMARY KEY,
+      service_id INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      severity TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      resolved_at TEXT NOT NULL,
+      deleted_at TEXT NOT NULL
+    )
+  `);
+  db.exec(`
     CREATE TABLE IF NOT EXISTS oncall_rotations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       team TEXT NOT NULL,
