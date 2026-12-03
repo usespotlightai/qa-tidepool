@@ -8,6 +8,7 @@ const svc = (id: number, name: string): Service => ({
   owner_team: 't',
   priority: 1,
   escalation_timeout_minutes: 5,
+  archived_at: null,
 });
 const inc = (id: number, o: Partial<Incident> = {}): Incident => ({
   id,

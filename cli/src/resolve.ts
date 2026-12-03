@@ -4,11 +4,12 @@ import type { Service } from './types.js';
 
 /**
  * Finds a service by id (all digits) or by exact, case-insensitive name.
+ * Archived services are found only with `includeArchived`.
  * A service whose name is all digits is reachable only by id.
  */
-export async function resolveService(client: Client, ref: string): Promise<Service> {
+export async function resolveService(client: Client, ref: string, opts: { includeArchived?: boolean } = {}): Promise<Service> {
   const wanted = ref.trim();
-  const services = await client.listServices();
+  const services = await client.listServices(opts.includeArchived ? { archived: true } : {});
   const matches = /^\d+$/.test(wanted)
     ? services.filter((s) => s.id === Number(wanted))
     : services.filter((s) => s.name.toLowerCase() === wanted.toLowerCase());

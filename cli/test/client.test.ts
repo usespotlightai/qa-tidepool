@@ -13,6 +13,9 @@ function fake(respond: () => Response | Promise<Response> = () => new Response('
 describe('requests', () => {
   const cases: [string, (c: ReturnType<typeof fake>['client']) => Promise<unknown>, string, string][] = [
     ['listServices', (c) => c.listServices(), 'GET', '/services'],
+    ['listServices archived', (c) => c.listServices({ archived: true }), 'GET', '/services?archived=true'],
+    ['archiveService', (c) => c.archiveService(3), 'POST', '/services/3/archive'],
+    ['unarchiveService', (c) => c.unarchiveService(3), 'POST', '/services/3/unarchive'],
     ['listWebhooks', (c) => c.listWebhooks({ service_id: 2, paused: true }), 'GET', '/webhooks?service_id=2&paused=true'],
     ['pauseWebhook', (c) => c.pauseWebhook(3), 'POST', '/webhooks/3/pause'],
     ['resumeWebhook', (c) => c.resumeWebhook(3), 'POST', '/webhooks/3/resume'],
