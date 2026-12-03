@@ -10,6 +10,7 @@
  "POST /services/:id/unarchive",
  "GET /services/:id",
  "GET /services/:id/stats",
+ "GET /services/:id/incidents",
  "PATCH /services/:id",
  "PATCH /services/:id",
  "PUT /services/:id/rotation",
