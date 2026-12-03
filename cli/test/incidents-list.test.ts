@@ -50,7 +50,7 @@ function setup(incidents: Incident[], opts: { fail?: boolean; pageSize?: number;
       throttled++;
       return new Response('{}', { status: 429, headers: { 'retry-after': '2' } });
     }
-    const size = opts.pageSize ?? 500;
+    const size = opts.pageSize ?? 200;
     const from = Number(u.searchParams.get('cursor') ?? 0);
     const next = from + size < rows.length ? String(from + size) : null;
     return new Response(JSON.stringify({ items: rows.slice(from, from + size), next_cursor: next }));
@@ -82,7 +82,7 @@ describe('incidents list', () => {
     const t = setup(many, { pageSize: 1 });
     expect(await t.run(['list', '--json'])).toBe(0);
     expect((JSON.parse(t.out()) as Incident[]).map((i) => i.id).sort()).toEqual([1, 2, 3, 4, 5]);
-    expect(t.incidentCalls().every((u) => u.searchParams.get('limit') === '500')).toBe(true);
+    expect(t.incidentCalls().every((u) => u.searchParams.get('limit') === '200')).toBe(true);
   });
 
   it('retries a 429 in the middle of a walk', async () => {

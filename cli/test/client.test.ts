@@ -61,10 +61,10 @@ describe('requests', () => {
 
   const emptyPage = () => new Response(JSON.stringify({ items: [], next_cursor: null }));
 
-  it('omits empty filters from the query string and asks for 500-row pages', async () => {
+  it('omits empty filters from the query string and asks for 200-row pages', async () => {
     const { client, calls } = fake(emptyPage);
     await client.listIncidents({ service_id: 2, status: '', severity: undefined, owner: '' });
-    expect(calls[0]?.url).toBe('http://x/api/incidents?service_id=2&include_old=true&paged=true&limit=500');
+    expect(calls[0]?.url).toBe('http://x/api/incidents?service_id=2&include_old=true&paged=true&limit=200');
   });
 
   it('follows next_cursor and concatenates pages', async () => {
@@ -83,9 +83,9 @@ describe('requests', () => {
   it('appends one tag param per tag', async () => {
     const { client, calls } = fake(emptyPage);
     await client.listIncidents({ tag: ['a', 'b'] });
-    expect(calls[0]?.url).toBe('http://x/api/incidents?tag=a&tag=b&include_old=true&paged=true&limit=500');
+    expect(calls[0]?.url).toBe('http://x/api/incidents?tag=a&tag=b&include_old=true&paged=true&limit=200');
     await client.listIncidents({ tag: [] });
-    expect(calls[1]?.url).toBe('http://x/api/incidents?include_old=true&paged=true&limit=500');
+    expect(calls[1]?.url).toBe('http://x/api/incidents?include_old=true&paged=true&limit=200');
   });
 
   it('PUTs the tags as JSON', async () => {

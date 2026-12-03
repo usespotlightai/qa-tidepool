@@ -50,6 +50,7 @@ export const OLD_RESOLVED_DAYS = 30;
 
 // Titles longer than this are cut by the pager, so refuse them.
 export const TITLE_LIMIT = 200;
+export const MAX_PAGE_LIMIT = 200;
 
 // Owner is a both-or-neither pair; `null` clears it.
 const ownerSchema = z
@@ -84,7 +85,7 @@ const listQuerySchema = z.object({
 
 // Only read when paged=true; without it a stray limit or cursor from an old client is ignored.
 const pageQuerySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(500).default(100),
+  limit: z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT, `limit must be at most ${MAX_PAGE_LIMIT}`).default(100),
   cursor: z.string().min(1).optional(),
 });
 
