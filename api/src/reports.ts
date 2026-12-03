@@ -197,3 +197,21 @@ export function queryActionItems(db: Db, today: string, f: ActionItemFilter): Ac
   const items: ActionItemListRow[] = rows.map((r) => ({ ...r, overdue: isOverdue(r, today) }));
   return f.overdue === false ? items.filter((r) => !r.overdue) : items;
 }
+
+export type ActionItemSummaryRow = { owner_email: string; open: number; overdue: number; done: number };
+
+/** Per-owner counts. `open` is every not-done item, so `overdue` is a subset of it. The overdue rule
+ * (status open and due_date < today) must stay in step with `isOverdue` in domain/action-items.ts. */
+export function queryActionItemSummary(db: Db, today: string): ActionItemSummaryRow[] {
+  return db
+    .prepare(
+      `SELECT LOWER(TRIM(owner_email)) AS owner_email,
+              COALESCE(SUM(status = 'open'), 0) AS open,
+              COALESCE(SUM(status = 'open' AND due_date < ?), 0) AS overdue,
+              COALESCE(SUM(status = 'done'), 0) AS done
+       FROM action_items
+       GROUP BY LOWER(TRIM(owner_email))
+       ORDER BY overdue DESC, owner_email ASC`,
+    )
+    .all(today) as ActionItemSummaryRow[];
+}
