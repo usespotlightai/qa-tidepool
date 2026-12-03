@@ -620,6 +620,35 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+  /incidents/{id}/reopen:
+    post:
+      tags:
+        - Incidents
+      summary: Reopen a resolved incident
+      description: Moves a resolved incident back to triggered and clears resolved_at, resolved_by and acknowledged_at. Writes a status_change timeline entry and records an `incident.reopened` webhook event.
+      operationId: reopenIncident
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: Reopened
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Incident is not resolved (`incident is not resolved`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
   /incidents/{id}/timeline:
     post:
       tags:
@@ -2283,6 +2312,7 @@ paths:
               - incident.created
               - incident.acknowledged
               - incident.resolved
+              - incident.reopened
               - incident.escalated
               - budget.alert
               - maintenance.started
@@ -2616,6 +2646,7 @@ components:
         - incident.created
         - incident.acknowledged
         - incident.resolved
+        - incident.reopened
         - incident.escalated
         - budget.alert
         - maintenance.started

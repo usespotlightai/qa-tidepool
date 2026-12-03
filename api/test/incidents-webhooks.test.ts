@@ -93,6 +93,50 @@ describe('incident webhook events', () => {
     expect(res.incident.resolved_at).toBe(t.toISOString());
   });
 
+  it('reopen restores triggered, clears fields, records timeline and incident.reopened', async () => {
+    const { body } = await create();
+    const reopenSub = sub(['incident.reopened']);
+    const resolvedOnly = sub(['incident.resolved']);
+    const otherSvc = sub(['incident.reopened'], other);
+    await send('POST', `/incidents/${body.id}/acknowledge`, undefined);
+    await app.request(`/incidents/${body.id}/resolve`, { method: 'POST', headers: { 'X-Tidepool-User': 'ann' } });
+    t = new Date(t.getTime() + 60_000);
+    const res = await app.request(`/incidents/${body.id}/reopen`, { method: 'POST', headers: { 'X-Tidepool-User': 'bob' } });
+    expect(res.status).toBe(200);
+    const row = (await res.json()) as IncidentRow;
+    expect(row.status).toBe('triggered');
+    expect(row.resolved_at).toBeNull();
+    expect(row.resolved_by).toBeNull();
+    expect(row.acknowledged_at).toBeNull();
+    const last = events().at(-1);
+    expect(last?.type).toBe('incident.reopened');
+    expect(JSON.parse(last?.payload ?? '')).toEqual(incidentEventData(stored(body.id)));
+    expect(deliveriesFor(reopenSub)).toBe(1);
+    expect(deliveriesFor(resolvedOnly)).toBe(1);
+    expect(deliveriesFor(otherSvc)).toBe(0);
+    const entry = db
+      .prepare("SELECT * FROM incident_timeline WHERE incident_id = ? AND kind = 'status_change' ORDER BY id DESC")
+      .get(body.id) as { body: string; author: string | null } | undefined;
+    expect(entry?.body).toBe('Incident reopened');
+    expect(entry?.author).toBe('bob');
+  });
+
+  it('reopen is 409 unless resolved, 404 when unknown, and a full cycle works', async () => {
+    const { body } = await create();
+    const base = count('webhook_events');
+    expect((await send('POST', `/incidents/${body.id}/reopen`)).status).toBe(409);
+    await send('POST', `/incidents/${body.id}/acknowledge`);
+    expect((await send('POST', `/incidents/${body.id}/reopen`)).status).toBe(409);
+    await send('POST', `/incidents/${body.id}/resolve`);
+    expect((await send('POST', '/incidents/9999/reopen')).status).toBe(404);
+    expect(count('webhook_events')).toBe(base + 2);
+    expect((await send('POST', `/incidents/${body.id}/reopen`)).status).toBe(200);
+    expect((await send('POST', `/incidents/${body.id}/reopen`)).status).toBe(409);
+    expect((await send('POST', `/incidents/${body.id}/resolve`)).status).toBe(409);
+    expect((await send('POST', `/incidents/${body.id}/acknowledge`)).status).toBe(200);
+    expect((await send('POST', `/incidents/${body.id}/resolve`)).status).toBe(200);
+  });
+
   it('SEV4 direct resolve records only incident.resolved after created', async () => {
     const { body } = await create({ severity: 'SEV4' });
     expect((await send('POST', `/incidents/${body.id}/resolve`)).status).toBe(200);

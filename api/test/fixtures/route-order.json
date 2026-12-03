@@ -28,6 +28,7 @@
  "PUT /incidents/:id/tags",
  "POST /incidents/:id/acknowledge",
  "POST /incidents/:id/resolve",
+ "POST /incidents/:id/reopen",
  "POST /incidents/:id/timeline",
  "GET /incidents/:id/timeline",
  "GET /incidents/:id/export",
