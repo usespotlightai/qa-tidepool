@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -73,15 +74,37 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		}
 		return 0
 	}
-	maxTimeout := 0
 	for _, p := range cfg.Probes {
-		maxTimeout = max(maxTimeout, p.TimeoutSeconds)
+		if eff := cfg.EffectiveInterval(p); (*retries+1)*p.TimeoutSeconds > eff {
+			log.Warn("retries may overrun the interval", "probe", p.Name, "retries", *retries, "timeout_seconds", p.TimeoutSeconds, "interval_seconds", eff)
+		}
 	}
-	if (*retries+1)*maxTimeout > cfg.IntervalSeconds {
-		log.Warn("retries may overrun the interval", "retries", *retries, "max_timeout_seconds", maxTimeout, "interval_seconds", cfg.IntervalSeconds)
+	reload := make(chan struct{}, 1)
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	defer signal.Stop(hup)
+	if path, ok := strings.CutPrefix(source, "file:"); ok {
+		r.Load = func() (*config.Config, error) { return config.Load(path, getenv) }
 	}
-	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds)
-	r.Run(ctx)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-hup:
+				if r.Load == nil {
+					log.Info("SIGHUP ignored: config comes from PROBE_CONFIG_JSON")
+					continue
+				}
+				select {
+				case reload <- struct{}{}:
+				default: // a reload is already pending
+				}
+			}
+		}
+	}()
+	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds())
+	r.Run(ctx, reload)
 	log.Info("probe stopped")
 	return 0
 }

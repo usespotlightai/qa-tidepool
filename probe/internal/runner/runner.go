@@ -26,6 +26,10 @@ type Runner struct {
 	// NewTicker returns a tick channel and its stop function; injectable.
 	NewTicker func(d time.Duration) (<-chan time.Time, func())
 	Log       *slog.Logger
+	// Now is the clock for scheduling; nil means time.Now.
+	Now func() time.Time
+	// Load re-reads the config on reload; nil disables reload.
+	Load func() (*config.Config, error)
 	// Out receives each result as one JSON object per line (NDJSON); nil disables.
 	Out io.Writer
 
@@ -61,7 +65,10 @@ func RealTicker(d time.Duration) (<-chan time.Time, func()) {
 // Cycle checks every probe concurrently, then flushes the buffer. It returns
 // the flush error, if any.
 func (r *Runner) Cycle(ctx context.Context) error {
-	probes := r.Cfg.Probes
+	return r.cycleProbes(ctx, r.Cfg.Probes)
+}
+
+func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 	results := make([]check.Result, len(probes))
 	var wg sync.WaitGroup
 	for i, p := range probes {
@@ -107,20 +114,97 @@ func (r *Runner) Cycle(ctx context.Context) error {
 	return r.Reporter.Flush(ctx)
 }
 
-// Run does one cycle immediately and then one per tick until ctx is done.
-func (r *Runner) Run(ctx context.Context) {
-	ticks, stop := r.NewTicker(time.Duration(r.Cfg.IntervalSeconds) * time.Second)
-	defer stop()
-	_ = r.Cycle(ctx)
+func (r *Runner) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
+}
+
+// due returns the probes whose interval has elapsed since they last ran, and
+// marks them as run now.
+func (r *Runner) due(last map[string]time.Time) []config.Probe {
+	now := r.now()
+	var out []config.Probe
+	for _, p := range r.Cfg.Probes {
+		t, ok := last[p.Name]
+		if !ok || now.Sub(t) >= time.Duration(r.Cfg.EffectiveInterval(p))*time.Second {
+			out = append(out, p)
+			last[p.Name] = now
+		}
+	}
+	return out
+}
+
+// reload loads a new config and swaps it in. An invalid one is logged and the
+// old config keeps running. It returns the new tick, or 0 if nothing changed.
+func (r *Runner) reload(last map[string]time.Time) int {
+	if r.Load == nil {
+		return 0
+	}
+	cfg, err := r.Load()
+	if err != nil {
+		r.Log.Error("config reload failed", "err", err)
+		return 0
+	}
+	old := map[string]config.Probe{}
+	for _, p := range r.Cfg.Probes {
+		old[p.Name] = p
+	}
+	added, changed := 0, 0
+	for _, p := range cfg.Probes {
+		o, ok := old[p.Name]
+		switch {
+		case !ok:
+			added++
+			delete(last, p.Name)
+		case o != p || r.Cfg.EffectiveInterval(o) != cfg.EffectiveInterval(p):
+			changed++
+			delete(last, p.Name)
+		}
+		delete(old, p.Name)
+	}
+	for name := range old {
+		delete(last, name)
+	}
+	r.Cfg = cfg
+	r.Reporter.Configure(cfg.APIURL, cfg.BatchSize)
+	r.Log.Info("config reloaded", "probes", len(cfg.Probes), "tick_seconds", cfg.TickSeconds(), "added", added, "removed", len(old), "changed", changed)
+	return cfg.TickSeconds()
+}
+
+// Run checks each probe on its own interval (all at start) until ctx is done.
+// A signal on reload swaps in the config from Load; it is applied between
+// cycles.
+func (r *Runner) Run(ctx context.Context, reload <-chan struct{}) {
+	tick := r.Cfg.TickSeconds()
+	ticks, stop := r.NewTicker(time.Duration(tick) * time.Second)
+	defer func() { stop() }()
+	last := map[string]time.Time{}
+	_ = r.cycleProbes(ctx, r.due(last))
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-reload:
+			if t := r.reload(last); t != 0 {
+				if t != tick {
+					stop()
+					tick = t
+					ticks, stop = r.NewTicker(time.Duration(tick) * time.Second)
+				}
+				// New or changed probes run now rather than at the next tick.
+				if ps := r.due(last); len(ps) > 0 {
+					_ = r.cycleProbes(ctx, ps)
+				}
+			}
 		case <-ticks:
 			if ctx.Err() != nil {
 				return
 			}
-			_ = r.Cycle(ctx)
+			if ps := r.due(last); len(ps) > 0 {
+				_ = r.cycleProbes(ctx, ps)
+			}
 		}
 	}
 }

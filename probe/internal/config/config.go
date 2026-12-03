@@ -25,6 +25,8 @@ type Probe struct {
 	ServiceID      int    `json:"service_id"`
 	URL            string `json:"url"`
 	TimeoutSeconds int    `json:"timeout_seconds"`
+	// IntervalSeconds 0 means use the config-level interval_seconds.
+	IntervalSeconds int `json:"interval_seconds"`
 	// ExpectedStatus 0 means any 2xx.
 	ExpectedStatus int `json:"expected_status"`
 }
@@ -35,6 +37,28 @@ type Config struct {
 	IntervalSeconds int     `json:"interval_seconds"`
 	BatchSize       int     `json:"batch_size"`
 	Probes          []Probe `json:"probes"`
+}
+
+// EffectiveInterval returns the probe's own interval, or the global one when unset.
+func (c *Config) EffectiveInterval(p Probe) int {
+	if p.IntervalSeconds > 0 {
+		return p.IntervalSeconds
+	}
+	return c.IntervalSeconds
+}
+
+// TickSeconds is the gcd of all effective intervals: the finest tick that
+// lets every probe run on its own interval.
+func (c *Config) TickSeconds() int {
+	g := c.IntervalSeconds
+	for _, p := range c.Probes {
+		a, b := g, c.EffectiveInterval(p)
+		for b != 0 {
+			a, b = b, a%b
+		}
+		g = a
+	}
+	return g
 }
 
 // Load reads the JSON file at path, applies the TIDEPOOL_API_URL override and
@@ -160,8 +184,11 @@ func (c *Config) validate() error {
 		if p.TimeoutSeconds < 0 {
 			add("%s: timeout_seconds must be > 0", label)
 		}
-		if p.TimeoutSeconds > c.IntervalSeconds && c.IntervalSeconds > 0 {
-			add("%s: timeout_seconds (%d) must be <= interval_seconds (%d)", label, p.TimeoutSeconds, c.IntervalSeconds)
+		if p.IntervalSeconds < 0 {
+			add("%s: interval_seconds must be > 0", label)
+		}
+		if eff := c.EffectiveInterval(p); p.TimeoutSeconds > eff && eff > 0 {
+			add("%s: timeout_seconds (%d) must be <= interval_seconds (%d)", label, p.TimeoutSeconds, eff)
 		}
 		if p.ExpectedStatus != 0 && (p.ExpectedStatus < 100 || p.ExpectedStatus > 599) {
 			add("%s: expected_status must be 100-599", label)
