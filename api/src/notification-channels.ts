@@ -22,6 +22,9 @@ export type ChannelTarget =
   | { id: number; team: string; kind: 'email'; name: string; address: string }
   | { id: number; team: string; kind: 'slack'; name: string; webhook_url: string };
 
+export const CHANNEL_KINDS = ['email', 'slack'] as const;
+export const listQuerySchema = z.object({ kind: z.enum(CHANNEL_KINDS).optional() });
+
 const name = z.string().max(80);
 const address = z.string().max(254).email();
 const webhookUrl = z

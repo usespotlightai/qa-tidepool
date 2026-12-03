@@ -132,7 +132,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `POST /webhooks/:id/deliveries/:deliveryId/redeliver`: take over the oldest pending delivery of the same event and subscription and make it due now (200), otherwise create a new pending delivery due now (201); 409 if the subscription is paused
 - `POST /webhooks/:id/ping`: send a test ping: records a `webhook.ping` event and one delivery for this subscription only (event types and service filter ignored, works while paused), sends it once inline with no retries and returns `{delivery, attempt}` (`attempt` has `status_code`, `duration_ms`, `error`); a failure leaves the delivery `failed` (still 200). 404 if the subscription is unknown
 - `POST /teams/:team/channels`: create a notification channel for a team (`kind` `email` with `address`, or `slack` with `webhook_url`; optional `name`); `:team` is the URL-encoded `owner_team` name, 404 if no service has it. The Slack URL is stored encrypted and never returned, only `webhook_url_set`
-- `GET /teams/:team/channels`: list a team's channels, ordered by id
+- `GET /teams/:team/channels`: list a team's channels, ordered by id (optional `kind=email|slack` filter, 400 otherwise)
 - `GET /teams/:team/channels/:channelId`: get a channel
 - `PATCH /teams/:team/channels/:channelId`: edit `name`, `address` (email) or `webhook_url` (slack); `kind` cannot change
 - `DELETE /teams/:team/channels/:channelId`: delete a channel (204)

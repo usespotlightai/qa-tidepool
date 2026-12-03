@@ -2141,6 +2141,13 @@ paths:
           description: Team name (the `owner_team` of services), URL-encoded.
           schema:
             type: string
+        - name: kind
+          in: query
+          required: false
+          description: Only channels of this kind (exact case).
+          schema:
+            type: string
+            enum: [email, slack]
       responses:
         "200":
           description: Channels ordered by id (empty for an unknown team)
@@ -2150,6 +2157,7 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Channel"
+        "400": *a4
         "429": *a2
   /teams/{team}/channels/{channelId}:
     get:

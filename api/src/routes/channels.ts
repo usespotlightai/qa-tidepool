@@ -3,12 +3,13 @@ import type { Db } from '../db.js';
 import {
   COLUMNS,
   createSchema,
+  listQuerySchema,
   patchSchema,
   toApi,
   type ChannelRow,
 } from '../notification-channels.js';
 import type { SecretBox } from '../webhook-secrets.js';
-import { invalidRequest, parseId, validateJson } from '../validation.js';
+import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hono {
@@ -44,10 +45,14 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     return c.json(toApi(row), 201);
   });
 
-  app.get('/:team/channels', (c) => {
-    const rows = db
-      .prepare(`SELECT ${COLUMNS} FROM notification_channels WHERE team = ? ORDER BY id`)
-      .all(c.req.param('team')) as ChannelRow[];
+  app.get('/:team/channels', validateQuery(listQuerySchema), (c) => {
+    const { kind } = c.req.valid('query');
+    const team = c.req.param('team');
+    const rows = (
+      kind === undefined
+        ? db.prepare(`SELECT ${COLUMNS} FROM notification_channels WHERE team = ? ORDER BY id`).all(team)
+        : db.prepare(`SELECT ${COLUMNS} FROM notification_channels WHERE team = ? AND kind = ? ORDER BY id`).all(team, kind)
+    ) as ChannelRow[];
     return c.json(rows.map(toApi));
   });
 

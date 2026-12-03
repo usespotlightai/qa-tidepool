@@ -117,6 +117,33 @@ describe('GET, PATCH, DELETE', () => {
     expect(JSON.stringify(list)).not.toContain('hooks.slack.com');
   });
 
+  it('filters the list by kind, ordered by id, per team', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    await call('POST', '/teams/platform/channels', slack);
+    await call('POST', '/teams/platform/channels', email);
+    await call('POST', '/teams/growth%20team/channels', email);
+    const ids = async (q: string) =>
+      ((await (await call('GET', `/teams/platform/channels${q}`)).json()) as Ch[]).map((c) => c.id);
+    expect(await ids('?kind=email')).toEqual([1, 3]);
+    expect(await ids('?kind=slack')).toEqual([2]);
+    expect(await ids('')).toEqual([1, 2, 3]);
+    const res = await call('GET', '/teams/platform/channels?kind=slack');
+    expect(JSON.stringify(await res.json())).not.toContain('hooks.slack.com');
+    const unknown = await call('GET', '/teams/nope/channels?kind=email');
+    expect(unknown.status).toBe(200);
+    expect(await unknown.json()).toEqual([]);
+  });
+
+  it('400s on an unknown, empty, differently-cased or repeated kind', async () => {
+    for (const q of ['?kind=sms', '?kind=', '?kind=Email', '?kind=email&kind=slack']) {
+      const res = await call('GET', `/teams/platform/channels${q}`);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string; issues: { path: unknown[] }[] };
+      expect(body.error).toBe('invalid request');
+      expect(body.issues[0]!.path).toEqual(['kind']);
+    }
+  });
+
   it('gets one, 404 naming the id otherwise (also for another team)', async () => {
     await call('POST', '/teams/platform/channels', email);
     expect(((await (await call('GET', '/teams/platform/channels/1')).json()) as Ch).id).toBe(1);
