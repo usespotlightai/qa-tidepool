@@ -25,6 +25,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     listTimeline: notImplemented(),
     listEscalations: notImplemented(),
     addNote: notImplemented(),
+    setIncidentWatchers: notImplemented(),
     listActionItems: notImplemented(),
     updateActionItem: notImplemented(),
     getIncidentPostmortem: notImplemented(),
@@ -101,6 +102,7 @@ export function makeIncident(overrides: Partial<Incident> = {}): Incident {
     owner_name: null,
     owner_email: null,
     tags: [],
+    watchers: [],
     ...overrides,
   };
 }
