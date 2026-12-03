@@ -28,6 +28,10 @@ const patchSchema = z
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
 const listQuery = z.object({ state: z.enum(STATES).optional() });
+const isoOffset = z.string().datetime({ offset: true });
+const overlapsQuery = z
+  .object({ from: isoOffset, to: isoOffset })
+  .refine((v) => Date.parse(v.to) > Date.parse(v.from), { path: ['to'], message: 'to must be after from' });
 const allQuery = z.object({
   state: z.enum(STATES).optional(),
   service_id: z.coerce.number().int().positive().optional(),
@@ -38,11 +42,11 @@ const canon = (s: string): string => new Date(s).toISOString();
 /**
  * Windows overlapping `[from, to)` (`ends_at > from AND starts_at < to`), canceled ones included so
  * callers can apply the canceled rules (see `mergedIntervals`). Ordered by `starts_at, id`.
- * Every filter is optional.
+ * Every filter is optional. `excludeCanceled` drops canceled windows (default: included).
  */
 export function loadMaintenanceWindows(
   db: Db,
-  opts: { serviceId?: number; from?: Date; to?: Date } = {},
+  opts: { serviceId?: number; from?: Date; to?: Date; excludeCanceled?: boolean } = {},
 ): MaintenanceRow[] {
   const where: string[] = [];
   const args: (string | number)[] = [];
@@ -58,6 +62,7 @@ export function loadMaintenanceWindows(
     where.push('starts_at < ?');
     args.push(opts.to.toISOString());
   }
+  if (opts.excludeCanceled) where.push('canceled_at IS NULL');
   const sql = `SELECT ${COLUMNS} FROM maintenance_windows${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY starts_at, id`;
   return db.prepare(sql).all(...args) as MaintenanceRow[];
 }
@@ -141,6 +146,18 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
   app.get('/maintenance', validateQuery(allQuery), (c) => {
     const q = c.req.valid('query');
     return c.json(listFor(q.service_id, q.state, now()));
+  });
+
+  // Registered before `/maintenance/:id`, which would otherwise capture "overlaps" and 404.
+  app.get('/maintenance/overlaps', validateQuery(overlapsQuery), (c) => {
+    const { from, to } = c.req.valid('query');
+    const rows = loadMaintenanceWindows(db, {
+      from: new Date(from),
+      to: new Date(to),
+      excludeCanceled: true,
+    });
+    console.log(`maintenance.overlaps from=${canon(from)} to=${canon(to)} count=${rows.length}`);
+    return c.json(rows.map((r) => toApi(r, now())));
   });
 
   const findParam = (raw: string): MaintenanceRow | undefined => {

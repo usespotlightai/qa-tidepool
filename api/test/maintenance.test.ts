@@ -229,6 +229,63 @@ describe('POST /maintenance/:id/cancel', () => {
   });
 });
 
+describe('GET /maintenance/overlaps', () => {
+  const get = (from: string, to: string) =>
+    json('GET', `/maintenance/overlaps?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+
+  it('returns overlapping windows across services with half-open edges, ordered', async () => {
+    await mk(svc, 1, 2); // ends exactly at from: excluded
+    const b = await mk(svc2, 3, 5); // starts at from: included
+    const a = await mk(svc, 2, 4);
+    await mk(svc, 8, 9); // starts exactly at to: excluded
+    const res = await get(at(2), at(8));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as W[];
+    expect(body.map((w) => w.id)).toEqual([a.id, b.id]);
+    expect(body[0]?.state).toBe('scheduled');
+  });
+
+  it('breaks starts_at ties by id', async () => {
+    const a = await mk(svc, 3, 4);
+    const b = await mk(svc2, 3, 4);
+    const body = (await (await get(at(2), at(8))).json()) as W[];
+    expect(body.map((w) => w.id)).toEqual([a.id, b.id]);
+  });
+
+  it('excludes canceled windows', async () => {
+    const a = await mk(svc, 3, 4);
+    const b = await mk(svc2, 3, 4);
+    await json('POST', `/maintenance/${a.id}/cancel`);
+    const body = (await (await get(at(2), at(8))).json()) as W[];
+    expect(body.map((w) => w.id)).toEqual([b.id]);
+  });
+
+  it('accepts offsets', async () => {
+    const w = await mk(svc, 3, 4);
+    const body = (await (await get('2026-06-01T16:00:00+02:00', '2026-06-01T20:00:00+02:00')).json()) as W[];
+    expect(body.map((x) => x.id)).toEqual([w.id]);
+  });
+
+  it.each([
+    ['missing from', '/maintenance/overlaps?to=2026-06-02T00:00:00Z', 'from'],
+    ['missing to', '/maintenance/overlaps?from=2026-06-02T00:00:00Z', 'to'],
+    ['bad from', '/maintenance/overlaps?from=nope&to=2026-06-02T00:00:00Z', 'from'],
+    ['bad to', '/maintenance/overlaps?from=2026-06-02T00:00:00Z&to=nope', 'to'],
+    ['to == from', '/maintenance/overlaps?from=2026-06-02T00:00:00Z&to=2026-06-02T00:00:00Z', 'to'],
+    ['to < from', '/maintenance/overlaps?from=2026-06-02T00:00:00Z&to=2026-06-01T00:00:00Z', 'to'],
+  ])('400 naming the field: %s', async (_n, path, field) => {
+    const res = await json('GET', path);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { issues: { path: string[] }[] };
+    expect(body.issues[0]?.path).toEqual([field]);
+  });
+
+  it('does not shadow /maintenance/:id', async () => {
+    const w = await mk(svc, 1, 2);
+    expect((await json('GET', `/maintenance/${w.id}`)).status).toBe(200);
+  });
+});
+
 describe('loadMaintenanceWindows', () => {
   it('filters by service and range, including canceled', async () => {
     const a = await mk(svc, 1, 2);
@@ -239,5 +296,6 @@ describe('loadMaintenanceWindows', () => {
     expect(rows.map((r) => r.starts_at)).toEqual([at(5)]);
     expect(loadMaintenanceWindows(db, { serviceId: svc }).length).toBe(2);
     expect(loadMaintenanceWindows(db).length).toBe(3);
+    expect(loadMaintenanceWindows(db, { excludeCanceled: true }).length).toBe(2);
   });
 });

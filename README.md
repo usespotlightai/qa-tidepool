@@ -117,6 +117,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `POST /services/:id/maintenance`: schedule a maintenance window (title, optional description, `starts_at`, `ends_at`; 400 if it starts in the past or is longer than 30 days, 409 if it overlaps another non-canceled window)
 - `GET /services/:id/maintenance`: list a service's maintenance windows (filter `state`: scheduled, active, completed, canceled)
 - `GET /maintenance`: list maintenance windows across services (filters `state`, `service_id`)
+- `GET /maintenance/overlaps?from=&to=`: non-canceled windows across all services overlapping the half-open range `[from, to)` (ISO-8601 timestamps, both required, `to` after `from`, else 400 naming the field), ordered by `starts_at`, then id
 - `GET /maintenance/:id`: get a maintenance window
 - `PATCH /maintenance/:id`: edit a window (scheduled: any field; active: title, description, ends_at; completed or canceled: 409)
 - `POST /maintenance/:id/cancel`: cancel a scheduled or active window (409 if already canceled or completed)

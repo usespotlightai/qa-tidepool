@@ -1571,6 +1571,37 @@ paths:
                   $ref: "#/components/schemas/MaintenanceWindow"
         "400": *a4
         "429": *a2
+  /maintenance/overlaps:
+    get:
+      tags:
+        - Maintenance
+      summary: List non-canceled maintenance windows overlapping [from, to)
+      operationId: listMaintenanceOverlaps
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: Must be after from
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Windows ordered by starts_at, then id
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MaintenanceWindow"
+        "400": *a4
+        "429": *a2
   /maintenance/{id}:
     get:
       tags:
