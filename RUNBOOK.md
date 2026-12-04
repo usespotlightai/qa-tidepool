@@ -22,6 +22,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 - `GET /postmortems` always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 400. Check: `curl -sI localhost:3000/postmortems | grep -i -e cache-control -e x-content-type-options`. There is no log line or metric for it.
 - `GET /incidents` also always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 400 (bare and paged). Check: `curl -sI localhost:3000/incidents | grep -i -e cache-control -e x-content-type-options`. There is no log line or metric for it.
 - `GET /services/:id/alerts` always sends `X-Content-Type-Options: nosniff` (and `Cache-Control: no-store`), also on 400 and 404. Check: `curl -sI localhost:3000/services/<id>/alerts | grep -i -e cache-control -e x-content-type-options`. There is no log line or metric for it.
+- `GET /incidents/:id/public-updates` always sends `Cache-Control: no-store`, also on 304, 400 and 404. Check: `curl -sI localhost:3000/incidents/1/public-updates | grep -i cache-control` (and an unknown id). There is no log line or metric for it.
 
 ## 2. Top failure modes
 
