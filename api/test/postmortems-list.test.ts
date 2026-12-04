@@ -214,3 +214,73 @@ describe('GET /postmortems Cache-Control', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 });
+
+describe('GET /postmortems since', () => {
+  const at = ['2026-06-15T12:00:00.000Z', '2026-06-15T13:00:00.000Z', '2026-06-15T14:00:00.000Z'];
+  const seed = async (): Promise<[number, number, number]> => {
+    const out: number[] = [];
+    for (const [i, t] of at.entries()) {
+      clock = new Date(t);
+      out.push(await postmortem(i === 1 ? svcB : svcA));
+    }
+    return [out[0]!, out[1]!, out[2]!];
+  };
+
+  it('is inclusive at an exact created_at and excludes earlier ones', async () => {
+    const [a, b, c] = await seed();
+    expect(await ids(`?since=${at[1]}`)).toEqual([c, b]);
+    expect(await ids(`?since=2026-06-15T13:00:00.001Z`)).toEqual([c]);
+    expect(await ids(`?since=${at[0]}`)).toEqual([c, b, a]);
+  });
+
+  it('normalises an offset to UTC', async () => {
+    const [, b, c] = await seed();
+    expect(await ids('?since=2026-06-15T15:00:00%2B02:00')).toEqual([c, b]);
+  });
+
+  it('combines with state, service_id, order and limit', async () => {
+    const [a, b, c] = await seed();
+    await fill(c);
+    await send('POST', `/postmortems/${c}/submit`);
+    expect(await ids(`?since=${at[1]}&state=in_review`)).toEqual([c]);
+    expect(await ids(`?since=${at[1]}&service_id=${svcB}`)).toEqual([b]);
+    expect(await ids(`?since=${at[0]}&order=asc`)).toEqual([a, b, c]);
+    expect(await ids(`?since=${at[0]}&limit=1`)).toEqual([c]);
+  });
+
+  it('counts X-Total-Count after since and before limit', async () => {
+    await seed();
+    const res = await send('GET', `/postmortems?since=${at[1]}&limit=1`);
+    expect((await json<unknown[]>(res)).length).toBe(1);
+    expect(res.headers.get('x-total-count')).toBe('2');
+  });
+
+  it('returns [] and a zero total for a far-future since', async () => {
+    await seed();
+    const res = await send('GET', '/postmortems?since=2030-01-01T00:00:00Z');
+    expect(await res.json()).toEqual([]);
+    expect(res.headers.get('x-total-count')).toBe('0');
+  });
+
+  it('gives a different ETag for filtered and unfiltered bodies', async () => {
+    await seed();
+    const all = await send('GET', '/postmortems');
+    const some = await send('GET', `/postmortems?since=${at[1]}`);
+    expect(some.headers.get('etag')).not.toBe(all.headers.get('etag'));
+  });
+
+  it.each([
+    ['garbage', 'garbage'],
+    ['offset-less', '2026-06-15T12:00:00'],
+    ['date-only', '2026-06-15'],
+    ['empty', ''],
+    ['impossible date', '2026-13-45T00:00:00Z'],
+  ])('is a 400 naming since for %s', async (_n, v) => {
+    await seed();
+    const res = await send('GET', `/postmortems?since=${encodeURIComponent(v)}`);
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(await res.json())).toContain('since');
+    expect(res.headers.get('etag')).toBeNull();
+    expect(res.headers.get('x-total-count')).toBeNull();
+  });
+});
