@@ -31,3 +31,26 @@ describe('GET /teams/:team/channels/:channelId Cache-Control', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 });
+
+describe('GET /teams/:team/channels Cache-Control', () => {
+  it('sends no-store on a 200', async () => {
+    const res = await app.request('/teams/platform/channels');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 304', async () => {
+    const first = await app.request('/teams/platform/channels');
+    const res = await app.request('/teams/platform/channels', {
+      headers: { 'if-none-match': first.headers.get('etag') as string },
+    });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a validation error', async () => {
+    const res = await app.request('/teams/platform/channels?limit=0');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
