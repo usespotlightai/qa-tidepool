@@ -102,7 +102,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     return c.json(serializePostmortem(row));
   });
 
-  app.get('/postmortems', validateQuery(listQuerySchema), (c) => {
+  app.get('/postmortems', noStore, validateQuery(listQuerySchema), (c) => {
     const q = c.req.valid('query');
     const where: string[] = [];
     const params: (string | number)[] = [];
