@@ -145,7 +145,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
-  app.get('/postmortems/:id', noStore, (c) => {
+  app.get('/postmortems/:id', noStore, noSniff, (c) => {
     const id = parseId(c.req.param('id'));
     const row = id === undefined ? undefined : findPostmortem(id);
     if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);

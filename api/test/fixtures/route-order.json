@@ -59,6 +59,7 @@
  "GET /postmortems",
  "GET /postmortems/:id",
  "GET /postmortems/:id",
+ "GET /postmortems/:id",
  "PATCH /postmortems/:id",
  "POST /postmortems/:id/submit",
  "POST /postmortems/:id/return",
