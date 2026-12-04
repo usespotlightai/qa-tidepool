@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
-import { noStore } from '../http.js';
+import { noSniff, noStore } from '../http.js';
 import type { Db, IncidentRow } from '../db.js';
 import { decodeCursor, encodeCursor } from '../domain/incident-cursor.js';
 import { currentOnCall } from '../domain/oncall.js';
@@ -206,7 +206,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     return c.json({ ...find(id), severity_capped_from: window ? severity : null }, 201);
   });
 
-  app.get('/', noStore, validateQuery(listQuerySchema), (c) => {
+  app.get('/', noStore, noSniff, validateQuery(listQuerySchema), (c) => {
     const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, paged, include_old } = c.req.valid('query');
     let page: { limit: number; cursor: ReturnType<typeof decodeCursor> } | undefined;
     if (paged !== undefined) {
