@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { ActionItemRow, Db } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
 import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.js';
+import { timestamp } from '../domain/timestamp.js';
 import { TITLE_LIMIT } from './incidents.js';
 import { parseId, parseJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
@@ -32,10 +33,16 @@ const listQuerySchema = z.object({
 
 const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional() });
 
-export const listActionItems = (db: Db, postmortemId: number): ActionItemRow[] =>
-  db
-    .prepare('SELECT * FROM action_items WHERE postmortem_id = ? ORDER BY due_date, id')
-    .all(postmortemId) as ActionItemRow[];
+// Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
+const postmortemItemsQuerySchema = z.object({ since: timestamp('since').optional() });
+
+/** `sinceIso` must be UTC `toISOString()` form, like the stored `created_at`, so the string comparison is chronological. */
+export const listActionItems = (db: Db, postmortemId: number, sinceIso?: string): ActionItemRow[] =>
+  (sinceIso === undefined
+    ? db.prepare('SELECT * FROM action_items WHERE postmortem_id = ? ORDER BY due_date, id').all(postmortemId)
+    : db
+        .prepare('SELECT * FROM action_items WHERE postmortem_id = ? AND created_at >= ? ORDER BY due_date, id')
+        .all(postmortemId, sinceIso)) as ActionItemRow[];
 
 export function actionItemsRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
@@ -89,12 +96,16 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     return c.json(row, 201);
   });
 
-  app.get('/postmortems/:id/action-items', (c) => {
+  app.get('/postmortems/:id/action-items', validateQuery(postmortemItemsQuerySchema), (c) => {
     const id = parseId(c.req.param('id'));
     if (id === undefined || !postmortemExists(id)) {
       return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
     }
-    return c.json(listActionItems(db, id));
+    const { since } = c.req.valid('query');
+    const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
+    const result = listActionItems(db, id, sinceIso);
+    console.log(`postmortem_action_items.listed postmortem_id=${id} since=${sinceIso ?? '-'} count=${result.length}`);
+    return c.json(result);
   });
 
   app.patch('/action-items/:id', async (c) => {
