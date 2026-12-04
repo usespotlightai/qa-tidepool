@@ -42,6 +42,7 @@
  "GET /incidents/:id/timeline",
  "GET /incidents/:id/export",
  "GET /incidents/:id/export",
+ "GET /incidents/:id/export",
  "POST /incidents/:id/public-updates",
  "GET /incidents/:id/public-updates",
  "GET /incidents/:id/public-updates",

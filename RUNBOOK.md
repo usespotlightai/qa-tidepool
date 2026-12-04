@@ -32,6 +32,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 - `GET /incidents/:id/escalations` always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 404. Check: `curl -sI localhost:3000/incidents/<id>/escalations | grep -i -e cache-control -e x-content-type-options` (and an unknown id). There is no log line or metric for it.
 - `GET /services/:id/maintenance` always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 304, 400 and 404. Check: `curl -sI localhost:3000/services/<id>/maintenance | grep -i -e cache-control -e x-content-type-options` (and an unknown id). There is no log line or metric for it.
 - `GET /maintenance` always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 304 and 400. Check: `curl -sI localhost:3000/maintenance | grep -i -e cache-control -e x-content-type-options`. There is no log line or metric for it.
+- `GET /incidents/:id/export` always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 400 and 404 and with `?format=md`. Check: `curl -sI localhost:3000/incidents/<id>/export | grep -i -e cache-control -e x-content-type-options` (and an unknown id). There is no log line or metric for it; the existing `incident.exported` line is unchanged.
 
 ## 2. Top failure modes
 
