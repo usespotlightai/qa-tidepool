@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { etag } from 'hono/etag';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { PUBLIC_UPDATE_STATUSES, addPublicUpdate, listPublicUpdates } from '../public-updates.js';
@@ -31,13 +32,27 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono {
     return c.json(row, 201);
   });
 
-  app.get('/:id/public-updates', (c) => {
-    const id = incidentId(c.req.param());
-    if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
-    const rows = listPublicUpdates(db, id);
-    c.header('X-Total-Count', String(rows.length));
-    return c.json(rows);
-  });
+  // Weak ETag over the body; a matching If-None-Match gets a bodiless 304. Unknown
+  // incidents 404 before the etag middleware so an error body never gets an ETag.
+  app.get(
+    '/:id/public-updates',
+    async (c, next) => {
+      const id = incidentId(c.req.param());
+      if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+      await next();
+      if (c.res.status === 304) {
+        console.log(JSON.stringify({ event: 'public_updates_not_modified', incident_id: id }));
+      }
+    },
+    etag({ weak: true }),
+    (c) => {
+      const id = incidentId(c.req.param());
+      if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+      const rows = listPublicUpdates(db, id);
+      c.header('X-Total-Count', String(rows.length));
+      return c.json(rows);
+    },
+  );
 
   return app;
 }

@@ -39,6 +39,8 @@
  "GET /incidents/:id/export",
  "POST /incidents/:id/public-updates",
  "GET /incidents/:id/public-updates",
+ "GET /incidents/:id/public-updates",
+ "GET /incidents/:id/public-updates",
  "GET /incidents/:id/escalations",
  "POST /incidents/:id/postmortem",
  "GET /incidents/:id/postmortem",
