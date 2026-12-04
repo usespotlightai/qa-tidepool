@@ -4,6 +4,7 @@ import type { Db } from '../db.js';
 import { EVENT_TYPES } from '../webhook-subscriptions.js';
 import { timestamp } from '../domain/timestamp.js';
 import { parseId, validateQuery } from '../validation.js';
+import { etagMatches, weakEtag } from '../etag.js';
 import { isLeased, type AttemptRow } from '../webhook-delivery.js';
 import type { DeliveryRow, EventRow } from '../webhook-events.js';
 import type { RegisterFn } from './deps.js';
@@ -121,7 +122,13 @@ export function webhookDeliveriesRoutes(
       console.log(`webhook.deliveries_listed webhook_id=${sub.id} since=${sinceIso} returned=${rows.length}`);
     }
     const attempts = attemptsFor(rows.map((r) => r.id));
-    return c.json(rows.map((r) => serialize(r, attempts.get(r.id) ?? [])));
+    const body = JSON.stringify(rows.map((r) => serialize(r, attempts.get(r.id) ?? [])));
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.info(`webhook.deliveries_not_modified webhook_id=${sub.id} returned=${rows.length}`);
+      return c.body(null, 304, { ETag: etag });
+    }
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   app.get('/:id/deliveries/:deliveryId', (c) => {
