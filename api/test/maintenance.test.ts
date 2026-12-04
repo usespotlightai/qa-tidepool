@@ -634,3 +634,27 @@ describe('GET /maintenance Cache-Control', () => {
     expect(other.headers.get('cache-control')).toBeNull();
   });
 });
+
+describe('GET /maintenance/:id Cache-Control', () => {
+  it('sends no-store on 200 and 404, and not on other methods or routes', async () => {
+    const w = await mk(svc, 1, 2);
+    const ok = await app.request(`/maintenance/${w.id}`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+
+    for (const id of ['999999', 'abc']) {
+      const missing = await app.request(`/maintenance/${id}`);
+      expect(missing.status).toBe(404);
+      expect(missing.headers.get('cache-control')).toBe('no-store');
+    }
+
+    const patched = await app.request(`/maintenance/${w.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(patched.headers.get('cache-control')).toBeNull();
+    const other = await app.request(`/maintenance/overlaps?from=${at(0)}&to=${at(1)}`);
+    expect(other.headers.get('cache-control')).toBeNull();
+  });
+});
