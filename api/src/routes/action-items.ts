@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { ActionItemRow, Db } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
 import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.js';
+import { noStore } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { timestamp } from '../domain/timestamp.js';
 import { TITLE_LIMIT } from './incidents.js';
@@ -95,7 +96,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     return c.json(items);
   });
 
-  app.get('/action-items/summary', validateQuery(summaryQuerySchema), (c) => {
+  app.get('/action-items/summary', noStore, validateQuery(summaryQuerySchema), (c) => {
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
     const result = queryActionItemSummary(db, today);
