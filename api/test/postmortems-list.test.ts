@@ -141,4 +141,13 @@ describe('GET /postmortems', () => {
     expect(bad.status).toBe(400);
     expect(bad.headers.get('cache-control')).toBe('no-store');
   });
+
+  it('sends X-Content-Type-Options: nosniff on 200 and on 400', async () => {
+    const ok = await send('GET', '/postmortems');
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('x-content-type-options')).toBe('nosniff');
+    const bad = await send('GET', '/postmortems?state=bogus');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('x-content-type-options')).toBe('nosniff');
+  });
 });
