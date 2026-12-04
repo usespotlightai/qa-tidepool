@@ -6,7 +6,6 @@ import { timestamp } from '../domain/timestamp.js';
 import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.js';
 import { noStore } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
-import { timestamp } from '../domain/timestamp.js';
 import { TITLE_LIMIT } from './incidents.js';
 import { parseId, parseJson, requireJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
