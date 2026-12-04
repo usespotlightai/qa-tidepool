@@ -100,13 +100,15 @@ export function getOpenAlert(db: Db, serviceId: number): BudgetAlert | null {
   );
 }
 
-export function listAlerts(db: Db, serviceId: number, since?: Date): BudgetAlert[] {
+export function listAlerts(db: Db, serviceId: number, since?: Date, order: 'asc' | 'desc' = 'desc'): BudgetAlert[] {
+  // Ids are AUTOINCREMENT and rise with triggered_at, so id order is creation order.
+  const dir = order === 'asc' ? 'ASC' : 'DESC';
   // triggered_at is always stored as toISOString(), so string order is instant order.
   return (
     since === undefined
-      ? db.prepare('SELECT * FROM budget_alerts WHERE service_id = ? ORDER BY id DESC').all(serviceId)
+      ? db.prepare(`SELECT * FROM budget_alerts WHERE service_id = ? ORDER BY id ${dir}`).all(serviceId)
       : db
-          .prepare('SELECT * FROM budget_alerts WHERE service_id = ? AND triggered_at >= ? ORDER BY id DESC')
+          .prepare(`SELECT * FROM budget_alerts WHERE service_id = ? AND triggered_at >= ? ORDER BY id ${dir}`)
           .all(serviceId, since.toISOString())
   ) as BudgetAlert[];
 }
