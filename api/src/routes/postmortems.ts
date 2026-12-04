@@ -21,7 +21,7 @@ import type { RegisterFn } from './deps.js';
 
 const patchSchema = z
   .strictObject({
-    summary: z.string().max(SUMMARY_MAX, `summary must be at most ${SUMMARY_MAX} characters`),
+    summary: z.string().trim().min(1).max(SUMMARY_MAX, `summary must be at most ${SUMMARY_MAX} characters`),
     impact: z.string(),
     root_cause: z.string(),
     timeline: z.array(timelineEntrySchema),

@@ -23,7 +23,13 @@ export async function send(app: Hono, method: string, path: string, opts: Opts =
 // Seed: service 1, webhook 1, SEV1 incident 1 (resolved) with postmortem 1 (draft),
 // action item 1 and maintenance window 1 (scheduled). Everything goes through the API.
 export async function seed(): Promise<Hono> {
-  const app = createApp(openDb(':memory:'), { now: () => new Date(NOW), secretKey: TEST_KEY });
+  return (await seedWithDb()).app;
+}
+
+// Same seed, also returning the db handle for tests that must write rows the API refuses to.
+export async function seedWithDb() {
+  const db = openDb(':memory:');
+  const app = createApp(db, { now: () => new Date(NOW), secretKey: TEST_KEY });
   await send(app, 'POST', '/services', { json: { name: 'api', owner_team: 'core' } });
   await send(app, 'POST', '/webhooks', { json: { url: 'http://localhost:9/h', event_types: ['incident.created'] } });
   await send(app, 'POST', '/incidents', { json: { service_id: 1, title: 'down', severity: 'SEV1' } });
@@ -37,5 +43,5 @@ export async function seed(): Promise<Hono> {
   await send(app, 'POST', '/services/1/maintenance', {
     json: { title: 'm', starts_at: '2026-01-02T00:00:00.000Z', ends_at: '2026-01-02T01:00:00.000Z' },
   });
-  return app;
+  return { app, db };
 }
