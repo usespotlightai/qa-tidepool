@@ -2015,6 +2015,7 @@ paths:
       tags:
         - Maintenance
       summary: List maintenance windows
+      description: A 400 names the parameter when any query parameter is repeated.
       operationId: listMaintenance
       parameters:
         - name: X-Request-Id
