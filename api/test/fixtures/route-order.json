@@ -115,6 +115,7 @@
  "POST /webhooks/:id/deliveries/:deliveryId/redeliver",
  "POST /teams/:team/channels",
  "POST /teams/:team/channels",
+ "POST /teams/:team/channels",
  "GET /teams/:team/channels",
  "GET /teams/:team/channels",
  "GET /teams/:team/channels/:channelId",

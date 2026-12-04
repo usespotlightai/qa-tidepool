@@ -9,7 +9,7 @@ import {
   type ChannelRow,
 } from '../notification-channels.js';
 import type { SecretBox } from '../webhook-secrets.js';
-import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
+import { invalidRequest, parseId, requireJson, validateJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hono {
@@ -31,7 +31,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
   const log = (event: string, row: ChannelRow) =>
     console.log(JSON.stringify({ event, id: row.id, team: row.team, kind: row.kind }));
 
-  app.post('/:team/channels', validateJson(createSchema), (c) => {
+  app.post('/:team/channels', (c, next) => requireJson(c) ?? next(), validateJson(createSchema), (c) => {
     const team = c.req.param('team');
     const body = c.get('body');
     if (db.prepare('SELECT 1 FROM services WHERE owner_team = ? LIMIT 1').get(team) === undefined) {
