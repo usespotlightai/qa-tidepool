@@ -9,7 +9,7 @@ import {
   type ChannelRow,
 } from '../notification-channels.js';
 import { etagMatches, weakEtag } from '../etag.js';
-import { noSniff, noStore } from '../http.js';
+import { echoRequestId, noSniff, noStore } from '../http.js';
 import type { SecretBox } from '../webhook-secrets.js';
 import { invalidRequest, parseId, rejectRepeatedQuery, requireJson, validateJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
@@ -56,7 +56,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     return c.json(toApi(row), 201);
   });
 
-  app.get('/:team/channels', noSniff, noStore, rejectRepeatedQuery('channels.list_rejected'), validateQuery(listQuerySchema), (c) => {
+  app.get('/:team/channels', noSniff, noStore, echoRequestId, rejectRepeatedQuery('channels.list_rejected'), validateQuery(listQuerySchema), (c) => {
     const { kind, since, limit, offset } = c.req.valid('query');
     const team = c.req.param('team');
     const params: (string | number)[] = [team];
