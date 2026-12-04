@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { etag } from 'hono/etag';
 import { z } from 'zod';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 import type { Db, MaintenanceRow } from '../db.js';
@@ -151,7 +152,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     return c.json(listFor(sid, c.req.valid('query').state, now()));
   });
 
-  app.get('/maintenance', validateQuery(allQuery), (c) => {
+  app.get('/maintenance', etag({ weak: true }), validateQuery(allQuery), (c) => {
     const q = c.req.valid('query');
     const rows = listFor(q.service_id, q.state, now());
     if (q.limit === undefined) return c.json(rows);
