@@ -28,6 +28,13 @@ export const limitQuerySchema = z.object({
   limit: z.coerce.number({ message: LIMIT_MESSAGE }).int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(100, LIMIT_MESSAGE).optional(),
 });
 
+const OFFSET_MESSAGE = 'offset must be between 0 and 10000';
+const offsetQuerySchema = z
+  .string()
+  .regex(/^\d+$/, OFFSET_MESSAGE)
+  .transform(Number)
+  .pipe(z.number().max(10000, OFFSET_MESSAGE));
+
 const listQuerySchema = z.object({
   overdue: z
     .enum(['true', 'false'])
@@ -37,6 +44,7 @@ const listQuerySchema = z.object({
   owner: z.string().trim().min(1).optional(),
   service_id: z.coerce.number().int().positive().optional(),
   ...limitQuerySchema.shape,
+  offset: offsetQuerySchema.optional(),
   since: timestamp('since').optional(),
   order: z.enum(['asc', 'desc']).optional(),
 }).strict();
@@ -92,8 +100,9 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       order: q.order,
     });
     const total = result.length;
-    // After the overdue=false filter (done in memory), so the limit never under-returns; X-Total-Count stays pre-limit.
-    const items = q.limit === undefined ? result : result.slice(0, q.limit);
+    // After the overdue=false filter (done in memory), so the limit never under-returns; X-Total-Count stays pre-offset and pre-limit; offset is applied before limit.
+    const offset = q.offset ?? 0;
+    const items = q.limit === undefined && offset === 0 ? result : result.slice(offset, q.limit === undefined ? undefined : offset + q.limit);
     const body = JSON.stringify(items);
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
@@ -101,7 +110,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
     console.log(
-      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'} since=${sinceIso ?? '-'} order=${q.order ?? '-'}`,
+      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} since=${sinceIso ?? '-'} order=${q.order ?? '-'}`,
     );
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
