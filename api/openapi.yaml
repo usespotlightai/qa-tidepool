@@ -1376,6 +1376,11 @@ paths:
             type: string
             format: date-time
           description: Inclusive lower bound on created_at. ISO-8601 with offset; encode `+` as %2B.
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Action items
@@ -1385,6 +1390,17 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ActionItem"
+          headers:
+            ETag:
+              description: Weak ETag computed from the response body
+              schema:
+                type: string
+        "304":
+          description: Not modified; `If-None-Match` matched the ETag. No body.
+          headers:
+            ETag:
+              schema:
+                type: string
         "400": *a4
         "404":
           description: Postmortem not found
