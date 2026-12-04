@@ -54,3 +54,19 @@ describe('GET /public/uptime', () => {
     expect(sqls.filter((q) => q.includes('FROM maintenance_windows'))).toHaveLength(1);
   });
 });
+
+describe('GET /public/uptime Cache-Control', () => {
+  it('sends no-store on a 200', async () => {
+    const res = await app.request('/public/uptime');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 500', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    db.exec('DROP TABLE services');
+    const res = await app.request('/public/uptime');
+    expect(res.status).toBe(500);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
