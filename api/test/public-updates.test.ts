@@ -160,6 +160,47 @@ describe('GET public-updates query validation', () => {
     expect(JSON.stringify(body.issues)).toContain(q.slice(1).split(/[=&]/)[0]);
   });
 
+  it('orders by created_at with ?order, desc by default, asc ties by id asc', async () => {
+    const id = await makeIncident();
+    addPublicUpdate(db, id, 'identified', 'mid', new Date('2026-01-02T00:00:00Z'));
+    addPublicUpdate(db, id, 'investigating', 'old', new Date('2026-01-01T00:00:00Z'));
+    addPublicUpdate(db, id, 'monitoring', 'new', new Date('2026-01-03T00:00:00Z'));
+    addPublicUpdate(db, id, 'resolved', 'new-tie', new Date('2026-01-03T00:00:00Z'));
+    const get = async (q: string) => {
+      const res = await app.request(url(id) + q);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('X-Total-Count')).toBe('4');
+      return { etag: res.headers.get('ETag'), msgs: ((await res.json()) as PublicUpdateRow[]).map((u) => u.message) };
+    };
+    const bare = await get('');
+    const desc = await get('?order=desc');
+    const asc = await get('?order=asc');
+    expect(desc.msgs).toEqual(bare.msgs);
+    expect(desc.msgs).toEqual(['new-tie', 'new', 'mid', 'old']);
+    expect(asc.msgs).toEqual(['old', 'mid', 'new', 'new-tie']);
+    expect(asc.etag).not.toBe(desc.etag);
+  });
+
+  it.each(['?order=up', '?order=', '?order=ASC', '?order=asc&order=desc'])('rejects %s', async (q) => {
+    const id = await makeIncident();
+    const res = await app.request(url(id) + q);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: unknown };
+    expect(body.error).toBe('invalid request');
+    expect(JSON.stringify(body.issues)).toContain('order');
+  });
+
+  it('still names an unknown key next to order', async () => {
+    const id = await makeIncident();
+    const res = await app.request(url(id) + '?order=asc&foo=1');
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(((await res.json()) as { issues: unknown }).issues)).toContain('foo');
+  });
+
+  it('keeps 404 ahead of a bad order', async () => {
+    expect((await app.request(url(9999) + '?order=bad')).status).toBe(404);
+  });
+
   it('keeps 404 ahead of a bad query', async () => {
     const res = await app.request(url(9999) + '?foo=bar');
     expect(res.status).toBe(404);
@@ -183,6 +224,12 @@ describe('helpers and schema', () => {
     addPublicUpdate(db, incidentId, 'monitoring', 'new', new Date('2026-01-03T00:00:00Z'));
     addPublicUpdate(db, incidentId, 'resolved', 'new-tie', new Date('2026-01-03T00:00:00Z'));
     expect(listPublicUpdates(db, incidentId).map((u) => u.message)).toEqual(['new-tie', 'new', 'mid', 'old']);
+  });
+
+  it("listPublicUpdates(db, id, 'asc') reverses the order", () => {
+    addPublicUpdate(db, incidentId, 'identified', 'a', new Date('2026-01-02T00:00:00Z'));
+    addPublicUpdate(db, incidentId, 'investigating', 'b', new Date('2026-01-01T00:00:00Z'));
+    expect(listPublicUpdates(db, incidentId, 'asc').map((u) => u.message)).toEqual(['b', 'a']);
   });
 
   it('creates the table and index', () => {
