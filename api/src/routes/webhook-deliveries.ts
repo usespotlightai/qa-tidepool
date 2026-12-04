@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { EVENT_TYPES } from '../webhook-subscriptions.js';
+import { timestamp } from '../domain/timestamp.js';
 import { parseId, validateQuery } from '../validation.js';
 import { isLeased, type AttemptRow } from '../webhook-delivery.js';
 import type { DeliveryRow, EventRow } from '../webhook-events.js';
@@ -12,6 +13,8 @@ const listQuery = z.object({
   event_type: z.enum([...EVENT_TYPES, 'webhook.ping']).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.coerce.number().int().positive().optional(),
+  // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
+  since: timestamp('since').optional(),
 });
 
 type ListRow = DeliveryRow & { event_type: EventRow['type']; event_created_at: string };
@@ -105,9 +108,18 @@ export function webhookDeliveriesRoutes(
       where.push('d.id < ?');
       args.push(q.before);
     }
+    // created_at is stored in toISOString form, so normalise for a chronological text comparison.
+    const sinceIso = q.since === undefined ? undefined : new Date(q.since).toISOString();
+    if (sinceIso !== undefined) {
+      where.push('d.created_at >= ?');
+      args.push(sinceIso);
+    }
     const rows = db
       .prepare(`SELECT ${DELIVERY_COLUMNS} ${FROM} WHERE ${where.join(' AND ')} ORDER BY d.id DESC LIMIT ?`)
       .all(...args, q.limit) as ListRow[];
+    if (sinceIso !== undefined) {
+      console.log(`webhook.deliveries_listed webhook_id=${sub.id} since=${sinceIso} returned=${rows.length}`);
+    }
     const attempts = attemptsFor(rows.map((r) => r.id));
     return c.json(rows.map((r) => serialize(r, attempts.get(r.id) ?? [])));
   });
