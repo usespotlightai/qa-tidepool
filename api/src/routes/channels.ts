@@ -8,6 +8,7 @@ import {
   toApi,
   type ChannelRow,
 } from '../notification-channels.js';
+import { etagMatches, weakEtag } from '../etag.js';
 import type { SecretBox } from '../webhook-secrets.js';
 import { invalidRequest, parseId, requireJson, validateJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
@@ -73,7 +74,13 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
         `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} returned=${rows.length}`,
       );
     }
-    return c.json(rows.map(toApi));
+    const body = JSON.stringify(rows.map(toApi));
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.info(`channels.not_modified team=${team} returned=${rows.length}`);
+      return c.body(null, 304, { ETag: etag });
+    }
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   app.get('/:team/channels/:channelId', (c) => {
