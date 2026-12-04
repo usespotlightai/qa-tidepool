@@ -1781,6 +1781,7 @@ paths:
         - SLO
       summary: Budget burn alerts for a service
       operationId: listServiceAlerts
+      description: A 400 names the parameter when any query parameter is repeated.
       parameters:
         - *a3
         - name: X-Request-Id
