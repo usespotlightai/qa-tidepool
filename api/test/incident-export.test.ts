@@ -181,3 +181,32 @@ describe('domain helpers', () => {
     expect(text).toContain('_No entries._');
   });
 });
+
+describe('GET /incidents/:id/export Cache-Control', () => {
+  it('is no-store on a 200 json', async () => {
+    const id = await mkIncident();
+    const res = await app.request(`/incidents/${id}/export`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is no-store on a 200 md', async () => {
+    const id = await mkIncident();
+    const res = await app.request(`/incidents/${id}/export?format=md`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is no-store on a 404', async () => {
+    const res = await app.request('/incidents/9999/export');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is no-store on a bad format 400', async () => {
+    const id = await mkIncident();
+    const res = await app.request(`/incidents/${id}/export?format=bogus`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
