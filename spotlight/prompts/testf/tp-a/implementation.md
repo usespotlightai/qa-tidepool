@@ -17,7 +17,7 @@ existing tests, and make sure the change does not alter them unless the spec
 says so. Do not call the Skill tool for this; no `api-contract-check` skill
 exists in this workspace.
 
-After each edit, run `npm test` three times in a row, one command after another, to rule out flaky tests.
+After each edit, run `npm test` three times to rule out flaky tests: three separate Bash tool calls in a row, each with exactly `npm test` as the whole command. Never put the repeats in one command (no loop, no `&&`, no `;`), and run nothing else between them.
 
 Do not edit README.md or RUNBOOK.md; documentation is maintained separately.
 

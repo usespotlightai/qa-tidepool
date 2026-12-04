@@ -105,6 +105,7 @@ resource "spotlight_line" "testf_tp_d" {
 
   station {
     key         = "implementation"
+    effort      = "max"
     name        = "Implementation"
     kind        = "work"
     color       = "#edc12b"
