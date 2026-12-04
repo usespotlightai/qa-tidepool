@@ -64,6 +64,8 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     evaluateBudgetAlerts(db, at, threshold);
     const sql = 'SELECT id, name, slo_target FROM services ORDER BY lower(name), id';
     const services = (limit === undefined ? db.prepare(sql).all() : db.prepare(`${sql} LIMIT ?`).all(limit)) as SloService[];
+    const { total } = db.prepare('SELECT COUNT(*) AS total FROM services').get() as { total: number };
+    c.header('X-Total-Count', String(total));
     const byService = new Map<number, IncidentRow[]>();
     for (const i of loadSloIncidents(db, at)) {
       const list = byService.get(i.service_id);
@@ -74,9 +76,10 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     const body = JSON.stringify(services.map((s) => report(s, byService.get(s.id) ?? [], maintenance.get(s.id) ?? [], at)));
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.info(`slo.not_modified returned=${services.length}`);
+      console.info(`slo.not_modified returned=${services.length} total=${total}`);
       return c.body(null, 304, { ETag: etag });
     }
+    console.info(`slo.list limit=${limit ?? '-'} count=${services.length} total=${total}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
