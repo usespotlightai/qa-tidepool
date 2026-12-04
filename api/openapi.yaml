@@ -1591,6 +1591,13 @@ paths:
       operationId: listServiceAlerts
       parameters:
         - *a3
+        - name: since
+          in: query
+          required: false
+          description: Only alerts triggered at or after this ISO 8601 time (with UTC offset).
+          schema:
+            type: string
+            format: date-time
       responses:
         "200":
           description: Alerts
@@ -1599,6 +1606,8 @@ paths:
               schema:
                 type: array
                 items: *a6
+        "400":
+          $ref: "#/components/responses/ValidationError"
         "404":
           description: Service not found
           content:

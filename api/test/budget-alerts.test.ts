@@ -202,4 +202,54 @@ describe('maintenance windows', () => {
     expect(m.get(c)).toBe(0);
     expect(downtimeByService(db, new Date(NOW.getTime() - 4 * HOUR), clock, clock, a).size).toBe(1);
   });
+
+  describe('?since=', () => {
+    const insert = (serviceId: number, at: string, resolved: string | null = null) =>
+      db
+        .prepare(
+          'INSERT INTO budget_alerts (service_id, triggered_at, resolved_at, burn_rate_1h, threshold) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(serviceId, at, resolved, 20, 14.4);
+    const ids = async (path: string) => (await get(path)).map((x: any) => x.id);
+
+    it('is inclusive and excludes older alerts', async () => {
+      const a = service('a');
+      insert(a, iso(-3 * HOUR), iso(-170 * MIN));
+      insert(a, iso(-2 * HOUR), iso(-110 * MIN));
+      insert(a, iso(-HOUR));
+      expect(await ids(`/services/${a}/alerts?since=${iso(-2 * HOUR)}`)).toEqual([3, 2]);
+      expect(await ids(`/services/${a}/alerts?since=${iso(HOUR)}`)).toEqual([]);
+    });
+
+    it('treats an offset form as the same instant', async () => {
+      const a = service('a');
+      insert(a, '2026-06-30T09:00:00.000Z', '2026-06-30T09:30:00.000Z');
+      insert(a, '2026-06-30T10:00:00.000Z');
+      expect(await ids(`/services/${a}/alerts?since=2026-06-30T12:00:00%2B02:00`)).toEqual([2]);
+      expect(await ids(`/services/${a}/alerts?since=2026-06-30T10:00:00Z`)).toEqual([2]);
+    });
+
+    it('filters on triggered_at, not resolved_at, and ignores other services', async () => {
+      const a = service('a');
+      const b = service('b');
+      insert(a, iso(-3 * HOUR), iso(-MIN));
+      insert(a, iso(-HOUR));
+      insert(b, iso(-HOUR));
+      expect(await ids(`/services/${a}/alerts?since=${iso(-2 * HOUR)}`)).toEqual([2]);
+    });
+
+    it.each(['garbage', '', '2026-06-01T12:00:00', '2026-06-01'])('400s on since=%s', async (v) => {
+      const a = service('a');
+      const res = await app.request(`/services/${a}/alerts?since=${encodeURIComponent(v)}`);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as any;
+      expect(body.error).toBe('invalid request');
+      expect(JSON.stringify(body.issues)).toContain('since');
+    });
+
+    it('validates before the service lookup', async () => {
+      expect((await app.request('/services/99/alerts?since=nope')).status).toBe(400);
+      expect((await app.request(`/services/99/alerts?since=${iso(0)}`)).status).toBe(404);
+    });
+  });
 });
