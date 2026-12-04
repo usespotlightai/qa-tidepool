@@ -22,9 +22,11 @@ const LIMIT_MESSAGE = `limit must be between 1 and ${MAX_SLO_LIMIT}`;
 export const MAX_SLO_OFFSET = 10000;
 const OFFSET_MESSAGE = `offset must be between 0 and ${MAX_SLO_OFFSET}`;
 
+const offsetSchema = z.coerce.number().int(OFFSET_MESSAGE).min(0, OFFSET_MESSAGE).max(MAX_SLO_OFFSET, OFFSET_MESSAGE).optional();
+
 const listQuerySchema = z.object({
   limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(MAX_SLO_LIMIT, LIMIT_MESSAGE).optional(),
-  offset: z.coerce.number().int(OFFSET_MESSAGE).min(0, OFFSET_MESSAGE).max(MAX_SLO_OFFSET, OFFSET_MESSAGE).optional(),
+  offset: offsetSchema,
   order: z.enum(['asc', 'desc']).optional(),
 }).strict();
 
@@ -37,6 +39,7 @@ const LIST_SQL = {
 
 const alertsQuery = z.strictObject({
   limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(MAX_SLO_LIMIT, LIMIT_MESSAGE).optional(),
+  offset: offsetSchema,
   since: z.string().datetime({ offset: true }).optional(),
   order: z.enum(['asc', 'desc']).optional(),
 });
@@ -118,15 +121,15 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   app.get('/services/:id/alerts', noStore, noSniff, validateQuery(alertsQuery), (c) => {
-    const { since, order, limit } = c.req.valid('query');
+    const { since, order, limit, offset } = c.req.valid('query');
     const sinceDate = since === undefined ? undefined : new Date(since);
     const id = parseId(c.req.param('id'));
     const exists = id !== undefined && db.prepare('SELECT 1 FROM services WHERE id = ?').get(id);
     if (id === undefined || !exists) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
-    const alerts = listAlerts(db, id, sinceDate, order, limit);
-    // With a limit, X-Total-Count is the number matching `since` before the cap, as on GET /slo.
-    const total = limit === undefined ? alerts.length : countAlerts(db, id, sinceDate);
-    console.log(`alerts.list service_id=${id} since=${sinceDate?.toISOString() ?? '-'} order=${order ?? '-'} limit=${limit ?? '-'} count=${alerts.length} total=${total}`);
+    const alerts = listAlerts(db, id, sinceDate, order, limit, offset);
+    // With a limit or offset, X-Total-Count is the number matching `since` before either, as on GET /slo.
+    const total = limit === undefined && !offset ? alerts.length : countAlerts(db, id, sinceDate);
+    console.log(`alerts.list service_id=${id} since=${sinceDate?.toISOString() ?? '-'} order=${order ?? '-'} limit=${limit ?? '-'} offset=${offset ?? '-'} count=${alerts.length} total=${total}`);
     c.header('X-Total-Count', String(total));
     return c.json(alerts);
   });
