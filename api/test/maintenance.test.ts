@@ -342,6 +342,35 @@ describe('GET endpoints', () => {
     expect(await ids(`?since=${at(1)}&state=canceled`)).toEqual([c.id]);
     expect(await ids(`?since=${at(1)}&state=scheduled`)).toEqual([b.id]);
   });
+  it('GET /services/:id/maintenance filters by since on created_at, inclusive', async () => {
+    const a = await mk(svc, 1, 2);
+    now = new Date(at(1));
+    const b = await mk(svc, 5, 6);
+    const other = await mk(svc2, 3, 4);
+    now = new Date(at(2));
+    const c = await mk(svc, 3, 4);
+    await json('POST', `/maintenance/${c.id}/cancel`);
+    const ids = async (q: string) =>
+      ((await (await json('GET', `/services/${svc}/maintenance${q}`)).json()) as W[]).map((w) => w.id);
+    expect(other.service_id).toBe(svc2);
+    expect(await ids('')).toEqual([a.id, c.id, b.id]);
+    expect(await ids(`?since=${at(1)}`)).toEqual([c.id, b.id]);
+    expect(await ids(`?since=${at(2)}`)).toEqual([c.id]);
+    expect(await ids(`?since=${at(3)}`)).toEqual([]);
+    expect(await ids('?since=2026-06-01T15:00:00.000%2B02:00')).toEqual([c.id, b.id]);
+    expect(await ids(`?since=${at(1)}&state=canceled`)).toEqual([c.id]);
+    expect(await ids(`?since=${at(1)}&limit=1`)).toEqual([c.id]);
+  });
+  it('GET /services/:id/maintenance rejects a bad since with 400', async () => {
+    for (const v of ['garbage', '', '2026-06-01T12:00:00', '2026-06-01']) {
+      const res = await json('GET', `/services/${svc}/maintenance?since=${v}`);
+      expect(res.status, v).toBe(400);
+      expect(JSON.stringify(await res.json())).toContain('since');
+    }
+    expect((await json('GET', `/services/9999/maintenance?since=${at(1)}`)).status).toBe(404);
+    // Query validation runs before the service lookup (as for limit), so this is 400.
+    expect((await json('GET', '/services/9999/maintenance?since=garbage')).status).toBe(400);
+  });
   it('rejects a bad since with 400 naming the field', async () => {
     for (const v of ['garbage', '', '2026-06-01T12:00:00', '2026-06-01']) {
       const res = await json('GET', `/maintenance?since=${v}`);
