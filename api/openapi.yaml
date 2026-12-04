@@ -1364,6 +1364,13 @@ paths:
       operationId: listPostmortemActionItems
       parameters:
         - *a3
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Inclusive lower bound on created_at. ISO-8601 with offset; encode `+` as %2B.
       responses:
         "200":
           description: Action items
@@ -1373,6 +1380,7 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ActionItem"
+        "400": *a4
         "404":
           description: Postmortem not found
           content:
