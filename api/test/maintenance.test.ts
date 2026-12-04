@@ -744,6 +744,63 @@ describe('GET /services/:id/maintenance Cache-Control', () => {
   });
 });
 
+describe('GET /services/:id/maintenance order', () => {
+  const get = (q: string, headers: Record<string, string> = {}, service = svc) =>
+    app.request(`/services/${service}/maintenance${q}`, { headers });
+  const ids = async (q: string) => ((await (await get(q)).json()) as W[]).map((w) => w.id);
+  // Created x, y, z at advancing clock values; start times are out of creation order.
+  const seed = async () => {
+    const x = await mk(svc, 5, 6);
+    now = new Date(at(1));
+    const y = await mk(svc, 1, 2);
+    now = new Date(at(2));
+    const z = await mk(svc, 3, 4);
+    await mk(svc2, 7, 8);
+    return { x, y, z };
+  };
+  it('sorts by created_at either way and keeps starts_at order by default', async () => {
+    const { x, y, z } = await seed();
+    expect(await ids('?order=asc')).toEqual([x.id, y.id, z.id]);
+    expect(await ids('?order=desc')).toEqual([z.id, y.id, x.id]);
+    expect(await ids('')).toEqual([y.id, z.id, x.id]);
+  });
+  it('breaks created_at ties by id in the same direction', async () => {
+    const a = await mk(svc, 5, 6);
+    const b = await mk(svc, 1, 2);
+    const c = await mk(svc, 3, 4);
+    expect(await ids('?order=asc')).toEqual([a.id, b.id, c.id]);
+    expect(await ids('?order=desc')).toEqual([c.id, b.id, a.id]);
+  });
+  it('combines with state, since and limit', async () => {
+    const { x, y, z } = await seed();
+    const res = await get('?order=desc&limit=1');
+    expect(((await res.json()) as W[]).map((w) => w.id)).toEqual([z.id]);
+    expect(res.headers.get('X-Total-Count')).toBe('3');
+    await json('POST', `/maintenance/${y.id}/cancel`);
+    expect(await ids('?order=desc&state=scheduled')).toEqual([z.id, x.id]);
+    expect(await ids(`?order=desc&since=${encodeURIComponent(at(1))}`)).toEqual([z.id, y.id]);
+  });
+  it('gives different ETags per order and still answers 304', async () => {
+    await seed();
+    const asc = (await get('?order=asc')).headers.get('ETag') as string;
+    expect(asc).not.toBe((await get('?order=desc')).headers.get('ETag'));
+    const res = await get('?order=asc', { 'if-none-match': asc });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('X-Total-Count')).toBe('3');
+  });
+  it('rejects any other value with 400 naming order', async () => {
+    for (const q of ['bogus', '', 'ASC', 'asc&order=desc']) {
+      const res = await get(`?order=${q}`);
+      expect(res.status, q).toBe(400);
+      expect(JSON.stringify(await res.json()), q).toContain('order');
+    }
+  });
+  it('validates before the 404 for an unknown service', async () => {
+    expect((await get('?order=bogus', {}, 9999)).status).toBe(400);
+    expect((await get('?order=asc', {}, 9999)).status).toBe(404);
+  });
+});
+
 describe('GET /services/:id/maintenance ETag', () => {
   const list = (service: number, inm?: string) =>
     app.request(`/services/${service}/maintenance`, { headers: inm === undefined ? {} : { 'if-none-match': inm } });
