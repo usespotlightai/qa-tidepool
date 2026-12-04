@@ -1667,6 +1667,13 @@ paths:
         - SLO
       summary: SLO report for every service
       operationId: listSlo
+      parameters:
+        - name: X-Request-Id
+          in: header
+          required: false
+          description: Echoed on the 200, 304 and 400 responses when 1..128 printable ASCII characters; otherwise ignored.
+          schema:
+            type: string
       responses:
         "200":
           description: Reports
@@ -1675,6 +1682,10 @@ paths:
               description: Weak ETag hashed from the body
               schema:
                 type: string
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
           content:
             application/json:
               schema:
@@ -1687,6 +1698,10 @@ paths:
             ETag:
               schema:
                 type: string
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
         "429": *a2
   /services/{id}/slo:
     get:
