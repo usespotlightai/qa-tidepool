@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
@@ -350,6 +350,73 @@ describe('GET public-updates query validation', () => {
     const res = await app.request(url(9999) + '?foo=bar');
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'incident 9999 not found' });
+  });
+});
+
+describe('public updates log line', () => {
+  const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+
+  afterEach(() => {
+    infoSpy.mockClear();
+  });
+
+  it('logs one info line with count=0 on an empty list', async () => {
+    const res = await send('GET', url());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+    const calls = infoSpy.mock.calls.filter((c) => String(c[0]).includes('incident.public_updates_list'));
+    expect(calls).toHaveLength(1);
+    expect(String(calls[0]![0])).toContain(`incident.public_updates_list incident_id=${incidentId} count=0`);
+  });
+
+  it('logs one info line with count=2 when there are updates', async () => {
+    await send('POST', url(), { status: 'investigating', message: 'a' });
+    await send('POST', url(), { status: 'identified', message: 'b' });
+    const res = await send('GET', url());
+    expect(res.status).toBe(200);
+    const list = (await res.json()) as PublicUpdateRow[];
+    expect(list).toHaveLength(2);
+    const calls = infoSpy.mock.calls.filter((c) => String(c[0]).includes('incident.public_updates_list'));
+    expect(calls).toHaveLength(1);
+    expect(String(calls[0]![0])).toContain(`incident.public_updates_list incident_id=${incidentId} count=2`);
+  });
+
+  it('logs count=1 when limit=1 over 2 rows', async () => {
+    await send('POST', url(), { status: 'investigating', message: 'a' });
+    await send('POST', url(), { status: 'identified', message: 'b' });
+    const res = await send('GET', url() + '?limit=1');
+    expect(res.status).toBe(200);
+    const list = (await res.json()) as PublicUpdateRow[];
+    expect(list).toHaveLength(1);
+    const calls = infoSpy.mock.calls.filter((c) => String(c[0]).includes('incident.public_updates_list'));
+    expect(calls).toHaveLength(1);
+    expect(String(calls[0]![0])).toContain(`incident.public_updates_list incident_id=${incidentId} count=1`);
+  });
+
+  it('logs no line on a 404 for an unknown incident', async () => {
+    const res = await send('GET', url(9999));
+    expect(res.status).toBe(404);
+    const calls = infoSpy.mock.calls.filter((c) => String(c[0]).includes('incident.public_updates_list'));
+    expect(calls).toHaveLength(0);
+  });
+
+  it('logs no line on a 400 for a bad query', async () => {
+    const res = await send('GET', url() + '?limit=0');
+    expect(res.status).toBe(400);
+    const calls = infoSpy.mock.calls.filter((c) => String(c[0]).includes('incident.public_updates_list'));
+    expect(calls).toHaveLength(0);
+  });
+
+  it('logs no line on a 304 not-modified', async () => {
+    await send('POST', url(), { status: 'investigating', message: 'a' });
+    const first = await send('GET', url());
+    expect(first.status).toBe(200);
+    infoSpy.mockClear();
+    const etag = first.headers.get('etag');
+    const res = await app.request(url(), { headers: { 'if-none-match': etag ?? '' } });
+    expect(res.status).toBe(304);
+    const calls = infoSpy.mock.calls.filter((c) => String(c[0]).includes('incident.public_updates_list'));
+    expect(calls).toHaveLength(0);
   });
 });
 
