@@ -83,7 +83,7 @@ resource "spotlight_line" "core_delivery" {
     decisions   = true
     memories    = true
     tools       = []
-    skills      = [spotlight_skill.core_tidepool-conventions.key, spotlight_skill.core_small-pull-requests.key]
+    skills      = [spotlight_skill.testf_deploy-runbook.key, spotlight_skill.core_tidepool-conventions.key, spotlight_skill.core_small-pull-requests.key]
     passes_to   = ["implementation"]
     ends        = true
 
