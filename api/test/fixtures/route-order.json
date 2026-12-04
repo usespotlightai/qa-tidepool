@@ -65,6 +65,7 @@
  "GET /slo",
  "GET /services/:id/slo",
  "GET /services/:id/alerts",
+ "GET /services/:id/alerts",
  "POST /services/:id/maintenance",
  "POST /services/:id/maintenance",
  "GET /services/:id/maintenance",
