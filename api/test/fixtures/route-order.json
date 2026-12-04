@@ -114,6 +114,7 @@
  "GET /oncall",
  "GET /oncall/:team/next",
  "GET /oncall/:team",
+ "GET /oncall/:team",
  "POST /webhooks",
  "POST /webhooks",
  "GET /webhooks",
