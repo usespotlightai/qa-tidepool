@@ -271,6 +271,30 @@ describe('GET, PATCH, DELETE', () => {
     expect(await unknown.json()).toEqual([]);
   });
 
+  it('skips channels with offset, after the kind filter and before the limit', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    await call('POST', '/teams/platform/channels', slack);
+    await call('POST', '/teams/platform/channels', email);
+    await call('POST', '/teams/growth%20team/channels', email);
+    const ids = async (q: string) =>
+      ((await (await call('GET', `/teams/platform/channels${q}`)).json()) as Ch[]).map((c) => c.id);
+    expect(await ids('?offset=0')).toEqual(await ids(''));
+    expect(await ids('?offset=1')).toEqual([2, 3]);
+    expect(await ids('?offset=1&limit=1')).toEqual([2]);
+    expect(await ids('?offset=1&kind=email')).toEqual([3]);
+    expect(await ids('?offset=10000')).toEqual([]);
+    for (const q of ['?offset=10001', '?offset=-1', '?offset=abc']) {
+      const res = await call('GET', `/teams/platform/channels${q}`);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string; issues: { message: string }[] };
+      expect(body.error).toBe('invalid request');
+      expect(body.issues[0]?.message).toContain('0 and 10000');
+    }
+    const unknown = await call('GET', '/teams/nope/channels?offset=1');
+    expect(unknown.status).toBe(200);
+    expect(await unknown.json()).toEqual([]);
+  });
+
   describe('since', () => {
     const setCreated = (id: number, ts: string) =>
       db.prepare('UPDATE notification_channels SET created_at = ? WHERE id = ?').run(ts, id);
