@@ -189,6 +189,19 @@ describe('GET endpoints', () => {
     expect((await json('GET', '/maintenance/999')).status).toBe(404);
     expect((await json('GET', '/maintenance/abc')).status).toBe(404);
   });
+  it('sends Cache-Control: no-store on 200 and 404, not on PATCH', async () => {
+    const a = await mk(svc, 1, 2);
+    const ok = await json('GET', `/maintenance/${a.id}`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+    for (const id of ['999', 'abc']) {
+      const res = await json('GET', `/maintenance/${id}`);
+      expect(res.status).toBe(404);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    }
+    const patched = await json('PATCH', `/maintenance/${a.id}`, { reason: 'x' });
+    expect(patched.headers.get('cache-control')).toBeNull();
+  });
   it('lists per service and filters by state', async () => {
     const done = await mk(svc, 1, 2);
     const act = await mk(svc, 3, 5);
