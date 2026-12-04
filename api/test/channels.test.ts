@@ -271,6 +271,60 @@ describe('GET, PATCH, DELETE', () => {
     expect(await unknown.json()).toEqual([]);
   });
 
+  describe('since', () => {
+    const setCreated = (id: number, ts: string) =>
+      db.prepare('UPDATE notification_channels SET created_at = ? WHERE id = ?').run(ts, id);
+    const ids = async (q: string, team = 'platform') =>
+      ((await (await call('GET', `/teams/${team}/channels${q}`)).json()) as Ch[]).map((c) => c.id);
+    beforeEach(async () => {
+      for (const b of [email, slack, email, email]) await call('POST', '/teams/platform/channels', b);
+      await call('POST', '/teams/growth%20team/channels', email); // id 5
+      setCreated(1, '2026-06-01T09:59:59.999Z');
+      setCreated(2, '2026-06-01T10:00:00.000Z');
+      setCreated(3, '2026-06-01T11:00:00.000Z');
+      setCreated(4, '2026-06-01T12:00:00.000Z');
+      setCreated(5, '2026-06-01T12:00:00.000Z');
+    });
+
+    it('returns everything when omitted', async () => {
+      expect(await ids('')).toEqual([1, 2, 3, 4]);
+    });
+
+    it('is inclusive at the boundary and excludes 1 ms earlier', async () => {
+      expect(await ids('?since=2026-06-01T10:00:00.000Z')).toEqual([2, 3, 4]);
+      expect(await ids('?since=2026-06-01T10:00:00Z')).toEqual([2, 3, 4]);
+    });
+
+    it('compares offset inputs chronologically', async () => {
+      // 12:00+02:00 is 10:00Z
+      expect(await ids('?since=2026-06-01T12:00:00%2B02:00')).toEqual([2, 3, 4]);
+      expect(await ids('?since=2026-06-01T06:00:00-04:00')).toEqual([2, 3, 4]);
+    });
+
+    it('combines with kind and limit, and never leaks another team', async () => {
+      expect(await ids('?since=2026-06-01T10:00:00Z&kind=email')).toEqual([3, 4]);
+      expect(await ids('?since=2026-06-01T10:00:00Z&limit=2')).toEqual([2, 3]);
+      expect(await ids('?since=2026-06-01T12:00:00Z', 'growth%20team')).toEqual([5]);
+    });
+
+    it('returns [] for a future since and for an unknown team', async () => {
+      expect(await ids('?since=2030-01-01T00:00:00Z')).toEqual([]);
+      const res = await call('GET', '/teams/nope/channels?since=2026-06-01T00:00:00Z');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual([]);
+    });
+
+    it('400s naming since on a non-ISO, offset-less, empty or repeated value', async () => {
+      for (const q of ['?since=nope', '?since=2026-06-01', '?since=2026-06-01T10:00:00', '?since=', '?since=2026-06-01T10:00:00Z&since=2026-06-01T11:00:00Z']) {
+        const res = await call('GET', `/teams/platform/channels${q}`);
+        expect(res.status, q).toBe(400);
+        const body = (await res.json()) as { error: string; issues: { path: unknown[] }[] };
+        expect(body.error).toBe('invalid request');
+        expect(body.issues[0]!.path).toEqual(['since']);
+      }
+    });
+  });
+
   it('400s naming the bounds on an out-of-range, non-integer, empty or repeated limit', async () => {
     for (const q of ['?limit=0', '?limit=101', '?limit=abc', '?limit=1.5', '?limit=', '?limit=1&limit=2']) {
       const res = await call('GET', `/teams/platform/channels${q}`);

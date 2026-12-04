@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Db } from './db.js';
+import { timestamp } from './domain/timestamp.js';
 import type { SecretBox } from './webhook-secrets.js';
 
 export type ChannelRow = {
@@ -26,6 +27,7 @@ export const CHANNEL_KINDS = ['email', 'slack'] as const;
 const LIMIT_MSG = 'limit must be an integer between 1 and 100';
 export const listQuerySchema = z.object({
   kind: z.enum(CHANNEL_KINDS).optional(),
+  since: timestamp('since').optional(),
   limit: z.coerce.number({ message: LIMIT_MSG }).int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG).optional(),
 });
 
