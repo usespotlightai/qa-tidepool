@@ -105,30 +105,33 @@ export function webhookDeliveriesRoutes(
       where.push('e.type = ?');
       args.push(q.event_type);
     }
-    if (q.before !== undefined) {
-      where.push('d.id < ?');
-      args.push(q.before);
-    }
     // created_at is stored in toISOString form, so normalise for a chronological text comparison.
     const sinceIso = q.since === undefined ? undefined : new Date(q.since).toISOString();
     if (sinceIso !== undefined) {
       where.push('d.created_at >= ?');
       args.push(sinceIso);
     }
+    const total = (
+      db.prepare(`SELECT COUNT(*) AS n ${FROM} WHERE ${where.join(' AND ')}`).get(...args) as { n: number }
+    ).n;
+    if (q.before !== undefined) {
+      where.push('d.id < ?');
+      args.push(q.before);
+    }
     const rows = db
       .prepare(`SELECT ${DELIVERY_COLUMNS} ${FROM} WHERE ${where.join(' AND ')} ORDER BY d.id DESC LIMIT ?`)
       .all(...args, q.limit) as ListRow[];
     if (sinceIso !== undefined) {
-      console.log(`webhook.deliveries_listed webhook_id=${sub.id} since=${sinceIso} returned=${rows.length}`);
+      console.log(`webhook.deliveries_listed webhook_id=${sub.id} since=${sinceIso} returned=${rows.length} total=${total}`);
     }
     const attempts = attemptsFor(rows.map((r) => r.id));
     const body = JSON.stringify(rows.map((r) => serialize(r, attempts.get(r.id) ?? [])));
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.info(`webhook.deliveries_not_modified webhook_id=${sub.id} returned=${rows.length}`);
-      return c.body(null, 304, { ETag: etag });
+      console.info(`webhook.deliveries_not_modified webhook_id=${sub.id} returned=${rows.length} total=${total}`);
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
   app.get('/:id/deliveries/:deliveryId', (c) => {
