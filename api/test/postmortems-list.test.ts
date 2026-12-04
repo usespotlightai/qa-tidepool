@@ -38,6 +38,55 @@ beforeEach(async () => {
   svcB = await service('search');
 });
 
+describe('GET /postmortems X-Total-Count', () => {
+  it('is "0" on an empty list', async () => {
+    const res = await send('GET', '/postmortems');
+    expect(res.headers.get('x-total-count')).toBe('0');
+    expect(await res.json()).toEqual([]);
+  });
+
+  it('matches the body length when not empty', async () => {
+    for (let i = 0; i < 3; i++) await postmortem(svcA);
+    const res = await send('GET', '/postmortems');
+    expect(res.headers.get('x-total-count')).toBe('3');
+    expect((await json<unknown[]>(res)).length).toBe(3);
+  });
+
+  it('counts before limit', async () => {
+    for (let i = 0; i < 3; i++) await postmortem(svcA);
+    const res = await send('GET', '/postmortems?limit=2');
+    expect(res.headers.get('x-total-count')).toBe('3');
+    expect((await json<unknown[]>(res)).length).toBe(2);
+  });
+
+  it('counts the filtered set, with and without limit', async () => {
+    await postmortem(svcA);
+    await postmortem(svcA);
+    await postmortem(svcB);
+    const a = await send('GET', `/postmortems?service_id=${svcA}`);
+    expect(a.headers.get('x-total-count')).toBe('2');
+    const b = await send('GET', `/postmortems?service_id=${svcA}&limit=1`);
+    expect(b.headers.get('x-total-count')).toBe('2');
+    const c = await send('GET', '/postmortems?state=published&limit=1');
+    expect(c.headers.get('x-total-count')).toBe('0');
+  });
+
+  it('is on the 304', async () => {
+    await postmortem(svcA);
+    await postmortem(svcA);
+    const first = await send('GET', '/postmortems?limit=1');
+    const res = await app.request('/postmortems?limit=1', { headers: { 'if-none-match': first.headers.get('etag') ?? '' } });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('x-total-count')).toBe('2');
+  });
+
+  it('is absent on 400', async () => {
+    const res = await send('GET', '/postmortems?limit=0');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('x-total-count')).toBeNull();
+  });
+});
+
 describe('GET /postmortems', () => {
   it('returns [] when there are none', async () => {
     expect(await list()).toEqual([]);

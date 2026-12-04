@@ -119,22 +119,28 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       where.push('pm.incident_id = ?');
       params.push(q.incident_id);
     }
+    const from = `FROM postmortems pm JOIN incidents i ON i.id = pm.incident_id${
+      where.length > 0 ? ` WHERE ${where.join(' AND ')}` : ''
+    }`;
+    const filterParams = [...params];
     if (q.limit !== undefined) params.push(q.limit);
     const rows = db
       .prepare(
-        `SELECT pm.* FROM postmortems pm JOIN incidents i ON i.id = pm.incident_id${
-          where.length > 0 ? ` WHERE ${where.join(' AND ')}` : ''
-        } ORDER BY pm.created_at DESC, pm.id DESC${q.limit === undefined ? '' : ' LIMIT ?'}`,
+        `SELECT pm.* ${from} ORDER BY pm.created_at DESC, pm.id DESC${q.limit === undefined ? '' : ' LIMIT ?'}`,
       )
       .all(...params) as PostmortemRow[];
+    const total =
+      q.limit === undefined
+        ? rows.length
+        : (db.prepare(`SELECT COUNT(*) AS n ${from}`).get(...filterParams) as { n: number }).n;
     const body = JSON.stringify(rows.map(serializePostmortem));
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.log(`postmortems.not_modified count=${rows.length} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'}`);
-      return c.body(null, 304, { ETag: etag });
+      console.log(`postmortems.not_modified count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'}`);
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    console.log(`postmortems.listed count=${rows.length} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'}`);
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
+    console.log(`postmortems.listed count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'}`);
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
   app.get('/postmortems/:id', noStore, (c) => {
