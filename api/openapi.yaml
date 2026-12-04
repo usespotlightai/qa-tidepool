@@ -1178,16 +1178,44 @@ paths:
             minimum: 0
             maximum: 10000
             default: 0
+        - name: X-Request-Id
+          in: header
+          required: false
+          description: Echoed on the 200, 304 and 400 responses when 1..128 printable ASCII characters; otherwise ignored.
+          schema:
+            type: string
       responses:
         "200":
           description: Postmortems
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/Postmortem"
-        "400": *a4
+        "304":
+          description: Not modified (`If-None-Match` matched the ETag)
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
+        "400":
+          description: Request failed validation. Same body on every route.
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
         "429": *a2
   /postmortems/{id}:
     get:
