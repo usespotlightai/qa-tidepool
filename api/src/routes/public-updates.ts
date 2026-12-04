@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
-import { etag } from 'hono/etag';
+import { etag, RETAINED_304_HEADERS } from 'hono/etag';
 import { z } from 'zod';
 import type { Db } from '../db.js';
-import { noSniff, noStore, varyAcceptEncoding } from '../http.js';
+import { echoRequestId, noSniff, noStore, varyAcceptEncoding } from '../http.js';
 import { PUBLIC_UPDATE_STATUSES, addPublicUpdate, countPublicUpdates, listPublicUpdates } from '../public-updates.js';
 import { timestamp } from '../domain/timestamp.js';
 import { invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
@@ -59,6 +59,7 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
     noStore,
     noSniff,
     varyAcceptEncoding,
+    echoRequestId,
     async (c, next) => {
       const id = incidentId(c.req.param());
       if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
@@ -84,10 +85,12 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
       if (c.res.status === 304) {
         // etag replaces the response with a bare 304 that drops headers set earlier.
         c.header('X-Content-Type-Options', 'nosniff');
+        const reqId = c.req.header('x-request-id');
+        if (reqId !== undefined && /^[\x20-\x7e]{1,128}$/.test(reqId)) c.header('X-Request-Id', reqId);
         console.log(JSON.stringify({ event: 'public_updates_not_modified', incident_id: id }));
       }
     },
-    etag({ weak: true }),
+    etag({ weak: true, retainedHeaders: [...RETAINED_304_HEADERS, 'x-content-type-options', 'x-request-id'] }),
     (c) => {
       const id = incidentId(c.req.param());
       if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);

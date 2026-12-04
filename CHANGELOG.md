@@ -17,6 +17,7 @@ api: test that GET /services/:id/alerts logs alerts.list count=<n> (empty, non-e
 api: GET /webhooks/:id/deliveries sends Content-Language: en on 200 and 304.
 api: GET /incidents/:id/public-updates sends Vary: Accept-Encoding (also on 304, 400 and 404).
 api: GET /incidents/:id/public-updates logs incident.public_updates_list incident_id=<id> count=<n> on 200 (tests: empty, non-empty, limited list; no line on 404/400/304).
+api: GET /incidents/:id/public-updates echoes X-Request-Id header (1..128 printable ASCII) on 200, 304, 400 and 404.
 
 ## Service archiving
 
