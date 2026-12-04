@@ -72,9 +72,11 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       owner: q.owner,
       serviceId: q.service_id,
     });
+    const total = result.length;
     console.log(
-      `action_items.listed count=${result.length} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'}`,
+      `action_items.listed count=${result.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'}`,
     );
+    c.header('X-Total-Count', String(total));
     return c.json(result);
   });
 

@@ -1323,6 +1323,11 @@ paths:
       responses:
         "200":
           description: Action items
+          headers:
+            X-Total-Count:
+              description: Number of matching items before any paging
+              schema:
+                type: integer
           content:
             application/json:
               schema:
