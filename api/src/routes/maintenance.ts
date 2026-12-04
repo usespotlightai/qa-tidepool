@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { etag } from 'hono/etag';
 import { z } from 'zod';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
@@ -11,6 +11,12 @@ const COLUMNS =
 const MAX_MS = 7 * 24 * 3_600_000;
 const START_GRACE_MS = 60_000;
 const STATES = ['scheduled', 'active', 'completed', 'canceled'] as const;
+
+// Set before `next()` so it is on the context for validator 400s and `app.onError` responses too.
+const noStore: MiddlewareHandler = async (c, next) => {
+  c.header('Cache-Control', 'no-store');
+  await next();
+};
 
 const iso = z.string().datetime();
 const createTitle = z.string().trim().min(1).max(120);
@@ -178,7 +184,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     return c.json(capped);
   });
 
-  app.get('/maintenance', etag({ weak: true }), validateQuery(allQuery), (c) => {
+  app.get('/maintenance', noStore, etag({ weak: true }), validateQuery(allQuery), (c) => {
     const q = c.req.valid('query');
     const rows = listFor(
       q.service_id,
