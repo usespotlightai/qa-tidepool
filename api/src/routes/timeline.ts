@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
-import { noSniff } from '../http.js';
+import { noSniff, noStore } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { timestamp } from '../domain/timestamp.js';
 import { addTimelineEntry, countTimeline, listTimeline } from '../timeline.js';
@@ -48,7 +48,7 @@ export function timelineRoutes(db: Db): Hono {
     return c.json(addTimelineEntry(db, id, 'note', parsed.data.body, parsed.data.author), 201);
   });
 
-  app.get('/:id/timeline', noSniff, (c) => {
+  app.get('/:id/timeline', noStore, noSniff, (c) => {
     const id = incidentId(c.req.param());
     if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     // 404 wins over a bad query, so the query is checked here, not by validator middleware.
