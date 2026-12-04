@@ -119,12 +119,12 @@ describe("POST /services/:id/maintenance", () => {
         {
           "origin": "string",
           "code": "too_big",
-          "maximum": 200,
+          "maximum": 120,
           "inclusive": true,
           "path": [
             "title"
           ],
-          "message": "Too big: expected string to have <=200 characters"
+          "message": "Too big: expected string to have <=120 characters"
         }
       ]
     });
