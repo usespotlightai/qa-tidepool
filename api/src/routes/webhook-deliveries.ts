@@ -13,6 +13,7 @@ const listQuery = z.strictObject({
   status: z.enum(['pending', 'succeeded', 'failed']).optional(),
   event_type: z.enum([...EVENT_TYPES, 'webhook.ping']).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  order: z.enum(['asc', 'desc']).default('desc'),
   before: z.coerce.number().int().positive().optional(),
   // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
   since: timestamp('since').optional(),
@@ -119,7 +120,7 @@ export function webhookDeliveriesRoutes(
       args.push(q.before);
     }
     const rows = db
-      .prepare(`SELECT ${DELIVERY_COLUMNS} ${FROM} WHERE ${where.join(' AND ')} ORDER BY d.id DESC LIMIT ?`)
+      .prepare(`SELECT ${DELIVERY_COLUMNS} ${FROM} WHERE ${where.join(' AND ')} ORDER BY d.id ${q.order === 'asc' ? 'ASC' : 'DESC'} LIMIT ?`)
       .all(...args, q.limit) as ListRow[];
     if (sinceIso !== undefined) {
       console.log(`webhook.deliveries_listed webhook_id=${sub.id} since=${sinceIso} returned=${rows.length} total=${total}`);
