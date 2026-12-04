@@ -83,7 +83,7 @@ const listQuerySchema = z.object({
   paged: z.literal('true').optional(),
   limit: z.string().optional(),
   cursor: z.string().optional(),
-});
+}).strict();
 
 // Only read when paged=true; without it a stray limit or cursor from an old client is ignored.
 const pageQuerySchema = z.object({
