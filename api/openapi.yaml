@@ -839,6 +839,12 @@ paths:
       operationId: listTimeline
       parameters:
         - *a3
+        - name: X-Request-Id
+          in: header
+          required: false
+          description: Echoed on every response (errors included) when 1..128 printable ASCII characters; otherwise ignored.
+          schema:
+            type: string
         - name: limit
           in: query
           required: false
@@ -866,6 +872,11 @@ paths:
       responses:
         "200":
           description: Entries
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
           content:
             application/json:
               schema:
@@ -873,12 +884,22 @@ paths:
                 items: *a6
         "400":
           description: Invalid `limit` (the issue message names 1 and 100), invalid `order`, invalid `since`, or an unknown query parameter
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: Incident not found
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
           content:
             application/json:
               schema:

@@ -11,3 +11,12 @@ export const noSniff: MiddlewareHandler = async (c, next) => {
   c.header('X-Content-Type-Options', 'nosniff');
   await next();
 };
+
+const REQUEST_ID = /^[\x20-\x7e]{1,128}$/;
+
+// Set before `next()` so it is on the context for validator 400s and `app.onError` responses too.
+export const echoRequestId: MiddlewareHandler = async (c, next) => {
+  const id = c.req.header('x-request-id');
+  if (id !== undefined && REQUEST_ID.test(id)) c.header('X-Request-Id', id);
+  await next();
+};
