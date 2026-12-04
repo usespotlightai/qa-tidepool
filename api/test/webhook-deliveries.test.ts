@@ -199,7 +199,7 @@ describe('GET /webhooks/:id/deliveries', () => {
       expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('webhook.deliveries_listed'));
       await call('GET', `/webhooks/${sub}/deliveries?since=${T1}`);
       expect(console.log).toHaveBeenCalledWith(
-        `webhook.deliveries_listed webhook_id=${sub} since=${T1} returned=2`,
+        `webhook.deliveries_listed webhook_id=${sub} since=${T1} returned=2 total=2`,
       );
     });
   });
@@ -222,7 +222,7 @@ describe('GET /webhooks/:id/deliveries ETag', () => {
       expect(await res.text()).toBe('');
       expect(res.headers.get('etag')).toBe(etag);
     }
-    expect(info).toHaveBeenCalledWith(`webhook.deliveries_not_modified webhook_id=${sub} returned=1`);
+    expect(info).toHaveBeenCalledWith(`webhook.deliveries_not_modified webhook_id=${sub} returned=1 total=1`);
   });
 
   it('answers a mismatching If-None-Match with 200 and the body', async () => {
@@ -419,5 +419,45 @@ describe('POST /webhooks/:id/deliveries/:deliveryId/redeliver', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('X-Total-Count', () => {
+    const total = (res: Response) => res.headers.get('x-total-count');
+    it('is 0 on an empty list', async () => {
+      const res = await call('GET', `/webhooks/${sub}/deliveries`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual([]);
+      expect(total(res)).toBe('0');
+    });
+    it('counts all of the webhook\'s deliveries before limit and before, and honours filters', async () => {
+      const e = addEvent('incident.created');
+      const ids = [
+        addDelivery(e, sub, 'failed', '2026-06-01T10:00:00.000Z'),
+        addDelivery(e, sub, 'succeeded', '2026-06-01T11:00:00.000Z'),
+        addDelivery(e, sub, 'failed', '2026-06-01T12:00:00.000Z'),
+      ];
+      addDelivery(e, other, 'failed');
+      const limited = await call('GET', `/webhooks/${sub}/deliveries?limit=2`);
+      expect(((await limited.json()) as Item[]).length).toBe(2);
+      expect(total(limited)).toBe('3');
+      expect(total(await call('GET', `/webhooks/${sub}/deliveries?before=${ids[1]}`))).toBe('3');
+      expect(total(await call('GET', `/webhooks/${sub}/deliveries?status=failed`))).toBe('2');
+      expect(total(await call('GET', `/webhooks/${sub}/deliveries?since=2026-06-01T11:00:00Z`))).toBe('2');
+    });
+    it('is set on 304 and absent on 404 and 400', async () => {
+      addDelivery(addEvent('incident.created'), sub);
+      const first = await call('GET', `/webhooks/${sub}/deliveries`);
+      const res = await app.request(`/webhooks/${sub}/deliveries`, {
+        headers: { 'If-None-Match': first.headers.get('etag') as string },
+      });
+      expect(res.status).toBe(304);
+      expect(total(res)).toBe('1');
+      const nf = await call('GET', '/webhooks/9999/deliveries');
+      expect(nf.status).toBe(404);
+      expect(total(nf)).toBeNull();
+      const bad = await call('GET', `/webhooks/${sub}/deliveries?limit=0`);
+      expect(bad.status).toBe(400);
+      expect(total(bad)).toBeNull();
+    });
   });
 });

@@ -2829,6 +2829,10 @@ paths:
               description: Weak ETag hashed from the body
               schema:
                 type: string
+            X-Total-Count:
+              description: Number of the webhook's deliveries matching the filters before `limit` and `before`
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -2841,6 +2845,10 @@ paths:
             ETag:
               schema:
                 type: string
+            X-Total-Count:
+              description: Number of the webhook's deliveries matching the filters before `limit` and `before`
+              schema:
+                type: integer
         "400": *a4
         "404":
           description: Webhook not found
