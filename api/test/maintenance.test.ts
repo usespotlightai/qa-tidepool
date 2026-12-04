@@ -395,6 +395,30 @@ describe('GET endpoints', () => {
   });
 });
 
+describe('GET /services/:id/maintenance unknown query parameters', () => {
+  it('accepts a known parameter', async () => {
+    const a = await mk(svc, 1, 2);
+    const res = await json('GET', `/services/${svc}/maintenance?state=scheduled`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as W[]).map((w) => w.id)).toEqual([a.id]);
+  });
+  it('rejects an unknown parameter, naming it, with no-store', async () => {
+    const res = await json('GET', `/services/${svc}/maintenance?bogus=1`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(JSON.stringify(await res.json())).toContain('bogus');
+  });
+  it('rejects a known plus an unknown parameter', async () => {
+    const res = await json('GET', `/services/${svc}/maintenance?state=active&bogus=1`);
+    expect(res.status).toBe(400);
+  });
+  it('names every unknown parameter', async () => {
+    const body = JSON.stringify(await (await json('GET', `/services/${svc}/maintenance?foo=1&bar=2`)).json());
+    expect(body).toContain('foo');
+    expect(body).toContain('bar');
+  });
+});
+
 describe('GET /maintenance unknown query parameters', () => {
   it('accepts a known parameter', async () => {
     const a = await mk(svc, 1, 2);

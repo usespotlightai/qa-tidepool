@@ -345,23 +345,21 @@ describe("GET /services/:id/maintenance", () => {
     });
   });
   it("unknown query param", async () => {
-    // DIVERGES: unknown field/param is silently ignored (200), not rejected.
     const res = await send(app, "GET", "/services/1/maintenance?bogus=1");
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([
-      {
-        "id": 1,
-        "service_id": 1,
-        "title": "m",
-        "description": "",
-        "starts_at": "2026-01-02T00:00:00.000Z",
-        "ends_at": "2026-01-02T01:00:00.000Z",
-        "canceled_at": null,
-        "created_at": "2026-01-01T00:00:00.000Z",
-        "updated_at": "2026-01-01T00:00:00.000Z",
-        "state": "scheduled"
-      }
-    ]);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      "error": "invalid request",
+      "issues": [
+        {
+          "code": "unrecognized_keys",
+          "keys": [
+            "bogus"
+          ],
+          "path": [],
+          "message": "Unrecognized key: \"bogus\""
+        }
+      ]
+    });
   });
   it("path id abc", async () => {
     // DIVERGES: a malformed id is a 404, not a 400.
