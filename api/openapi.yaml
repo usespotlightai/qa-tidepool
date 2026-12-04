@@ -1632,6 +1632,11 @@ paths:
       responses:
         "200":
           description: Alerts
+          headers:
+            X-Total-Count:
+              schema:
+                type: integer
+              description: Number of alerts matching `since`
           content:
             application/json:
               schema:
