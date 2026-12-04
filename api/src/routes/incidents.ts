@@ -310,6 +310,12 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       );
       params.push(...tags, tags.length);
     }
+    // X-Total-Count: the matches before paging, so taken before the cursor clause is added (a position, not
+    // a filter). Its own COUNT, since limit, offset and the cursor all shrink the returned rows.
+    const filterWhere = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const { total } = db.prepare(`SELECT COUNT(*) AS total FROM incidents ${filterWhere}`).get(...params) as {
+      total: number;
+    };
     if (page?.cursor !== undefined) {
       clauses.push(`(created_at ${cmp} ? OR (created_at = ? AND id ${cmp} ?))`);
       params.push(page.cursor.created_at, page.cursor.created_at, page.cursor.id);
@@ -335,17 +341,17 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       const etag = weakEtag(body);
       if (etagMatches(c.req.header('if-none-match'), etag)) {
         console.log(`incidents.not_modified paged=${page !== undefined} count=${rows.length}`);
-        return c.body(null, 304, { ETag: etag });
+        return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
       }
-      return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
+      return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
     };
     if (!page) {
-      console.info(`incidents.list.legacy limit=${cap ?? '-'} offset=${offset ?? '-'}`);
+      console.info(`incidents.list.legacy limit=${cap ?? '-'} offset=${offset ?? '-'} total=${total}`);
       return respond(items);
     }
     const last = rows[rows.length - 1];
     console.info(
-      `incidents.list paged=true order=${order ?? '-'} limit=${page.limit} offset=${offset ?? '-'} returned=${rows.length} has_next=${hasNext} cursor=${page.cursor !== undefined}`,
+      `incidents.list paged=true order=${order ?? '-'} limit=${page.limit} offset=${offset ?? '-'} returned=${rows.length} has_next=${hasNext} cursor=${page.cursor !== undefined} total=${total}`,
     );
     return respond({ items, next_cursor: hasNext && last ? encodeCursor(last) : null });
   });
