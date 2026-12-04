@@ -77,6 +77,8 @@ export type TransitionAction = keyof typeof TRANSITIONS;
 // already 409s when one exists. Action items (a later task) stay editable after publish, so they skip it.
 export const isEditable = (row: { state: string }): boolean => row.state !== 'published';
 
+export const SUMMARY_MAX = 10000;
+
 export const REQUIRED_FIELDS = ['summary', 'impact', 'root_cause'] as const;
 
 export const missingRequired = (row: Record<(typeof REQUIRED_FIELDS)[number], string>): string[] =>
