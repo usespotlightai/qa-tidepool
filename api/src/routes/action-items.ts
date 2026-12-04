@@ -115,15 +115,17 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     }
     const { since, limit } = c.req.valid('query');
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
-    const result = listActionItems(db, id, sinceIso, limit);
+    const all = listActionItems(db, id, sinceIso);
+    const total = all.length;
+    const result = limit === undefined ? all : all.slice(0, limit);
     const body = JSON.stringify(result);
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.log(`postmortem_action_items.not_modified postmortem_id=${id} count=${result.length}`);
-      return c.body(null, 304, { ETag: etag });
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    console.log(`postmortem_action_items.listed postmortem_id=${id} since=${sinceIso ?? '-'} count=${result.length}`);
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
+    console.log(`postmortem_action_items.listed postmortem_id=${id} since=${sinceIso ?? '-'} count=${result.length} total=${total}`);
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
   app.patch('/action-items/:id', async (c) => {
