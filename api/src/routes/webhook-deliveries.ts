@@ -5,7 +5,7 @@ import { EVENT_TYPES } from '../webhook-subscriptions.js';
 import { timestamp } from '../domain/timestamp.js';
 import { parseId, validateQuery } from '../validation.js';
 import { etagMatches, weakEtag } from '../etag.js';
-import { noSniff } from '../http.js';
+import { noSniff, noStore } from '../http.js';
 import { isLeased, type AttemptRow } from '../webhook-delivery.js';
 import type { DeliveryRow, EventRow } from '../webhook-events.js';
 import type { RegisterFn } from './deps.js';
@@ -93,7 +93,7 @@ export function webhookDeliveriesRoutes(
       .get(id, subId) as ListRow | undefined;
   };
 
-  app.get('/:id/deliveries', noSniff, validateQuery(listQuery), (c) => {
+  app.get('/:id/deliveries', noStore, noSniff, validateQuery(listQuery), (c) => {
     const sub = subscription(c.req.param('id'));
     if (!sub) return c.json(webhookNotFound(c.req.param('id')), 404);
     const q = c.req.valid('query');

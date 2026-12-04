@@ -548,3 +548,31 @@ describe('GET /webhooks/:id/deliveries nosniff', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
 });
+
+describe('GET /webhooks/:id/deliveries Cache-Control', () => {
+  it('sends no-store on a 200', async () => {
+    const res = await call('GET', `/webhooks/${sub}/deliveries`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on an unknown webhook 404', async () => {
+    const res = await call('GET', '/webhooks/99999/deliveries');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a validation 400', async () => {
+    const res = await call('GET', `/webhooks/${sub}/deliveries?limit=0`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 304', async () => {
+    const first = await call('GET', `/webhooks/${sub}/deliveries`);
+    const etag = first.headers.get('etag')!;
+    const res = await app.request(`/webhooks/${sub}/deliveries`, { headers: { 'If-None-Match': etag } });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
