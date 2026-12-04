@@ -13,6 +13,17 @@ export function invalidRequest(c: Context, issues: readonly object[]): Response 
   return c.json({ error: 'invalid request', issues }, 400);
 }
 
+/** 415 unless the Content-Type is application/json (parameters such as charset are ignored). Never logs the body. */
+export function requireJson(c: Context): Response | undefined {
+  const header = c.req.header('content-type');
+  const type = header?.split(';')[0]?.trim().toLowerCase();
+  if (type === 'application/json') return undefined;
+  console.info(
+    `validation.unsupported_media_type method=${c.req.method} path=${c.req.routePath} content_type=${header ?? ''}`,
+  );
+  return c.json({ error: 'unsupported media type', detail: 'Content-Type must be application/json' }, 415);
+}
+
 /** zValidator hook (query, and any validator that still uses zValidator). */
 export const onInvalid: Hook = (result, c) => {
   if (!result.success) return invalidRequest(c, result.error.issues);
