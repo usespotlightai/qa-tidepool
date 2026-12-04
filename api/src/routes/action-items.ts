@@ -2,10 +2,10 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ActionItemRow, Db } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
+import { timestamp } from '../domain/timestamp.js';
 import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.js';
 import { noStore } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
-import { timestamp } from '../domain/timestamp.js';
 import { TITLE_LIMIT } from './incidents.js';
 import { parseId, parseJson, requireJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
@@ -37,6 +37,7 @@ const listQuerySchema = z.object({
   owner: z.string().trim().min(1).optional(),
   service_id: z.coerce.number().int().positive().optional(),
   ...limitQuerySchema.shape,
+  since: timestamp('since').optional(),
 });
 
 const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional() });
@@ -80,17 +81,19 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
   app.get('/action-items', validateQuery(listQuerySchema), (c) => {
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
+    const sinceIso = q.since === undefined ? undefined : new Date(q.since).toISOString();
     const result = queryActionItems(db, today, {
       overdue: q.overdue,
       status: q.status,
       owner: q.owner,
       serviceId: q.service_id,
+      since: sinceIso,
     });
     const total = result.length;
     // After the overdue=false filter (done in memory), so the limit never under-returns; X-Total-Count stays pre-limit.
     const items = q.limit === undefined ? result : result.slice(0, q.limit);
     console.log(
-      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'}`,
+      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'} since=${sinceIso ?? '-'}`,
     );
     c.header('X-Total-Count', String(total));
     return c.json(items);
