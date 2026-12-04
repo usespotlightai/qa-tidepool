@@ -100,19 +100,19 @@ export function getOpenAlert(db: Db, serviceId: number): BudgetAlert | null {
   );
 }
 
-export function listAlerts(db: Db, serviceId: number, since?: Date, order: 'asc' | 'desc' = 'desc', limit?: number): BudgetAlert[] {
+export function listAlerts(db: Db, serviceId: number, since?: Date, order: 'asc' | 'desc' = 'desc', limit?: number, offset?: number): BudgetAlert[] {
   // Ids are AUTOINCREMENT and rise with triggered_at, so id order is creation order.
   const dir = order === 'asc' ? 'ASC' : 'DESC';
   // triggered_at is always stored as toISOString(), so string order is instant order.
-  const cap = limit === undefined ? '' : ' LIMIT ?';
-  const tail = limit === undefined ? [] : [limit];
-  return (
-    since === undefined
-      ? db.prepare(`SELECT * FROM budget_alerts WHERE service_id = ? ORDER BY id ${dir}${cap}`).all(serviceId, ...tail)
-      : db
-          .prepare(`SELECT * FROM budget_alerts WHERE service_id = ? AND triggered_at >= ? ORDER BY id ${dir}${cap}`)
-          .all(serviceId, since.toISOString(), ...tail)
-  ) as BudgetAlert[];
+  const where = since === undefined ? '' : ' AND triggered_at >= ?';
+  // SQLite needs a LIMIT before OFFSET; -1 means no limit.
+  const page = offset ? ' LIMIT ? OFFSET ?' : limit === undefined ? '' : ' LIMIT ?';
+  const params = [serviceId, ...(since === undefined ? [] : [since.toISOString()])];
+  if (offset) params.push(limit ?? -1, offset);
+  else if (limit !== undefined) params.push(limit);
+  return db
+    .prepare(`SELECT * FROM budget_alerts WHERE service_id = ?${where} ORDER BY id ${dir}${page}`)
+    .all(...params) as BudgetAlert[];
 }
 
 export function countAlerts(db: Db, serviceId: number, since?: Date): number {
