@@ -145,6 +145,7 @@
  "POST /teams/:team/channels",
  "GET /teams/:team/channels",
  "GET /teams/:team/channels",
+ "GET /teams/:team/channels",
  "GET /teams/:team/channels/:channelId",
  "GET /teams/:team/channels/:channelId",
  "PATCH /teams/:team/channels/:channelId",
