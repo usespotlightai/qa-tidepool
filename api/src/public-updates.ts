@@ -30,23 +30,37 @@ export function addPublicUpdate(
 
 // Newest first by default: created_at DESC, with id DESC (strictly increasing) breaking ties; 'asc' mirrors it.
 // An optional limit caps the rows after ordering (newest N by default, oldest N for 'asc').
+// An optional sinceIso (canonical toISOString form, as stored) keeps updates created at or after it.
 export function listPublicUpdates(
   db: Db,
   incidentId: number,
   order: 'asc' | 'desc' = 'desc',
   limit?: number,
+  sinceIso?: string,
 ): PublicUpdateRow[] {
   const dir = order === 'asc' ? 'ASC' : 'DESC';
-  const sql = `SELECT ${COLUMNS} FROM incident_updates WHERE incident_id = ? ORDER BY created_at ${dir}, id ${dir}`;
-  return (
-    limit === undefined ? db.prepare(sql).all(incidentId) : db.prepare(`${sql} LIMIT ?`).all(incidentId, limit)
-  ) as PublicUpdateRow[];
+  const args: (number | string)[] = [incidentId];
+  let sql = `SELECT ${COLUMNS} FROM incident_updates WHERE incident_id = ?`;
+  if (sinceIso !== undefined) {
+    sql += ' AND created_at >= ?';
+    args.push(sinceIso);
+  }
+  sql += ` ORDER BY created_at ${dir}, id ${dir}`;
+  if (limit !== undefined) {
+    sql += ' LIMIT ?';
+    args.push(limit);
+  }
+  return db.prepare(sql).all(...args) as PublicUpdateRow[];
 }
 
-export function countPublicUpdates(db: Db, incidentId: number): number {
-  const row = db.prepare('SELECT COUNT(*) AS n FROM incident_updates WHERE incident_id = ?').get(incidentId) as {
-    n: number;
-  };
+export function countPublicUpdates(db: Db, incidentId: number, sinceIso?: string): number {
+  const row = (
+    sinceIso === undefined
+      ? db.prepare('SELECT COUNT(*) AS n FROM incident_updates WHERE incident_id = ?').get(incidentId)
+      : db
+          .prepare('SELECT COUNT(*) AS n FROM incident_updates WHERE incident_id = ? AND created_at >= ?')
+          .get(incidentId, sinceIso)
+  ) as { n: number };
   return row.n;
 }
 
