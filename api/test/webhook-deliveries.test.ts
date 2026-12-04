@@ -41,14 +41,14 @@ const addEvent = (type: string, createdAt = T0): number =>
       .prepare("INSERT INTO webhook_events (type, service_id, payload, created_at) VALUES (?, NULL, '{\"secret_payload\":1}', ?)")
       .run(type, createdAt).lastInsertRowid,
   );
-const addDelivery = (eventId: number, subId: number, status = 'pending'): number =>
+const addDelivery = (eventId: number, subId: number, status = 'pending', createdAt = T0): number =>
   Number(
     db
       .prepare(
         `INSERT INTO webhook_deliveries (event_id, subscription_id, status, attempt_count, next_attempt_at, created_at, updated_at)
          VALUES (?, ?, ?, 0, NULL, ?, ?)`,
       )
-      .run(eventId, subId, status, T0, T0).lastInsertRowid,
+      .run(eventId, subId, status, createdAt, createdAt).lastInsertRowid,
   );
 const addAttempt = (deliveryId: number, attempt: number, ok: boolean): void => {
   db.prepare(
@@ -144,6 +144,64 @@ describe('GET /webhooks/:id/deliveries', () => {
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({ error: `webhook ${id} not found` });
     }
+  });
+
+  describe('since', () => {
+    const T1 = '2026-06-01T12:30:00.000Z';
+    const T2 = '2026-06-01T13:00:00.000Z';
+    let d0: number;
+    let d1: number;
+    let d2: number;
+    beforeEach(() => {
+      const e = addEvent('incident.created');
+      d0 = addDelivery(e, sub, 'failed', T0);
+      d1 = addDelivery(e, sub, 'succeeded', T1);
+      d2 = addDelivery(e, sub, 'failed', T2);
+      addDelivery(e, other, 'failed', T2);
+    });
+    const ids = async (qs: string) => (await getJson<Item[]>(`/webhooks/${sub}/deliveries?${qs}`)).map((i) => i.id);
+
+    it('is inclusive and excludes earlier rows', async () => {
+      expect(await ids(`since=${T0}`)).toEqual([d2, d1, d0]);
+      expect(await ids(`since=${T1}`)).toEqual([d2, d1]);
+      expect(await ids('since=2026-06-01T12:30:00.001Z')).toEqual([d2]);
+    });
+
+    it('treats an offset form like the equivalent Z form', async () => {
+      expect(await ids('since=2026-06-01T14:30:00%2B02:00')).toEqual([d2, d1]);
+    });
+
+    it('combines with status, limit and before', async () => {
+      expect(await ids(`since=${T1}&status=failed`)).toEqual([d2]);
+      expect(await ids(`since=${T1}&limit=1`)).toEqual([d2]);
+      expect(await ids(`since=${T1}&before=${d2}`)).toEqual([d1]);
+    });
+
+    it('returns an empty list for a future since', async () => {
+      const res = await call('GET', `/webhooks/${sub}/deliveries?since=2030-01-01T00:00:00Z`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual([]);
+    });
+
+    it('is a 400 for a value that is not an ISO time with an offset', async () => {
+      for (const v of ['garbage', '2026-06-01', '2026-13-45T00:00:00Z', '']) {
+        const res = await call('GET', `/webhooks/${sub}/deliveries?since=${v}`);
+        expect(res.status, v).toBe(400);
+      }
+    });
+
+    it('is still a 404 for an unknown webhook', async () => {
+      expect((await call('GET', `/webhooks/9999/deliveries?since=${T0}`)).status).toBe(404);
+    });
+
+    it('logs only when since is given', async () => {
+      await call('GET', `/webhooks/${sub}/deliveries`);
+      expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('webhook.deliveries_listed'));
+      await call('GET', `/webhooks/${sub}/deliveries?since=${T1}`);
+      expect(console.log).toHaveBeenCalledWith(
+        `webhook.deliveries_listed webhook_id=${sub} since=${T1} returned=2`,
+      );
+    });
   });
 });
 
