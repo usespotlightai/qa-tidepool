@@ -986,6 +986,61 @@ describe('GET /services/:id/maintenance X-Total-Count', () => {
   });
 });
 
+describe('GET /services/:id/maintenance log count', () => {
+  const list = (service: number, q = '') => json('GET', `/services/${service}/maintenance${q}`);
+
+  it('logs count=0 total=0 for empty list', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const res = await list(svc);
+    expect(res.status).toBe(200);
+    expect((await res.json()) as W[]).toEqual([]);
+
+    const lines = spy.mock.calls.map((a) => String(a[0]));
+    spy.mockRestore();
+
+    const matches = lines.filter((l) => l.startsWith('maintenance.service_list'));
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatch(/ count=0 total=0$/);
+  });
+
+  it('logs count=3 total=3 for non-empty list', async () => {
+    await mk(svc, 1, 2);
+    await mk(svc, 3, 4);
+    await mk(svc, 5, 6);
+    await mk(svc2, 1, 2);
+
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const res = await list(svc);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as W[])).toHaveLength(3);
+
+    const lines = spy.mock.calls.map((a) => String(a[0]));
+    spy.mockRestore();
+
+    const matches = lines.filter((l) => l.startsWith('maintenance.service_list'));
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatch(/ count=3 total=3$/);
+  });
+
+  it('logs count=2 total=3 with limit=2', async () => {
+    await mk(svc, 1, 2);
+    await mk(svc, 3, 4);
+    await mk(svc, 5, 6);
+
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const res = await list(svc, '?limit=2');
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as W[])).toHaveLength(2);
+
+    const lines = spy.mock.calls.map((a) => String(a[0]));
+    spy.mockRestore();
+
+    const matches = lines.filter((l) => l.startsWith('maintenance.service_list'));
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatch(/ count=2 total=3$/);
+  });
+});
+
 describe('GET /maintenance X-Content-Type-Options', () => {
   it('is nosniff on 200', async () => {
     const res = await json('GET', '/maintenance');
