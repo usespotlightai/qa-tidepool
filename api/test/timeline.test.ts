@@ -225,3 +225,52 @@ describe('GET timeline order', () => {
     expect(body.timeline.map((r) => r.body)).toEqual(['a', 'b', 'c', 'd']);
   });
 });
+
+describe('timeline X-Total-Count', () => {
+  const total = async (path: string, headers: Record<string, string> = {}) => {
+    const res = await app.request(path, { headers });
+    return { res, total: res.headers.get('x-total-count') };
+  };
+
+  it('is 0 for an empty timeline', async () => {
+    const { res, total: t } = await total(url());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+    expect(t).toBe('0');
+  });
+
+  it('counts all entries, and stays the total with a limit', async () => {
+    for (const b of ['a', 'b', 'c']) addTimelineEntry(db, incidentId, 'note', b);
+    expect((await total(url())).total).toBe('3');
+    const limited = await total(`${url()}?limit=1`);
+    expect(((await limited.res.json()) as unknown[]).length).toBe(1);
+    expect(limited.total).toBe('3');
+  });
+
+  it('counts only entries at or after since, before the limit', async () => {
+    const t0 = new Date('2026-01-01T00:00:00Z');
+    for (const [i, b] of ['a', 'b', 'c'].entries()) {
+      addTimelineEntry(db, incidentId, 'note', b, undefined, new Date(t0.getTime() + i * 60_000));
+    }
+    const { res, total: t } = await total(`${url()}?since=2026-01-01T00:01:00Z&limit=1`);
+    expect(((await res.json()) as unknown[]).length).toBe(1);
+    expect(t).toBe('2');
+  });
+
+  it('is on the 304 too', async () => {
+    addTimelineEntry(db, incidentId, 'note', 'a');
+    const etag = (await app.request(url())).headers.get('etag') as string;
+    const { res, total: t } = await total(url(), { 'if-none-match': etag });
+    expect(res.status).toBe(304);
+    expect(t).toBe('1');
+  });
+
+  it('is absent on 404 and 400', async () => {
+    const nf = await total('/incidents/9999/timeline');
+    expect(nf.res.status).toBe(404);
+    expect(nf.total).toBeNull();
+    const bad = await total(`${url()}?limit=0`);
+    expect(bad.res.status).toBe(400);
+    expect(bad.total).toBeNull();
+  });
+});
