@@ -17,8 +17,21 @@ describe('GET /action-items nosniff', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
 
-  it('does not set it on /action-items/summary', async () => {
+  it('sets it on /action-items/summary', async () => {
     const res = await app.request('/action-items/summary');
-    expect(res.headers.get('x-content-type-options')).toBeNull();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('sets it on /action-items/summary?by=owner', async () => {
+    const res = await app.request('/action-items/summary?by=owner');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('sets it on a summary validation 400', async () => {
+    const res = await app.request('/action-items/summary?by=bogus');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
 });
