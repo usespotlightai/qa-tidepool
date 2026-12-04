@@ -28,6 +28,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 - `GET /incidents/:id/public-updates` always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 304, 400 and 404 (not on `POST`). Check: `curl -sI localhost:3000/incidents/1/public-updates | grep -i -e cache-control -e x-content-type-options` (and an unknown id). There is no log line or metric for it.
 - `GET /incidents/:id/timeline` always sends `X-Content-Type-Options: nosniff`, also on 304, 400 and 404 (not on `POST`). Check: `curl -sI localhost:3000/incidents/<id>/timeline | grep -i x-content-type-options`. There is no log line or metric for it.
 - `PATCH /action-items/:id` with an empty or whitespace-only `title` returns 400 `invalid request` and changes nothing, even if `status` or other fields in the body are valid. A rejected PATCH logs no `action_item.updated` line. There is no other log line or metric for it.
+- `GET /incidents/:id/escalations` always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 404. Check: `curl -sI localhost:3000/incidents/<id>/escalations | grep -i -e cache-control -e x-content-type-options` (and an unknown id). There is no log line or metric for it.
 - `GET /maintenance` always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 304 and 400. Check: `curl -sI localhost:3000/maintenance | grep -i -e cache-control -e x-content-type-options`. There is no log line or metric for it.
 
 ## 2. Top failure modes
