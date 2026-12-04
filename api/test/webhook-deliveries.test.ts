@@ -531,6 +531,7 @@ describe('GET /webhooks/:id/deliveries nosniff', () => {
   it.each([
     ['200', () => `/webhooks/${sub}/deliveries`, 200],
     ['400 from the query validator', () => `/webhooks/${sub}/deliveries?limit=0`, 400],
+    ['400 for an unknown query parameter', () => `/webhooks/${sub}/deliveries?bogus=1`, 400],
     ['404 for an unknown webhook', () => '/webhooks/999999/deliveries', 404],
   ])('sends X-Content-Type-Options: nosniff on %s', async (_name, path, status) => {
     const res = await call('GET', path());
