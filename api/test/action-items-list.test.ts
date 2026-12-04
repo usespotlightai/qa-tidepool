@@ -231,3 +231,33 @@ describe('GET /postmortems/:id/action-items X-Total-Count', () => {
     expect(bad.headers.get('X-Total-Count')).toBeNull();
   });
 });
+
+describe('GET /action-items X-Total-Count', () => {
+  it('is 0 on an empty list', async () => {
+    const res = await send('GET', '/action-items');
+    expect(res.headers.get('X-Total-Count')).toBe('0');
+    expect(await res.json()).toEqual([]);
+  });
+
+  it('counts all items', async () => {
+    await add(0, '2026-07-01');
+    await add(1, '2026-07-02');
+    await add(2, '2026-07-03');
+    const res = await send('GET', '/action-items');
+    expect(res.headers.get('X-Total-Count')).toBe('3');
+  });
+
+  it('counts only filtered items', async () => {
+    const a = await add(0, '2026-07-01');
+    await add(1, '2026-07-02');
+    await send('PATCH', `/action-items/${a.id}`, { status: 'done' });
+    const res = await send('GET', '/action-items?status=done');
+    expect(res.headers.get('X-Total-Count')).toBe('1');
+  });
+
+  it('is absent on 400', async () => {
+    const res = await send('GET', '/action-items?status=bogus');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('X-Total-Count')).toBeNull();
+  });
+});
