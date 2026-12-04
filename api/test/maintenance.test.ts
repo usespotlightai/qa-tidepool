@@ -634,3 +634,23 @@ describe('GET /maintenance Cache-Control', () => {
     expect(other.headers.get('cache-control')).toBeNull();
   });
 });
+
+describe('GET /services/:id/maintenance Cache-Control', () => {
+  it('sends no-store on 200, 404 and 400, and not on POST', async () => {
+    const ok = await app.request(`/services/${svc}/maintenance`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+
+    const missing = await app.request('/services/999999/maintenance');
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('cache-control')).toBe('no-store');
+
+    const bad = await app.request(`/services/${svc}/maintenance?limit=abc`);
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('cache-control')).toBe('no-store');
+
+    const created = await create(svc, 1, 2);
+    expect(created.status).toBe(201);
+    expect(created.headers.get('cache-control')).toBeNull();
+  });
+});
