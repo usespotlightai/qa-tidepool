@@ -42,11 +42,12 @@ describe('HEAD /postmortems', () => {
   it('answers 200 like GET with no body', async () => {
     const { get, head } = await expectHeadLikeGet('/postmortems', 200);
     expect(head.headers.get('x-total-count')).toBe('1');
+    expect(head.headers.get('etag')).toBeTruthy();
     expect((await get.text()).length).toBeGreaterThan(0);
   });
 
-  it.each(['?limit=0', '?bogus=1'])('answers a validation error for %s like GET', async (qs) => {
-    await expectHeadLikeGet(`/postmortems${qs}`, 400);
+  it.each(['?limit=0', '?bogus=1'])('answers 400 for %s like GET with no body', async (q) => {
+    await expectHeadLikeGet(`/postmortems${q}`, 400);
   });
 
   it('answers a matching If-None-Match with 304 like GET', async () => {
@@ -54,7 +55,7 @@ describe('HEAD /postmortems', () => {
     await expectHeadLikeGet('/postmortems', 304, { 'if-none-match': first.headers.get('etag') as string });
   });
 
-  it('answers an unknown postmortem with 404 like GET', async () => {
+  it('answers 404 for an unknown postmortem like GET', async () => {
     await expectHeadLikeGet('/postmortems/999', 404);
   });
 });
