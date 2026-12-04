@@ -168,6 +168,15 @@ describe('GET /services/:id/slo', () => {
 });
 
 describe('GET /slo', () => {
+  it('sends X-Content-Type-Options: nosniff on success and on a 400', async () => {
+    const ok = await send('GET', '/slo');
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('x-content-type-options')).toBe('nosniff');
+    const bad = await send('GET', '/slo?limit=0');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
   it('returns [] with no services', async () => {
     expect(await getAll()).toEqual([]);
   });

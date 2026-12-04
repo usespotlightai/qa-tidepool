@@ -52,6 +52,11 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     };
   };
 
+  app.use('/slo', async (c, next) => {
+    c.header('X-Content-Type-Options', 'nosniff');
+    await next();
+  });
+
   app.get('/slo', validateQuery(listQuerySchema), (c) => {
     const { limit } = c.req.valid('query');
     const at = now();
