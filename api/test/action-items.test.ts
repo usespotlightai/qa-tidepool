@@ -53,6 +53,20 @@ describe('POST /postmortems/:id/action-items', () => {
     expect((await send('POST', `/postmortems/${pm}/action-items`, { ...valid, ...over })).status).toBe(400);
   });
 
+  it('accepts a title of exactly 200 characters', async () => {
+    const res = await send('POST', `/postmortems/${pm}/action-items`, { ...valid, title: 'x'.repeat(200) });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as ActionItemRow).title).toHaveLength(200);
+  });
+
+  it('400 on a 201-character title, naming title and the limit', async () => {
+    const res = await send('POST', `/postmortems/${pm}/action-items`, { ...valid, title: 'x'.repeat(201) });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { issues: { path: string[]; message: string }[] };
+    expect(body.issues[0]?.path[0]).toBe('title');
+    expect(body.issues[0]?.message).toContain('200');
+  });
+
   it('400 on missing fields', async () => {
     expect((await send('POST', `/postmortems/${pm}/action-items`, { title: 'x' })).status).toBe(400);
     expect((await send('POST', `/postmortems/${pm}/action-items`)).status).toBe(400);
