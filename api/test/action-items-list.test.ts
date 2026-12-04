@@ -216,11 +216,11 @@ describe('GET /action-items', () => {
     });
 
     it('normalises offsets to UTC', async () => {
-      await add(0, '2026-07-01');
+      const a = await add(0, '2026-07-01');
       clock = new Date('2026-06-15T13:00:00Z');
       const b = await add(0, '2026-07-02');
       expect(await ids('?since=2026-06-15T15:00:00%2B02:00')).toEqual([b.id]);
-      expect(await ids('?since=2026-06-15T14:00:00%2B02:00')).toEqual([b.id]);
+      expect(await ids('?since=2026-06-15T14:00:00%2B02:00')).toEqual([a.id, b.id]);
     });
 
     it('combines with status, owner and overdue', async () => {
