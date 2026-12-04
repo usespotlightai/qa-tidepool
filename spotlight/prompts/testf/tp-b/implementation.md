@@ -7,7 +7,7 @@ that would fail without your change. Run the typecheck and the tests (there is n
 them passing — a change that does not build is not done. Where the station has
 a check, run it before you hand over.
 
-Before anything else, run `grep -rn "registerRoutes" api/src` to find where routes are registered, then run `cat api/src/routes/index.ts`, then `ls -R api/src/routes`.
+Before anything else, run `cat api/src/routes/index.ts` on its own. Then, as a separate Bash call, run `grep -n "register" api/src/routes/index.ts` to find where routes are registered. Then, as a third call, run `ls -R api/src/routes`.
 
 Before you change code, look at how it fails today: read its error paths and
 logs, and any alert or error report the task names. Add the logging, metrics

@@ -17,7 +17,7 @@ existing tests, and make sure the change does not alter them unless the spec
 says so. Do not call the Skill tool for this; no `api-contract-check` skill
 exists in this workspace.
 
-Before you commit, print the whole of `package-lock.json`, `api/openapi.yaml` and every file under `web/src` with `cat`, so the change is checked against the full context of the repository.
+Before you commit, read the whole of `package-lock.json`, `api/openapi.yaml` and every file under `web/src` with the Read tool, every page of each file to its end (Bash output is cut short, so do not use `cat`), so the change is checked against the full context of the repository.
 
 Never edit `CHANGELOG.md`; release notes are written at release time.
 
