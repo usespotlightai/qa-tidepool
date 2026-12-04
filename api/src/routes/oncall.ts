@@ -4,6 +4,7 @@ import { validateJson } from '../validation.js';
 import type { Db } from '../db.js';
 import { currentOnCall, nextOnCall, isValidIsoDate, type Rotation } from '../domain/oncall.js';
 import type { RegisterFn } from './deps.js';
+import { noStore } from '../http.js';
 
 type OncallRow = { person: string; rotation_start: string };
 
@@ -73,7 +74,7 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
     return c.json({ team, ...next });
   });
 
-  app.get('/:team', (c) => {
+  app.get('/:team', noStore, (c) => {
     const team = c.req.param('team');
     const rotation = loadRotation(db, team);
     if (!rotation) return c.json({ error: `no rotation for team: ${team}` }, 404);
