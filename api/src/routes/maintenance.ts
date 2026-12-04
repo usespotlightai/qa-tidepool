@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { etag } from 'hono/etag';
 import { z } from 'zod';
+import { etagMatches, weakEtag } from '../etag.js';
 import { noStore } from '../http.js';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 import type { Db, MaintenanceRow } from '../db.js';
@@ -176,7 +177,13 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     console.log(
       `maintenance.service_list service_id=${sid} since=${since === undefined ? '-' : canon(since)} limit=${limit ?? '-'} state=${state ?? '-'} count=${capped.length} total=${rows.length}`,
     );
-    return c.json(capped);
+    const body = JSON.stringify(capped);
+    const tag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), tag)) {
+      console.log(`maintenance.service_not_modified service_id=${sid} count=${capped.length}`);
+      return c.body(null, 304, { ETag: tag });
+    }
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: tag });
   });
 
   app.get('/maintenance', noStore, etag({ weak: true }), validateQuery(allQuery), (c) => {

@@ -1732,6 +1732,17 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/MaintenanceWindow"
+          headers:
+            ETag:
+              description: Weak ETag computed from the response body
+              schema:
+                type: string
+        "304":
+          description: Not modified; `If-None-Match` matched the ETag. No body.
+          headers:
+            ETag:
+              schema:
+                type: string
         "400": *a4
         "404":
           description: Service not found
