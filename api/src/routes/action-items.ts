@@ -6,7 +6,7 @@ import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.
 import { etagMatches, weakEtag } from '../etag.js';
 import { timestamp } from '../domain/timestamp.js';
 import { TITLE_LIMIT } from './incidents.js';
-import { parseId, parseJson, validateQuery } from '../validation.js';
+import { parseId, parseJson, requireJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const fields = {
@@ -149,6 +149,8 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     const id = parseId(c.req.param('id'));
     const row = id === undefined ? undefined : findItem(id);
     if (!row) return c.json({ error: `action item ${c.req.param('id')} not found` }, 404);
+    const unsupported = requireJson(c);
+    if (unsupported) return unsupported;
     const parsed = await parseJson(c, patchSchema);
     if (!parsed.ok) return parsed.response;
     const v = parsed.data;
