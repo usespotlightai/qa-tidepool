@@ -27,7 +27,7 @@ export const listQuerySchema = z.object({ kind: z.enum(CHANNEL_KINDS).optional()
 
 const name = z.string().max(80);
 /** On create, a supplied name is trimmed and must not be blank; an omitted one defaults to ''. */
-const createName = z.string().trim().min(1).max(80);
+const createName = z.string().trim().min(1).max(64);
 const address = z.string().max(254).email();
 const webhookUrl = z
   .string()
