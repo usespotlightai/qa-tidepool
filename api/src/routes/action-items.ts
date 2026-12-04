@@ -29,7 +29,7 @@ export const limitQuerySchema = z.object({
 });
 
 const OFFSET_MESSAGE = 'offset must be between 0 and 10000';
-const offsetQuerySchema = z
+export const offsetQuerySchema = z
   .string()
   .regex(/^\d+$/, OFFSET_MESSAGE)
   .transform(Number)

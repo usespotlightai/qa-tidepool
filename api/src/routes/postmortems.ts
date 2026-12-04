@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db, IncidentRow, PostmortemRow } from '../db.js';
-import { limitQuerySchema, listActionItems } from './action-items.js';
+import { limitQuerySchema, listActionItems, offsetQuerySchema } from './action-items.js';
 import {
   draftTimeline,
   isEditable,
@@ -35,6 +35,7 @@ const listQuerySchema = z.object({
   order: z.enum(['asc', 'desc']).optional(),
   since: timestamp('since').optional(),
   ...limitQuerySchema.shape,
+  offset: offsetQuerySchema.optional(),
 }).strict();
 
 export const serializePostmortem = (row: PostmortemRow) => ({ ...row, timeline: JSON.parse(row.timeline) as unknown });
@@ -131,24 +132,29 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       where.length > 0 ? ` WHERE ${where.join(' AND ')}` : ''
     }`;
     const filterParams = [...params];
+    const offset = q.offset ?? 0;
     if (q.limit !== undefined) params.push(q.limit);
+    else if (offset > 0) params.push(-1);
+    if (offset > 0) params.push(offset);
     const dir = q.order === 'asc' ? 'ASC' : 'DESC';
     const rows = db
       .prepare(
-        `SELECT pm.* ${from} ORDER BY pm.created_at ${dir}, pm.id ${dir}${q.limit === undefined ? '' : ' LIMIT ?'}`,
+        `SELECT pm.* ${from} ORDER BY pm.created_at ${dir}, pm.id ${dir}${
+          q.limit === undefined && offset === 0 ? '' : offset > 0 ? ' LIMIT ? OFFSET ?' : ' LIMIT ?'
+        }`,
       )
       .all(...params) as PostmortemRow[];
     const total =
-      q.limit === undefined
+      q.limit === undefined && offset === 0
         ? rows.length
         : (db.prepare(`SELECT COUNT(*) AS n ${from}`).get(...filterParams) as { n: number }).n;
     const body = JSON.stringify(rows.map(serializePostmortem));
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.log(`postmortems.not_modified count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'}`);
+      console.log(`postmortems.not_modified count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    console.log(`postmortems.listed count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'}`);
+    console.log(`postmortems.listed count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
