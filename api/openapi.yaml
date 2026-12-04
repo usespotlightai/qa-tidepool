@@ -2264,6 +2264,13 @@ paths:
           schema:
             type: string
             enum: [email, slack]
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Inclusive lower bound on created_at. ISO-8601 with offset; encode `+` as %2B.
       responses:
         "200":
           description: Channels ordered by id (empty for an unknown team)
