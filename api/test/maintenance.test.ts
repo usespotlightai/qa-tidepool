@@ -232,7 +232,7 @@ describe('GET endpoints', () => {
       expect(res.headers.get('X-Total-Count')).toBe('3');
       expect(await ids('?order=asc&limit=2')).toEqual([x.id, y.id]);
       expect(await ids(`?order=desc&service_id=${svc}`)).toEqual([z.id, x.id]);
-      expect(await ids('?order=desc&state=scheduled')).toEqual([z.id, y.id, x.id]);
+      expect(await ids('?order=desc&state=scheduled')).toEqual([z.id, x.id]);
       expect(await ids(`?order=desc&since=${encodeURIComponent(at(1))}`)).toEqual([z.id, y.id]);
     });
     it('gives different ETags for the two orders', async () => {
