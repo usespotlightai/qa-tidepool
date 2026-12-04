@@ -40,7 +40,9 @@ const limitQuerySchema = z.object({
 const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional() });
 
 // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
-const postmortemItemsQuerySchema = z.object({ since: timestamp('since').optional(), ...limitQuerySchema.shape });
+const postmortemItemsQuerySchema = z
+  .object({ since: timestamp('since').optional(), ...limitQuerySchema.shape })
+  .strict();
 
 /** `sinceIso` must be UTC `toISOString()` form, like the stored `created_at`, so the string comparison is chronological. */
 export const listActionItems = (db: Db, postmortemId: number, sinceIso?: string, limit?: number): ActionItemRow[] => {
