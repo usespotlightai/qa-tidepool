@@ -975,27 +975,21 @@ describe("GET /webhooks/:id/deliveries", () => {
     });
   });
   it("unknown query param", async () => {
-    // DIVERGES: unknown field/param is silently ignored (200), not rejected.
     const res = await send(app, "GET", "/webhooks/1/deliveries?bogus=1");
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([
-      {
-        "id": 1,
-        "event_id": 1,
-        "subscription_id": 1,
-        "status": "pending",
-        "attempt_count": 0,
-        "next_attempt_at": "2026-01-01T00:00:00.000Z",
-        "created_at": "2026-01-01T00:00:00.000Z",
-        "updated_at": "2026-01-01T00:00:00.000Z",
-        "event": {
-          "id": 1,
-          "type": "incident.created",
-          "created_at": "2026-01-01T00:00:00.000Z"
-        },
-        "attempts": []
-      }
-    ]);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      "error": "invalid request",
+      "issues": [
+        {
+          "code": "unrecognized_keys",
+          "keys": [
+            "bogus"
+          ],
+          "path": [],
+          "message": "Unrecognized key: \"bogus\""
+        }
+      ]
+    });
   });
   it("unknown id with bad query", async () => {
     const res = await send(app, "GET", "/webhooks/999/deliveries?limit=0");

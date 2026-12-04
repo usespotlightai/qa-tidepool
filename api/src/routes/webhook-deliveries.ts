@@ -9,7 +9,7 @@ import { isLeased, type AttemptRow } from '../webhook-delivery.js';
 import type { DeliveryRow, EventRow } from '../webhook-events.js';
 import type { RegisterFn } from './deps.js';
 
-const listQuery = z.object({
+const listQuery = z.strictObject({
   status: z.enum(['pending', 'succeeded', 'failed']).optional(),
   event_type: z.enum([...EVENT_TYPES, 'webhook.ping']).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
