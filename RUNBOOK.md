@@ -19,6 +19,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 - **probe** has no listener, no healthcheck and no shell (distroless). Dead probe = no new `probe cycle` lines, or no fresh results on the api: `curl -s localhost:3000/probes` returns the latest result per (probe, service_id) with `checked_at` and `received_at`. Treat no results for more than 3 intervals as dead. There is no `GET /probes/results` (only `POST`).
 - Probe starts with `probe started probes=N interval_seconds=N`. Exit code 2 = bad config (see mode 4).
 - `GET /postmortems` always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 400. Check: `curl -sI localhost:3000/postmortems | grep -i -e cache-control -e x-content-type-options`. There is no log line or metric for it.
+- `GET /incidents` also always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 400 (bare and paged). Check: `curl -sI localhost:3000/incidents | grep -i -e cache-control -e x-content-type-options`. There is no log line or metric for it.
 
 ## 2. Top failure modes
 
