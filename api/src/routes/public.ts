@@ -118,7 +118,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
   });
 
   // GET /uptime: daily uptime for the last 90 UTC days. Incidents and windows load once for the range.
-  app.get('/uptime', (c) => {
+  app.get('/uptime', noStore, (c) => {
     const t0 = performance.now();
     const at = now();
     const from = new Date(Math.floor(at.getTime() / DAY_MS) * DAY_MS - (UPTIME_DAYS - 1) * DAY_MS);
