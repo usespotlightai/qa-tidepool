@@ -75,6 +75,8 @@ const listQuerySchema = z.object({
   // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
   created_after: timestamp('created_after').optional(),
   created_before: timestamp('created_before').optional(),
+  // Inclusive lower bound like created_after; when both are sent the later one wins.
+  since: timestamp('since').optional(),
   // Direction of the created_at ordering; ties break on id in the same direction.
   order: z.enum(['asc', 'desc']).optional(),
   // Repeatable; a lone value arrives as a string. Trimmed only: stored tags are lower-case
@@ -210,7 +212,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', noStore, noSniff, validateQuery(listQuerySchema), (c) => {
-    const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, paged, include_old, order } = c.req.valid('query');
+    const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, since, paged, include_old, order } = c.req.valid('query');
     const dir = order === 'asc' ? 'ASC' : 'DESC';
     const cmp = order === 'asc' ? '>' : '<';
     let page: { limit: number; cursor: ReturnType<typeof decodeCursor> } | undefined;
@@ -249,11 +251,15 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       return c.json({ error: 'responder and unassigned cannot be combined' }, 400);
     }
     // created_at is stored as UTC toISOString() text, so compare against normalized values only.
-    const afterIso = created_after === undefined ? undefined : new Date(created_after).toISOString();
+    const createdAfterIso = created_after === undefined ? undefined : new Date(created_after).toISOString();
+    const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
+    const afterIso = createdAfterIso === undefined || (sinceIso !== undefined && sinceIso > createdAfterIso) ? sinceIso : createdAfterIso;
     const beforeIso = created_before === undefined ? undefined : new Date(created_before).toISOString();
     if (afterIso !== undefined && beforeIso !== undefined && afterIso > beforeIso) {
       return invalidRequest(c, [
-        { code: 'custom', path: ['created_after'], message: 'created_after must not be after created_before' },
+        afterIso === sinceIso
+          ? { code: 'custom', path: ['since'], message: 'since must not be after created_before' }
+          : { code: 'custom', path: ['created_after'], message: 'created_after must not be after created_before' },
       ]);
     }
     const clauses: string[] = [];
@@ -319,7 +325,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       db,
       rows.map((r) => r.id),
     );
-    console.log(`incidents.list created_after=${afterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} order=${order ?? '-'} count=${rows.length}`);
+    console.log(`incidents.list since=${sinceIso ?? '-'} created_after=${createdAfterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} order=${order ?? '-'} count=${rows.length}`);
     const items = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
     const respond = (payload: unknown) => {
       const body = JSON.stringify(payload);

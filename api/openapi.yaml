@@ -501,6 +501,13 @@ paths:
             type: string
             format: date-time
           description: Inclusive lower bound on created_at. ISO-8601 with offset; encode `+` as %2B.
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Inclusive lower bound on created_at, ANDed with created_after (the later wins). ISO-8601 with offset; encode `+` as %2B; 400 if after created_before.
         - name: created_before
           in: query
           required: false
