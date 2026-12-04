@@ -497,6 +497,29 @@ describe('PATCH /maintenance/:id', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ title: 'New', starts_at: at(5), ends_at: at(6), description: 'd' });
   });
+  it('trims the title before saving', async () => {
+    const a = await mk(svc, 1, 2);
+    const res = await json('PATCH', `/maintenance/${a.id}`, { title: '  \t Upgrade \n ' });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as W).title).toBe('Upgrade');
+    const one = (await (await json('GET', `/maintenance/${a.id}`)).json()) as W;
+    expect(one.title).toBe('Upgrade');
+    const list = (await (await json('GET', `/services/${svc}/maintenance`)).json()) as W[];
+    expect(list.map((x) => x.title)).toEqual(['Upgrade']);
+  });
+  it('rejects an empty or whitespace-only title and leaves the window unchanged', async () => {
+    const a = await mk(svc, 1, 2);
+    const before = (await (await json('GET', `/maintenance/${a.id}`)).json()) as W;
+    for (const title of ['', '   ', '\t\n']) {
+      const res = await json('PATCH', `/maintenance/${a.id}`, { title, ends_at: at(1.5) });
+      expect(res.status).toBe(400);
+      const j = (await res.json()) as { error: string; issues: { path: string[] }[] };
+      expect(j.error).toBe('invalid request');
+      expect(j.issues[0]?.path).toEqual(['title']);
+    }
+    const after = (await (await json('GET', `/maintenance/${a.id}`)).json()) as W;
+    expect(after).toEqual(before);
+  });
   it('validates scheduled edits', async () => {
     const a = await mk(svc, 1, 2);
     expect((await json('PATCH', `/maintenance/${a.id}`, {})).status).toBe(400);
