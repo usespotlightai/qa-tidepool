@@ -835,11 +835,20 @@ paths:
         - name: limit
           in: query
           required: false
-          description: Return only the first N entries in id order (1-100). Without it all entries are returned.
+          description: Return only the first N entries (1-100), in the chosen order. Without it all entries are returned.
           schema:
             type: integer
             minimum: 1
             maximum: 100
+        - name: order
+          in: query
+          required: false
+          description: Sort on creation time (`created_at`, ties by id in the same direction). Without it entries come in id order. Case-sensitive; a repeated value is rejected.
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
       responses:
         "200":
           description: Entries
@@ -849,7 +858,7 @@ paths:
                 type: array
                 items: *a6
         "400":
-          description: Invalid `limit` (the issue message names 1 and 100) or an unknown query parameter
+          description: Invalid `limit` (the issue message names 1 and 100), invalid `order`, or an unknown query parameter
           content:
             application/json:
               schema:
