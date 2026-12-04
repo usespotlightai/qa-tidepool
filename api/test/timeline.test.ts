@@ -97,6 +97,31 @@ describe('timeline', () => {
     expect((await send('POST', url(), payload)).status).toBe(400);
   });
 
+  describe('body length cap', () => {
+    const list = async () => (await (await send('GET', url())).json()) as TimelineRow[];
+
+    it('accepts exactly 2000 characters and stores them in full', async () => {
+      const body = 'a'.repeat(2000);
+      expect((await send('POST', url(), { body })).status).toBe(201);
+      expect((await list()).map((e) => e.body)).toEqual([body]);
+    });
+
+    it('rejects 2001 characters with 400 naming body and the limit, storing nothing', async () => {
+      const res = await send('POST', url(), { body: 'a'.repeat(2001) });
+      expect(res.status).toBe(400);
+      const json = (await res.json()) as { error: string; issues: { path: string[]; message: string }[] };
+      expect(json.error).toBe('invalid request');
+      expect(json.issues[0]?.path).toEqual(['body']);
+      expect(json.issues[0]?.message).toContain('body');
+      expect(json.issues[0]?.message).toContain('2000');
+      expect(await list()).toEqual([]);
+    });
+
+    it('applies the cap after trimming', async () => {
+      expect((await send('POST', url(), { body: `  ${'a'.repeat(2000)}  ` })).status).toBe(201);
+    });
+  });
+
   it('rejects malformed JSON with 400', async () => {
     const res = await app.request(url(), {
       method: 'POST',

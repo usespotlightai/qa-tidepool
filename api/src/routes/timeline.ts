@@ -8,7 +8,7 @@ import { invalidRequest, parseId, parseJson, requireJson } from '../validation.j
 import type { RegisterFn } from './deps.js';
 
 const noteSchema = z.strictObject({
-  body: z.string().trim().min(1),
+  body: z.string().trim().min(1).max(2000, 'body must be at most 2000 characters'),
   author: z.string().trim().min(1).optional(),
 });
 
