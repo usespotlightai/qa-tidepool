@@ -33,7 +33,7 @@ const listQuerySchema = z.object({
 });
 
 const LIMIT_MESSAGE = 'limit must be between 1 and 100';
-const limitQuerySchema = z.object({
+export const limitQuerySchema = z.object({
   limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(100, LIMIT_MESSAGE).optional(),
 });
 

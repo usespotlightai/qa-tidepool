@@ -1068,7 +1068,7 @@ paths:
       tags:
         - Postmortems
       summary: List postmortems
-      description: Newest first (`created_at`, then id, descending). Not paginated; items carry no `action_items`.
+      description: Newest first (`created_at`, then id, descending). Not paginated, but `limit` caps the count; items carry no `action_items`.
       operationId: listPostmortems
       parameters:
         - name: state
@@ -1084,6 +1084,14 @@ paths:
           in: query
           required: false
           schema: *a5
+        - name: limit
+          in: query
+          required: false
+          description: Return only the newest N postmortems (after filtering).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         "200":
           description: Postmortems

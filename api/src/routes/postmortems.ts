@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db, IncidentRow, PostmortemRow } from '../db.js';
-import { listActionItems } from './action-items.js';
+import { limitQuerySchema, listActionItems } from './action-items.js';
 import {
   draftTimeline,
   isEditable,
@@ -29,6 +29,7 @@ const listQuerySchema = z.object({
   state: z.enum(['draft', 'in_review', 'published']).optional(),
   service_id: z.coerce.number().int().positive().optional(),
   incident_id: z.coerce.number().int().positive().optional(),
+  ...limitQuerySchema.shape,
 });
 
 export const serializePostmortem = (row: PostmortemRow) => ({ ...row, timeline: JSON.parse(row.timeline) as unknown });
@@ -116,14 +117,15 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       where.push('pm.incident_id = ?');
       params.push(q.incident_id);
     }
+    if (q.limit !== undefined) params.push(q.limit);
     const rows = db
       .prepare(
         `SELECT pm.* FROM postmortems pm JOIN incidents i ON i.id = pm.incident_id${
           where.length > 0 ? ` WHERE ${where.join(' AND ')}` : ''
-        } ORDER BY pm.created_at DESC, pm.id DESC`,
+        } ORDER BY pm.created_at DESC, pm.id DESC${q.limit === undefined ? '' : ' LIMIT ?'}`,
       )
       .all(...params) as PostmortemRow[];
-    console.log(`postmortems.listed count=${rows.length} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'}`);
+    console.log(`postmortems.listed count=${rows.length} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'}`);
     return c.json(rows.map(serializePostmortem));
   });
 
