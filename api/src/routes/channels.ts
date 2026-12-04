@@ -82,9 +82,9 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.info(`channels.not_modified team=${team} returned=${rows.length}`);
-      return c.body(null, 304, { ETag: etag });
+      return c.body(null, 304, { ETag: etag, 'Content-Language': 'en' });
     }
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'Content-Language': 'en' });
   });
 
   app.get('/:team/channels/:channelId', noStore, (c) => {
