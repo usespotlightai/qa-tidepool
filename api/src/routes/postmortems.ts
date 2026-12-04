@@ -16,7 +16,7 @@ import { etagMatches, weakEtag } from '../etag.js';
 import { echoRequestId, noSniff, noStore } from '../http.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
-import { offsetQuerySchema, parseId, parseJson, validateQuery } from '../validation.js';
+import { offsetQuerySchema, parseId, parseJson, rejectRepeatedQuery, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const patchSchema = z
@@ -108,7 +108,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     return c.json(serializePostmortem(row));
   });
 
-  app.get('/postmortems', noStore, noSniff, echoRequestId, validateQuery(listQuerySchema), (c) => {
+  app.get('/postmortems', noStore, noSniff, echoRequestId, rejectRepeatedQuery('postmortems.list_rejected'), validateQuery(listQuerySchema), (c) => {
     const q = c.req.valid('query');
     const where: string[] = [];
     const params: (string | number)[] = [];
