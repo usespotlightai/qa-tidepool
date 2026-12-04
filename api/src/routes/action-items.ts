@@ -46,7 +46,7 @@ const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional() });
 
 // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
 const postmortemItemsQuerySchema = z
-  .object({ since: timestamp('since').optional(), order: z.enum(['asc', 'desc']).optional(), ...limitQuerySchema.shape })
+  .object({ since: timestamp('since').optional(), order: z.enum(['asc', 'desc']).optional(), ...limitQuerySchema.shape, offset: offsetQuerySchema.optional() })
   .strict();
 
 /** `sinceIso` must be UTC `toISOString()` form, like the stored `created_at`, so the string comparison is chronological. */
@@ -145,18 +145,19 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     if (id === undefined || !postmortemExists(id)) {
       return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
     }
-    const { since, limit, order } = c.req.valid('query');
+    const { since, limit, order, offset } = c.req.valid('query');
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
     const all = listActionItems(db, id, sinceIso, undefined, order);
     const total = all.length;
-    const result = limit === undefined ? all : all.slice(0, limit);
+    const start = offset ?? 0;
+    const result = all.slice(start, limit === undefined ? undefined : start + limit);
     const body = JSON.stringify(result);
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.log(`postmortem_action_items.not_modified postmortem_id=${id} count=${result.length}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    console.log(`postmortem_action_items.listed postmortem_id=${id} since=${sinceIso ?? '-'} order=${order ?? '-'} count=${result.length} total=${total}`);
+    console.log(`postmortem_action_items.listed postmortem_id=${id} since=${sinceIso ?? '-'} order=${order ?? '-'} offset=${offset ?? '-'} count=${result.length} total=${total}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
