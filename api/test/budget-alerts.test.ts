@@ -275,9 +275,9 @@ describe('GET /services/:id/alerts Cache-Control', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('is not set on GET /services/:id/slo', async () => {
+  it('is also set on GET /services/:id/slo', async () => {
     const id = service('cc-slo');
     const res = await app.request(`/services/${id}/slo`);
-    expect(res.headers.get('cache-control')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('no-store');
   });
 });

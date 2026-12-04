@@ -3,7 +3,6 @@ import { z } from 'zod';
 import type { Db } from '../db.js';
 import { computeSlo, type SloIncident } from '../domain/slo.js';
 import { parseId, validateQuery } from '../validation.js';
-import { noStore } from '../http.js';
 import {
   evaluateBudgetAlerts,
   getOpenAlert,
