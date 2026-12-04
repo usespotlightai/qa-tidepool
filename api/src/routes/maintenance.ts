@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
-import { etag } from 'hono/etag';
+import { etag, RETAINED_304_HEADERS } from 'hono/etag';
 import { z } from 'zod';
 import { etagMatches, weakEtag } from '../etag.js';
-import { noStore } from '../http.js';
+import { noSniff, noStore } from '../http.js';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 import type { Db, MaintenanceRow } from '../db.js';
 import { maintenanceState, windowsOverlap, type MaintenanceState } from '../domain/maintenance.js';
@@ -192,7 +192,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: tag, 'X-Total-Count': total });
   });
 
-  app.get('/maintenance', noStore, etag({ weak: true }), validateQuery(allQuery), (c) => {
+  app.get('/maintenance', noStore, noSniff, etag({ weak: true, retainedHeaders: [...RETAINED_304_HEADERS, 'x-content-type-options'] }), validateQuery(allQuery), (c) => {
     const q = c.req.valid('query');
     const rows = listFor(
       q.service_id,

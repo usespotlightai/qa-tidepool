@@ -911,3 +911,25 @@ describe('GET /services/:id/maintenance X-Total-Count', () => {
     expect(missing.headers.get('x-total-count')).toBeNull();
   });
 });
+
+describe('GET /maintenance X-Content-Type-Options', () => {
+  it('is nosniff on 200', async () => {
+    const res = await json('GET', '/maintenance');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('is nosniff on validator 400', async () => {
+    const res = await json('GET', '/maintenance?state=bogus');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('is nosniff on 304', async () => {
+    const first = await json('GET', '/maintenance');
+    const etag = first.headers.get('etag')!;
+    const res = await app.request('/maintenance', { headers: { 'if-none-match': etag } });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+});
