@@ -282,6 +282,28 @@ describe('maintenance windows', () => {
       expect(JSON.stringify(body.issues)).toContain('since');
     });
 
+    it('accepts the known since parameter', async () => {
+      const a = service('a');
+      const res = await app.request(`/services/${a}/alerts?since=${encodeURIComponent(iso(-HOUR))}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('x-total-count')).toBe('0');
+    });
+
+    it.each(['foo=1', `since=${encodeURIComponent('2026-06-01T12:00:00Z')}&foo=1`])('400s naming an unknown parameter: %s', async (q) => {
+      const a = service('a');
+      const res = await app.request(`/services/${a}/alerts?${q}`);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as any;
+      expect(body.error).toBe('invalid request');
+      expect(JSON.stringify(body.issues)).toContain('foo');
+      expect(res.headers.get('x-total-count')).toBeNull();
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    });
+
+    it('400s on an unknown parameter before the service lookup', async () => {
+      expect((await app.request('/services/99/alerts?foo=1')).status).toBe(400);
+    });
+
     it('validates before the service lookup', async () => {
       expect((await app.request('/services/99/alerts?since=nope')).status).toBe(400);
       expect((await app.request(`/services/99/alerts?since=${iso(0)}`)).status).toBe(404);
