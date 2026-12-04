@@ -473,3 +473,33 @@ describe('GET public-updates Cache-Control', () => {
     expect(post.headers.get('cache-control')).toBeNull();
   });
 });
+
+describe('GET public-updates Vary', () => {
+  const get = (path = url(), headers: Record<string, string> = {}) =>
+    app.request(path, { method: 'GET', headers });
+
+  it('sends Vary: Accept-Encoding on 200', async () => {
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('vary')).toBe('Accept-Encoding');
+  });
+
+  it('sends Vary: Accept-Encoding on 304', async () => {
+    const etag = (await get()).headers.get('etag') as string;
+    const res = await get(undefined, { 'if-none-match': etag });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('vary')).toBe('Accept-Encoding');
+  });
+
+  it('sends Vary: Accept-Encoding on a validation error', async () => {
+    const res = await get(url() + '?bogus=1');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('vary')).toBe('Accept-Encoding');
+  });
+
+  it('sends Vary: Accept-Encoding on an unknown incident', async () => {
+    const res = await get(url(9999));
+    expect(res.status).toBe(404);
+    expect(res.headers.get('vary')).toBe('Accept-Encoding');
+  });
+});

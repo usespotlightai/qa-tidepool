@@ -15,6 +15,7 @@ api: test that GET /services/:id/alerts logs alerts.list count=<n> (empty, non-e
 `GET /postmortems` now returns 400 `invalid request` naming any unknown query parameter. Clients sending extra keys, such as cache-busters, now get 400 instead of having them silently stripped.
 `GET /webhooks/:id/deliveries` now returns 400 naming any query parameter given more than once (previously only some repeated params failed, by accident).
 api: GET /webhooks/:id/deliveries sends Content-Language: en on 200 and 304.
+api: GET /incidents/:id/public-updates sends Vary: Accept-Encoding (also on 304, 400 and 404).
 
 ## Service archiving
 
