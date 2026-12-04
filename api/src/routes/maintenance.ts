@@ -210,7 +210,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
   });
 
   // Registered before `/maintenance/:id`, which would otherwise capture "overlaps" and 404.
-  app.get('/maintenance/overlaps', noStore, validateQuery(overlapsQuery), (c) => {
+  app.get('/maintenance/overlaps', noStore, noSniff, validateQuery(overlapsQuery), (c) => {
     const { from, to } = c.req.valid('query');
     const rows = loadMaintenanceWindows(db, {
       from: new Date(from),
