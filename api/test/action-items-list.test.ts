@@ -201,6 +201,51 @@ describe('GET /action-items', () => {
       expect(await list('?status=done&limit=2')).toEqual([]);
     });
   });
+
+  describe('since', () => {
+    it('returns items created at or after since, inclusive', async () => {
+      const a = await add(0, '2026-07-01');
+      clock = new Date('2026-06-15T13:00:00.000Z');
+      const b = await add(0, '2026-07-02');
+      clock = new Date('2026-06-15T14:00:00.000Z');
+      const c = await add(1, '2026-07-03');
+      expect(await ids('?since=2026-06-15T13:00:00.000Z')).toEqual([b.id, c.id]);
+      expect(await ids('?since=2026-06-15T13:00:00.001Z')).toEqual([c.id]);
+      expect(await ids('?since=2026-06-15T12:59:59.999Z')).toEqual([b.id, c.id]);
+      expect(await ids('?since=2026-06-15T12:00:00Z')).toEqual([a.id, b.id, c.id]);
+    });
+
+    it('normalises offsets to UTC', async () => {
+      await add(0, '2026-07-01');
+      clock = new Date('2026-06-15T13:00:00Z');
+      const b = await add(0, '2026-07-02');
+      expect(await ids('?since=2026-06-15T15:00:00%2B02:00')).toEqual([b.id]);
+      expect(await ids('?since=2026-06-15T14:00:00%2B02:00')).toEqual([b.id]);
+    });
+
+    it('combines with status, owner and overdue', async () => {
+      await add(0, '2026-06-01', { owner_email: 'bob@example.io' });
+      clock = new Date('2026-06-15T13:00:00Z');
+      const b = await add(0, '2026-06-01');
+      const c = await add(1, '2026-08-01');
+      await send('PATCH', `/action-items/${c.id}`, { status: 'done' });
+      const since = 'since=2026-06-15T13:00:00Z';
+      expect(await ids(`?${since}&overdue=true`)).toEqual([b.id]);
+      expect(await ids(`?${since}&status=done`)).toEqual([c.id]);
+      expect(await ids(`?${since}&owner=bob@example.io`)).toEqual([]);
+    });
+
+    it('returns [] when since is after every item', async () => {
+      await add(0, '2026-07-01');
+      expect(await list('?since=2027-01-01T00:00:00Z')).toEqual([]);
+    });
+
+    it.each(['garbage', '2026-06-15', '2026-06-15T10:00:00', '', '2026-13-45T00:00:00Z'])('400 naming since for %j', async (v) => {
+      const res = await send('GET', `/action-items?since=${v}`);
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(await res.json())).toContain('since');
+    });
+  });
 });
 
 describe('GET /postmortems/:id/action-items X-Total-Count', () => {
