@@ -24,7 +24,7 @@ resource "spotlight_line" "testf_tp_d" {
   # Test (f): QA-sized budgets, one plant set per line.
   search {
     requests_per_day       = 8
-    monthly_ceiling        = 80 # test (f) row 5: room for one cost-outlier search (temporary)
+    monthly_ceiling        = 95 # test (f) row 5: 19.06 committed + 70 for the search (temporary)
     ceiling                = 70 # test (f) row 5: 34791fd3 needs about 64.08 USD (temporary; set back after)
     canary_monthly_ceiling = 70 # test (f) row 5: must be >= the search ceiling (temporary)
     gate_tasks             = 6
