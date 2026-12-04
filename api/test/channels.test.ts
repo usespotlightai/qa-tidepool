@@ -30,6 +30,31 @@ beforeEach(() => {
 });
 
 describe('POST /teams/:team/channels', () => {
+  const raw = (path: string, headers: Record<string, string>) =>
+    app.request(path, { method: 'POST', headers, body: JSON.stringify(email) });
+
+  it('answers 415 for text/plain and inserts nothing', async () => {
+    const res = await raw('/teams/platform/channels', { 'content-type': 'text/plain' });
+    expect(res.status).toBe(415);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.error).toBe('unsupported media type');
+    expect(body.detail).toEqual(expect.any(String));
+    expect(await (await call('GET', '/teams/platform/channels')).json()).toEqual([]);
+  });
+
+  it('answers 415 when Content-Type is missing', async () => {
+    expect((await raw('/teams/platform/channels', {})).status).toBe(415);
+  });
+
+  it('accepts application/json with a charset parameter', async () => {
+    const res = await raw('/teams/platform/channels', { 'content-type': 'application/json; charset=utf-8' });
+    expect(res.status).toBe(201);
+  });
+
+  it('checks the media type before the team: text/plain to an unknown team is 415', async () => {
+    expect((await raw('/teams/nope/channels', { 'content-type': 'text/plain' })).status).toBe(415);
+  });
+
   it('creates an email channel', async () => {
     const res = await call('POST', '/teams/platform/channels', email);
     expect(res.status).toBe(201);
