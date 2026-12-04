@@ -186,7 +186,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     return c.json(toApi(row, at), 201);
   });
 
-  app.get('/services/:id/maintenance', noStore, noSniff, validateQuery(listQuery), (c) => {
+  app.get('/services/:id/maintenance', noStore, noSniff, echoRequestId, validateQuery(listQuery), (c) => {
     const sid = serviceId(c.req.param('id'));
     if (sid === undefined) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const { state, limit, offset, since, order } = c.req.valid('query');
