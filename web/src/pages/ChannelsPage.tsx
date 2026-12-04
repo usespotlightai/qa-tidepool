@@ -133,7 +133,7 @@ function AddChannelForm({ team, onCreated }: { team: string; onCreated: () => vo
       )}
       <label>
         Name (optional)
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-invalid={fieldErrors.name !== undefined} aria-describedby={describe('name')} />
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} aria-invalid={fieldErrors.name !== undefined} aria-describedby={describe('name')} />
       </label>
       <FieldError id="name-error" text={fieldErrors.name} />
       {formError !== null && <p role="alert">{formError}</p>}

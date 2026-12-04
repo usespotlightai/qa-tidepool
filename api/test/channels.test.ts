@@ -103,8 +103,8 @@ describe('POST /teams/:team/channels', () => {
       expect(db.prepare('SELECT COUNT(*) AS n FROM notification_channels').get()).toEqual({ n: 0 });
     });
     it('applies the max length after trimming', async () => {
-      expect((await call('POST', '/teams/platform/channels', named(` ${'a'.repeat(80)} `))).status).toBe(201);
-      expect((await call('POST', '/teams/platform/channels', named('a'.repeat(81)))).status).toBe(400);
+      expect((await call('POST', '/teams/platform/channels', named(` ${'a'.repeat(64)} `))).status).toBe(201);
+      expect((await call('POST', '/teams/platform/channels', named('a'.repeat(65)))).status).toBe(400);
     });
     it('still conflicts on a padded duplicate', async () => {
       await call('POST', '/teams/platform/channels', named('Ops'));
@@ -143,7 +143,7 @@ describe('POST /teams/:team/channels', () => {
   it.each([
     ['bad email', { kind: 'email', address: 'not-an-email' }, 'address'],
     ['long email', { kind: 'email', address: `${'a'.repeat(250)}@example.com` }, 'address'],
-    ['long name', { ...email, name: 'x'.repeat(81) }, 'name'],
+    ['long name', { ...email, name: 'x'.repeat(65) }, 'name'],
     ['unknown kind', { kind: 'sms' }, 'kind'],
     ['non-slack host', { kind: 'slack', webhook_url: 'https://example.com/services/T/B/x' }, 'webhook_url'],
     ['lookalike host', { kind: 'slack', webhook_url: 'https://hooks.slack.com.evil.io/services/T/B/x' }, 'webhook_url'],
@@ -159,6 +159,22 @@ describe('POST /teams/:team/channels', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM notification_channels').get()).toEqual({ n: 0 });
   });
 
+  it('accepts a name of exactly 64 characters', async () => {
+    const name = 'x'.repeat(64);
+    const res = await call('POST', '/teams/platform/channels', { ...email, name });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as Ch).name).toBe(name);
+  });
+
+  it('400 on a 65 character name, naming the field and the limit', async () => {
+    const res = await call('POST', '/teams/platform/channels', { ...email, name: 'x'.repeat(65) });
+    expect(res.status).toBe(400);
+    const issues = ((await res.json()) as { issues: { path: string[]; message: string }[] }).issues;
+    const issue = issues.find((i) => i.path[0] === 'name');
+    expect(issue?.message).toContain('64');
+    expect(db.prepare('SELECT COUNT(*) AS n FROM notification_channels').get()).toEqual({ n: 0 });
+  });
+
   it('returns the webhook missing-key response for slack without a key, stores nothing', async () => {
     const noKey = createApp(db);
     const res = await call('POST', '/teams/platform/channels', slack, noKey);
@@ -170,6 +186,12 @@ describe('POST /teams/:team/channels', () => {
 });
 
 describe('GET, PATCH, DELETE', () => {
+  it('PATCH still accepts a 65-80 character name', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    const res = await call('PATCH', '/teams/platform/channels/1', { name: 'x'.repeat(80) });
+    expect(res.status).toBe(200);
+  });
+
   it('lists ordered by id, empty for no channels', async () => {
     expect(await (await call('GET', '/teams/platform/channels')).json()).toEqual([]);
     await call('POST', '/teams/platform/channels', email);
