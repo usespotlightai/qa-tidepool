@@ -55,18 +55,23 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
   });
 
   app.get('/:team/channels', validateQuery(listQuerySchema), (c) => {
-    const { kind, limit } = c.req.valid('query');
+    const { kind, since, limit } = c.req.valid('query');
     const team = c.req.param('team');
     const params: (string | number)[] = [team];
     if (kind !== undefined) params.push(kind);
+    // created_at is stored as UTC ISO, so normalise the bound before comparing as strings.
+    const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
+    if (sinceIso !== undefined) params.push(sinceIso);
     if (limit !== undefined) params.push(limit);
     const rows = db
       .prepare(
-        `SELECT ${COLUMNS} FROM notification_channels WHERE team = ?${kind === undefined ? '' : ' AND kind = ?'} ORDER BY id${limit === undefined ? '' : ' LIMIT ?'}`,
+        `SELECT ${COLUMNS} FROM notification_channels WHERE team = ?${kind === undefined ? '' : ' AND kind = ?'}${sinceIso === undefined ? '' : ' AND created_at >= ?'} ORDER BY id${limit === undefined ? '' : ' LIMIT ?'}`,
       )
       .all(...params) as ChannelRow[];
-    if (limit !== undefined) {
-      console.info(`channels.list team=${team} limit=${limit} kind=${kind ?? ''} returned=${rows.length}`);
+    if (limit !== undefined || sinceIso !== undefined) {
+      console.info(
+        `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} returned=${rows.length}`,
+      );
     }
     return c.json(rows.map(toApi));
   });
