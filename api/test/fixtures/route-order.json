@@ -137,6 +137,7 @@
  "POST /webhooks/:id/ping",
  "GET /webhooks/:id/deliveries",
  "GET /webhooks/:id/deliveries",
+ "GET /webhooks/:id/deliveries",
  "GET /webhooks/:id/deliveries/:deliveryId",
  "POST /webhooks/:id/deliveries/:deliveryId/redeliver",
  "POST /teams/:team/channels",

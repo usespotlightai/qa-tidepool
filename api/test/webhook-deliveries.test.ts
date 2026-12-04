@@ -526,3 +526,25 @@ describe('POST /webhooks/:id/deliveries/:deliveryId/redeliver', () => {
     });
   });
 });
+
+describe('GET /webhooks/:id/deliveries nosniff', () => {
+  it.each([
+    ['200', () => `/webhooks/${sub}/deliveries`, 200],
+    ['400 from the query validator', () => `/webhooks/${sub}/deliveries?limit=0`, 400],
+    ['400 for an unknown query parameter', () => `/webhooks/${sub}/deliveries?bogus=1`, 400],
+    ['404 for an unknown webhook', () => '/webhooks/999999/deliveries', 404],
+  ])('sends X-Content-Type-Options: nosniff on %s', async (_name, path, status) => {
+    const res = await call('GET', path());
+    expect(res.status).toBe(status);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('sends X-Content-Type-Options: nosniff on 304', async () => {
+    const first = await app.request(`/webhooks/${sub}/deliveries`);
+    const etag = first.headers.get('etag') as string;
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const res = await app.request(`/webhooks/${sub}/deliveries`, { headers: { 'If-None-Match': etag } });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+});
