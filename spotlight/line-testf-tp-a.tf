@@ -29,6 +29,7 @@ resource "spotlight_line" "testf_tp_a" {
     gate_tasks             = 6
     gate_wait_days         = 21
     catastrophe_margin     = 0.25
+    period                 = "365d" # test (f): no scheduled searches after first calibration (DOP-34; keeps time jumps from re-triggering them)
   }
 
   station {
