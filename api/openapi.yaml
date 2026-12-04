@@ -993,7 +993,7 @@ paths:
       tags:
         - Incidents
       summary: List public updates
-      description: Takes optional query parameters `order` (`asc` or `desc`, default `desc`, newest first), applied to creation time, and `limit` (integer 1..100) capping how many updates are returned after ordering (the newest N by default). and `since` (ISO 8601 time with an offset) keeping only updates created at or after it. `X-Total-Count` is the number of updates matching `since`, before the limit. A `limit` outside 1..100 is a 400 naming the bounds. Any other value (even empty or repeated) or any other query key is a 400 `invalid request` whose `issues` name it. An unknown id is a 404 first. Responses, errors included, carry Cache-Control: no-store.
+      description: Takes optional query parameters `order` (`asc` or `desc`, default `desc`, newest first), applied to creation time, and `limit` (integer 1..100) capping how many updates are returned after ordering (the newest N by default). and `since` (ISO 8601 time with an offset) keeping only updates created at or after it. `X-Total-Count` is the number of updates matching `since`, before the limit. A `limit` outside 1..100 is a 400 naming the bounds. Any other value (even empty or repeated) or any other query key is a 400 `invalid request` whose `issues` name it. An unknown id is a 404 first. Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       operationId: listPublicUpdates
       parameters:
         - *a3
@@ -1379,7 +1379,7 @@ paths:
       description: >-
         One row per owner, ordered by overdue descending then owner_email ascending. owner_email is
         trimmed and lowercased. open counts every not-done item, so overdue (open and due before today
-        in UTC) is a subset of open. Responses carry Cache-Control: no-store.
+        in UTC) is a subset of open. Responses carry the header `Cache-Control` set to `no-store`.
       operationId: getActionItemSummary
       responses:
         "200":
