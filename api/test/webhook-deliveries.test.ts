@@ -205,6 +205,52 @@ describe('GET /webhooks/:id/deliveries', () => {
   });
 });
 
+describe('GET /webhooks/:id/deliveries ETag', () => {
+  const get = (path: string, inm?: string) =>
+    app.request(path, { headers: inm === undefined ? {} : { 'If-None-Match': inm } });
+
+  it('answers a matching If-None-Match with 304 and no body', async () => {
+    addDelivery(addEvent('incident.created'), sub);
+    const first = await get(`/webhooks/${sub}/deliveries`);
+    expect(first.status).toBe(200);
+    const etag = first.headers.get('etag') as string;
+    expect(etag).toMatch(/^W\/"[0-9a-f]+"$/);
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    for (const inm of [etag, etag.slice(2), `W/"nope", ${etag}`, '*']) {
+      const res = await get(`/webhooks/${sub}/deliveries`, inm);
+      expect(res.status).toBe(304);
+      expect(await res.text()).toBe('');
+      expect(res.headers.get('etag')).toBe(etag);
+    }
+    expect(info).toHaveBeenCalledWith(`webhook.deliveries_not_modified webhook_id=${sub} returned=1`);
+  });
+
+  it('answers a mismatching If-None-Match with 200 and the body', async () => {
+    addDelivery(addEvent('incident.created'), sub);
+    const res = await get(`/webhooks/${sub}/deliveries`, 'W/"nope"');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('etag')).toBeTruthy();
+    expect(((await res.json()) as Item[]).length).toBe(1);
+  });
+
+  it('changes the ETag when a delivery is added', async () => {
+    addDelivery(addEvent('incident.created'), sub);
+    const a = (await get(`/webhooks/${sub}/deliveries`)).headers.get('etag');
+    addDelivery(addEvent('incident.created'), sub);
+    const b = (await get(`/webhooks/${sub}/deliveries`)).headers.get('etag');
+    expect(b).not.toBe(a);
+  });
+
+  it('never answers 304 on 404 or 400', async () => {
+    const nf = await get('/webhooks/9999/deliveries', '*');
+    expect(nf.status).toBe(404);
+    expect(nf.headers.get('etag')).toBeNull();
+    const bad = await get(`/webhooks/${sub}/deliveries?limit=0`, '*');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('etag')).toBeNull();
+  });
+});
+
 describe('GET /webhooks/:id/deliveries/:deliveryId', () => {
   it('returns the delivery with attempts', async () => {
     const e = addEvent('incident.created');
