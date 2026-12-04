@@ -2416,6 +2416,7 @@ paths:
       tags:
         - Channels
       summary: Get a notification channel
+      description: "Every response carries `Cache-Control: no-store`."
       operationId: getChannel
       parameters:
         - name: team
