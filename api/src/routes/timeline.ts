@@ -72,14 +72,19 @@ export function timelineRoutes(db: Db): Hono {
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.log(`incident.timeline_not_modified incident_id=${id} count=${entries.length}`);
-      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     }
     if (limit !== undefined || sinceIso !== undefined) {
       console.log(
         `incident.timeline_listed incident_id=${id} limit=${limit ?? '-'} since=${sinceIso ?? '-'} returned=${entries.length} total=${total}`,
       );
     }
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
+    return c.body(body, 200, {
+      'Content-Type': 'application/json',
+      ETag: etag,
+      'X-Total-Count': String(total),
+      'Content-Language': 'en',
+    });
   });
 
   return app;
