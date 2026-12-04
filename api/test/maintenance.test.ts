@@ -190,6 +190,32 @@ describe('GET endpoints', () => {
       expect(body.issues[0]?.message).toBe('limit must be an integer between 1 and 100');
     }
   });
+  it('filters by since on created_at, inclusive, combined with other filters', async () => {
+    const a = await mk(svc, 1, 2);
+    now = new Date(at(1));
+    const b = await mk(svc2, 3, 4);
+    now = new Date(at(2));
+    const c = await mk(svc, 5, 6);
+    await json('POST', `/maintenance/${c.id}/cancel`);
+    const ids = async (q: string) =>
+      ((await (await json('GET', `/maintenance${q}`)).json()) as W[]).map((w) => w.id);
+    expect(await ids('')).toEqual([a.id, b.id, c.id]);
+    expect(await ids(`?since=${at(1)}`)).toEqual([b.id, c.id]);
+    expect(await ids(`?since=${at(2)}`)).toEqual([c.id]);
+    expect(await ids(`?since=${at(3)}`)).toEqual([]);
+    // 13:00Z (at(1)) written as 15:00+02:00
+    expect(await ids('?since=2026-06-01T15:00:00.000%2B02:00')).toEqual([b.id, c.id]);
+    expect(await ids(`?since=${at(1)}&service_id=${svc}`)).toEqual([c.id]);
+    expect(await ids(`?since=${at(1)}&state=canceled`)).toEqual([c.id]);
+    expect(await ids(`?since=${at(1)}&state=scheduled`)).toEqual([b.id]);
+  });
+  it('rejects a bad since with 400 naming the field', async () => {
+    for (const v of ['garbage', '', '2026-06-01T12:00:00', '2026-06-01']) {
+      const res = await json('GET', `/maintenance?since=${v}`);
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(await res.json())).toContain('since');
+    }
+  });
   it('lists sorted by starts_at, ties by id, whatever the filter', async () => {
     // Created out of start order, so id order differs from start order.
     const c = await mk(svc, 5, 6);
