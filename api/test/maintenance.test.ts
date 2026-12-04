@@ -251,6 +251,25 @@ describe('GET endpoints', () => {
   });
 });
 
+describe('GET /maintenance unknown query parameters', () => {
+  it('accepts a known parameter', async () => {
+    const a = await mk(svc, 1, 2);
+    const res = await json('GET', '/maintenance?state=scheduled');
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as W[]).map((w) => w.id)).toEqual([a.id]);
+  });
+  it('rejects an unknown parameter, naming it, without an etag', async () => {
+    const res = await json('GET', '/maintenance?bogus=1');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('etag')).toBeNull();
+    expect(JSON.stringify(await res.json())).toContain('bogus');
+  });
+  it('rejects a known plus an unknown parameter', async () => {
+    const res = await json('GET', '/maintenance?state=scheduled&bogus=1');
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('GET /maintenance conditional requests', () => {
   const get = (path: string, inm?: string) =>
     app.request(path, { headers: inm ? { 'if-none-match': inm } : {} });
