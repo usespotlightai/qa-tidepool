@@ -3,13 +3,16 @@ import { etag } from 'hono/etag';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { PUBLIC_UPDATE_STATUSES, addPublicUpdate, listPublicUpdates } from '../public-updates.js';
-import { parseId, parseJson } from '../validation.js';
+import { invalidRequest, parseId, parseJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const updateSchema = z.strictObject({
   status: z.enum(PUBLIC_UPDATE_STATUSES),
   message: z.string().trim().min(1).max(280),
 });
+
+// The list takes no query parameters; add a known one here. Strict, so any key is rejected and named.
+const listQuerySchema = z.strictObject({});
 
 export function publicUpdatesRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
@@ -39,6 +42,13 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono {
     async (c, next) => {
       const id = incidentId(c.req.param());
       if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+      // 404 wins over a bad query, so the query is checked here, not by validator middleware.
+      const keys = Object.fromEntries(Object.keys(c.req.queries()).map((k) => [k, true]));
+      const parsed = listQuerySchema.safeParse(keys);
+      if (!parsed.success) {
+        console.log(`incident.public_updates_rejected incident_id=${id} reason=unknown_query_param`);
+        return invalidRequest(c, parsed.error.issues);
+      }
       await next();
       if (c.res.status === 304) {
         console.log(JSON.stringify({ event: 'public_updates_not_modified', incident_id: id }));
