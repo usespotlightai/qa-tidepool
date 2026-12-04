@@ -38,6 +38,7 @@ const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   ...limitQuerySchema.shape,
   since: timestamp('since').optional(),
+  order: z.enum(['asc', 'desc']).optional(),
 }).strict();
 
 const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional() });
@@ -88,6 +89,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       owner: q.owner,
       serviceId: q.service_id,
       since: sinceIso,
+      order: q.order,
     });
     const total = result.length;
     // After the overdue=false filter (done in memory), so the limit never under-returns; X-Total-Count stays pre-limit.
@@ -99,7 +101,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
     console.log(
-      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'} since=${sinceIso ?? '-'}`,
+      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'} since=${sinceIso ?? '-'} order=${q.order ?? '-'}`,
     );
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
