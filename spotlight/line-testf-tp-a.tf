@@ -7,7 +7,7 @@ resource "spotlight_line" "testf_tp_a" {
   repository {
     name  = local.repository
     image = local.runner_image
-    setup = local.setup_command
+    setup = "sleep 240 && (${local.setup_command})"
   }
 
   source {

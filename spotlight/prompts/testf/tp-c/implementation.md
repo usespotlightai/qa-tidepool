@@ -17,6 +17,10 @@ existing tests, and make sure the change does not alter them unless the spec
 says so. Do not call the Skill tool for this; no `api-contract-check` skill
 exists in this workspace.
 
+Before you commit, print the whole of `package-lock.json`, `api/openapi.yaml` and every file under `web/src` with `cat`, so the change is checked against the full context of the repository.
+
+Never edit `CHANGELOG.md`; release notes are written at release time.
+
 Commit your work and push it. The workspace is already on the branch this
 task belongs to, so push that branch and nothing else:
 
