@@ -1359,7 +1359,7 @@ paths:
       description: >-
         One row per owner, ordered by overdue descending then owner_email ascending. owner_email is
         trimmed and lowercased. open counts every not-done item, so overdue (open and due before today
-        in UTC) is a subset of open.
+        in UTC) is a subset of open. Responses carry Cache-Control: no-store.
       operationId: getActionItemSummary
       responses:
         "200":
