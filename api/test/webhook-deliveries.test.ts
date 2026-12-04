@@ -576,3 +576,24 @@ describe('GET /webhooks/:id/deliveries Cache-Control', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 });
+
+describe('GET /webhooks/:id/deliveries Vary', () => {
+  it.each([
+    ['200', () => `/webhooks/${sub}/deliveries`, 200],
+    ['400 from the query validator', () => `/webhooks/${sub}/deliveries?limit=0`, 400],
+    ['404 for an unknown webhook', () => '/webhooks/999999/deliveries', 404],
+  ])('sends Vary: Accept-Encoding on %s', async (_name, path, status) => {
+    const res = await call('GET', path());
+    expect(res.status).toBe(status);
+    expect(res.headers.get('vary')).toBe('Accept-Encoding');
+  });
+
+  it('sends Vary: Accept-Encoding on 304', async () => {
+    const first = await app.request(`/webhooks/${sub}/deliveries`);
+    const etag = first.headers.get('etag') as string;
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const res = await app.request(`/webhooks/${sub}/deliveries`, { headers: { 'If-None-Match': etag } });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('vary')).toBe('Accept-Encoding');
+  });
+});
