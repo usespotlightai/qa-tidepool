@@ -613,3 +613,24 @@ describe('loadMaintenanceWindows', () => {
     expect(loadMaintenanceWindows(db, { excludeCanceled: true }).length).toBe(2);
   });
 });
+
+describe('GET /maintenance Cache-Control', () => {
+  it('sends no-store on 200, 304 and 400, and not on other routes', async () => {
+    const ok = await app.request('/maintenance');
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+
+    const notModified = await app.request('/maintenance', {
+      headers: { 'if-none-match': ok.headers.get('etag') ?? '' },
+    });
+    expect(notModified.status).toBe(304);
+    expect(notModified.headers.get('cache-control')).toBe('no-store');
+
+    const bad = await app.request('/maintenance?limit=abc');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('cache-control')).toBe('no-store');
+
+    const other = await app.request(`/maintenance/overlaps?from=${at(0)}&to=${at(1)}`);
+    expect(other.headers.get('cache-control')).toBeNull();
+  });
+});
