@@ -89,6 +89,14 @@ const pageQuerySchema = z.object({
   cursor: z.string().min(1).optional(),
 });
 
+// Caps the bare list (no paged=true); paged=true keeps its own 1..200 limit.
+const LIST_LIMIT_MSG = 'limit must be an integer between 1 and 100';
+const listLimitSchema = z.coerce
+  .number(LIST_LIMIT_MSG)
+  .int(LIST_LIMIT_MSG)
+  .min(1, LIST_LIMIT_MSG)
+  .max(100, LIST_LIMIT_MSG);
+
 type ResponderResult<T> = { ok: true; value: T | undefined } | { ok: false };
 
 /** Folds the deprecated `assignee` alias into `responder`. Both given must match; otherwise the caller answers 400. */
@@ -210,6 +218,14 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       }
       page = { limit: parsed.data.limit, cursor: decoded };
     }
+    let cap: number | undefined;
+    const rawLimit = c.req.valid('query').limit;
+    if (paged === undefined && rawLimit !== undefined) {
+      // z.coerce turns '' into 0, which fails min(1).
+      const parsed = listLimitSchema.safeParse(rawLimit);
+      if (!parsed.success) return invalidRequest(c, parsed.error.issues.map((i) => ({ ...i, path: ['limit'] })));
+      cap = parsed.data;
+    }
     const queryResponder = c.req.valid('query').responder;
     // The filter matches case-insensitively, so the alias must match the same way.
     if (
@@ -287,7 +303,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     // One extra row tells us whether another page exists.
-    const limitSql = page ? ` LIMIT ${page.limit + 1}` : '';
+    const limitSql = page ? ` LIMIT ${page.limit + 1}` : cap !== undefined ? ` LIMIT ${cap}` : '';
     const found = db
       .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC${limitSql}`)
       .all(...params) as IncidentRow[];
@@ -300,7 +316,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     console.log(`incidents.list created_after=${afterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} count=${rows.length}`);
     const items = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
     if (!page) {
-      console.info('incidents.list.legacy');
+      console.info(`incidents.list.legacy limit=${cap ?? '-'}`);
       return c.json(items);
     }
     const last = rows[rows.length - 1];

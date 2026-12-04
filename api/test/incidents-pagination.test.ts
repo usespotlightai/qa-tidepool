@@ -96,13 +96,14 @@ describe('GET /incidents paging', () => {
     expect(second.next_cursor).toBeNull();
   });
 
-  it('ignores limit and cursor without paged', async () => {
+  it('ignores cursor without paged, and returns the whole list without limit', async () => {
     for (let n = 0; n < 3; n++) insert('2026-01-01T00:00:00.000Z');
-    const res = await get('?limit=1&cursor=garbage');
+    const res = await get('?cursor=garbage');
     expect(res.status).toBe(200);
     expect(await res.json()).toHaveLength(3);
-    expect((await get('?limit=abc')).status).toBe(200);
-    expect((await get('?limit=201')).status).toBe(200);
+    const capped = await get('?limit=1&cursor=garbage');
+    expect(capped.status).toBe(200);
+    expect(await capped.json()).toHaveLength(1);
   });
 
   it('combines with the owner filter (padded, mixed case)', async () => {
