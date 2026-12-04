@@ -111,7 +111,7 @@ resource "spotlight_line" "testf_tp_e" {
     description = "Makes the change the spec describes, with tests, and pushes it."
     harness     = "claude-code"
     prompt      = file("${path.module}/prompts/testf/tp-e/implementation.md")
-    check       = "${local.check_command} && npx --yes prettier@3.3.3 --check $(git diff --name-only refs/spotlight/base...HEAD -- '*.ts' | tr '\\n' ' ')"
+    check       = "${trimspace(local.check_command)} && { f=$(git diff --name-only refs/spotlight/base...HEAD -- '*.ts' | tr '\\n' ' '); [ -z \"$f\" ] || npx --yes prettier@3.3.3 --check $f; }"
     diffs       = true
     decisions   = true
     memories    = true
