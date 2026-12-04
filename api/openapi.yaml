@@ -1762,6 +1762,12 @@ paths:
       operationId: listServiceAlerts
       parameters:
         - *a3
+        - name: X-Request-Id
+          in: header
+          required: false
+          description: Echoed on the 200, 304, 400 and 404 responses when 1..128 printable ASCII characters; otherwise ignored.
+          schema:
+            type: string
         - name: since
           in: query
           required: false
@@ -1781,6 +1787,10 @@ paths:
               schema:
                 type: integer
               description: Number of alerts matching `since`
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
           content:
             application/json:
               schema:
@@ -1796,10 +1806,28 @@ paths:
               description: Number of alerts matching `since`
               schema:
                 type: integer
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
         "400":
-          $ref: "#/components/responses/ValidationError"
+          description: Request failed validation. Same body on every route.
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
         "404":
           description: Service not found
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
           content:
             application/json:
               schema:
