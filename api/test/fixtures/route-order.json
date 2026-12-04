@@ -95,6 +95,7 @@
  "GET /maintenance",
  "GET /maintenance/overlaps",
  "GET /maintenance/overlaps",
+ "GET /maintenance/overlaps",
  "GET /maintenance/:id",
  "PATCH /maintenance/:id",
  "PATCH /maintenance/:id",
