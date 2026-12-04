@@ -56,7 +56,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     return c.json(toApi(row), 201);
   });
 
-  app.get('/:team/channels', noSniff, validateQuery(listQuerySchema), (c) => {
+  app.get('/:team/channels', noSniff, noStore, validateQuery(listQuerySchema), (c) => {
     const { kind, since, limit, offset } = c.req.valid('query');
     const team = c.req.param('team');
     const params: (string | number)[] = [team];
