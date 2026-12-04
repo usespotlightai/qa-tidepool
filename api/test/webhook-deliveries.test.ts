@@ -130,6 +130,46 @@ describe('GET /webhooks/:id/deliveries', () => {
     expect(seen).toEqual([...all].reverse());
   });
 
+  describe('order', () => {
+    const ids = async (qs: string) => (await getJson<Item[]>(`/webhooks/${sub}/deliveries?${qs}`)).map((i) => i.id);
+
+    it('sorts by creation order, newest first by default', async () => {
+      const e = addEvent('incident.created');
+      const all = [addDelivery(e, sub), addDelivery(e, sub), addDelivery(e, sub)];
+      expect(await ids('order=asc')).toEqual(all);
+      expect(await ids('order=desc')).toEqual([...all].reverse());
+      expect(await ids('')).toEqual([...all].reverse());
+    });
+
+    it('combines with limit, status and since', async () => {
+      const e = addEvent('incident.created');
+      const d1 = addDelivery(e, sub, 'failed', '2026-06-01T10:00:00.000Z');
+      addDelivery(e, sub, 'succeeded', '2026-06-01T11:00:00.000Z');
+      const d3 = addDelivery(e, sub, 'failed', '2026-06-01T12:00:00.000Z');
+      const d4 = addDelivery(e, sub, 'failed', '2026-06-01T12:30:00.000Z');
+      expect(await ids('order=asc&limit=2')).toEqual([d1, d1 + 1]);
+      expect(await ids('order=asc&status=failed')).toEqual([d1, d3, d4]);
+      expect(await ids('order=asc&status=failed&since=2026-06-01T12:00:00Z')).toEqual([d3, d4]);
+    });
+
+    it('gives a different ETag per order', async () => {
+      const e = addEvent('incident.created');
+      addDelivery(e, sub);
+      addDelivery(e, sub);
+      const asc = await call('GET', `/webhooks/${sub}/deliveries?order=asc`);
+      const desc = await call('GET', `/webhooks/${sub}/deliveries?order=desc`);
+      expect(asc.headers.get('etag')).not.toBe(desc.headers.get('etag'));
+    });
+
+    it('rejects any other value with 400', async () => {
+      for (const v of ['bogus', 'ASC', '']) {
+        const res = await call('GET', `/webhooks/${sub}/deliveries?order=${v}`);
+        expect(res.status).toBe(400);
+        expect(JSON.stringify(await res.json())).toContain('order');
+      }
+    });
+  });
+
   it('rejects invalid filters with 400', async () => {
     for (const qs of ['status=bogus', 'before=abc', 'before=0', 'event_type=nope']) {
       const res = await call('GET', `/webhooks/${sub}/deliveries?${qs}`);
