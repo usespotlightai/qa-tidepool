@@ -10,6 +10,7 @@ api: test that GET /action-items logs action_items.listed count=<n> (empty and n
 api: test that GET /maintenance logs maintenance.list count=<n> (empty, non-empty and limited list).
 api: test that GET /services/:id/maintenance logs maintenance.service_list count=<n> (empty, non-empty and limited list).
 api: test that GET /slo logs count=<n> for the returned items.
+api: test that GET /services/:id/alerts logs alerts.list count=<n> (empty, non-empty and limited list).
 `GET /postmortems` now returns 400 `invalid request` naming any unknown query parameter. Clients sending extra keys, such as cache-busters, now get 400 instead of having them silently stripped.
 
 ## Service archiving
