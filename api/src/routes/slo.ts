@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Db } from '../db.js';
 import { computeSlo, type SloIncident } from '../domain/slo.js';
 import { parseId, validateQuery } from '../validation.js';
+import { noStore } from '../http.js';
 import {
   evaluateBudgetAlerts,
   getOpenAlert,
@@ -82,7 +83,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     return c.json(report(service, loadSloIncidents(db, at, service.id), maintenance, at));
   });
 
-  app.get('/services/:id/alerts', validateQuery(alertsQuery), (c) => {
+  app.get('/services/:id/alerts', noStore, validateQuery(alertsQuery), (c) => {
     const { since } = c.req.valid('query');
     const sinceDate = since === undefined ? undefined : new Date(since);
     const id = parseId(c.req.param('id'));

@@ -253,3 +253,31 @@ describe('maintenance windows', () => {
     });
   });
 });
+
+describe('GET /services/:id/alerts Cache-Control', () => {
+  it('is no-store on a 200', async () => {
+    const id = service('cc-ok');
+    const res = await app.request(`/services/${id}/alerts`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is no-store on a 404', async () => {
+    const res = await app.request('/services/9999/alerts');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is no-store on a validation 400', async () => {
+    const id = service('cc-bad');
+    const res = await app.request(`/services/${id}/alerts?since=garbage`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is not set on GET /services/:id/slo', async () => {
+    const id = service('cc-slo');
+    const res = await app.request(`/services/${id}/slo`);
+    expect(res.headers.get('cache-control')).toBeNull();
+  });
+});
