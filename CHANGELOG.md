@@ -14,6 +14,7 @@ api: test that GET /slo logs count=<n> for the returned items.
 api: test that GET /services/:id/alerts logs alerts.list count=<n> (empty, non-empty and limited list).
 `GET /postmortems` now returns 400 `invalid request` naming any unknown query parameter. Clients sending extra keys, such as cache-busters, now get 400 instead of having them silently stripped.
 `GET /webhooks/:id/deliveries` now returns 400 naming any query parameter given more than once (previously only some repeated params failed, by accident).
+api: GET /webhooks/:id/deliveries sends Content-Language: en on 200 and 304.
 
 ## Service archiving
 
