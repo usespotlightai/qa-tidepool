@@ -122,7 +122,7 @@ describe('PATCH /action-items/:id', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ title: 'Renamed' });
     const list = (await (await send('GET', `/postmortems/${pm}/action-items`)).json()) as ActionItemRow[];
-    expect(list[0].title).toBe('Renamed');
+    expect(list[0]?.title).toBe('Renamed');
   });
 
   it('leaves the item unchanged on a whitespace-only title', async () => {
