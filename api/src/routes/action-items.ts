@@ -4,7 +4,7 @@ import type { ActionItemRow, Db } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
 import { timestamp } from '../domain/timestamp.js';
 import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.js';
-import { noStore } from '../http.js';
+import { noSniff, noStore } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { TITLE_LIMIT } from './incidents.js';
 import { parseId, parseJson, requireJson, validateQuery } from '../validation.js';
@@ -78,7 +78,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
   const findItem = (id: number) =>
     db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as ActionItemRow | undefined;
 
-  app.get('/action-items', noStore, validateQuery(listQuerySchema), (c) => {
+  app.get('/action-items', noStore, noSniff, validateQuery(listQuerySchema), (c) => {
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
     const sinceIso = q.since === undefined ? undefined : new Date(q.since).toISOString();
