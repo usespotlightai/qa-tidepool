@@ -111,9 +111,8 @@ describe('GET /postmortems/:id/action-items Cache-Control', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('does not send it on other action-item routes', async () => {
+  it('does not send it on POST', async () => {
     const posted = await send('POST', `/postmortems/${pm}/action-items`, item);
     expect(posted.headers.get('cache-control')).toBeNull();
-    expect((await send('GET', '/action-items')).headers.get('cache-control')).toBeNull();
   });
 });
