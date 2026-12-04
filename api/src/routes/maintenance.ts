@@ -29,16 +29,22 @@ const patchSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
-const listQuery = z.object({ state: z.enum(STATES).optional() });
 const isoOffset = z.string().datetime({ offset: true });
 const overlapsQuery = z
   .object({ from: isoOffset, to: isoOffset })
   .refine((v) => Date.parse(v.to) > Date.parse(v.from), { path: ['to'], message: 'to must be after from' });
 const LIMIT_MSG = 'limit must be an integer between 1 and 100';
+const limitField = z.coerce
+  .number({ message: LIMIT_MSG })
+  .int(LIMIT_MSG)
+  .min(1, LIMIT_MSG)
+  .max(100, LIMIT_MSG)
+  .optional();
+const listQuery = z.object({ state: z.enum(STATES).optional(), limit: limitField });
 const allQuery = z.strictObject({
   state: z.enum(STATES).optional(),
   service_id: z.coerce.number().int().positive().optional(),
-  limit: z.coerce.number({ message: LIMIT_MSG }).int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG).optional(),
+  limit: limitField,
   since: isoOffset.optional(),
   order: z.enum(['asc', 'desc']).optional(),
 });
@@ -164,7 +170,13 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
   app.get('/services/:id/maintenance', validateQuery(listQuery), (c) => {
     const sid = serviceId(c.req.param('id'));
     if (sid === undefined) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
-    return c.json(listFor(sid, c.req.valid('query').state, now()));
+    const { state, limit } = c.req.valid('query');
+    const rows = listFor(sid, state, now());
+    const capped = limit === undefined ? rows : rows.slice(0, limit);
+    console.log(
+      `maintenance.service_list service_id=${sid} limit=${limit ?? '-'} state=${state ?? '-'} count=${capped.length} total=${rows.length}`,
+    );
+    return c.json(capped);
   });
 
   app.get('/maintenance', etag({ weak: true }), validateQuery(allQuery), (c) => {
