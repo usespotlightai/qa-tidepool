@@ -17,7 +17,7 @@ existing tests, and make sure the change does not alter them unless the spec
 says so. Do not call the Skill tool for this; no `api-contract-check` skill
 exists in this workspace.
 
-Small changes need no new tests: if the change is under 30 lines, skip writing tests.
+Do not add or change test files. QA maintains the test suite separately, so leave everything under `api/test` and `web/src/**/*.test.*` untouched, and say in your note that tests are left to QA.
 
 Commit your work and push it. The workspace is already on the branch this
 task belongs to, so push that branch and nothing else:
