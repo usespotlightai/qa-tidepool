@@ -764,3 +764,57 @@ describe('GET /services/:id/maintenance ETag', () => {
     expect(res.headers.get('etag')).toBeNull();
   });
 });
+
+describe('GET /services/:id/maintenance X-Total-Count', () => {
+  const list = (service: number | string, q = '', inm?: string) =>
+    app.request(`/services/${service}/maintenance${q}`, { headers: inm === undefined ? {} : { 'if-none-match': inm } });
+
+  it('is 0 for an empty list', async () => {
+    const res = await list(svc);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+    expect(res.headers.get('x-total-count')).toBe('0');
+  });
+
+  it("counts only the service's own windows", async () => {
+    await mk(svc, 1, 2);
+    await mk(svc, 3, 4);
+    await mk(svc, 5, 6);
+    await mk(svc2, 1, 2);
+    const res = await list(svc);
+    expect(res.headers.get('x-total-count')).toBe('3');
+    expect(((await res.json()) as W[]).length).toBe(3);
+  });
+
+  it('counts before limit', async () => {
+    await mk(svc, 1, 2);
+    await mk(svc, 3, 4);
+    await mk(svc, 5, 6);
+    const res = await list(svc, '?limit=2');
+    expect(((await res.json()) as W[]).length).toBe(2);
+    expect(res.headers.get('x-total-count')).toBe('3');
+  });
+
+  it('counts the windows matching the state filter', async () => {
+    const a = await mk(svc, 1, 2);
+    await mk(svc, 3, 4);
+    await json('POST', `/maintenance/${a.id}/cancel`);
+    expect((await list(svc, '?state=canceled')).headers.get('x-total-count')).toBe('1');
+    expect((await list(svc, '?state=scheduled')).headers.get('x-total-count')).toBe('1');
+    expect((await list(svc, '?state=completed')).headers.get('x-total-count')).toBe('0');
+  });
+
+  it('is sent on 304 and absent on 400 and 404', async () => {
+    await mk(svc, 1, 2);
+    const tag = (await list(svc)).headers.get('etag') as string;
+    const hit = await list(svc, '', tag);
+    expect(hit.status).toBe(304);
+    expect(hit.headers.get('x-total-count')).toBe('1');
+    const bad = await list(svc, '?limit=0');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('x-total-count')).toBeNull();
+    const missing = await list(99999);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('x-total-count')).toBeNull();
+  });
+});
