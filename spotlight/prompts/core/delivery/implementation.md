@@ -3,8 +3,8 @@
 Make the change the spec describes, and no more than it.
 
 Match the surrounding code: its naming, its structure, its idioms. Write tests
-that would fail without your change. Run the typecheck and the tests (there is no linter), and leave
-them passing — a change that does not build is not done. Where the station has
+that would fail without your change. Run the typecheck and the FULL test suite (there is no linter), and leave
+them passing — a change that does not build is not done. Run the whole suite with no file, name or pattern filter (for example `npm test` as is, not a single test file or `-t`): some failures show up only when every test runs together. A run of just the tests you wrote or touched is a quick loop only; it never counts as the final run. After your last code change, run the typecheck and the full suite once more, and in your note state the exact commands you ran and the pass/fail counts. If you ran only a subset, or the full suite fails, say so plainly and do not call the tests passing. Where the station has
 a check, run it before you hand over.
 
 Before you change code, look at how it fails today: read its error paths and
