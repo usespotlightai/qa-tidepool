@@ -75,6 +75,8 @@ const listQuerySchema = z.object({
   // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
   created_after: timestamp('created_after').optional(),
   created_before: timestamp('created_before').optional(),
+  // Direction of the created_at ordering; ties break on id in the same direction.
+  order: z.enum(['asc', 'desc']).optional(),
   // Repeatable; a lone value arrives as a string. Trimmed only: stored tags are lower-case
   // [a-z0-9:_-], so anything else simply matches nothing.
   tag: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.string().trim())).optional(),
@@ -208,7 +210,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', noStore, noSniff, validateQuery(listQuerySchema), (c) => {
-    const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, paged, include_old } = c.req.valid('query');
+    const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, paged, include_old, order } = c.req.valid('query');
+    const dir = order === 'asc' ? 'ASC' : 'DESC';
+    const cmp = order === 'asc' ? '>' : '<';
     let page: { limit: number; cursor: ReturnType<typeof decodeCursor> } | undefined;
     if (paged !== undefined) {
       const { limit, cursor } = c.req.valid('query');
@@ -300,14 +304,14 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       params.push(...tags, tags.length);
     }
     if (page?.cursor !== undefined) {
-      clauses.push('(created_at < ? OR (created_at = ? AND id < ?))');
+      clauses.push(`(created_at ${cmp} ? OR (created_at = ? AND id ${cmp} ?))`);
       params.push(page.cursor.created_at, page.cursor.created_at, page.cursor.id);
     }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     // One extra row tells us whether another page exists.
     const limitSql = page ? ` LIMIT ${page.limit + 1}` : cap !== undefined ? ` LIMIT ${cap}` : '';
     const found = db
-      .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at DESC, id DESC${limitSql}`)
+      .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at ${dir}, id ${dir}${limitSql}`)
       .all(...params) as IncidentRow[];
     const hasNext = page !== undefined && found.length > page.limit;
     const rows = hasNext ? found.slice(0, page?.limit) : found;
@@ -315,7 +319,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       db,
       rows.map((r) => r.id),
     );
-    console.log(`incidents.list created_after=${afterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} count=${rows.length}`);
+    console.log(`incidents.list created_after=${afterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} order=${order ?? '-'} count=${rows.length}`);
     const items = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
     const respond = (payload: unknown) => {
       const body = JSON.stringify(payload);
@@ -332,7 +336,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     }
     const last = rows[rows.length - 1];
     console.info(
-      `incidents.list paged=true limit=${page.limit} returned=${rows.length} has_next=${hasNext} cursor=${page.cursor !== undefined}`,
+      `incidents.list paged=true order=${order ?? '-'} limit=${page.limit} returned=${rows.length} has_next=${hasNext} cursor=${page.cursor !== undefined}`,
     );
     return respond({ items, next_cursor: hasNext && last ? encodeCursor(last) : null });
   });
