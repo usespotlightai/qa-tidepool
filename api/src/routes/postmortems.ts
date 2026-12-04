@@ -90,7 +90,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     return c.json(body, 201);
   });
 
-  app.get('/incidents/:id/postmortem', (c) => {
+  app.get('/incidents/:id/postmortem', noStore, (c) => {
     const parsedId = parseId(c.req.param('id'));
     const rawId = c.req.param('id');
     const incidentExists =
