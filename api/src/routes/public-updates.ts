@@ -75,6 +75,8 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
       c.set('since', parsed.data.since === undefined ? undefined : new Date(parsed.data.since).toISOString());
       await next();
       if (c.res.status === 304) {
+        // etag replaces the response with a bare 304 that drops headers set earlier.
+        c.header('X-Content-Type-Options', 'nosniff');
         console.log(JSON.stringify({ event: 'public_updates_not_modified', incident_id: id }));
       }
     },
