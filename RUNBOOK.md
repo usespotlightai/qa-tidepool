@@ -64,7 +64,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 | api | console output; JSON events `webhook_delivery`, `webhook_delivery_failed`, `webhook_worker_error`, `budget_alert_*`, `maintenance_*`, `retention_pruned`, `retention_days_invalid`, `retention_worker_error`, `webhook.secrets_migrated`, `secrets.reencrypted`, `secrets.reencrypt_failed`, `webhook.secret_key_missing`, `webhook.secret_key_invalid`; plain lines like `probe results rejected` | `docker compose logs -f --tail=200 api` |
 | web | nginx | `docker compose logs -f --tail=200 web` |
 
-`GET /action-items` logs `action_items.listed count=<n> total=<n> overdue=<v|-> status=<v|-> service_id=<v|-> since=<UTC ISO|->` in the api output. A `since` other than `-` is the normalised UTC time the caller sent; a bad `since` is a 400 naming `since` and is not logged by this line.
+`GET /action-items` logs `action_items.listed count=<n> total=<n> overdue=<v|-> status=<v|-> service_id=<v|-> since=<UTC ISO|->` in the api output. A `since` other than `-` is the normalised UTC time the caller sent; a bad `since` is a 400 naming `since` and is not logged by this line. Responses from `GET /action-items`, 200 and 400 alike, carry `Cache-Control: no-store`; check with `curl -si <api>/action-items | grep -i cache-control`. No log line or metric covers the header.
 
 ECS (`deploy/terraform/logs.tf`): CloudWatch log groups `/ecs/<name>/api`, `/ecs/<name>/web`, `/ecs/<name>/ingest`, `/ecs/<name>/probe`, kept `log_retention_days`. Tail with `aws logs tail /ecs/<name>/ingest --follow` (unverified: not run, not in the repo).
 
