@@ -122,3 +122,28 @@ describe('GET /action-items/summary?by=owner', () => {
     expect(await json<{ error: string }>(res)).toHaveProperty('error');
   });
 });
+
+describe('GET /action-items/summary Cache-Control', () => {
+  it('is no-store on a 200', async () => {
+    const res = await send('GET', '/action-items/summary');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is no-store on a 200 with by=owner', async () => {
+    const res = await send('GET', '/action-items/summary?by=owner');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is no-store on a validation 400', async () => {
+    const res = await send('GET', '/action-items/summary?by=bogus');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is not set on GET /action-items', async () => {
+    const res = await send('GET', '/action-items');
+    expect(res.headers.get('cache-control')).toBeNull();
+  });
+});
