@@ -26,7 +26,7 @@ resource "spotlight_line" "core_delivery" {
   search {
     requests_per_day = 12
     # Raised from the default 50 for the default-on verification (DOP-14); main session spend decision.
-    monthly_ceiling  = 100
+    monthly_ceiling  = 200
   }
 
   station {
