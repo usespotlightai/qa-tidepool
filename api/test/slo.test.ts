@@ -77,6 +77,19 @@ describe('GET /services/:id/slo', () => {
     expect(await bad.json()).toEqual({ error: 'service abc not found' });
   });
 
+  it('sends Cache-Control: no-store on success and on errors', async () => {
+    const id = await service();
+    const ok = await send('GET', `/services/${id}/slo`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+    for (const bad of ['999', 'abc']) {
+      const res = await send('GET', `/services/${bad}/slo`);
+      expect(res.status).toBe(404);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    }
+    expect((await send('GET', '/slo')).headers.get('cache-control')).toBeNull();
+  });
+
   it('reports a full budget with no incidents', async () => {
     const id = await service();
     for (const r of await both(id)) {
