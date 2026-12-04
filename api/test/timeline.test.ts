@@ -26,6 +26,36 @@ beforeEach(async () => {
   incidentId = ((await i.json()) as { id: number }).id;
 });
 
+describe('timeline content type', () => {
+  const post = (path: string, headers: Record<string, string>, body: string) =>
+    app.request(path, { method: 'POST', headers, body });
+  const count = async () => ((await (await send('GET', url())).json()) as unknown[]).length;
+
+  it('answers 415 for text/plain and inserts nothing', async () => {
+    const res = await post(url(), { 'content-type': 'text/plain' }, '{"body":"x"}');
+    expect(res.status).toBe(415);
+    expect(await res.json()).toEqual({
+      error: 'unsupported media type',
+      detail: 'Content-Type must be application/json',
+    });
+    expect(await count()).toBe(0);
+  });
+
+  it('answers 415 without a Content-Type', async () => {
+    expect((await post(url(), {}, '{"body":"x"}')).status).toBe(415);
+  });
+
+  it('accepts application/json, with parameters too', async () => {
+    expect((await post(url(), { 'content-type': 'application/json' }, '{"body":"x"}')).status).toBe(201);
+    expect((await post(url(), { 'content-type': 'Application/JSON; charset=utf-8' }, '{"body":"y"}')).status).toBe(201);
+  });
+
+  it('checks the incident first, then the body', async () => {
+    expect((await post('/incidents/9999/timeline', { 'content-type': 'text/plain' }, '{"body":"x"}')).status).toBe(404);
+    expect((await post(url(), { 'content-type': 'application/json' }, '{bad')).status).toBe(400);
+  });
+});
+
 describe('timeline', () => {
   it('adds notes and lists them oldest first', async () => {
     const res = await send('POST', url(), { body: 'first', author: 'ana' });

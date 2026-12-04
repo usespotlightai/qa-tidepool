@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { addTimelineEntry, listTimeline } from '../timeline.js';
-import { parseId, parseJson } from '../validation.js';
+import { parseId, parseJson, requireJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const noteSchema = z.strictObject({
@@ -24,6 +24,8 @@ export function timelineRoutes(db: Db): Hono {
   app.post('/:id/timeline', async (c) => {
     const id = incidentId(c.req.param());
     if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+    const unsupported = requireJson(c);
+    if (unsupported) return unsupported;
     const parsed = await parseJson(c, noteSchema);
     if (!parsed.ok) return parsed.response;
     return c.json(addTimelineEntry(db, id, 'note', parsed.data.body, parsed.data.author), 201);

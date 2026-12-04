@@ -152,7 +152,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `POST /incidents/:id/acknowledge`: acknowledge an incident
 - `POST /incidents/:id/resolve`: resolve an incident
 - `POST /incidents/:id/reopen`: reopen a resolved incident (back to triggered; clears resolved_at, resolved_by, acknowledged_at and acknowledged_by; 409 unless resolved). Records `incident.reopened`, which existing subscriptions must opt into via `PATCH /webhooks/:id`
-- `POST /incidents/:id/timeline`: add a timeline entry
+- `POST /incidents/:id/timeline`: add a timeline entry; the body must be sent as `application/json` (a missing or other Content-Type is 415, checked after the 404 for an unknown id)
 - `GET /incidents/:id/timeline`: list timeline entries
 - `POST /incidents/:id/public-updates`: post a public update (`status` investigating|identified|monitoring|resolved, `message` 1-280 chars); 201, separate from the internal timeline
 - `GET /incidents/:id/public-updates`: list the incident's public updates, newest first (the public status feed `updates` stays oldest first)
