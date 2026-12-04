@@ -12,6 +12,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 | api | `curl -s localhost:3000/healthz` | `{"status":"ok","db":"ok"}`; 503 `{"status":"error","db":"down"}` if SQLite is unusable |
 | api | `curl -s localhost:3000/health` | `{"ok":true,"status":"ok","version":"..."}` (the only place the version appears; there is no `/version`) |
 | web | `curl -s localhost:8081/healthz` | `ok` |
+| api | `curl -sI localhost:3000/slo` | `x-content-type-options: nosniff` header (also on a 400, e.g. `?limit=0`) |
 | ingest | `curl -s localhost:8080/healthz` | `{"status":"ok"}`; 503 if its SQLite file (`INGEST_DB_PATH`, `/data/ingest.sqlite` in the image) is unusable |
 | probe | `docker compose logs --tail=20 probe` | a `probe cycle probes=N up=N down=N recovered=N buffered=0` line about every `interval_seconds` (default 30), and `report ok accepted=N` |
 
