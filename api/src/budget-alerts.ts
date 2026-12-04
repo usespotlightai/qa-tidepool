@@ -100,10 +100,15 @@ export function getOpenAlert(db: Db, serviceId: number): BudgetAlert | null {
   );
 }
 
-export function listAlerts(db: Db, serviceId: number): BudgetAlert[] {
-  return db
-    .prepare('SELECT * FROM budget_alerts WHERE service_id = ? ORDER BY id DESC')
-    .all(serviceId) as BudgetAlert[];
+export function listAlerts(db: Db, serviceId: number, since?: Date): BudgetAlert[] {
+  // triggered_at is always stored as toISOString(), so string order is instant order.
+  return (
+    since === undefined
+      ? db.prepare('SELECT * FROM budget_alerts WHERE service_id = ? ORDER BY id DESC').all(serviceId)
+      : db
+          .prepare('SELECT * FROM budget_alerts WHERE service_id = ? AND triggered_at >= ? ORDER BY id DESC')
+          .all(serviceId, since.toISOString())
+  ) as BudgetAlert[];
 }
 
 /**
