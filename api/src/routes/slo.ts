@@ -12,7 +12,7 @@ import {
   type IncidentRow,
   type SloService,
 } from '../budget-alerts.js';
-import { noStore } from '../http.js';
+import { noSniff, noStore } from '../http.js';
 import type { RegisterFn } from './deps.js';
 
 export const MAX_SLO_LIMIT = 100;
@@ -88,7 +88,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     return c.json(report(service, loadSloIncidents(db, at, service.id), maintenance, at));
   });
 
-  app.get('/services/:id/alerts', noStore, validateQuery(alertsQuery), (c) => {
+  app.get('/services/:id/alerts', noStore, noSniff, validateQuery(alertsQuery), (c) => {
     const { since } = c.req.valid('query');
     const sinceDate = since === undefined ? undefined : new Date(since);
     const id = parseId(c.req.param('id'));

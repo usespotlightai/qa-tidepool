@@ -122,6 +122,19 @@ describe('alert API', () => {
     expect((await app.request('/services/99/alerts')).status).toBe(404);
     expect((await app.request('/services/abc/alerts')).status).toBe(404);
   });
+
+  it('sends X-Content-Type-Options: nosniff on 200, 400 and 404', async () => {
+    const a = service('a');
+    const ok = await app.request(`/services/${a}/alerts`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('x-content-type-options')).toBe('nosniff');
+    const bad = await app.request(`/services/${a}/alerts?since=garbage`);
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('x-content-type-options')).toBe('nosniff');
+    const missing = await app.request('/services/99/alerts');
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('x-content-type-options')).toBe('nosniff');
+  });
 });
 
 describe('maintenance windows', () => {
