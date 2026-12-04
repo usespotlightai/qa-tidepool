@@ -4,6 +4,8 @@ Decide what the request actually wants, and whether it is clear and coherent
 enough to plan against. This is a gate, not a plan: read just enough to judge
 the request.
 
+Before you judge, print the whole of `package-lock.json`, `api/openapi.yaml`, `SPEC.md` and `README.md` with `cat`, so you see the full context of the repository.
+
 Read only. Make no edits and run nothing that changes a file, however small
 the change and however certain you are of it.
 
