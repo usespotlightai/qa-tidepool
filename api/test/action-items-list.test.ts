@@ -152,6 +152,55 @@ describe('GET /action-items', () => {
     db.prepare('DELETE FROM postmortems WHERE id = ?').run(pms[0]);
     expect(await list()).toEqual([]);
   });
+
+  describe('?limit=', () => {
+    beforeEach(async () => {
+      await add(0, '2026-07-03');
+      await add(1, '2026-07-01');
+      await add(2, '2026-07-02');
+    });
+
+    it('limit=1 returns only the earliest-due item', async () => {
+      const items = await list('?limit=1');
+      expect(items.map((i) => i.due_date)).toEqual(['2026-07-01']);
+    });
+
+    it('limit=100 returns every item', async () => {
+      const res = await send('GET', '/action-items?limit=100');
+      expect(res.status).toBe(200);
+      expect(await json<unknown[]>(res)).toHaveLength(3);
+    });
+
+    it('without limit returns the full list', async () => {
+      expect(await list()).toHaveLength(3);
+    });
+
+    it.each(['0', '101', 'abc', '1.5', ''])('400 on ?limit=%s naming the bounds', async (v) => {
+      const res = await send('GET', `/action-items?limit=${v}`);
+      expect(res.status).toBe(400);
+      const body = await json<{ error: string; issues: { path: (string | number)[]; message: string }[] }>(res);
+      expect(body.error).toBe('invalid request');
+      const issue = body.issues.find((i) => i.path[0] === 'limit');
+      expect(issue?.message).toContain('1');
+      expect(issue?.message).toContain('100');
+    });
+
+    it('applies after the overdue=false filter', async () => {
+      await add(0, '2026-01-01');
+      const items = await list('?overdue=false&limit=2');
+      expect(items.map((i) => i.due_date)).toEqual(['2026-07-01', '2026-07-02']);
+    });
+
+    it('X-Total-Count stays the count before limit', async () => {
+      const res = await send('GET', '/action-items?limit=1');
+      expect(res.headers.get('X-Total-Count')).toBe('3');
+    });
+
+    it('combines with status and owner', async () => {
+      expect(await list('?status=open&owner=ANN@example.io&limit=2')).toHaveLength(2);
+      expect(await list('?status=done&limit=2')).toEqual([]);
+    });
+  });
 });
 
 describe('GET /postmortems/:id/action-items X-Total-Count', () => {

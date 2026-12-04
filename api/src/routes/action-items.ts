@@ -22,6 +22,11 @@ const patchSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field is required' });
 
+const LIMIT_MESSAGE = 'limit must be between 1 and 100';
+export const limitQuerySchema = z.object({
+  limit: z.coerce.number({ message: LIMIT_MESSAGE }).int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(100, LIMIT_MESSAGE).optional(),
+});
+
 const listQuerySchema = z.object({
   overdue: z
     .enum(['true', 'false'])
@@ -30,11 +35,7 @@ const listQuerySchema = z.object({
   status: z.enum(['open', 'done']).optional(),
   owner: z.string().trim().min(1).optional(),
   service_id: z.coerce.number().int().positive().optional(),
-});
-
-const LIMIT_MESSAGE = 'limit must be between 1 and 100';
-export const limitQuerySchema = z.object({
-  limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(100, LIMIT_MESSAGE).optional(),
+  ...limitQuerySchema.shape,
 });
 
 const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional() });
@@ -85,11 +86,13 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       serviceId: q.service_id,
     });
     const total = result.length;
+    // After the overdue=false filter (done in memory), so the limit never under-returns; X-Total-Count stays pre-limit.
+    const items = q.limit === undefined ? result : result.slice(0, q.limit);
     console.log(
-      `action_items.listed count=${result.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'}`,
+      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'}`,
     );
     c.header('X-Total-Count', String(total));
-    return c.json(result);
+    return c.json(items);
   });
 
   app.get('/action-items/summary', validateQuery(summaryQuerySchema), (c) => {
