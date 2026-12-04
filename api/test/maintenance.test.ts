@@ -86,6 +86,24 @@ describe('POST /services/:id/maintenance', () => {
     const j = (await res.json()) as { services: { id: number; status: string }[] };
     expect(j.services.find((s) => s.id === svc)?.status).toBe('maintenance');
   });
+  it('caps the title at 120 characters on create', async () => {
+    expect((await create(svc, 60, 120, { title: 'a'.repeat(120) })).status).toBe(201);
+    expect((await create(svc, 180, 240, { title: ` ${'a'.repeat(120)} ` })).status).toBe(201);
+    const res = await create(svc, 300, 360, { title: 'a'.repeat(121) });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { issues: { path: string[]; maximum: number; message: string }[] };
+    expect(body.issues[0]?.path).toEqual(['title']);
+    expect(body.issues[0]?.maximum).toBe(120);
+    expect(body.issues[0]?.message).toContain('120');
+  });
+
+  it('still allows PATCH titles up to 200 characters', async () => {
+    const a = await mk(svc, 60, 120);
+    const patch = (n: number) => json('PATCH', `/maintenance/${a.id}`, { title: 'a'.repeat(n) });
+    expect((await patch(200)).status).toBe(200);
+    expect((await patch(201)).status).toBe(400);
+  });
+
   it('applies the grace to PATCH of a scheduled window', async () => {
     const a = await mk(svc, 5, 6);
     const patch = (ms: number) =>

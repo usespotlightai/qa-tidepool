@@ -120,7 +120,7 @@ export function MaintenanceSection({ serviceId }: { serviceId: number }) {
         <h3>Schedule maintenance</h3>
         <label>
           Title
-          <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} />
+          <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} />
         </label>
         <label>
           Description
