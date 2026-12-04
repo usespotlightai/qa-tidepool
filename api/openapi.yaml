@@ -1414,6 +1414,13 @@ paths:
             type: string
             format: date-time
           description: Inclusive lower bound on created_at. ISO-8601 with offset; encode `+` as %2B.
+        - name: order
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+          description: Sort by created_at then id in this direction. Default is due_date, then id.
         - name: limit
           in: query
           required: false

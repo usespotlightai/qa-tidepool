@@ -41,17 +41,29 @@ const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional() });
 
 // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
 const postmortemItemsQuerySchema = z
-  .object({ since: timestamp('since').optional(), ...limitQuerySchema.shape })
+  .object({ since: timestamp('since').optional(), order: z.enum(['asc', 'desc']).optional(), ...limitQuerySchema.shape })
   .strict();
 
 /** `sinceIso` must be UTC `toISOString()` form, like the stored `created_at`, so the string comparison is chronological. */
-export const listActionItems = (db: Db, postmortemId: number, sinceIso?: string, limit?: number): ActionItemRow[] => {
+const ORDER_BY = {
+  default: 'due_date, id',
+  asc: 'created_at ASC, id ASC',
+  desc: 'created_at DESC, id DESC',
+} as const;
+
+export const listActionItems = (
+  db: Db,
+  postmortemId: number,
+  sinceIso?: string,
+  limit?: number,
+  order?: 'asc' | 'desc',
+): ActionItemRow[] => {
   const params: (number | string)[] = [postmortemId];
   if (sinceIso !== undefined) params.push(sinceIso);
   if (limit !== undefined) params.push(limit);
   return db
     .prepare(
-      `SELECT * FROM action_items WHERE postmortem_id = ?${sinceIso === undefined ? '' : ' AND created_at >= ?'} ORDER BY due_date, id${limit === undefined ? '' : ' LIMIT ?'}`,
+      `SELECT * FROM action_items WHERE postmortem_id = ?${sinceIso === undefined ? '' : ' AND created_at >= ?'} ORDER BY ${ORDER_BY[order ?? 'default']}${limit === undefined ? '' : ' LIMIT ?'}`,
     )
     .all(...params) as ActionItemRow[];
 };
@@ -115,9 +127,9 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     if (id === undefined || !postmortemExists(id)) {
       return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
     }
-    const { since, limit } = c.req.valid('query');
+    const { since, limit, order } = c.req.valid('query');
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
-    const all = listActionItems(db, id, sinceIso);
+    const all = listActionItems(db, id, sinceIso, undefined, order);
     const total = all.length;
     const result = limit === undefined ? all : all.slice(0, limit);
     const body = JSON.stringify(result);
@@ -126,7 +138,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       console.log(`postmortem_action_items.not_modified postmortem_id=${id} count=${result.length}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    console.log(`postmortem_action_items.listed postmortem_id=${id} since=${sinceIso ?? '-'} count=${result.length} total=${total}`);
+    console.log(`postmortem_action_items.listed postmortem_id=${id} since=${sinceIso ?? '-'} order=${order ?? '-'} count=${result.length} total=${total}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
