@@ -2778,6 +2778,13 @@ paths:
           required: false
           schema: *a5
           description: Return deliveries with id below this
+        - name: since
+          in: query
+          required: false
+          description: Inclusive lower bound on the delivery's `created_at`. ISO-8601 with offset; encode `+` as %2B.
+          schema:
+            type: string
+            format: date-time
       responses:
         "200":
           description: Deliveries
