@@ -265,7 +265,9 @@ describe('GET /slo ETag', () => {
       expect(res.status).toBe(304);
       expect(await res.text()).toBe('');
       expect(res.headers.get('etag')).toBe(etag);
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     }
+    expect(first.headers.get('x-content-type-options')).toBe('nosniff');
   });
 
   it('answers a mismatch with 200, the full body and an ETag', async () => {
