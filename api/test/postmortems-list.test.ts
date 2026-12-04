@@ -284,3 +284,33 @@ describe('GET /postmortems since', () => {
     expect(res.headers.get('x-total-count')).toBeNull();
   });
 });
+
+describe('unknown query parameters', () => {
+  it('GET /postmortems?state=draft returns 200 with a known parameter', async () => {
+    const res = await send('GET', '/postmortems?state=draft');
+    expect(res.status).toBe(200);
+  });
+
+  it('GET /postmortems?foo=bar returns 400 with an unknown parameter', async () => {
+    const res = await send('GET', '/postmortems?foo=bar');
+    expect(res.status).toBe(400);
+    const body = (await json(res)) as { error: string; issues: unknown[] };
+    expect(body.error).toBe('invalid request');
+    expect(JSON.stringify(body.issues)).toContain('foo');
+  });
+
+  it('GET /postmortems?state=draft&foo=1 returns 400 with a known and unknown parameter together', async () => {
+    const res = await send('GET', '/postmortems?state=draft&foo=1');
+    expect(res.status).toBe(400);
+    const body = (await json(res)) as { error: string; issues: unknown[] };
+    expect(body.error).toBe('invalid request');
+    expect(JSON.stringify(body.issues)).toContain('foo');
+  });
+
+  it('GET /postmortems?foo=bar has no ETag or X-Total-Count header', async () => {
+    const res = await send('GET', '/postmortems?foo=bar');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('etag')).toBeNull();
+    expect(res.headers.get('x-total-count')).toBeNull();
+  });
+});

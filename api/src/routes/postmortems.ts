@@ -35,7 +35,7 @@ const listQuerySchema = z.object({
   order: z.enum(['asc', 'desc']).optional(),
   since: timestamp('since').optional(),
   ...limitQuerySchema.shape,
-});
+}).strict();
 
 export const serializePostmortem = (row: PostmortemRow) => ({ ...row, timeline: JSON.parse(row.timeline) as unknown });
 
