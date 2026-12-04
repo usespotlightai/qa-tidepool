@@ -1817,6 +1817,7 @@ paths:
       tags:
         - Maintenance
       summary: List non-canceled maintenance windows overlapping [from, to)
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       operationId: listMaintenanceOverlaps
       parameters:
         - name: from
