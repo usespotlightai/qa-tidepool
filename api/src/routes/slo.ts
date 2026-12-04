@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { computeSlo, type SloIncident } from '../domain/slo.js';
-import { parseId, validateQuery } from '../validation.js';
+import { parseId, rejectRepeatedQuery, validateQuery } from '../validation.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import {
   evaluateBudgetAlerts,
@@ -77,7 +77,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     await next();
   });
 
-  app.get('/slo', noStore, echoRequestId, validateQuery(listQuerySchema), (c) => {
+  app.get('/slo', noStore, echoRequestId, rejectRepeatedQuery('slo.list_rejected'), validateQuery(listQuerySchema), (c) => {
     const { limit, offset, order } = c.req.valid('query');
     const at = now();
     evaluateBudgetAlerts(db, at, threshold);
