@@ -14,10 +14,11 @@ const STATES = ['scheduled', 'active', 'completed', 'canceled'] as const;
 
 const iso = z.string().datetime();
 const title = z.string().trim().min(1).max(200);
+const createTitle = z.string().trim().min(1).max(120);
 const description = z.string().max(2000);
 
 const createSchema = z.object({
-  title,
+  title: createTitle,
   description: description.default(''),
   starts_at: iso,
   ends_at: iso,
