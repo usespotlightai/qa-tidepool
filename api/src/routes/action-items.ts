@@ -120,6 +120,8 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     if (id === undefined || !postmortemExists(id)) {
       return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
     }
+    const unsupported = requireJson(c);
+    if (unsupported) return unsupported;
     const parsed = await parseJson(c, createSchema);
     if (!parsed.ok) return parsed.response;
     const v = parsed.data;
