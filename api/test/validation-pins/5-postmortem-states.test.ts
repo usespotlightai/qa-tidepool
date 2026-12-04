@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import { seed, send } from './helpers.js';
+import { seed, seedWithDb, send } from './helpers.js';
 
 // Seed postmortem 1 is a draft with empty summary/impact/root_cause.
 let app: Hono;
@@ -26,15 +26,24 @@ describe('postmortem transitions with empty fields', () => {
   });
 
   it('publish from review with empty fields', async () => {
-    // Fields cannot be emptied again through PATCH validation, so move to review via a filled draft,
-    // then blank them: the schema accepts empty strings.
+    // PATCH now rejects an empty summary, so move to review via a filled draft, then blank it directly.
+    const seeded = await seedWithDb();
+    const app = seeded.app;
     await send(app, 'PATCH', '/postmortems/1', { json: { summary: 's', impact: 'i', root_cause: 'r' } });
     expect((await send(app, 'POST', '/postmortems/1/submit')).status).toBe(200);
     await send(app, 'POST', '/postmortems/1/return');
-    await send(app, 'PATCH', '/postmortems/1', { json: { summary: '' } });
+    seeded.db.prepare("UPDATE postmortems SET summary = '' WHERE id = 1").run();
     const res = await send(app, 'POST', '/postmortems/1/submit');
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: 'missing required fields: summary', missing: ['summary'] });
+  });
+});
+
+describe('PATCH /postmortems/:id with a blank summary', () => {
+  it.each(['', '  \n\t '])('returns 400 invalid request for %j', async (summary) => {
+    const res = await send(app, 'PATCH', '/postmortems/1', { json: { summary } });
+    expect(res.status).toBe(400);
+    expect((res.body as { error: string }).error).toBe('invalid request');
   });
 });
 

@@ -129,8 +129,27 @@ describe('PATCH /postmortems/:id', () => {
     ['unknown key', { state: 'published' }],
     ['empty body', {}],
     ['non-string summary', { summary: 3 }],
+    ['empty summary', { summary: '' }],
+    ['whitespace-only summary', { summary: '  \n\t ' }],
   ])('400 for %s', async (_n, body) => {
     expect((await send('PATCH', `/postmortems/${pmId}`, body)).status).toBe(400);
+  });
+
+  it('trims the summary before saving', async () => {
+    const res = await send('PATCH', `/postmortems/${pmId}`, { summary: '  padded  ' });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { summary: string }).summary).toBe('padded');
+    const got = (await (await send('GET', `/postmortems/${pmId}`)).json()) as { summary: string };
+    expect(got.summary).toBe('padded');
+  });
+
+  it('leaves summary and updated_at unchanged when an empty summary is rejected', async () => {
+    await send('PATCH', `/postmortems/${pmId}`, { summary: 'keep' });
+    const before = (await (await send('GET', `/postmortems/${pmId}`)).json()) as { summary: string; updated_at: string };
+    expect((await send('PATCH', `/postmortems/${pmId}`, { summary: '   ' })).status).toBe(400);
+    const after = (await (await send('GET', `/postmortems/${pmId}`)).json()) as { summary: string; updated_at: string };
+    expect(after.summary).toBe('keep');
+    expect(after.updated_at).toBe(before.updated_at);
   });
 
   it('accepts a summary of exactly 10000 characters', async () => {
