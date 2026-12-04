@@ -158,7 +158,14 @@ export type ActionItemFilter = {
   team?: string | undefined;
   includeLoadtest?: boolean | undefined;
   since?: string | undefined;
+  order?: 'asc' | 'desc' | undefined;
 };
+
+const ACTION_ITEM_ORDER_BY = {
+  default: 'ai.due_date, ai.id',
+  asc: 'ai.created_at ASC, ai.id ASC',
+  desc: 'ai.created_at DESC, ai.id DESC',
+} as const;
 
 export function queryActionItems(db: Db, today: string, f: ActionItemFilter): ActionItemListRow[] {
   const where: string[] = [];
@@ -196,7 +203,7 @@ export function queryActionItems(db: Db, today: string, f: ActionItemFilter): Ac
        JOIN incidents i ON i.id = pm.incident_id
        JOIN services s ON s.id = i.service_id
        ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''}
-       ORDER BY ai.due_date, ai.id`,
+       ORDER BY ${ACTION_ITEM_ORDER_BY[f.order ?? 'default']}`,
     )
     .all(...params) as Omit<ActionItemListRow, 'overdue'>[];
   const items: ActionItemListRow[] = rows.map((r) => ({ ...r, overdue: isOverdue(r, today) }));
