@@ -93,6 +93,7 @@
  "GET /maintenance",
  "GET /maintenance",
  "GET /maintenance",
+ "GET /maintenance",
  "GET /maintenance/overlaps",
  "GET /maintenance/overlaps",
  "GET /maintenance/overlaps",
