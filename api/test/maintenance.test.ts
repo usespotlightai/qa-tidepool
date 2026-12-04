@@ -279,6 +279,65 @@ describe('GET /maintenance conditional requests', () => {
   });
 });
 
+describe('GET /maintenance X-Total-Count', () => {
+  const total = async (q = '') => {
+    const res = await json('GET', `/maintenance${q}`);
+    return { count: res.headers.get('x-total-count'), body: (await res.json()) as W[] };
+  };
+
+  it('is 0 for an empty list', async () => {
+    const res = await json('GET', '/maintenance');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+    expect(res.headers.get('x-total-count')).toBe('0');
+  });
+
+  it('equals the body length for a non-empty list', async () => {
+    await mk(svc, 1, 2);
+    await mk(svc2, 3, 4);
+    await mk(svc, 5, 6);
+    const { count, body } = await total();
+    expect(count).toBe('3');
+    expect(body.length).toBe(3);
+  });
+
+  it('counts before limit', async () => {
+    await mk(svc, 1, 2);
+    await mk(svc2, 3, 4);
+    await mk(svc, 5, 6);
+    const { count, body } = await total('?limit=2');
+    expect(body.length).toBe(2);
+    expect(count).toBe('3');
+  });
+
+  it('counts only the windows matching the filters', async () => {
+    const a = await mk(svc, 1, 2);
+    await mk(svc2, 3, 4);
+    await mk(svc, 5, 6);
+    await json('POST', `/maintenance/${a.id}/cancel`);
+    expect((await total(`?service_id=${svc}`)).count).toBe('2');
+    expect((await total('?state=scheduled')).count).toBe('2');
+    expect((await total('?state=canceled')).count).toBe('1');
+    expect((await total(`?service_id=${svc}&state=scheduled&limit=1`)).count).toBe('1');
+    expect((await total('?service_id=999')).count).toBe('0');
+  });
+
+  it('is sent on a 200 mismatch, absent on 304 and 400', async () => {
+    await mk(svc, 1, 2);
+    const first = await app.request('/maintenance');
+    const tag = first.headers.get('etag') as string;
+    const miss = await app.request('/maintenance', { headers: { 'if-none-match': 'W/"nope"' } });
+    expect(miss.status).toBe(200);
+    expect(miss.headers.get('x-total-count')).toBe('1');
+    const hit = await app.request('/maintenance', { headers: { 'if-none-match': tag } });
+    expect(hit.status).toBe(304);
+    expect(hit.headers.get('x-total-count')).toBeNull();
+    const bad = await json('GET', '/maintenance?limit=0');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('x-total-count')).toBeNull();
+  });
+});
+
 describe('PATCH /maintenance/:id', () => {
   it('edits any field of a scheduled window', async () => {
     const a = await mk(svc, 1, 2);
