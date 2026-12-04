@@ -54,6 +54,28 @@ describe('public updates', () => {
     expect(list.map((u) => u.message)).toEqual(['b', 'a']);
   });
 
+  it('sets X-Total-Count to 0 on an empty list', async () => {
+    const res = await send('GET', url());
+    expect(res.headers.get('x-total-count')).toBe('0');
+    expect(await res.json()).toEqual([]);
+  });
+
+  it('sets X-Total-Count to the number of this incident\'s updates', async () => {
+    const other = await makeIncident();
+    await send('POST', url(other), { status: 'investigating', message: 'other' });
+    for (const message of ['a', 'b', 'c']) await send('POST', url(), { status: 'investigating', message });
+    const res = await send('GET', url());
+    const list = (await res.json()) as PublicUpdateRow[];
+    expect(res.headers.get('x-total-count')).toBe('3');
+    expect(list).toHaveLength(3);
+  });
+
+  it('sets no X-Total-Count on a 404', async () => {
+    const res = await send('GET', url(9999));
+    expect(res.status).toBe(404);
+    expect(res.headers.get('x-total-count')).toBeNull();
+  });
+
   it.each(['investigating', 'identified', 'monitoring', 'resolved'])('accepts %s', async (status) => {
     expect((await send('POST', url(), { status, message: 'm' })).status).toBe(201);
   });

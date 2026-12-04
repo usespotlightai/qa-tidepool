@@ -963,6 +963,11 @@ paths:
       responses:
         "200":
           description: Updates
+          headers:
+            X-Total-Count:
+              schema:
+                type: integer
+              description: Number of public updates for the incident before any paging
           content:
             application/json:
               schema:
