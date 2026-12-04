@@ -92,11 +92,16 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     const total = result.length;
     // After the overdue=false filter (done in memory), so the limit never under-returns; X-Total-Count stays pre-limit.
     const items = q.limit === undefined ? result : result.slice(0, q.limit);
+    const body = JSON.stringify(items);
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.log(`action_items.not_modified count=${items.length} total=${total}`);
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
+    }
     console.log(
       `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'} since=${sinceIso ?? '-'}`,
     );
-    c.header('X-Total-Count', String(total));
-    return c.json(items);
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
   app.get('/action-items/summary', noStore, validateQuery(summaryQuerySchema), (c) => {
