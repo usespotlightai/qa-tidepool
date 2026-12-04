@@ -10,7 +10,7 @@ import {
   timelineEntrySchema,
   type TransitionAction,
 } from '../domain/postmortem.js';
-import { noStore } from '../http.js';
+import { noSniff, noStore } from '../http.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
 import { parseId, parseJson, validateQuery } from '../validation.js';
@@ -102,7 +102,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     return c.json(serializePostmortem(row));
   });
 
-  app.get('/postmortems', noStore, validateQuery(listQuerySchema), (c) => {
+  app.get('/postmortems', noStore, noSniff, validateQuery(listQuerySchema), (c) => {
     const q = c.req.valid('query');
     const where: string[] = [];
     const params: (string | number)[] = [];
