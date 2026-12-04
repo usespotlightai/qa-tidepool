@@ -1591,6 +1591,14 @@ paths:
           in: query
           required: false
           schema: *a5
+        - name: limit
+          in: query
+          required: false
+          description: Caps the number of windows returned (applied after the filters)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         "200":
           description: Windows
