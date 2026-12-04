@@ -832,6 +832,14 @@ paths:
       operationId: listTimeline
       parameters:
         - *a3
+        - name: limit
+          in: query
+          required: false
+          description: Return only the first N entries in id order (1-100). Without it all entries are returned.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         "200":
           description: Entries
@@ -840,6 +848,12 @@ paths:
               schema:
                 type: array
                 items: *a6
+        "400":
+          description: Invalid `limit` (the issue message names 1 and 100) or an unknown query parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: Incident not found
           content:
