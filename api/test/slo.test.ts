@@ -195,4 +195,35 @@ describe('GET /slo', () => {
     expect(all.map((r) => r.service_name)).toEqual(['a', 'b', 'c']);
     expect(all.map((r) => Math.round(r.error_budget.used_seconds))).toEqual([0, 600, 1200]);
   });
+
+  describe('limit', () => {
+    const names = (body: unknown): string[] => (body as Report[]).map((r) => r.service_name);
+
+    it('returns the first service by name order with limit=1', async () => {
+      await service('beta');
+      await service('Alpha');
+      await service('gamma');
+      const res = await send('GET', '/slo?limit=1');
+      expect(res.status).toBe(200);
+      expect(names(await res.json())).toEqual(['Alpha']);
+    });
+
+    it('caps at 100 with limit=100 and returns everything without limit', async () => {
+      for (let i = 0; i < 101; i++) await service(`svc-${String(i).padStart(3, '0')}`);
+      const capped = await send('GET', '/slo?limit=100');
+      expect(capped.status).toBe(200);
+      expect(((await capped.json()) as Report[]).length).toBe(100);
+      const all = await send('GET', '/slo');
+      expect(((await all.json()) as Report[]).length).toBe(101);
+    });
+
+    it.each(['0', '101', 'abc', '1.5', ''])('rejects limit=%s with a 400 naming the bounds', async (v) => {
+      await service('a');
+      const res = await send('GET', `/slo?limit=${v}`);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string; issues: { message: string }[] };
+      expect(body.error).toBe('invalid request');
+      if (v === '0' || v === '101') expect(body.issues[0]?.message).toContain('between 1 and 100');
+    });
+  });
 });
