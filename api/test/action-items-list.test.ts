@@ -153,3 +153,81 @@ describe('GET /action-items', () => {
     expect(await list()).toEqual([]);
   });
 });
+
+describe('GET /postmortems/:id/action-items X-Total-Count', () => {
+  const get = (path: string, headers: Record<string, string> = {}) => app.request(path, { headers });
+
+  it('is "0" on an empty list', async () => {
+    const res = await get(`/postmortems/${pms[0]}/action-items`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+    expect(res.headers.get('X-Total-Count')).toBe('0');
+  });
+
+  it('equals the list length on a non-empty list', async () => {
+    await add(0, '2026-07-01');
+    await add(0, '2026-07-02');
+    await add(0, '2026-07-03');
+    const res = await get(`/postmortems/${pms[0]}/action-items`);
+    const body = (await res.json()) as unknown[];
+    expect(body).toHaveLength(3);
+    expect(res.headers.get('X-Total-Count')).toBe('3');
+  });
+
+  it('counts the list after the since filter', async () => {
+    await add(0, '2026-07-01');
+    clock = new Date('2026-06-16T12:00:00Z');
+    await add(0, '2026-07-02');
+    const res = await get(`/postmortems/${pms[0]}/action-items?since=2026-06-16T00:00:00Z`);
+    expect(((await res.json()) as unknown[]).length).toBe(1);
+    expect(res.headers.get('X-Total-Count')).toBe('1');
+  });
+
+  it('is present on 304', async () => {
+    await add(0, '2026-07-01');
+    const first = await get(`/postmortems/${pms[0]}/action-items`);
+    const res = await get(`/postmortems/${pms[0]}/action-items`, { 'if-none-match': first.headers.get('ETag') ?? '' });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('X-Total-Count')).toBe('1');
+  });
+
+  it('counts before limit: limit=2 on 3 items returns 2 items and "3"', async () => {
+    await add(0, '2026-07-01');
+    await add(0, '2026-07-02');
+    await add(0, '2026-07-03');
+    const res = await get(`/postmortems/${pms[0]}/action-items?limit=2`);
+    expect(((await res.json()) as unknown[]).length).toBe(2);
+    expect(res.headers.get('X-Total-Count')).toBe('3');
+  });
+
+  it('counts after since but before limit', async () => {
+    await add(0, '2026-07-01');
+    clock = new Date('2026-06-16T12:00:00Z');
+    await add(0, '2026-07-02');
+    await add(0, '2026-07-03');
+    await add(0, '2026-07-04');
+    const res = await get(`/postmortems/${pms[0]}/action-items?since=2026-06-16T00:00:00Z&limit=2`);
+    expect(((await res.json()) as unknown[]).length).toBe(2);
+    expect(res.headers.get('X-Total-Count')).toBe('3');
+  });
+
+  it('carries the full count on 304 with limit', async () => {
+    await add(0, '2026-07-01');
+    await add(0, '2026-07-02');
+    await add(0, '2026-07-03');
+    const url = `/postmortems/${pms[0]}/action-items?limit=1`;
+    const first = await get(url);
+    const res = await get(url, { 'if-none-match': first.headers.get('ETag') ?? '' });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('X-Total-Count')).toBe('3');
+  });
+
+  it('is absent on 404 and 400', async () => {
+    const nf = await get('/postmortems/9999/action-items');
+    expect(nf.status).toBe(404);
+    expect(nf.headers.get('X-Total-Count')).toBeNull();
+    const bad = await get(`/postmortems/${pms[0]}/action-items?since=nope`);
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('X-Total-Count')).toBeNull();
+  });
+});
