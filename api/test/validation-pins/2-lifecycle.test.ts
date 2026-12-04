@@ -688,17 +688,11 @@ describe("PATCH /maintenance/:id", () => {
     });
   });
   it("unknown id with invalid body", async () => {
+    // DIVERGES: 404 is checked before the body is parsed, so this is a 404, not a 400.
     const res = await send(app, "PATCH", "/maintenance/999", { json: {} });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(404);
     expect(res.body).toEqual({
-      "error": "invalid request",
-      "issues": [
-        {
-          "code": "custom",
-          "path": [],
-          "message": "at least one field required"
-        }
-      ]
+      "error": "maintenance window 999 not found"
     });
   });
   it("path id abc", async () => {

@@ -3,7 +3,7 @@ import { etag, RETAINED_304_HEADERS } from 'hono/etag';
 import { z } from 'zod';
 import { etagMatches, weakEtag } from '../etag.js';
 import { noSniff, noStore } from '../http.js';
-import { invalidRequest, parseId, parseJson, requireJson, validateJson, validateQuery } from '../validation.js';
+import { invalidRequest, parseId, parseJson, requireJson, validateQuery } from '../validation.js';
 import type { Db, MaintenanceRow } from '../db.js';
 import { maintenanceState, windowsOverlap, type MaintenanceState } from '../domain/maintenance.js';
 import type { RegisterFn } from './deps.js';
@@ -248,10 +248,16 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     return row ? c.json(toApi(row, now())) : c.json(notFound(c.req.param('id')), 404);
   });
 
-  app.patch('/maintenance/:id', validateJson(patchSchema), (c) => {
+  app.patch('/maintenance/:id', async (c) => {
+    if (!findParam(c.req.param('id'))) return c.json(notFound(c.req.param('id')), 404);
+    const unsupported = requireJson(c);
+    if (unsupported) return unsupported;
+    const parsed = await parseJson(c, patchSchema);
+    if (!parsed.ok) return parsed.response;
+    // Read the window again: other requests may have changed it while the body was awaited. Nothing below awaits.
     const row = findParam(c.req.param('id'));
     if (!row) return c.json(notFound(c.req.param('id')), 404);
-    const body = c.get('body');
+    const body = parsed.data;
     const at = now();
     const state = maintenanceState(row, at);
     if (state === 'completed' || state === 'canceled') {
