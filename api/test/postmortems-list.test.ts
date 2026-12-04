@@ -217,13 +217,13 @@ describe('GET /postmortems Cache-Control', () => {
 
 describe('GET /postmortems since', () => {
   const at = ['2026-06-15T12:00:00.000Z', '2026-06-15T13:00:00.000Z', '2026-06-15T14:00:00.000Z'];
-  const seed = async () => {
+  const seed = async (): Promise<[number, number, number]> => {
     const out: number[] = [];
     for (const [i, t] of at.entries()) {
       clock = new Date(t);
       out.push(await postmortem(i === 1 ? svcB : svcA));
     }
-    return out;
+    return [out[0]!, out[1]!, out[2]!];
   };
 
   it('is inclusive at an exact created_at and excludes earlier ones', async () => {
