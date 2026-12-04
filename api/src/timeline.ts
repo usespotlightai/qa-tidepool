@@ -32,6 +32,24 @@ export function addTimelineEntry(
     .get(Number(info.lastInsertRowid)) as TimelineRow;
 }
 
+// The WHERE clause shared by listTimeline and countTimeline, so the count always matches the list.
+function timelineFilter(incidentId: number, sinceIso?: string): { where: string; params: (number | string)[] } {
+  const params: (number | string)[] = [incidentId];
+  let where = 'incident_id = ?';
+  if (sinceIso !== undefined) {
+    where += ' AND created_at >= ?';
+    params.push(sinceIso);
+  }
+  return { where, params };
+}
+
+// Entries after `since` and before any limit.
+export function countTimeline(db: Db, incidentId: number, sinceIso?: string): number {
+  const { where, params } = timelineFilter(incidentId, sinceIso);
+  const row = db.prepare(`SELECT COUNT(*) AS n FROM incident_timeline WHERE ${where}`).get(...params) as { n: number };
+  return row.n;
+}
+
 export type TimelineOrder = 'asc' | 'desc';
 
 // Default: id order (strictly increasing, so it orders entries even when created_at ties). With an explicit
@@ -46,12 +64,7 @@ export function listTimeline(
   sinceIso?: string,
 ): TimelineRow[] {
   const orderBy = order === undefined ? 'id ASC' : order === 'desc' ? 'created_at DESC, id DESC' : 'created_at ASC, id ASC';
-  const params: (number | string)[] = [incidentId];
-  let where = 'incident_id = ?';
-  if (sinceIso !== undefined) {
-    where += ' AND created_at >= ?';
-    params.push(sinceIso);
-  }
+  const { where, params } = timelineFilter(incidentId, sinceIso);
   const sql = `SELECT ${COLUMNS} FROM incident_timeline WHERE ${where} ORDER BY ${orderBy}`;
   if (limit === undefined) return db.prepare(sql).all(...params) as TimelineRow[];
   return db.prepare(`${sql} LIMIT ?`).all(...params, limit) as TimelineRow[];

@@ -4,7 +4,7 @@ import type { Db } from '../db.js';
 import { noSniff } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { timestamp } from '../domain/timestamp.js';
-import { addTimelineEntry, listTimeline } from '../timeline.js';
+import { addTimelineEntry, countTimeline, listTimeline } from '../timeline.js';
 import { invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
@@ -67,18 +67,19 @@ export function timelineRoutes(db: Db): Hono {
     const { limit, order, since } = parsed.data;
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
     const entries = listTimeline(db, id, limit, order, sinceIso);
+    const total = countTimeline(db, id, sinceIso);
     const body = JSON.stringify(entries);
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.log(`incident.timeline_not_modified incident_id=${id} count=${entries.length}`);
-      return c.body(null, 304, { ETag: etag });
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
     if (limit !== undefined || sinceIso !== undefined) {
       console.log(
-        `incident.timeline_listed incident_id=${id} limit=${limit ?? '-'} since=${sinceIso ?? '-'} returned=${entries.length}`,
+        `incident.timeline_listed incident_id=${id} limit=${limit ?? '-'} since=${sinceIso ?? '-'} returned=${entries.length} total=${total}`,
       );
     }
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
   return app;
