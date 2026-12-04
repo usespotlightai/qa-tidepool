@@ -424,3 +424,57 @@ describe('store', () => {
     expect(() => db.prepare("INSERT INTO notification_channels (team, kind, created_at, updated_at) VALUES ('t', 'sms', 'x', 'x')").run()).toThrow();
   });
 });
+
+describe('GET /teams/:team/channels ETag', () => {
+  const list = (headers: Record<string, string> = {}, qs = '') =>
+    app.request(`/teams/platform/channels${qs}`, { headers });
+
+  it('sends a stable weak ETag on 200', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    const a = await list();
+    const b = await list();
+    expect(a.status).toBe(200);
+    expect(a.headers.get('etag')).toMatch(/^W\/"[0-9a-f]+"$/);
+    expect(b.headers.get('etag')).toBe(a.headers.get('etag'));
+  });
+
+  it('answers 304 with no body when If-None-Match matches', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    const etag = (await list()).headers.get('etag') as string;
+    const res = await list({ 'if-none-match': etag });
+    expect(res.status).toBe(304);
+    expect(await res.text()).toBe('');
+    expect(res.headers.get('etag')).toBe(etag);
+  });
+
+  it('answers 200 with the full body on mismatch', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    const res = await list({ 'if-none-match': 'W/"nope"' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('etag')).toBeTruthy();
+    expect(((await res.json()) as Ch[]).length).toBe(1);
+  });
+
+  it('uses weak comparison, lists and *', async () => {
+    const etag = (await list()).headers.get('etag') as string;
+    for (const h of [etag.slice(2), `W/"x", ${etag}`, '*']) {
+      expect((await list({ 'if-none-match': h })).status).toBe(304);
+    }
+  });
+
+  it('changes after a create and per filter', async () => {
+    const old = (await list()).headers.get('etag') as string;
+    await call('POST', '/teams/platform/channels', email);
+    await call('POST', '/teams/platform/channels', slack);
+    const res = await list({ 'if-none-match': old });
+    expect(res.status).toBe(200);
+    const all = res.headers.get('etag');
+    expect((await list({}, '?kind=slack')).headers.get('etag')).not.toBe(all);
+  });
+
+  it('keeps 400 for an invalid query, with no ETag', async () => {
+    const res = await list({ 'if-none-match': '*' }, '?kind=bogus');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('etag')).toBeNull();
+  });
+});
