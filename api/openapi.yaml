@@ -2485,15 +2485,33 @@ paths:
             type: string
             format: date-time
           description: Inclusive lower bound on created_at. ISO-8601 with offset; encode `+` as %2B.
+        - name: X-Request-Id
+          in: header
+          required: false
+          description: Echoed on every response (errors included) when 1..128 printable ASCII characters; otherwise ignored.
+          schema:
+            type: string
       responses:
         "200":
           description: Channels ordered by id (empty for an unknown team)
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/Channel"
+        "304":
+          description: Not modified (`If-None-Match` matched the ETag)
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
         "400": *a4
         "429": *a2
   /teams/{team}/channels/{channelId}:
