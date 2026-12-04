@@ -55,13 +55,19 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
   });
 
   app.get('/:team/channels', validateQuery(listQuerySchema), (c) => {
-    const { kind } = c.req.valid('query');
+    const { kind, limit } = c.req.valid('query');
     const team = c.req.param('team');
-    const rows = (
-      kind === undefined
-        ? db.prepare(`SELECT ${COLUMNS} FROM notification_channels WHERE team = ? ORDER BY id`).all(team)
-        : db.prepare(`SELECT ${COLUMNS} FROM notification_channels WHERE team = ? AND kind = ? ORDER BY id`).all(team, kind)
-    ) as ChannelRow[];
+    const params: (string | number)[] = [team];
+    if (kind !== undefined) params.push(kind);
+    if (limit !== undefined) params.push(limit);
+    const rows = db
+      .prepare(
+        `SELECT ${COLUMNS} FROM notification_channels WHERE team = ?${kind === undefined ? '' : ' AND kind = ?'} ORDER BY id${limit === undefined ? '' : ' LIMIT ?'}`,
+      )
+      .all(...params) as ChannelRow[];
+    if (limit !== undefined) {
+      console.info(`channels.list team=${team} limit=${limit} kind=${kind ?? ''} returned=${rows.length}`);
+    }
     return c.json(rows.map(toApi));
   });
 
