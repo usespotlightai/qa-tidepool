@@ -29,11 +29,25 @@ export function addPublicUpdate(
 }
 
 // Newest first by default: created_at DESC, with id DESC (strictly increasing) breaking ties; 'asc' mirrors it.
-export function listPublicUpdates(db: Db, incidentId: number, order: 'asc' | 'desc' = 'desc'): PublicUpdateRow[] {
+// An optional limit caps the rows after ordering (newest N by default, oldest N for 'asc').
+export function listPublicUpdates(
+  db: Db,
+  incidentId: number,
+  order: 'asc' | 'desc' = 'desc',
+  limit?: number,
+): PublicUpdateRow[] {
   const dir = order === 'asc' ? 'ASC' : 'DESC';
-  return db
-    .prepare(`SELECT ${COLUMNS} FROM incident_updates WHERE incident_id = ? ORDER BY created_at ${dir}, id ${dir}`)
-    .all(incidentId) as PublicUpdateRow[];
+  const sql = `SELECT ${COLUMNS} FROM incident_updates WHERE incident_id = ? ORDER BY created_at ${dir}, id ${dir}`;
+  return (
+    limit === undefined ? db.prepare(sql).all(incidentId) : db.prepare(`${sql} LIMIT ?`).all(incidentId, limit)
+  ) as PublicUpdateRow[];
+}
+
+export function countPublicUpdates(db: Db, incidentId: number): number {
+  const row = db.prepare('SELECT COUNT(*) AS n FROM incident_updates WHERE incident_id = ?').get(incidentId) as {
+    n: number;
+  };
+  return row.n;
 }
 
 // One query for many incidents (no N+1); oldest first by id (unlike listPublicUpdates), as the public status feed needs.

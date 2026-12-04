@@ -993,7 +993,7 @@ paths:
       tags:
         - Incidents
       summary: List public updates
-      description: Takes one optional query parameter, `order` (`asc` or `desc`, default `desc`, newest first), applied to creation time. Any other value (even empty or repeated) or any other query key is a 400 `invalid request` whose `issues` name it. An unknown id is a 404 first.
+      description: Takes optional query parameters `order` (`asc` or `desc`, default `desc`, newest first), applied to creation time, and `limit` (integer 1..100) capping how many updates are returned after ordering (the newest N by default). `X-Total-Count` stays the total before the limit. A `limit` outside 1..100 is a 400 naming the bounds. Any other value (even empty or repeated) or any other query key is a 400 `invalid request` whose `issues` name it. An unknown id is a 404 first.
       operationId: listPublicUpdates
       parameters:
         - *a3
@@ -1006,6 +1006,13 @@ paths:
               - asc
               - desc
             default: desc
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         "200":
           description: Updates

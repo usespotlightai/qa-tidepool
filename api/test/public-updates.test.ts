@@ -182,7 +182,7 @@ describe('GET public-updates query validation', () => {
     expect(Array.isArray(await res.json())).toBe(true);
   });
 
-  it.each(['?foo=bar', '?limit=1', '?foo=', '?foo=1&foo=2'])('rejects %s naming the key', async (q) => {
+  it.each(['?foo=bar', '?foo=', '?foo=1&foo=2'])('rejects %s naming the key', async (q) => {
     const id = await makeIncident();
     const res = await app.request(url(id) + q);
     expect(res.status).toBe(400);
@@ -226,6 +226,53 @@ describe('GET public-updates query validation', () => {
     const res = await app.request(url(id) + '?order=asc&foo=1');
     expect(res.status).toBe(400);
     expect(JSON.stringify(((await res.json()) as { issues: unknown }).issues)).toContain('foo');
+  });
+
+  describe('limit', () => {
+    const seed = async (n: number) => {
+      const id = await makeIncident();
+      for (let i = 1; i <= n; i++) addPublicUpdate(db, id, 'monitoring', `u${i}`, new Date(2026, 0, 1, 0, i));
+      return id;
+    };
+    const msgs = async (res: Response) => ((await res.json()) as PublicUpdateRow[]).map((u) => u.message);
+
+    it('limit=1 returns the newest and the full total', async () => {
+      const id = await seed(3);
+      const res = await app.request(url(id) + '?limit=1');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('X-Total-Count')).toBe('3');
+      expect(await msgs(res)).toEqual(['u3']);
+    });
+
+    it('limit=1 with order=asc returns the oldest', async () => {
+      const id = await seed(3);
+      expect(await msgs(await app.request(url(id) + '?limit=1&order=asc'))).toEqual(['u1']);
+    });
+
+    it('limit=100 returns everything when fewer, and caps at 100 of 101', async () => {
+      const few = await seed(3);
+      expect(await msgs(await app.request(url(few) + '?limit=100'))).toEqual(['u3', 'u2', 'u1']);
+      const many = await seed(101);
+      const res = await app.request(url(many) + '?limit=100');
+      expect(((await res.json()) as unknown[]).length).toBe(100);
+      expect(res.headers.get('X-Total-Count')).toBe('101');
+    });
+
+    it.each(['?limit=0', '?limit=101', '?limit=abc', '?limit=', '?limit=1e1', '?limit=-1', '?limit=1&limit=2'])(
+      'rejects %s naming the bounds',
+      async (q) => {
+        const id = await makeIncident();
+        const res = await app.request(url(id) + q);
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as { error: string; issues: unknown };
+        expect(body.error).toBe('invalid request');
+        expect(JSON.stringify(body.issues)).toContain('between 1 and 100');
+      },
+    );
+
+    it('keeps 404 ahead of a bad limit', async () => {
+      expect((await app.request(url(9999) + '?limit=0')).status).toBe(404);
+    });
   });
 
   it('keeps 404 ahead of a bad order', async () => {
