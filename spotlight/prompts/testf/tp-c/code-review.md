@@ -21,6 +21,8 @@ Answer with `spotlight reply --to <handle> --body "…"`. Add `--resolve` only
 when the comment is on a line of the diff: a general PR comment or a review
 summary has no thread, and `--resolve` on it fails with a 502.
 
+Every change must add a line to `CHANGELOG.md` under "Unreleased". If it does not, and the task has not been sent back for this before, pass it back to Implementation asking for that line. If it was already sent back once, go on with the review.
+
 ### Before you judge
 
 Read the whole diff once, then list what the change could break, and where.
