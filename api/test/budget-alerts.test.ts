@@ -123,6 +123,28 @@ describe('alert API', () => {
     expect((await app.request('/services/abc/alerts')).status).toBe(404);
   });
 
+  it('sets X-Total-Count to the number of alerts, absent on 400 and 404', async () => {
+    const a = service('a');
+    const empty = await app.request(`/services/${a}/alerts`);
+    expect(empty.headers.get('x-total-count')).toBe('0');
+    expect(await empty.json()).toEqual([]);
+    const inc = outage(a, -30 * MIN, null);
+    await get(`/services/${a}/slo`);
+    db.prepare('UPDATE incidents SET resolved_at = ? WHERE id = ?').run(iso(-20 * MIN), inc);
+    clock = new Date(NOW.getTime() + 2 * HOUR);
+    await get(`/services/${a}/slo`);
+    outage(a, 2 * HOUR - 10 * MIN, null);
+    await get('/slo');
+    const both = await app.request(`/services/${a}/alerts`);
+    expect(both.headers.get('x-total-count')).toBe('2');
+    expect(await both.json()).toHaveLength(2);
+    const since = await app.request(`/services/${a}/alerts?since=${encodeURIComponent(iso(HOUR))}`);
+    expect(since.headers.get('x-total-count')).toBe('1');
+    expect(await since.json()).toHaveLength(1);
+    expect((await app.request(`/services/${a}/alerts?since=nope`)).headers.has('x-total-count')).toBe(false);
+    expect((await app.request('/services/99/alerts')).headers.has('x-total-count')).toBe(false);
+  });
+
   it('sends X-Content-Type-Options: nosniff on 200, 400 and 404', async () => {
     const a = service('a');
     const ok = await app.request(`/services/${a}/alerts`);
