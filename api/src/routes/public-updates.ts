@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { etag } from 'hono/etag';
 import { z } from 'zod';
 import type { Db } from '../db.js';
-import { PUBLIC_UPDATE_STATUSES, addPublicUpdate, listPublicUpdates } from '../public-updates.js';
+import { PUBLIC_UPDATE_STATUSES, addPublicUpdate, countPublicUpdates, listPublicUpdates } from '../public-updates.js';
 import { invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
@@ -12,10 +12,22 @@ const updateSchema = z.strictObject({
 });
 
 // Strict, so any unknown key is rejected and named. A repeated key arrives as an array and fails the enum.
-const listQuerySchema = z.strictObject({ order: z.enum(['asc', 'desc']).optional() });
+// Digits only: z.coerce alone would accept " 5" or "1e1".
+const LIMIT_MSG = 'limit must be an integer between 1 and 100';
+const listQuerySchema = z.strictObject({
+  limit: z
+    .string({ message: LIMIT_MSG })
+    .regex(/^\d+$/, LIMIT_MSG)
+    .transform(Number)
+    .pipe(z.number().int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG))
+    .optional(),
+  order: z.enum(['asc', 'desc']).optional(),
+});
 
-export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: { order: 'asc' | 'desc' } }> {
-  const app = new Hono<{ Variables: { order: 'asc' | 'desc' } }>();
+type Vars = { order: 'asc' | 'desc'; limit: number | undefined };
+
+export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: Vars }> {
+  const app = new Hono<{ Variables: Vars }>();
 
   // A non-numeric id never matches an incident, so it is a plain 404.
   const incidentId = (param: Record<string, string>): number | undefined => {
@@ -54,6 +66,7 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
         return invalidRequest(c, parsed.error.issues);
       }
       c.set('order', parsed.data.order ?? 'desc');
+      c.set('limit', parsed.data.limit);
       await next();
       if (c.res.status === 304) {
         console.log(JSON.stringify({ event: 'public_updates_not_modified', incident_id: id }));
@@ -63,8 +76,13 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
     (c) => {
       const id = incidentId(c.req.param());
       if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
-      const rows = listPublicUpdates(db, id, c.get('order'));
-      c.header('X-Total-Count', String(rows.length));
+      const limit = c.get('limit');
+      const rows = listPublicUpdates(db, id, c.get('order'), limit);
+      if (limit !== undefined) {
+        console.log(`incident.public_updates_listed incident_id=${id} limit=${limit} returned=${rows.length}`);
+      }
+      // The total before any limit, so it cannot come from rows.length.
+      c.header('X-Total-Count', String(limit === undefined ? rows.length : countPublicUpdates(db, id)));
       return c.json(rows);
     },
   );
