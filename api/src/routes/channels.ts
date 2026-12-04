@@ -9,6 +9,7 @@ import {
   type ChannelRow,
 } from '../notification-channels.js';
 import { etagMatches, weakEtag } from '../etag.js';
+import { noStore } from '../http.js';
 import type { SecretBox } from '../webhook-secrets.js';
 import { invalidRequest, parseId, requireJson, validateJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
@@ -83,7 +84,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
-  app.get('/:team/channels/:channelId', (c) => {
+  app.get('/:team/channels/:channelId', noStore, (c) => {
     const row = findParam(c.req.param('team'), c.req.param('channelId'));
     return row ? c.json(toApi(row)) : c.json(notFound(c.req.param('channelId')), 404);
   });
