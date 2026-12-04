@@ -10,7 +10,7 @@ const noteSchema = z.strictObject({
   author: z.string().trim().min(1).optional(),
 });
 
-// Strict, so any key but `limit` is rejected and named. Digits only: z.coerce alone would accept " 5" or "1e1".
+// Strict, so any key but `limit` and `order` is rejected and named. Digits only: z.coerce alone would accept " 5" or "1e1".
 const LIMIT_MSG = 'limit must be an integer between 1 and 100';
 const listQuerySchema = z.strictObject({
   limit: z
@@ -19,6 +19,7 @@ const listQuerySchema = z.strictObject({
     .transform(Number)
     .pipe(z.number().int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG))
     .optional(),
+  order: z.enum(['asc', 'desc']).optional(),
 });
 
 export function timelineRoutes(db: Db): Hono {
@@ -54,12 +55,12 @@ export function timelineRoutes(db: Db): Hono {
     if (!parsed.success) {
       const unknown = parsed.error.issues.some((i) => i.code === 'unrecognized_keys');
       console.log(
-        `incident.timeline_rejected incident_id=${id} reason=${unknown ? 'unknown_query_param' : 'invalid_limit'}`,
+        `incident.timeline_rejected incident_id=${id} reason=${unknown ? 'unknown_query_param' : 'invalid_value'}`,
       );
       return invalidRequest(c, parsed.error.issues);
     }
-    const { limit } = parsed.data;
-    const entries = listTimeline(db, id, limit);
+    const { limit, order } = parsed.data;
+    const entries = listTimeline(db, id, limit, order);
     if (limit !== undefined) {
       console.log(`incident.timeline_listed incident_id=${id} limit=${limit} returned=${entries.length}`);
     }

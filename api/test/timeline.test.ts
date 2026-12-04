@@ -132,3 +132,71 @@ describe('timeline', () => {
     expect(() => addTimelineEntry(db, 9999, 'note', 'x')).toThrow();
   });
 });
+
+describe('GET timeline order', () => {
+  const at = (iso: string) => new Date(iso);
+  const list = async (query = '') => {
+    const res = await send('GET', `${url()}${query}`);
+    return { res, rows: (await res.clone().json()) as TimelineRow[] };
+  };
+  beforeEach(() => {
+    // ids ascend in insertion order; created_at disagrees for the second, ties for the third and fourth.
+    addTimelineEntry(db, incidentId, 'note', 'a', undefined, at('2026-01-01T00:00:03Z'));
+    addTimelineEntry(db, incidentId, 'note', 'b', undefined, at('2026-01-01T00:00:01Z'));
+    addTimelineEntry(db, incidentId, 'note', 'c', undefined, at('2026-01-01T00:00:02Z'));
+    addTimelineEntry(db, incidentId, 'note', 'd', undefined, at('2026-01-01T00:00:02Z'));
+  });
+
+  it('defaults to id order', async () => {
+    const { rows } = await list();
+    expect(rows.map((r) => r.body)).toEqual(['a', 'b', 'c', 'd']);
+    expect(rows.map((r) => r.id)).toEqual([...rows.map((r) => r.id)].sort((x, y) => x - y));
+  });
+
+  it('order=asc sorts on created_at, ties by id ascending', async () => {
+    const { res, rows } = await list('?order=asc');
+    expect(res.status).toBe(200);
+    expect(rows.map((r) => r.body)).toEqual(['b', 'c', 'd', 'a']);
+  });
+
+  it('order=desc is the exact reverse, ties by id descending', async () => {
+    const { res, rows } = await list('?order=desc');
+    expect(res.status).toBe(200);
+    expect(rows.map((r) => r.body)).toEqual(['a', 'd', 'c', 'b']);
+  });
+
+  it.each(['?order=sideways', '?order=ASC', '?order=', '?order=asc&order=desc', '?order=asc&order=asc'])(
+    'answers 400 naming order for %s',
+    async (query) => {
+      const res = await send('GET', `${url()}${query}`);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string; issues: { path: unknown[] }[] };
+      expect(body.error).toBe('invalid request');
+      expect(body.issues.some((i) => i.path.includes('order'))).toBe(true);
+    },
+  );
+
+  it('still rejects any other query key, alongside a valid order', async () => {
+    const res = await send('GET', `${url()}?order=asc&foo=1`);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { issues: { keys?: string[]; path: unknown[] }[] };
+    expect(JSON.stringify(body.issues)).toContain('foo');
+  });
+
+  it('combines order with limit', async () => {
+    const res = await send('GET', `${url()}?order=desc&limit=1`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as unknown[]).length).toBe(1);
+  });
+
+  it('answers 404, not 400, for an unknown incident with a bad order', async () => {
+    const res = await send('GET', '/incidents/9999/timeline?order=sideways');
+    expect(res.status).toBe(404);
+  });
+
+  it('leaves the export in id order', async () => {
+    const res = await send('GET', `/incidents/${incidentId}/export`);
+    const body = (await res.json()) as { timeline: TimelineRow[] };
+    expect(body.timeline.map((r) => r.body)).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
