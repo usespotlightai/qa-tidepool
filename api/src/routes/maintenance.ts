@@ -35,7 +35,7 @@ const overlapsQuery = z
   .object({ from: isoOffset, to: isoOffset })
   .refine((v) => Date.parse(v.to) > Date.parse(v.from), { path: ['to'], message: 'to must be after from' });
 const LIMIT_MSG = 'limit must be an integer between 1 and 100';
-const allQuery = z.object({
+const allQuery = z.strictObject({
   state: z.enum(STATES).optional(),
   service_id: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number({ message: LIMIT_MSG }).int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG).optional(),
