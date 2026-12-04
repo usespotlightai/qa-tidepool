@@ -957,10 +957,19 @@ paths:
       tags:
         - Incidents
       summary: List public updates
-      description: Takes no query parameters; any query key is a 400 `invalid request` whose `issues` name it. An unknown id is a 404 first.
+      description: Takes one optional query parameter, `order` (`asc` or `desc`, default `desc`, newest first), applied to creation time. Any other value (even empty or repeated) or any other query key is a 400 `invalid request` whose `issues` name it. An unknown id is a 404 first.
       operationId: listPublicUpdates
       parameters:
         - *a3
+        - name: order
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            default: desc
       responses:
         "200":
           description: Updates

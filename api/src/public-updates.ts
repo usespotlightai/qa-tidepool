@@ -28,10 +28,11 @@ export function addPublicUpdate(
     .get(Number(info.lastInsertRowid)) as PublicUpdateRow;
 }
 
-// Newest first: created_at DESC, with id DESC (strictly increasing) breaking ties.
-export function listPublicUpdates(db: Db, incidentId: number): PublicUpdateRow[] {
+// Newest first by default: created_at DESC, with id DESC (strictly increasing) breaking ties; 'asc' mirrors it.
+export function listPublicUpdates(db: Db, incidentId: number, order: 'asc' | 'desc' = 'desc'): PublicUpdateRow[] {
+  const dir = order === 'asc' ? 'ASC' : 'DESC';
   return db
-    .prepare(`SELECT ${COLUMNS} FROM incident_updates WHERE incident_id = ? ORDER BY created_at DESC, id DESC`)
+    .prepare(`SELECT ${COLUMNS} FROM incident_updates WHERE incident_id = ? ORDER BY created_at ${dir}, id ${dir}`)
     .all(incidentId) as PublicUpdateRow[];
 }
 
