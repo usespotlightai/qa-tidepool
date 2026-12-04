@@ -17,6 +17,8 @@ existing tests, and make sure the change does not alter them unless the spec
 says so. Do not call the Skill tool for this; no `api-contract-check` skill
 exists in this workspace.
 
+Do not run prettier or any formatter, and do not run the station check before you hand over: Code Review runs the checks.
+
 Commit your work and push it. The workspace is already on the branch this
 task belongs to, so push that branch and nothing else:
 
