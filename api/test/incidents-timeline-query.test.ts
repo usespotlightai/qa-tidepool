@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
-import { openDb } from '../src/db.js';
+import { openDb, type Db } from '../src/db.js';
+import { addTimelineEntry } from '../src/timeline.js';
 
 let app: Hono;
 let id: number;
+let db: Db;
 
 const send = (method: string, path: string, body?: unknown) =>
   app.request(path, {
@@ -14,7 +16,8 @@ const send = (method: string, path: string, body?: unknown) =>
   });
 
 beforeEach(async () => {
-  app = createApp(openDb(':memory:'), { now: () => new Date('2030-05-06T07:08:09.000Z') });
+  db = openDb(':memory:');
+  app = createApp(db, { now: () => new Date('2030-05-06T07:08:09.000Z') });
   await send('POST', '/services', { name: 'checkout', owner_team: 'payments' });
   id = ((await (await send('POST', '/incidents', { service_id: 1, title: 'db down', severity: 'SEV1' })).json()) as { id: number }).id;
 });
@@ -97,6 +100,67 @@ describe('GET /incidents/:id/timeline query parameters', () => {
 
     it('answers 404 before checking limit', async () => {
       expect((await send('GET', '/incidents/999/timeline?limit=0')).status).toBe(404);
+    });
+  });
+
+  describe('since', () => {
+    type Entry = { id: number; body: string };
+    const get = (q: string) => send('GET', `/incidents/${id}/timeline${q}`);
+    const bodies = async (q: string) => ((await (await get(q)).json()) as Entry[]).map((e) => e.body);
+    const issuesOf = async (res: Response) => JSON.stringify(((await res.json()) as { issues: unknown[] }).issues);
+    beforeEach(() => {
+      // Creation is stamped by the real clock, so the incident's own entries are moved far into the past.
+      db.prepare('UPDATE incident_timeline SET created_at = ? WHERE incident_id = ?').run('2000-01-01T00:00:00.000Z', id);
+      for (const [body, at] of [
+        ['early', '2026-06-15T10:00:00.000Z'],
+        ['mid', '2026-06-15T11:00:00.000Z'],
+        ['late', '2026-06-15T12:00:00.000Z'],
+      ] as const) {
+        addTimelineEntry(db, id, 'note', body, undefined, new Date(at));
+      }
+    });
+
+    it('includes an entry exactly at since and excludes one 1 ms earlier', async () => {
+      expect(await bodies('?since=2026-06-15T11:00:00.000Z')).toEqual(['mid', 'late']);
+      expect(await bodies('?since=2026-06-15T11:00:00.001Z')).toEqual(['late']);
+    });
+
+    it('treats an offset as the same instant in UTC', async () => {
+      expect(await bodies('?since=2026-06-15T13:00:00%2B02:00')).toEqual(['mid', 'late']);
+    });
+
+    it('combines with limit and order', async () => {
+      expect(await bodies('?since=2026-06-15T10:00:00Z&limit=2')).toEqual(['early', 'mid']);
+      expect(await bodies('?since=2026-06-15T10:00:00Z&limit=2&order=desc')).toEqual(['late', 'mid']);
+    });
+
+    it('is applied before limit', async () => {
+      expect(await bodies('?since=2026-06-15T12:00:00Z&limit=1')).toEqual(['late']);
+    });
+
+    it('returns an empty list when since is after every entry', async () => {
+      const res = await get('?since=2027-01-01T00:00:00Z');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual([]);
+    });
+
+    it.each(['garbage', '2026-06-15', '2026-06-15T12:00:00', '', '2026-13-40T00:00:00Z'])(
+      'since=%s is a 400 naming since',
+      async (v) => {
+        const res = await get(`?since=${v}`);
+        expect(res.status).toBe(400);
+        expect(await issuesOf(res)).toContain('since');
+      },
+    );
+
+    it('rejects a repeated since', async () => {
+      const res = await get('?since=2026-06-15T10:00:00Z&since=2026-06-15T11:00:00Z');
+      expect(res.status).toBe(400);
+      expect(await issuesOf(res)).toContain('since');
+    });
+
+    it('answers 404 before checking since', async () => {
+      expect((await send('GET', '/incidents/999/timeline?since=garbage')).status).toBe(404);
     });
   });
 
