@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 import { noSniff, noStore } from '../http.js';
+import { etagMatches, weakEtag } from '../etag.js';
 import type { Db, IncidentRow } from '../db.js';
 import { decodeCursor, encodeCursor } from '../domain/incident-cursor.js';
 import { currentOnCall } from '../domain/oncall.js';
@@ -316,15 +317,24 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     );
     console.log(`incidents.list created_after=${afterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} count=${rows.length}`);
     const items = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
+    const respond = (payload: unknown) => {
+      const body = JSON.stringify(payload);
+      const etag = weakEtag(body);
+      if (etagMatches(c.req.header('if-none-match'), etag)) {
+        console.log(`incidents.not_modified paged=${page !== undefined} count=${rows.length}`);
+        return c.body(null, 304, { ETag: etag });
+      }
+      return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
+    };
     if (!page) {
       console.info(`incidents.list.legacy limit=${cap ?? '-'}`);
-      return c.json(items);
+      return respond(items);
     }
     const last = rows[rows.length - 1];
     console.info(
       `incidents.list paged=true limit=${page.limit} returned=${rows.length} has_next=${hasNext} cursor=${page.cursor !== undefined}`,
     );
-    return c.json({ items, next_cursor: hasNext && last ? encodeCursor(last) : null });
+    return respond({ items, next_cursor: hasNext && last ? encodeCursor(last) : null });
   });
 
   // A non-numeric id never matches an incident, so it is a plain 404.
