@@ -31,7 +31,7 @@ export const listQuerySchema = z.object({
   since: timestamp('since').optional(),
   limit: z.coerce.number({ message: LIMIT_MSG }).int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG).optional(),
   offset: offsetQuerySchema.optional(),
-});
+}).strict();
 
 const name = z.string().max(80);
 /** On create, a supplied name is trimmed and must not be blank; an omitted one defaults to ''. */
