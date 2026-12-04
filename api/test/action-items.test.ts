@@ -67,6 +67,54 @@ describe('POST /postmortems/:id/action-items', () => {
     expect(body.issues[0]?.message).toContain('200');
   });
 
+  const count = () =>
+    (db.prepare('SELECT COUNT(*) AS n FROM action_items WHERE postmortem_id = ?').get(pm) as { n: number }).n;
+
+  it('stores the trimmed title', async () => {
+    const res = await send('POST', `/postmortems/${pm}/action-items`, { ...valid, title: '  Add alert  ' });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as ActionItemRow;
+    expect(body.title).toBe('Add alert');
+    const list = (await (await send('GET', `/postmortems/${pm}/action-items`)).json()) as ActionItemRow[];
+    expect(list[0]?.title).toBe('Add alert');
+    const row = db.prepare('SELECT title FROM action_items WHERE id = ?').get(body.id) as { title: string };
+    expect(row.title).toBe('Add alert');
+  });
+
+  it('keeps interior whitespace', async () => {
+    const body = await add({ title: '  a  b  ' });
+    expect(body.title).toBe('a  b');
+  });
+
+  it.each([
+    ['empty', ''],
+    ['spaces', '   '],
+    ['tab and newline', '\t\n'],
+    ['nbsp and space', '  '],
+  ])('400 and no row on a %s title', async (_n, title) => {
+    const res = await send('POST', `/postmortems/${pm}/action-items`, { ...valid, title });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('invalid request');
+    expect(count()).toBe(0);
+  });
+
+  it('applies the 200-character limit after trimming', async () => {
+    const ok = await send('POST', `/postmortems/${pm}/action-items`, { ...valid, title: ` ${'x'.repeat(200)} ` });
+    expect(ok.status).toBe(201);
+    expect(((await ok.json()) as ActionItemRow).title).toHaveLength(200);
+    expect(count()).toBe(1);
+    const bad = await send('POST', `/postmortems/${pm}/action-items`, { ...valid, title: ` ${'x'.repeat(201)} ` });
+    expect(bad.status).toBe(400);
+    expect(count()).toBe(1);
+  });
+
+  it('400 on a missing or non-string title', async () => {
+    const { title: _t, ...noTitle } = valid;
+    expect((await send('POST', `/postmortems/${pm}/action-items`, noTitle)).status).toBe(400);
+    expect((await send('POST', `/postmortems/${pm}/action-items`, { ...valid, title: 123 })).status).toBe(400);
+    expect(count()).toBe(0);
+  });
+
   it('400 on missing fields', async () => {
     expect((await send('POST', `/postmortems/${pm}/action-items`, { title: 'x' })).status).toBe(400);
     expect((await send('POST', `/postmortems/${pm}/action-items`)).status).toBe(400);
