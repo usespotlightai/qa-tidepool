@@ -41,6 +41,7 @@
  "GET /incidents/:id/timeline",
  "GET /incidents/:id/timeline",
  "GET /incidents/:id/timeline",
+ "GET /incidents/:id/timeline",
  "GET /incidents/:id/export",
  "GET /incidents/:id/export",
  "GET /incidents/:id/export",

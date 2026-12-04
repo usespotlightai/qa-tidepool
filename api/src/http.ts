@@ -20,3 +20,9 @@ export const echoRequestId: MiddlewareHandler = async (c, next) => {
   if (id !== undefined && REQUEST_ID.test(id)) c.header('X-Request-Id', id);
   await next();
 };
+
+// Set before `next()` so it is on the context for every response, including 304s and errors.
+export const varyAcceptEncoding: MiddlewareHandler = async (c, next) => {
+  c.header('Vary', 'Accept-Encoding');
+  await next();
+};
