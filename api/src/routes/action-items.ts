@@ -7,7 +7,7 @@ import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.
 import { noSniff, noStore } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { TITLE_LIMIT } from './incidents.js';
-import { parseId, parseJson, requireJson, validateQuery } from '../validation.js';
+import { offsetQuerySchema, parseId, parseJson, requireJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const fields = {
@@ -27,13 +27,6 @@ const LIMIT_MESSAGE = 'limit must be between 1 and 100';
 export const limitQuerySchema = z.object({
   limit: z.coerce.number({ message: LIMIT_MESSAGE }).int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(100, LIMIT_MESSAGE).optional(),
 });
-
-const OFFSET_MESSAGE = 'offset must be between 0 and 10000';
-export const offsetQuerySchema = z
-  .string()
-  .regex(/^\d+$/, OFFSET_MESSAGE)
-  .transform(Number)
-  .pipe(z.number().max(10000, OFFSET_MESSAGE));
 
 const listQuerySchema = z.object({
   overdue: z

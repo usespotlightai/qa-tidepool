@@ -5,6 +5,14 @@ import { z } from 'zod';
 
 type Hook = Parameters<typeof zValidator>[2];
 
+const OFFSET_MESSAGE = 'offset must be between 0 and 10000';
+/** Optional `?offset=` for list routes: an integer string 0..10000. */
+export const offsetQuerySchema = z
+  .string()
+  .regex(/^\d+$/, OFFSET_MESSAGE)
+  .transform(Number)
+  .pipe(z.number().max(10000, OFFSET_MESSAGE));
+
 export const idSchema = z.object({ id: z.coerce.number().int().positive() });
 
 /** The one 400 body for a rejected request. Never logs the request body. */
