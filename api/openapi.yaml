@@ -1574,12 +1574,23 @@ paths:
       responses:
         "200":
           description: Reports
+          headers:
+            ETag:
+              description: Weak ETag hashed from the body
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/SloReport"
+        "304":
+          description: Not modified; `If-None-Match` matched the ETag. No body.
+          headers:
+            ETag:
+              schema:
+                type: string
         "429": *a2
   /services/{id}/slo:
     get:

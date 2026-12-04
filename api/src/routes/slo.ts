@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Db } from '../db.js';
 import { computeSlo, type SloIncident } from '../domain/slo.js';
 import { parseId, validateQuery } from '../validation.js';
+import { etagMatches, weakEtag } from '../etag.js';
 import {
   evaluateBudgetAlerts,
   getOpenAlert,
@@ -70,7 +71,13 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
       else byService.set(i.service_id, [i]);
     }
     const maintenance = loadMaintenanceIntervals(db, at);
-    return c.json(services.map((s) => report(s, byService.get(s.id) ?? [], maintenance.get(s.id) ?? [], at)));
+    const body = JSON.stringify(services.map((s) => report(s, byService.get(s.id) ?? [], maintenance.get(s.id) ?? [], at)));
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.info(`slo.not_modified returned=${services.length}`);
+      return c.body(null, 304, { ETag: etag });
+    }
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   // A non-numeric id never matches a service, so it is a plain 404.
