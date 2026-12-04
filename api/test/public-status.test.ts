@@ -287,3 +287,19 @@ describe('GET /public/status', () => {
     expect(res.headers.get('retry-after')).toBe('60');
   });
 });
+
+describe('GET /public/status Cache-Control', () => {
+  it('sends no-store on a 200', async () => {
+    const res = await app.request('/public/status');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 500', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    db.exec('DROP TABLE services');
+    const res = await app.request('/public/status');
+    expect(res.status).toBe(500);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
