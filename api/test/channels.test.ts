@@ -349,14 +349,38 @@ describe('GET, PATCH, DELETE', () => {
     });
   });
 
-  it('400s naming the bounds on an out-of-range, non-integer, empty or repeated limit', async () => {
-    for (const q of ['?limit=0', '?limit=101', '?limit=abc', '?limit=1.5', '?limit=', '?limit=1&limit=2']) {
+  it('400s naming the bounds on an out-of-range, non-integer or empty limit', async () => {
+    for (const q of ['?limit=0', '?limit=101', '?limit=abc', '?limit=1.5', '?limit=']) {
       const res = await call('GET', `/teams/platform/channels${q}`);
       expect(res.status, q).toBe(400);
       const body = (await res.json()) as { error: string; issues: { path: unknown[]; message: string }[] };
       expect(body.error).toBe('invalid request');
       expect(body.issues[0]!.path).toEqual(['limit']);
       expect(body.issues[0]!.message).toBe('limit must be an integer between 1 and 100');
+    }
+  });
+
+  it('400s naming any repeated query parameter, known or not, and accepts single ones', async () => {
+    for (const q of ['?kind=email', '?limit=1', '?offset=1', '?since=2026-06-01T00:00:00Z', '?foo=1']) {
+      expect((await call('GET', `/teams/platform/channels${q}`)).status, q).toBe(200);
+    }
+    const cases: [string, string][] = [
+      ['?offset=1&offset=2', 'offset'],
+      ['?limit=1&limit=2', 'limit'],
+      ['?foo=1&foo=2', 'foo'],
+      ['?kind=email&limit=1&limit=2', 'limit'],
+      ['?limit=&limit=', 'limit'],
+    ];
+    for (const [q, name] of cases) {
+      for (const team of ['platform', 'nope']) {
+        const res = await call('GET', `/teams/${team}/channels${q}`);
+        expect(res.status, q).toBe(400);
+        expect(res.headers.get('cache-control')).toBe('no-store');
+        expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+        const body = (await res.json()) as { error: string; issues: { path: unknown[] }[] };
+        expect(body.error).toBe('invalid request');
+        expect(body.issues[0]!.path).toEqual([name]);
+      }
     }
   });
 
