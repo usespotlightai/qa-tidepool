@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { isoWeekRange } from '../domain/iso-week.js';
 import type { Db } from '../db.js';
 import { loadResponseTimes, loadSloRows, loadVolume, parseRange, queryActionItems } from '../reports.js';
 import { invalidRequest, validateQuery } from '../validation.js';
@@ -8,6 +9,7 @@ import type { RegisterFn } from './deps.js';
 const querySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
+  week: z.string().optional(),
   team: z.string().min(1).optional(),
   include_loadtest: z
     .enum(['true', 'false'])
@@ -23,7 +25,23 @@ export function reportsWeeklyRoutes(db: Db, now: () => Date): Hono {
     const q = c.req.valid('query');
     const includeLoadtest = q.include_loadtest === true;
     const at = now();
-    const range = parseRange(q, at, 7);
+    let range: ReturnType<typeof parseRange>;
+    if (q.week !== undefined) {
+      const w = isoWeekRange(q.week);
+      if (q.from !== undefined || q.to !== undefined) {
+        return invalidRequest(c, [{ code: 'custom', path: ['week'], message: 'week cannot be combined with from or to' }]);
+      }
+      if (w === null) {
+        return invalidRequest(c, [{ code: 'custom', path: ['week'], message: 'week must be an ISO week like 2026-W49' }]);
+      }
+      range = {
+        ...w,
+        from: new Date(w.fromMs).toISOString(),
+        to: new Date(w.toMs).toISOString(),
+      };
+    } else {
+      range = parseRange(q, at, 7);
+    }
     if ('issues' in range) return invalidRequest(c, range.issues);
     const { from, to } = range;
 
@@ -48,7 +66,7 @@ export function reportsWeeklyRoutes(db: Db, now: () => Date): Hono {
     );
     const overdueCount = items.filter((i) => i.overdue).length;
     console.log(
-      `reports.weekly from=${from} to=${to} team=${q.team ?? ''} include_loadtest=${includeLoadtest} services=${slo.length} open_items=${items.length} overdue_items=${overdueCount} ms=${Math.round(performance.now() - startedAt)}`,
+      `reports.weekly from=${from} to=${to} week=${q.week ?? ''} team=${q.team ?? ''} include_loadtest=${includeLoadtest} services=${slo.length} open_items=${items.length} overdue_items=${overdueCount} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.json({
       from,
