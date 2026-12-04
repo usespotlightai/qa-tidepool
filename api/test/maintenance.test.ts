@@ -207,6 +207,52 @@ describe('GET endpoints', () => {
   });
 });
 
+describe('GET /maintenance conditional requests', () => {
+  const get = (path: string, inm?: string) =>
+    app.request(path, { headers: inm ? { 'if-none-match': inm } : {} });
+
+  it('answers a matching If-None-Match with an empty 304', async () => {
+    await mk(svc, 1, 2);
+    const first = await get('/maintenance');
+    const tag = first.headers.get('etag') as string;
+    expect(first.status).toBe(200);
+    expect(tag.startsWith('W/"')).toBe(true);
+    const res = await get('/maintenance', tag);
+    expect(res.status).toBe(304);
+    expect(await res.text()).toBe('');
+    expect(res.headers.get('etag')).toBe(tag);
+  });
+
+  it('returns the full body on a mismatch', async () => {
+    const w = await mk(svc, 1, 2);
+    const res = await get('/maintenance', 'W/"nope"');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('etag')).toMatch(/^W\//);
+    expect(((await res.json()) as W[]).map((x) => x.id)).toEqual([w.id]);
+  });
+
+  it('invalidates the old ETag when a window changes', async () => {
+    const w = await mk(svc, 1, 2);
+    const tag = (await get('/maintenance')).headers.get('etag') as string;
+    await json('POST', `/maintenance/${w.id}/cancel`);
+    const res = await get('/maintenance', tag);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('etag')).not.toBe(tag);
+  });
+
+  it('uses a different ETag per filter and still answers 304', async () => {
+    await mk(svc, 1, 2);
+    await mk(svc2, 3, 4);
+    const all = (await get('/maintenance')).headers.get('etag');
+    for (const q of [`?service_id=${svc}`, '?state=active']) {
+      const res = await get(`/maintenance${q}`);
+      const tag = res.headers.get('etag') as string;
+      expect(tag).not.toBe(all);
+      expect((await get(`/maintenance${q}`, tag)).status).toBe(304);
+    }
+  });
+});
+
 describe('PATCH /maintenance/:id', () => {
   it('edits any field of a scheduled window', async () => {
     const a = await mk(svc, 1, 2);
