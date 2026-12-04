@@ -88,7 +88,9 @@ describe('POST /services/:id/maintenance', () => {
   });
   it('caps the title at 120 characters on create', async () => {
     expect((await create(svc, 60, 120, { title: 'a'.repeat(120) })).status).toBe(201);
-    expect((await create(svc, 180, 240, { title: ` ${'a'.repeat(120)} ` })).status).toBe(201);
+    const padded = await create(svc, 180, 240, { title: ` ${'a'.repeat(120)} ` });
+    expect(padded.status).toBe(201);
+    expect(((await padded.json()) as W).title).toBe('a'.repeat(120));
     const res = await create(svc, 300, 360, { title: 'a'.repeat(121) });
     expect(res.status).toBe(400);
     const body = (await res.json()) as { issues: { path: string[]; maximum: number; message: string }[] };
@@ -124,6 +126,27 @@ describe('POST /services/:id/maintenance', () => {
     const j = (await res.json()) as { issues: { path: string[]; message: string }[] };
     expect(j.issues[0]?.message).toContain('7 days');
     expect(j.issues[0]?.path).toEqual(['ends_at']);
+  });
+  it('trims the title before saving', async () => {
+    const res = await create(svc, 1, 2, { title: '  \t Upgrade \n ' });
+    expect(res.status).toBe(201);
+    const w = (await res.json()) as W;
+    expect(w.title).toBe('Upgrade');
+    const one = (await (await json('GET', `/maintenance/${w.id}`)).json()) as W;
+    expect(one.title).toBe('Upgrade');
+    const list = (await (await json('GET', `/services/${svc}/maintenance`)).json()) as W[];
+    expect(list.map((x) => x.title)).toEqual(['Upgrade']);
+  });
+  it('rejects an empty or whitespace-only title and creates nothing', async () => {
+    for (const title of ['', '   ', '\t\n']) {
+      const res = await create(svc, 1, 2, { title });
+      expect(res.status).toBe(400);
+      const j = (await res.json()) as { error: string; issues: { path: string[] }[] };
+      expect(j.error).toBe('invalid request');
+      expect(j.issues[0]?.path).toEqual(['title']);
+    }
+    const list = (await (await json('GET', `/services/${svc}/maintenance`)).json()) as W[];
+    expect(list).toEqual([]);
   });
   it('rejects blank title and bad dates', async () => {
     expect((await create(svc, 1, 2, { title: '  ' })).status).toBe(400);
