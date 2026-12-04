@@ -135,6 +135,7 @@ export function webhookDeliveriesRoutes(
       console.info(`webhook.deliveries_not_modified webhook_id=${sub.id}${offsetLog} returned=${rows.length} total=${total}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
+    console.info(`webhook.deliveries_list webhook_id=${sub.id} count=${rows.length} total=${total}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
