@@ -31,6 +31,7 @@ const listQuerySchema = z.object({
   state: z.enum(['draft', 'in_review', 'published']).optional(),
   service_id: z.coerce.number().int().positive().optional(),
   incident_id: z.coerce.number().int().positive().optional(),
+  order: z.enum(['asc', 'desc']).optional(),
   ...limitQuerySchema.shape,
 });
 
@@ -124,9 +125,10 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     }`;
     const filterParams = [...params];
     if (q.limit !== undefined) params.push(q.limit);
+    const dir = q.order === 'asc' ? 'ASC' : 'DESC';
     const rows = db
       .prepare(
-        `SELECT pm.* ${from} ORDER BY pm.created_at DESC, pm.id DESC${q.limit === undefined ? '' : ' LIMIT ?'}`,
+        `SELECT pm.* ${from} ORDER BY pm.created_at ${dir}, pm.id ${dir}${q.limit === undefined ? '' : ' LIMIT ?'}`,
       )
       .all(...params) as PostmortemRow[];
     const total =
@@ -136,10 +138,10 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     const body = JSON.stringify(rows.map(serializePostmortem));
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.log(`postmortems.not_modified count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'}`);
+      console.log(`postmortems.not_modified count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} order=${q.order ?? '-'}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    console.log(`postmortems.listed count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'}`);
+    console.log(`postmortems.listed count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} order=${q.order ?? '-'}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
