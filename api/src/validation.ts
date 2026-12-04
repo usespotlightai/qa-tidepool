@@ -63,6 +63,15 @@ export const validateJson = <T extends z.ZodTypeAny>(
     return undefined;
   });
 
+/** Middleware: 400 naming the first query parameter that appears more than once, whether or not the route knows it. */
+export const rejectRepeatedQuery = (event: string): MiddlewareHandler =>
+  createMiddleware(async (c, next) => {
+    const repeated = Object.entries(c.req.queries()).find(([, values]) => values.length > 1)?.[0];
+    if (repeated === undefined) return next();
+    console.info(`${event} reason=repeated_param param=${JSON.stringify(repeated)}`);
+    return invalidRequest(c, [{ code: 'custom', path: [repeated], message: `${repeated} must not be repeated` }]);
+  });
+
 /** Parses a path id; the caller decides what a missing id means (404 in every route today). */
 export function parseId(raw: string | undefined): number | undefined {
   const parsed = idSchema.safeParse({ id: raw });
