@@ -719,3 +719,48 @@ describe('GET /services/:id/maintenance Cache-Control', () => {
     expect(created.headers.get('cache-control')).toBeNull();
   });
 });
+
+describe('GET /services/:id/maintenance ETag', () => {
+  const list = (service: number, inm?: string) =>
+    app.request(`/services/${service}/maintenance`, { headers: inm === undefined ? {} : { 'if-none-match': inm } });
+
+  it('sends a weak ETag that is stable across requests', async () => {
+    await create(svc, 1, 2);
+    const a = await list(svc);
+    expect(a.status).toBe(200);
+    expect(a.headers.get('etag')).toMatch(/^W\/"[0-9a-f]+"$/);
+    expect(a.headers.get('cache-control')).toBe('no-store');
+    expect((await list(svc)).headers.get('etag')).toBe(a.headers.get('etag'));
+  });
+  it('answers 304 with no body when If-None-Match matches', async () => {
+    await create(svc, 1, 2);
+    const tag = (await list(svc)).headers.get('etag') as string;
+    const res = await list(svc, tag);
+    expect(res.status).toBe(304);
+    expect(await res.text()).toBe('');
+    expect(res.headers.get('etag')).toBe(tag);
+    expect((await list(svc, '*')).status).toBe(304);
+  });
+  it('answers 200 with the full body on a mismatch', async () => {
+    await create(svc, 1, 2);
+    const res = await list(svc, 'W/"nope"');
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as W[]).length).toBe(1);
+  });
+  it('changes the ETag when a window is created or edited', async () => {
+    const w = await mk(svc, 1, 2);
+    const t1 = (await list(svc)).headers.get('etag') as string;
+    await create(svc, 3, 4);
+    const res = await list(svc, t1);
+    expect(res.status).toBe(200);
+    const t2 = res.headers.get('etag') as string;
+    expect(t2).not.toBe(t1);
+    await json('PATCH', `/maintenance/${w.id}`, { title: 'Other' });
+    expect((await list(svc, t2)).status).toBe(200);
+  });
+  it('404s an unknown service without an ETag', async () => {
+    const res = await list(9999, '*');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('etag')).toBeNull();
+  });
+});
