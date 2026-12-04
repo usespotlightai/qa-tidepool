@@ -57,9 +57,9 @@ describe('GET /postmortems ?offset=', () => {
     const res = await get('?offset=10001');
     expect(res.status).toBe(400);
     const body = await json<{ issues: { path: unknown[]; message: string }[] }>(res);
-    expect(body.issues[0].path[0]).toBe('offset');
-    expect(body.issues[0].message).toContain('0');
-    expect(body.issues[0].message).toContain('10000');
+    expect(body.issues[0]?.path[0]).toBe('offset');
+    expect(body.issues[0]?.message).toContain('0');
+    expect(body.issues[0]?.message).toContain('10000');
     expect(res.headers.get('etag')).toBeNull();
   });
 
