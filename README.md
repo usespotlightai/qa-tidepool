@@ -155,7 +155,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `POST /incidents/:id/timeline`: add a timeline entry; the body must be sent as `application/json` (a missing or other Content-Type is 415, checked after the 404 for an unknown id)
 - `GET /incidents/:id/timeline`: list timeline entries; takes no query parameters, any query key (even empty or repeated) is a 400 `invalid request` whose `issues` name it; an unknown id is a 404 first
 - `POST /incidents/:id/public-updates`: post a public update (`status` investigating|identified|monitoring|resolved, `message` 1-280 chars); 201, separate from the internal timeline
-- `GET /incidents/:id/public-updates`: list the incident's public updates, newest first, with an `X-Total-Count` response header (the number of updates before any paging) (the public status feed `updates` stays oldest first); sends a weak `ETag` and answers a matching `If-None-Match` with 304 and no body
+- `GET /incidents/:id/public-updates`: list the incident's public updates, newest first, with an `X-Total-Count` response header (the number of updates before any paging) (the public status feed `updates` stays oldest first); takes no query parameters, any query key (even empty or repeated) is a 400 `invalid request` whose `issues` name it, and an unknown id is a 404 first; sends a weak `ETag` and answers a matching `If-None-Match` with 304 and no body
 - `GET /incidents/:id/escalations`: list the incident's escalations, oldest first
 - `POST /incidents/:id/postmortem`: create a postmortem with a drafted timeline (resolved SEV1/SEV2 only)
 - `GET /incidents/:id/postmortem`: get the incident's postmortem
