@@ -132,4 +132,13 @@ describe('GET /postmortems', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ id: a, action_items: [] });
   });
+
+  it('sends Cache-Control: no-store on 200 and on a 400', async () => {
+    const ok = await send('GET', '/postmortems');
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+    const bad = await send('GET', '/postmortems?state=bogus');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('cache-control')).toBe('no-store');
+  });
 });

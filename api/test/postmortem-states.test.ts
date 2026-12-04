@@ -165,7 +165,7 @@ describe('domain helpers', () => {
 });
 
 describe('GET /postmortems/:id Cache-Control', () => {
-  it('sends no-store on 200 and 404, and not on the list', async () => {
+  it('sends no-store on 200 and 404', async () => {
     const id = await mkPostmortem();
     const ok = await send('GET', `/postmortems/${id}`);
     expect(ok.status).toBe(200);
@@ -176,8 +176,5 @@ describe('GET /postmortems/:id Cache-Control', () => {
       expect(res.status).toBe(404);
       expect(res.headers.get('cache-control')).toBe('no-store');
     }
-
-    const list = await send('GET', '/postmortems');
-    expect(list.headers.get('cache-control')).toBeNull();
   });
 });
