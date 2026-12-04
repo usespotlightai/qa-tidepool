@@ -7,7 +7,7 @@ import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.
 import { echoRequestId, noSniff, noStore } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { TITLE_LIMIT } from './incidents.js';
-import { offsetQuerySchema, parseId, parseJson, requireJson, validateQuery } from '../validation.js';
+import { offsetQuerySchema, parseId, parseJson, rejectRepeatedQuery, requireJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const fields = {
@@ -80,7 +80,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
   const findItem = (id: number) =>
     db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as ActionItemRow | undefined;
 
-  app.get('/action-items', noStore, noSniff, echoRequestId, validateQuery(listQuerySchema), (c) => {
+  app.get('/action-items', noStore, noSniff, echoRequestId, rejectRepeatedQuery('action_items.list_rejected'), validateQuery(listQuerySchema), (c) => {
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
     const sinceIso = q.since === undefined ? undefined : new Date(q.since).toISOString();
