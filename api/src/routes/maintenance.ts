@@ -165,9 +165,10 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
   app.get('/maintenance', etag({ weak: true }), validateQuery(allQuery), (c) => {
     const q = c.req.valid('query');
     const rows = listFor(q.service_id, q.state, now(), q.since === undefined ? undefined : new Date(q.since));
+    c.header('X-Total-Count', String(rows.length));
     const capped = q.limit === undefined ? rows : rows.slice(0, q.limit);
     console.log(
-      `maintenance.list since=${q.since === undefined ? '-' : canon(q.since)} limit=${q.limit ?? '-'} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} count=${capped.length}`,
+      `maintenance.list since=${q.since === undefined ? '-' : canon(q.since)} limit=${q.limit ?? '-'} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} count=${capped.length} total=${rows.length}`,
     );
     return c.json(capped);
   });

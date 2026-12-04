@@ -1646,6 +1646,11 @@ paths:
       responses:
         "200":
           description: Windows
+          headers:
+            X-Total-Count:
+              schema:
+                type: integer
+              description: Number of maintenance windows matching the filters before `limit`
           content:
             application/json:
               schema:
