@@ -46,6 +46,7 @@ const INVALID: Record<string, Invalid> = {
   'GET /webhooks': { query: BAD_QUERY },
   'PATCH /webhooks/:id': { raw: '{' },
   'GET /webhooks/:id/deliveries': { query: BAD_QUERY },
+  'GET /teams/:team/channels': { query: BAD_QUERY },
   'POST /teams/:team/channels': { raw: '{' },
   'PATCH /teams/:team/channels/:channelId': { raw: '{' },
 };
@@ -96,7 +97,6 @@ const NO_INPUT: Record<string, string> = {
   'POST /webhooks/:id/ping': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /webhooks/:id/deliveries/:deliveryId': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'POST /webhooks/:id/deliveries/:deliveryId/redeliver': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
-  'GET /teams/:team/channels': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /teams/:team/channels/:channelId': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'DELETE /teams/:team/channels/:channelId': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
 };

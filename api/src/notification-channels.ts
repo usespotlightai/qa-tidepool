@@ -23,7 +23,11 @@ export type ChannelTarget =
   | { id: number; team: string; kind: 'slack'; name: string; webhook_url: string };
 
 export const CHANNEL_KINDS = ['email', 'slack'] as const;
-export const listQuerySchema = z.object({ kind: z.enum(CHANNEL_KINDS).optional() });
+const LIMIT_MSG = 'limit must be an integer between 1 and 100';
+export const listQuerySchema = z.object({
+  kind: z.enum(CHANNEL_KINDS).optional(),
+  limit: z.coerce.number({ message: LIMIT_MSG }).int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG).optional(),
+});
 
 const name = z.string().max(80);
 /** On create, a supplied name is trimmed and must not be blank; an omitted one defaults to ''. */

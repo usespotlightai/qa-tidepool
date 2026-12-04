@@ -254,6 +254,34 @@ describe('GET, PATCH, DELETE', () => {
     }
   });
 
+  it('caps the list with limit, after the kind filter', async () => {
+    await call('POST', '/teams/platform/channels', email);
+    await call('POST', '/teams/platform/channels', slack);
+    await call('POST', '/teams/platform/channels', email);
+    await call('POST', '/teams/growth%20team/channels', email);
+    const ids = async (q: string) =>
+      ((await (await call('GET', `/teams/platform/channels${q}`)).json()) as Ch[]).map((c) => c.id);
+    expect(await ids('?limit=1')).toEqual([1]);
+    expect(await ids('?limit=100')).toEqual([1, 2, 3]);
+    expect(await ids('')).toEqual([1, 2, 3]);
+    expect(await ids('?limit=1&kind=email')).toEqual([1]);
+    expect(await ids('?limit=2&kind=email')).toEqual([1, 3]);
+    const unknown = await call('GET', '/teams/nope/channels?limit=5');
+    expect(unknown.status).toBe(200);
+    expect(await unknown.json()).toEqual([]);
+  });
+
+  it('400s naming the bounds on an out-of-range, non-integer, empty or repeated limit', async () => {
+    for (const q of ['?limit=0', '?limit=101', '?limit=abc', '?limit=1.5', '?limit=', '?limit=1&limit=2']) {
+      const res = await call('GET', `/teams/platform/channels${q}`);
+      expect(res.status, q).toBe(400);
+      const body = (await res.json()) as { error: string; issues: { path: unknown[]; message: string }[] };
+      expect(body.error).toBe('invalid request');
+      expect(body.issues[0]!.path).toEqual(['limit']);
+      expect(body.issues[0]!.message).toBe('limit must be an integer between 1 and 100');
+    }
+  });
+
   it('gets one, 404 naming the id otherwise (also for another team)', async () => {
     await call('POST', '/teams/platform/channels', email);
     expect(((await (await call('GET', '/teams/platform/channels/1')).json()) as Ch).id).toBe(1);
