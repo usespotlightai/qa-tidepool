@@ -34,7 +34,9 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono {
   app.get('/:id/public-updates', (c) => {
     const id = incidentId(c.req.param());
     if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
-    return c.json(listPublicUpdates(db, id));
+    const rows = listPublicUpdates(db, id);
+    c.header('X-Total-Count', String(rows.length));
+    return c.json(rows);
   });
 
   return app;
