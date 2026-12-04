@@ -1,6 +1,7 @@
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono } from 'hono';
 import { etag } from 'hono/etag';
 import { z } from 'zod';
+import { noStore } from '../http.js';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
 import type { Db, MaintenanceRow } from '../db.js';
 import { maintenanceState, windowsOverlap, type MaintenanceState } from '../domain/maintenance.js';
@@ -11,12 +12,6 @@ const COLUMNS =
 const MAX_MS = 7 * 24 * 3_600_000;
 const START_GRACE_MS = 60_000;
 const STATES = ['scheduled', 'active', 'completed', 'canceled'] as const;
-
-// Set before `next()` so it is on the context for validator 400s and `app.onError` responses too.
-const noStore: MiddlewareHandler = async (c, next) => {
-  c.header('Cache-Control', 'no-store');
-  await next();
-};
 
 const iso = z.string().datetime();
 const createTitle = z.string().trim().min(1).max(120);
