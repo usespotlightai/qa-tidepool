@@ -1577,26 +1577,21 @@ describe("GET /action-items", () => {
     });
   });
   it("unknown query param", async () => {
-    // DIVERGES: unknown field/param is silently ignored (200), not rejected.
     const res = await send(app, "GET", "/action-items?bogus=1");
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([
-      {
-        "id": 1,
-        "postmortem_id": 1,
-        "title": "t",
-        "owner_email": "a@b.co",
-        "due_date": "2026-02-01",
-        "status": "open",
-        "created_at": "2026-01-01T00:00:00.000Z",
-        "updated_at": "2026-01-01T00:00:00.000Z",
-        "completed_at": null,
-        "incident_id": 1,
-        "service_id": 1,
-        "service_name": "api",
-        "overdue": false
-      }
-    ]);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      "error": "invalid request",
+      "issues": [
+        {
+          "code": "unrecognized_keys",
+          "keys": [
+            "bogus"
+          ],
+          "path": [],
+          "message": "Unrecognized key: \"bogus\""
+        }
+      ]
+    });
   });
 });
 

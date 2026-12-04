@@ -38,7 +38,7 @@ const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   ...limitQuerySchema.shape,
   since: timestamp('since').optional(),
-});
+}).strict();
 
 const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional() });
 
