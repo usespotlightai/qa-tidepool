@@ -142,3 +142,17 @@ describe('GET /postmortems', () => {
     expect(bad.headers.get('cache-control')).toBe('no-store');
   });
 });
+
+describe('GET /postmortems Cache-Control', () => {
+  it('is no-store on 200', async () => {
+    const res = await send('GET', '/postmortems');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is no-store on 400', async () => {
+    const res = await send('GET', '/postmortems?limit=abc');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
