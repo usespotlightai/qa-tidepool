@@ -439,3 +439,37 @@ describe('public updates conditional GET', () => {
     expect(res.headers.get('etag')).toBeNull();
   });
 });
+
+describe('GET public-updates Cache-Control', () => {
+  it('sends no-store on a 200', async () => {
+    const res = await app.request(url());
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 404 for an unknown incident', async () => {
+    const res = await app.request(url(9999));
+    expect(res.status).toBe(404);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 400 for a bad query', async () => {
+    const res = await app.request(`${url()}?bogus=1`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 304', async () => {
+    const tag = (await app.request(url())).headers.get('etag') ?? '';
+    const res = await app.request(url(), { headers: { 'if-none-match': tag } });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('does not leak onto other routes or the POST', async () => {
+    expect((await app.request(`/incidents/${incidentId}`)).headers.get('cache-control')).toBeNull();
+    const post = await send('POST', url(), { status: 'investigating', message: 'a' });
+    expect(post.status).toBe(201);
+    expect(post.headers.get('cache-control')).toBeNull();
+  });
+});
