@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { etag } from 'hono/etag';
 import { z } from 'zod';
 import type { Db } from '../db.js';
-import { noSniff, noStore } from '../http.js';
+import { noSniff, noStore, varyAcceptEncoding } from '../http.js';
 import { PUBLIC_UPDATE_STATUSES, addPublicUpdate, countPublicUpdates, listPublicUpdates } from '../public-updates.js';
 import { timestamp } from '../domain/timestamp.js';
 import { invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
@@ -58,6 +58,7 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
     '/:id/public-updates',
     noStore,
     noSniff,
+    varyAcceptEncoding,
     async (c, next) => {
       const id = incidentId(c.req.param());
       if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);

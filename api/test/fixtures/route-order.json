@@ -52,6 +52,7 @@
  "GET /incidents/:id/public-updates",
  "GET /incidents/:id/public-updates",
  "GET /incidents/:id/public-updates",
+ "GET /incidents/:id/public-updates",
  "GET /incidents/:id/escalations",
  "GET /incidents/:id/escalations",
  "GET /incidents/:id/escalations",
