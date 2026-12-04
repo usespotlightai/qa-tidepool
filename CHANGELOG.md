@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 
+api: test that GET /postmortems logs postmortems.listed count=<n> (empty and non-empty list).
 api: test that GET /action-items logs action_items.listed count=<n> (empty and non-empty list).
 
 ## Service archiving
