@@ -116,9 +116,33 @@ describe('PATCH /action-items/:id', () => {
     expect(reopened).toMatchObject({ status: 'open', completed_at: null });
   });
 
+  it('stores the trimmed title', async () => {
+    const it0 = await add();
+    const res = await send('PATCH', `/action-items/${it0.id}`, { title: '  Renamed  ' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ title: 'Renamed' });
+    const list = (await (await send('GET', `/postmortems/${pm}/action-items`)).json()) as ActionItemRow[];
+    expect(list[0].title).toBe('Renamed');
+  });
+
+  it('leaves the item unchanged on a whitespace-only title', async () => {
+    const it0 = await add();
+    expect((await send('PATCH', `/action-items/${it0.id}`, { title: '   ' })).status).toBe(400);
+    const list = (await (await send('GET', `/postmortems/${pm}/action-items`)).json()) as ActionItemRow[];
+    expect(list[0]).toMatchObject({ title: it0.title, updated_at: it0.updated_at });
+  });
+
+  it('applies the 200-character limit after trimming', async () => {
+    const it0 = await add();
+    const res = await send('PATCH', `/action-items/${it0.id}`, { title: ` ${'x'.repeat(200)} ` });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as ActionItemRow).title).toBe('x'.repeat(200));
+    expect((await send('PATCH', `/action-items/${it0.id}`, { title: 'x'.repeat(201) })).status).toBe(400);
+  });
+
   it('400 on empty body, bad status, bad fields; 404 on unknown', async () => {
     const it0 = await add();
-    for (const body of [{}, { status: 'wip' }, { title: '' }, { owner_email: 'x' }, { due_date: '2026-13-01' }, { nope: 1 }]) {
+    for (const body of [{}, { status: 'wip' }, { title: '' }, { title: '   ' }, { title: '\t\n' }, { owner_email: 'x' }, { due_date: '2026-13-01' }, { nope: 1 }]) {
       expect((await send('PATCH', `/action-items/${it0.id}`, body)).status).toBe(400);
     }
     expect((await send('PATCH', '/action-items/999', { status: 'done' })).status).toBe(404);
