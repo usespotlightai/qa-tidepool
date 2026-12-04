@@ -1124,7 +1124,7 @@ paths:
       tags:
         - Postmortems
       summary: List postmortems
-      description: Newest first (`created_at`, then id, descending). Not paginated, but `limit` caps the count; items carry no `action_items`. Unknown query parameters return 400 naming them.
+      description: Newest first (`created_at`, then id, descending). Not cursor-paginated, but `offset` skips and `limit` caps the count; items carry no `action_items`. Unknown query parameters return 400 naming them.
       operationId: listPostmortems
       parameters:
         - name: state
@@ -1148,6 +1148,15 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - name: offset
+          in: query
+          required: false
+          description: Skips this many postmortems after filtering and ordering, before any limit. 400 when outside 0..10000.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
+            default: 0
       responses:
         "200":
           description: Postmortems
