@@ -11,8 +11,22 @@ import {
 import { etagMatches, weakEtag } from '../etag.js';
 import { echoRequestId, noSniff, noStore } from '../http.js';
 import type { SecretBox } from '../webhook-secrets.js';
-import { invalidRequest, parseId, rejectRepeatedQuery, requireJson, validateJson, validateQuery } from '../validation.js';
+import { zValidator } from '@hono/zod-validator';
+import { invalidRequest, onInvalid, parseId, rejectRepeatedQuery, requireJson, validateJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
+
+/** Logs each unknown query parameter, then answers with the uniform 400. */
+const validateListQuery = zValidator('query', listQuerySchema, (result, c) => {
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      if (issue.code !== 'unrecognized_keys') continue;
+      for (const key of issue.keys) {
+        console.info(`channels.list_rejected reason=unknown_query_param param=${JSON.stringify(key)}`);
+      }
+    }
+  }
+  return onInvalid?.(result, c);
+});
 
 export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hono {
   const app = new Hono();
@@ -56,7 +70,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     return c.json(toApi(row), 201);
   });
 
-  app.get('/:team/channels', noSniff, noStore, echoRequestId, rejectRepeatedQuery('channels.list_rejected'), validateQuery(listQuerySchema), (c) => {
+  app.get('/:team/channels', noSniff, noStore, echoRequestId, rejectRepeatedQuery('channels.list_rejected'), validateListQuery, (c) => {
     const { kind, since, limit, offset } = c.req.valid('query');
     const team = c.req.param('team');
     const params: (string | number)[] = [team];
