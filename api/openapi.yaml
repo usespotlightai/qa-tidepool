@@ -1362,6 +1362,15 @@ paths:
           in: query
           required: false
           schema: *a5
+        - name: offset
+          in: query
+          required: false
+          description: Skips this many items after filtering and ordering, before any limit. 400 when outside 0..10000.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
+            default: 0
       responses:
         "200":
           description: Action items
