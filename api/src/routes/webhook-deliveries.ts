@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db } from '../db.js';
 import { EVENT_TYPES } from '../webhook-subscriptions.js';
 import { timestamp } from '../domain/timestamp.js';
-import { parseId, validateQuery } from '../validation.js';
+import { offsetQuerySchema, parseId, validateQuery } from '../validation.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { noSniff, noStore, varyAcceptEncoding } from '../http.js';
 import { isLeased, type AttemptRow } from '../webhook-delivery.js';
@@ -16,6 +16,7 @@ const listQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   order: z.enum(['asc', 'desc']).default('desc'),
   before: z.coerce.number().int().positive().optional(),
+  offset: offsetQuerySchema.optional(),
   // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
   since: timestamp('since').optional(),
 });
@@ -120,17 +121,18 @@ export function webhookDeliveriesRoutes(
       where.push('d.id < ?');
       args.push(q.before);
     }
+    const offsetLog = q.offset === undefined ? '' : ` offset=${q.offset}`;
     const rows = db
-      .prepare(`SELECT ${DELIVERY_COLUMNS} ${FROM} WHERE ${where.join(' AND ')} ORDER BY d.id ${q.order === 'asc' ? 'ASC' : 'DESC'} LIMIT ?`)
-      .all(...args, q.limit) as ListRow[];
-    if (sinceIso !== undefined) {
-      console.log(`webhook.deliveries_listed webhook_id=${sub.id} since=${sinceIso} returned=${rows.length} total=${total}`);
+      .prepare(`SELECT ${DELIVERY_COLUMNS} ${FROM} WHERE ${where.join(' AND ')} ORDER BY d.id ${q.order === 'asc' ? 'ASC' : 'DESC'} LIMIT ? OFFSET ?`)
+      .all(...args, q.limit, q.offset ?? 0) as ListRow[];
+    if (sinceIso !== undefined || q.offset !== undefined) {
+      console.log(`webhook.deliveries_listed webhook_id=${sub.id}${sinceIso === undefined ? '' : ` since=${sinceIso}`}${offsetLog} returned=${rows.length} total=${total}`);
     }
     const attempts = attemptsFor(rows.map((r) => r.id));
     const body = JSON.stringify(rows.map((r) => serialize(r, attempts.get(r.id) ?? [])));
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.info(`webhook.deliveries_not_modified webhook_id=${sub.id} returned=${rows.length} total=${total}`);
+      console.info(`webhook.deliveries_not_modified webhook_id=${sub.id}${offsetLog} returned=${rows.length} total=${total}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
