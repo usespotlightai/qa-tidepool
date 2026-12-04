@@ -255,36 +255,11 @@ describe("POST /services/:id/maintenance", () => {
     });
   });
   it("unknown service with invalid body", async () => {
+    // DIVERGES: 404 is checked before the body is parsed, so this is a 404, not a 400.
     const res = await send(app, "POST", "/services/999/maintenance", { json: {} });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(404);
     expect(res.body).toEqual({
-      "error": "invalid request",
-      "issues": [
-        {
-          "expected": "string",
-          "code": "invalid_type",
-          "path": [
-            "title"
-          ],
-          "message": "Invalid input: expected string, received undefined"
-        },
-        {
-          "expected": "string",
-          "code": "invalid_type",
-          "path": [
-            "starts_at"
-          ],
-          "message": "Invalid input: expected string, received undefined"
-        },
-        {
-          "expected": "string",
-          "code": "invalid_type",
-          "path": [
-            "ends_at"
-          ],
-          "message": "Invalid input: expected string, received undefined"
-        }
-      ]
+      "error": "service 999 not found"
     });
   });
   it("path id abc", async () => {

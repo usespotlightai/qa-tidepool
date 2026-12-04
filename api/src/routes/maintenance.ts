@@ -3,7 +3,7 @@ import { etag, RETAINED_304_HEADERS } from 'hono/etag';
 import { z } from 'zod';
 import { etagMatches, weakEtag } from '../etag.js';
 import { noSniff, noStore } from '../http.js';
-import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
+import { invalidRequest, parseId, parseJson, requireJson, validateJson, validateQuery } from '../validation.js';
 import type { Db, MaintenanceRow } from '../db.js';
 import { maintenanceState, windowsOverlap, type MaintenanceState } from '../domain/maintenance.js';
 import type { RegisterFn } from './deps.js';
@@ -138,10 +138,14 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     return id !== undefined && serviceExists(id) ? id : undefined;
   };
 
-  app.post('/services/:id/maintenance', validateJson(createSchema), (c) => {
+  app.post('/services/:id/maintenance', async (c) => {
     const sid = serviceId(c.req.param('id'));
     if (sid === undefined) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
-    const body = c.get('body');
+    const unsupported = requireJson(c);
+    if (unsupported) return unsupported;
+    const parsed = await parseJson(c, createSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
     const at = now();
     const starts_at = canon(body.starts_at);
     const ends_at = canon(body.ends_at);

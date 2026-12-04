@@ -966,3 +966,40 @@ describe('GET /services/:id/maintenance X-Content-Type-Options', () => {
     expect(cached.headers.get('x-content-type-options')).toBe('nosniff');
   });
 });
+
+describe('POST /services/:id/maintenance content type', () => {
+  const body = () => JSON.stringify({ title: 'Upgrade', starts_at: at(1), ends_at: at(2) });
+  const post = (service: number | string, headers: Record<string, string>, raw: string = body()) =>
+    app.request(`/services/${service}/maintenance`, { method: 'POST', headers, body: raw });
+  const count = async () => ((await (await app.request(`/services/${svc}/maintenance`)).json()) as W[]).length;
+
+  it('answers 415 for text/plain and creates nothing', async () => {
+    const res = await post(svc, { 'content-type': 'text/plain' });
+    expect(res.status).toBe(415);
+    expect(await res.json()).toEqual({
+      error: 'unsupported media type',
+      detail: 'Content-Type must be application/json',
+    });
+    expect(await count()).toBe(0);
+  });
+
+  it('answers 415 without a Content-Type', async () => {
+    expect((await post(svc, {})).status).toBe(415);
+    expect(await count()).toBe(0);
+  });
+
+  it('accepts application/json, with parameters too', async () => {
+    expect((await post(svc, { 'content-type': 'application/json' })).status).toBe(201);
+    expect(
+      (await post(svc, { 'content-type': 'application/json; charset=utf-8' }, JSON.stringify({ title: 'B', starts_at: at(5), ends_at: at(6) }))).status,
+    ).toBe(201);
+  });
+
+  it('answers 404 before 415 for an unknown service', async () => {
+    expect((await post(999999, { 'content-type': 'text/plain' })).status).toBe(404);
+  });
+
+  it('still answers 400 for malformed JSON', async () => {
+    expect((await post(svc, { 'content-type': 'application/json' }, '{nope')).status).toBe(400);
+  });
+});
