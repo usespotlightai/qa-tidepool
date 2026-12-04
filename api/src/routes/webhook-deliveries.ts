@@ -133,10 +133,10 @@ export function webhookDeliveriesRoutes(
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.info(`webhook.deliveries_not_modified webhook_id=${sub.id}${offsetLog} returned=${rows.length} total=${total}`);
-      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     }
     console.info(`webhook.deliveries_list webhook_id=${sub.id} count=${rows.length} total=${total}`);
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });
 
   app.get('/:id/deliveries/:deliveryId', (c) => {
