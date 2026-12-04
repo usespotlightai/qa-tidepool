@@ -21,7 +21,15 @@ const LIMIT_MESSAGE = `limit must be between 1 and ${MAX_SLO_LIMIT}`;
 
 const listQuerySchema = z.object({
   limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(MAX_SLO_LIMIT, LIMIT_MESSAGE).optional(),
+  order: z.enum(['asc', 'desc']).optional(),
 }).strict();
+
+// services has no created_at; AUTOINCREMENT ids only grow, so id is creation order.
+const LIST_SQL = {
+  default: 'SELECT id, name, slo_target FROM services ORDER BY lower(name), id',
+  asc: 'SELECT id, name, slo_target FROM services ORDER BY id ASC',
+  desc: 'SELECT id, name, slo_target FROM services ORDER BY id DESC',
+} as const;
 
 const alertsQuery = z.strictObject({ since: z.string().datetime({ offset: true }).optional() });
 
@@ -59,10 +67,10 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   app.get('/slo', noStore, validateQuery(listQuerySchema), (c) => {
-    const { limit } = c.req.valid('query');
+    const { limit, order } = c.req.valid('query');
     const at = now();
     evaluateBudgetAlerts(db, at, threshold);
-    const sql = 'SELECT id, name, slo_target FROM services ORDER BY lower(name), id';
+    const sql = LIST_SQL[order ?? 'default'];
     const services = (limit === undefined ? db.prepare(sql).all() : db.prepare(`${sql} LIMIT ?`).all(limit)) as SloService[];
     const { total } = db.prepare('SELECT COUNT(*) AS total FROM services').get() as { total: number };
     c.header('X-Total-Count', String(total));
@@ -79,7 +87,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
       console.info(`slo.not_modified returned=${services.length} total=${total}`);
       return c.body(null, 304, { ETag: etag });
     }
-    console.info(`slo.list limit=${limit ?? '-'} count=${services.length} total=${total}`);
+    console.info(`slo.list limit=${limit ?? '-'} order=${order ?? '-'} count=${services.length} total=${total}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
