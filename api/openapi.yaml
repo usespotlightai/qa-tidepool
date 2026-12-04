@@ -1759,6 +1759,14 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - name: offset
+          in: query
+          required: false
+          description: Skips this many windows after ordering and the state filter, before `limit`
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
       responses:
         "200":
           description: Windows
@@ -1774,7 +1782,7 @@ paths:
               schema:
                 type: string
             X-Total-Count:
-              description: Number of maintenance windows matching the filters before `limit`
+              description: Number of maintenance windows matching the filters before `limit` and `offset`
               schema:
                 type: integer
         "304":
@@ -1784,7 +1792,7 @@ paths:
               schema:
                 type: string
             X-Total-Count:
-              description: Number of maintenance windows matching the filters before `limit`
+              description: Number of maintenance windows matching the filters before `limit` and `offset`
               schema:
                 type: integer
         "400": *a4

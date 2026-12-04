@@ -51,6 +51,7 @@ const offsetField = z.coerce
 const listQuery = z.strictObject({
   state: z.enum(STATES).optional(),
   limit: limitField,
+  offset: offsetField,
   since: isoOffset.optional(),
   order: z.enum(['asc', 'desc']).optional(),
 });
@@ -188,12 +189,13 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
   app.get('/services/:id/maintenance', noStore, noSniff, validateQuery(listQuery), (c) => {
     const sid = serviceId(c.req.param('id'));
     if (sid === undefined) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
-    const { state, limit, since, order } = c.req.valid('query');
+    const { state, limit, offset, since, order } = c.req.valid('query');
     const rows = listFor(sid, state, now(), since === undefined ? undefined : new Date(since), order);
     const total = String(rows.length);
-    const capped = limit === undefined ? rows : rows.slice(0, limit);
+    const skipped = offset ? rows.slice(offset) : rows;
+    const capped = limit === undefined ? skipped : skipped.slice(0, limit);
     console.log(
-      `maintenance.service_list service_id=${sid} since=${since === undefined ? '-' : canon(since)} limit=${limit ?? '-'} state=${state ?? '-'} order=${order ?? '-'} count=${capped.length} total=${rows.length}`,
+      `maintenance.service_list service_id=${sid} since=${since === undefined ? '-' : canon(since)} limit=${limit ?? '-'} offset=${offset ?? '-'} state=${state ?? '-'} order=${order ?? '-'} count=${capped.length} total=${rows.length}`,
     );
     const body = JSON.stringify(capped);
     const tag = weakEtag(body);
