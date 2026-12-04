@@ -1538,6 +1538,12 @@ paths:
       operationId: listPostmortemActionItems
       parameters:
         - *a3
+        - name: X-Request-Id
+          in: header
+          required: false
+          description: Echoed on every response (errors included) when 1..128 printable ASCII characters; otherwise ignored.
+          schema:
+            type: string
         - name: since
           in: query
           required: false
@@ -1574,6 +1580,10 @@ paths:
                 items:
                   $ref: "#/components/schemas/ActionItem"
           headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
             ETag:
               description: Weak ETag computed from the response body
               schema:
@@ -1585,6 +1595,10 @@ paths:
         "304":
           description: Not modified; `If-None-Match` matched the ETag. No body.
           headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
             ETag:
               schema:
                 type: string
@@ -1592,9 +1606,24 @@ paths:
               description: Number of items after `since` and before `limit`
               schema:
                 type: integer
-        "400": *a4
+        "400":
+          description: Invalid query
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
         "404":
           description: Postmortem not found
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
           content:
             application/json:
               schema:
