@@ -141,6 +141,32 @@ describe('public updates', () => {
   });
 });
 
+describe('GET public-updates query validation', () => {
+  it('accepts a bare request', async () => {
+    const id = await makeIncident();
+    await send('POST', url(id), { status: 'investigating', message: 'a' });
+    const res = await app.request(url(id));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Total-Count')).toBe('1');
+    expect(Array.isArray(await res.json())).toBe(true);
+  });
+
+  it.each(['?foo=bar', '?limit=1', '?foo=', '?foo=1&foo=2'])('rejects %s naming the key', async (q) => {
+    const id = await makeIncident();
+    const res = await app.request(url(id) + q);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: unknown };
+    expect(body.error).toBe('invalid request');
+    expect(JSON.stringify(body.issues)).toContain(q.slice(1).split(/[=&]/)[0]);
+  });
+
+  it('keeps 404 ahead of a bad query', async () => {
+    const res = await app.request(url(9999) + '?foo=bar');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'incident 9999 not found' });
+  });
+});
+
 describe('helpers and schema', () => {
   it('latestPublicStatus is null when empty, else the highest id even if created_at ties', () => {
     expect(latestPublicStatus(db, incidentId)).toBeNull();

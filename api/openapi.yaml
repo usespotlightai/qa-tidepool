@@ -957,6 +957,7 @@ paths:
       tags:
         - Incidents
       summary: List public updates
+      description: Takes no query parameters; any query key is a 400 `invalid request` whose `issues` name it. An unknown id is a 404 first.
       operationId: listPublicUpdates
       parameters:
         - *a3
@@ -973,6 +974,7 @@ paths:
               schema:
                 type: array
                 items: *a6
+        "400": *a4
         "404":
           description: Incident not found
           content:
