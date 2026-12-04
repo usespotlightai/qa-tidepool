@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ActionItemRow, Db, PostmortemRow } from '../db.js';
 import { renderIncidentMarkdown, type IncidentExport } from '../domain/incident-export.js';
-import { noStore } from '../http.js';
+import { noSniff, noStore } from '../http.js';
 import { listTimeline } from '../timeline.js';
 import { invalidRequest, parseId } from '../validation.js';
 import { findIncident } from './incidents.js';
@@ -14,7 +14,7 @@ const querySchema = z.object({ format: z.enum(['json', 'md']).default('json') })
 export function incidentExportRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
-  app.get('/:id/export', noStore, (c) => {
+  app.get('/:id/export', noStore, noSniff, (c) => {
     const rawId = c.req.param('id');
     const id = parseId(rawId);
     const incident = id === undefined ? undefined : findIncident(db, id);
