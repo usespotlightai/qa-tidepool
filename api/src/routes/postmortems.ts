@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db, IncidentRow, PostmortemRow } from '../db.js';
-import { limitQuerySchema, listActionItems, offsetQuerySchema } from './action-items.js';
+import { limitQuerySchema, listActionItems } from './action-items.js';
 import {
   draftTimeline,
   isEditable,
@@ -15,7 +15,7 @@ import { etagMatches, weakEtag } from '../etag.js';
 import { noSniff, noStore } from '../http.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
-import { parseId, parseJson, validateQuery } from '../validation.js';
+import { offsetQuerySchema, parseId, parseJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const patchSchema = z

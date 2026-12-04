@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
+import { invalidRequest, offsetQuerySchema, parseId, validateJson, validateQuery } from '../validation.js';
 import { noSniff, noStore } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import type { Db, IncidentRow } from '../db.js';
@@ -87,6 +87,7 @@ const listQuerySchema = z.object({
   paged: z.literal('true').optional(),
   limit: z.string().optional(),
   cursor: z.string().optional(),
+  offset: offsetQuerySchema.optional(),
 }).strict();
 
 // Only read when paged=true; without it a stray limit or cursor from an old client is ignored.
@@ -212,7 +213,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', noStore, noSniff, validateQuery(listQuerySchema), (c) => {
-    const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, since, paged, include_old, order } = c.req.valid('query');
+    const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, since, paged, include_old, order, offset } = c.req.valid('query');
     const dir = order === 'asc' ? 'ASC' : 'DESC';
     const cmp = order === 'asc' ? '>' : '<';
     let page: { limit: number; cursor: ReturnType<typeof decodeCursor> } | undefined;
@@ -316,8 +317,10 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     // One extra row tells us whether another page exists.
     const limitSql = page ? ` LIMIT ${page.limit + 1}` : cap !== undefined ? ` LIMIT ${cap}` : '';
+    // SQLite needs a LIMIT before OFFSET; -1 means no limit.
+    const offsetSql = offset ? `${limitSql === '' ? ' LIMIT -1' : ''} OFFSET ${offset}` : '';
     const found = db
-      .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at ${dir}, id ${dir}${limitSql}`)
+      .prepare(`SELECT ${COLUMNS} FROM incidents ${where} ORDER BY created_at ${dir}, id ${dir}${limitSql}${offsetSql}`)
       .all(...params) as IncidentRow[];
     const hasNext = page !== undefined && found.length > page.limit;
     const rows = hasNext ? found.slice(0, page?.limit) : found;
@@ -325,7 +328,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       db,
       rows.map((r) => r.id),
     );
-    console.log(`incidents.list since=${sinceIso ?? '-'} created_after=${createdAfterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} order=${order ?? '-'} count=${rows.length}`);
+    console.log(`incidents.list since=${sinceIso ?? '-'} created_after=${createdAfterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} order=${order ?? '-'} offset=${offset ?? '-'} count=${rows.length}`);
     const items = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
     const respond = (payload: unknown) => {
       const body = JSON.stringify(payload);
@@ -337,12 +340,12 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
     };
     if (!page) {
-      console.info(`incidents.list.legacy limit=${cap ?? '-'}`);
+      console.info(`incidents.list.legacy limit=${cap ?? '-'} offset=${offset ?? '-'}`);
       return respond(items);
     }
     const last = rows[rows.length - 1];
     console.info(
-      `incidents.list paged=true order=${order ?? '-'} limit=${page.limit} returned=${rows.length} has_next=${hasNext} cursor=${page.cursor !== undefined}`,
+      `incidents.list paged=true order=${order ?? '-'} limit=${page.limit} offset=${offset ?? '-'} returned=${rows.length} has_next=${hasNext} cursor=${page.cursor !== undefined}`,
     );
     return respond({ items, next_cursor: hasNext && last ? encodeCursor(last) : null });
   });
