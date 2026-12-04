@@ -6,6 +6,7 @@ import { parseId, validateQuery } from '../validation.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import {
   evaluateBudgetAlerts,
+  countAlerts,
   getOpenAlert,
   listAlerts,
   loadMaintenanceIntervals,
@@ -32,6 +33,7 @@ const LIST_SQL = {
 } as const;
 
 const alertsQuery = z.strictObject({
+  limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(MAX_SLO_LIMIT, LIMIT_MESSAGE).optional(),
   since: z.string().datetime({ offset: true }).optional(),
   order: z.enum(['asc', 'desc']).optional(),
 });
@@ -110,14 +112,16 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   app.get('/services/:id/alerts', noStore, noSniff, validateQuery(alertsQuery), (c) => {
-    const { since, order } = c.req.valid('query');
+    const { since, order, limit } = c.req.valid('query');
     const sinceDate = since === undefined ? undefined : new Date(since);
     const id = parseId(c.req.param('id'));
     const exists = id !== undefined && db.prepare('SELECT 1 FROM services WHERE id = ?').get(id);
     if (id === undefined || !exists) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
-    const alerts = listAlerts(db, id, sinceDate, order);
-    console.log(`alerts.list service_id=${id} since=${sinceDate?.toISOString() ?? '-'} order=${order ?? '-'} count=${alerts.length}`);
-    c.header('X-Total-Count', String(alerts.length));
+    const alerts = listAlerts(db, id, sinceDate, order, limit);
+    // With a limit, X-Total-Count is the number matching `since` before the cap, as on GET /slo.
+    const total = limit === undefined ? alerts.length : countAlerts(db, id, sinceDate);
+    console.log(`alerts.list service_id=${id} since=${sinceDate?.toISOString() ?? '-'} order=${order ?? '-'} limit=${limit ?? '-'} count=${alerts.length} total=${total}`);
+    c.header('X-Total-Count', String(total));
     return c.json(alerts);
   });
 
