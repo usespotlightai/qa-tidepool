@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { ActionItemRow, Db } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
 import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.js';
+import { etagMatches, weakEtag } from '../etag.js';
 import { timestamp } from '../domain/timestamp.js';
 import { TITLE_LIMIT } from './incidents.js';
 import { parseId, parseJson, validateQuery } from '../validation.js';
@@ -104,8 +105,14 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     const { since } = c.req.valid('query');
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
     const result = listActionItems(db, id, sinceIso);
+    const body = JSON.stringify(result);
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.log(`postmortem_action_items.not_modified postmortem_id=${id} count=${result.length}`);
+      return c.body(null, 304, { ETag: etag });
+    }
     console.log(`postmortem_action_items.listed postmortem_id=${id} since=${sinceIso ?? '-'} count=${result.length}`);
-    return c.json(result);
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   app.patch('/action-items/:id', async (c) => {
