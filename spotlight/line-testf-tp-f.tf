@@ -52,6 +52,9 @@ resource "spotlight_line" "testf_tp_f" {
     color       = "#93a1b5"
     description = "Decides what the request wants and if it is clear enough to plan."
     harness     = "claude-code"
+    search {
+      iterations = 2 # test (f): cheaper proof, 2x2 instead of the automatic 3x2
+    }
     prompt      = file("${path.module}/prompts/testf/tp-f/triage.md")
     diffs       = true
     decisions   = true
@@ -80,6 +83,9 @@ resource "spotlight_line" "testf_tp_f" {
     color       = "#5c66d9"
     description = "Turns the triaged request into a plan someone can build from."
     harness     = "claude-code"
+    search {
+      iterations = 2 # test (f): cheaper proof, 2x2 instead of the automatic 3x2
+    }
     prompt      = file("${path.module}/prompts/testf/tp-f/spec.md")
     diffs       = true
     decisions   = true
@@ -110,6 +116,9 @@ resource "spotlight_line" "testf_tp_f" {
     color       = "#edc12b"
     description = "Makes the change the spec describes, with tests, and pushes it."
     harness     = "claude-code"
+    search {
+      iterations = 2 # test (f): cheaper proof, 2x2 instead of the automatic 3x2
+    }
     prompt      = file("${path.module}/prompts/testf/tp-f/implementation.md")
     check       = local.check_command
     diffs       = true
@@ -144,6 +153,9 @@ resource "spotlight_line" "testf_tp_f" {
     color       = "#56b98d"
     description = "Reviews the change against the spec and opens the pull request."
     harness     = "claude-code"
+    search {
+      iterations = 2 # test (f): cheaper proof, 2x2 instead of the automatic 3x2
+    }
     prompt      = file("${path.module}/prompts/testf/tp-f/code-review.md")
     check       = local.check_command
     diffs       = true
