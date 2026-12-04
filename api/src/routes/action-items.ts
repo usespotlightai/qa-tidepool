@@ -78,7 +78,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
   const findItem = (id: number) =>
     db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as ActionItemRow | undefined;
 
-  app.get('/action-items', validateQuery(listQuerySchema), (c) => {
+  app.get('/action-items', noStore, validateQuery(listQuerySchema), (c) => {
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
     const sinceIso = q.since === undefined ? undefined : new Date(q.since).toISOString();
