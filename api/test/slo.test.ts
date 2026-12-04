@@ -249,3 +249,38 @@ describe('GET /slo', () => {
     });
   });
 });
+
+describe('GET /slo ETag', () => {
+  const get = (path: string, inm?: string) =>
+    app.request(path, { headers: inm === undefined ? {} : { 'if-none-match': inm } });
+
+  it('answers a matching If-None-Match with 304 and no body', async () => {
+    await service();
+    const first = await get('/slo');
+    expect(first.status).toBe(200);
+    const etag = first.headers.get('etag') ?? '';
+    expect(etag).toMatch(/^W\/"[0-9a-f]+"$/);
+    for (const inm of [etag, etag.slice(2), `W/"nope", ${etag}`, '*']) {
+      const res = await get('/slo', inm);
+      expect(res.status).toBe(304);
+      expect(await res.text()).toBe('');
+      expect(res.headers.get('etag')).toBe(etag);
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    }
+    expect(first.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('answers a mismatch with 200, the full body and an ETag', async () => {
+    await service();
+    const res = await get('/slo', 'W/"nope"');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('etag')).toMatch(/^W\//);
+    expect(await res.json()).toHaveLength(1);
+  });
+
+  it('gives a 400 with no ETag for a bad limit', async () => {
+    const res = await get('/slo?limit=0', '*');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('etag')).toBeNull();
+  });
+});
