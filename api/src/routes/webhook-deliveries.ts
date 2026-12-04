@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db } from '../db.js';
 import { EVENT_TYPES } from '../webhook-subscriptions.js';
 import { timestamp } from '../domain/timestamp.js';
-import { offsetQuerySchema, parseId, validateQuery } from '../validation.js';
+import { offsetQuerySchema, parseId, rejectRepeatedQuery, validateQuery } from '../validation.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { echoRequestId, noSniff, noStore, varyAcceptEncoding } from '../http.js';
 import { isLeased, type AttemptRow } from '../webhook-delivery.js';
@@ -94,7 +94,7 @@ export function webhookDeliveriesRoutes(
       .get(id, subId) as ListRow | undefined;
   };
 
-  app.get('/:id/deliveries', noStore, noSniff, varyAcceptEncoding, echoRequestId, validateQuery(listQuery), (c) => {
+  app.get('/:id/deliveries', noStore, noSniff, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('webhook.deliveries_rejected'), validateQuery(listQuery), (c) => {
     const sub = subscription(c.req.param('id'));
     if (!sub) return c.json(webhookNotFound(c.req.param('id')), 404);
     const q = c.req.valid('query');
