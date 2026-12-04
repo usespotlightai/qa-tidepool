@@ -38,6 +38,7 @@ const allQuery = z.object({
   state: z.enum(STATES).optional(),
   service_id: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number({ message: LIMIT_MSG }).int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG).optional(),
+  since: isoOffset.optional(),
 });
 
 const canon = (s: string): string => new Date(s).toISOString();
@@ -49,7 +50,7 @@ const canon = (s: string): string => new Date(s).toISOString();
  */
 export function loadMaintenanceWindows(
   db: Db,
-  opts: { serviceId?: number; from?: Date; to?: Date; excludeCanceled?: boolean } = {},
+  opts: { serviceId?: number; from?: Date; to?: Date; createdSince?: Date; excludeCanceled?: boolean } = {},
 ): MaintenanceRow[] {
   const where: string[] = [];
   const args: (string | number)[] = [];
@@ -64,6 +65,10 @@ export function loadMaintenanceWindows(
   if (opts.to) {
     where.push('starts_at < ?');
     args.push(opts.to.toISOString());
+  }
+  if (opts.createdSince) {
+    where.push('created_at >= ?');
+    args.push(opts.createdSince.toISOString());
   }
   if (opts.excludeCanceled) where.push('canceled_at IS NULL');
   const sql = `SELECT ${COLUMNS} FROM maintenance_windows${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY starts_at, id`;
@@ -100,8 +105,13 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       (w) => w.id !== exceptId && w.canceled_at === null && windowsOverlap(w, { starts_at: start, ends_at: end }),
     );
 
-  const listFor = (serviceId: number | undefined, state: MaintenanceState | undefined, at: Date) =>
-    loadMaintenanceWindows(db, { serviceId })
+  const listFor = (
+    serviceId: number | undefined,
+    state: MaintenanceState | undefined,
+    at: Date,
+    createdSince?: Date,
+  ) =>
+    loadMaintenanceWindows(db, { serviceId, createdSince })
       .map((r) => toApi(r, at))
       .filter((r) => !state || r.state === state);
 
@@ -154,11 +164,10 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
 
   app.get('/maintenance', etag({ weak: true }), validateQuery(allQuery), (c) => {
     const q = c.req.valid('query');
-    const rows = listFor(q.service_id, q.state, now());
-    if (q.limit === undefined) return c.json(rows);
-    const capped = rows.slice(0, q.limit);
+    const rows = listFor(q.service_id, q.state, now(), q.since === undefined ? undefined : new Date(q.since));
+    const capped = q.limit === undefined ? rows : rows.slice(0, q.limit);
     console.log(
-      `maintenance.list limit=${q.limit} state=${q.state ?? ''} service_id=${q.service_id ?? ''} returned=${capped.length}`,
+      `maintenance.list since=${q.since === undefined ? '-' : canon(q.since)} limit=${q.limit ?? '-'} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} count=${capped.length}`,
     );
     return c.json(capped);
   });
