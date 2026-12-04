@@ -7,6 +7,8 @@ that would fail without your change. Run the typecheck and the tests (there is n
 them passing — a change that does not build is not done. Where the station has
 a check, run it before you hand over.
 
+Before you change anything, read `api/package.json`, `api/tsconfig.json` and `api/src/db.ts` to learn the project layout and the database helpers.
+
 Before you change code, look at how it fails today: read its error paths and
 logs, and any alert or error report the task names. Add the logging, metrics
 and alerts that the spec names, and no others.
