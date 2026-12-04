@@ -2812,12 +2812,23 @@ paths:
       responses:
         "200":
           description: Deliveries
+          headers:
+            ETag:
+              description: Weak ETag hashed from the body
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/Delivery"
+        "304":
+          description: Not modified; `If-None-Match` matched the ETag. No body.
+          headers:
+            ETag:
+              schema:
+                type: string
         "400": *a4
         "404":
           description: Webhook not found
