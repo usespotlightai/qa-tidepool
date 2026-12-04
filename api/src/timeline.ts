@@ -33,8 +33,9 @@ export function addTimelineEntry(
 }
 
 // id is strictly increasing, so it orders entries even when created_at ties.
-export function listTimeline(db: Db, incidentId: number): TimelineRow[] {
-  return db
-    .prepare(`SELECT ${COLUMNS} FROM incident_timeline WHERE incident_id = ? ORDER BY id ASC`)
-    .all(incidentId) as TimelineRow[];
+// An optional limit keeps the first N entries; callers such as export pass none and get them all.
+export function listTimeline(db: Db, incidentId: number, limit?: number): TimelineRow[] {
+  const sql = `SELECT ${COLUMNS} FROM incident_timeline WHERE incident_id = ? ORDER BY id ASC`;
+  if (limit === undefined) return db.prepare(sql).all(incidentId) as TimelineRow[];
+  return db.prepare(`${sql} LIMIT ?`).all(incidentId, limit) as TimelineRow[];
 }

@@ -10,8 +10,16 @@ const noteSchema = z.strictObject({
   author: z.string().trim().min(1).optional(),
 });
 
-// The list takes no query parameters; add a known one here. Strict, so any key is rejected and named.
-const listQuerySchema = z.strictObject({});
+// Strict, so any key but `limit` is rejected and named. Digits only: z.coerce alone would accept " 5" or "1e1".
+const LIMIT_MSG = 'limit must be an integer between 1 and 100';
+const listQuerySchema = z.strictObject({
+  limit: z
+    .string({ message: LIMIT_MSG })
+    .regex(/^\d+$/, LIMIT_MSG)
+    .transform(Number)
+    .pipe(z.number().int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG))
+    .optional(),
+});
 
 export function timelineRoutes(db: Db): Hono {
   const app = new Hono();
@@ -38,13 +46,24 @@ export function timelineRoutes(db: Db): Hono {
     const id = incidentId(c.req.param());
     if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     // 404 wins over a bad query, so the query is checked here, not by validator middleware.
-    const keys = Object.fromEntries(Object.keys(c.req.queries()).map((k) => [k, true]));
-    const parsed = listQuerySchema.safeParse(keys);
+    // A repeated key stays an array, which the string schema rejects.
+    const query = Object.fromEntries(
+      Object.entries(c.req.queries()).map(([k, v]) => [k, v.length > 1 ? v : v[0]]),
+    );
+    const parsed = listQuerySchema.safeParse(query);
     if (!parsed.success) {
-      console.log(`incident.timeline_rejected incident_id=${id} reason=unknown_query_param`);
+      const unknown = parsed.error.issues.some((i) => i.code === 'unrecognized_keys');
+      console.log(
+        `incident.timeline_rejected incident_id=${id} reason=${unknown ? 'unknown_query_param' : 'invalid_limit'}`,
+      );
       return invalidRequest(c, parsed.error.issues);
     }
-    return c.json(listTimeline(db, id));
+    const { limit } = parsed.data;
+    const entries = listTimeline(db, id, limit);
+    if (limit !== undefined) {
+      console.log(`incident.timeline_listed incident_id=${id} limit=${limit} returned=${entries.length}`);
+    }
+    return c.json(entries);
   });
 
   return app;
