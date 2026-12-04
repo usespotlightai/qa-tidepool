@@ -21,6 +21,8 @@ const listQuerySchema = z.object({
   limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(MAX_SLO_LIMIT, LIMIT_MESSAGE).optional(),
 });
 
+const alertsQuery = z.object({ since: z.string().datetime({ offset: true }).optional() });
+
 export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   const app = new Hono();
 
@@ -80,11 +82,15 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     return c.json(report(service, loadSloIncidents(db, at, service.id), maintenance, at));
   });
 
-  app.get('/services/:id/alerts', (c) => {
+  app.get('/services/:id/alerts', validateQuery(alertsQuery), (c) => {
+    const { since } = c.req.valid('query');
+    const sinceDate = since === undefined ? undefined : new Date(since);
     const id = parseId(c.req.param('id'));
     const exists = id !== undefined && db.prepare('SELECT 1 FROM services WHERE id = ?').get(id);
     if (id === undefined || !exists) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
-    return c.json(listAlerts(db, id));
+    const alerts = listAlerts(db, id, sinceDate);
+    console.log(`alerts.list service_id=${id} since=${sinceDate?.toISOString() ?? '-'} count=${alerts.length}`);
+    return c.json(alerts);
   });
 
   return app;
