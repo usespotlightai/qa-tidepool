@@ -103,8 +103,8 @@ describe('POST /teams/:team/channels', () => {
       expect(db.prepare('SELECT COUNT(*) AS n FROM notification_channels').get()).toEqual({ n: 0 });
     });
     it('applies the max length after trimming', async () => {
-      expect((await call('POST', '/teams/platform/channels', named(` ${'a'.repeat(80)} `))).status).toBe(201);
-      expect((await call('POST', '/teams/platform/channels', named('a'.repeat(81)))).status).toBe(400);
+      expect((await call('POST', '/teams/platform/channels', named(` ${'a'.repeat(64)} `))).status).toBe(201);
+      expect((await call('POST', '/teams/platform/channels', named('a'.repeat(65)))).status).toBe(400);
     });
     it('still conflicts on a padded duplicate', async () => {
       await call('POST', '/teams/platform/channels', named('Ops'));
