@@ -933,3 +933,24 @@ describe('GET /maintenance X-Content-Type-Options', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
 });
+
+describe('GET /services/:id/maintenance X-Content-Type-Options', () => {
+  it('is nosniff on 200, 404, 400 and 304', async () => {
+    const ok = await app.request(`/services/${svc}/maintenance`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('x-content-type-options')).toBe('nosniff');
+
+    const missing = await app.request('/services/999999/maintenance');
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('x-content-type-options')).toBe('nosniff');
+
+    const bad = await app.request(`/services/${svc}/maintenance?limit=abc`);
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('x-content-type-options')).toBe('nosniff');
+
+    const tag = ok.headers.get('etag') as string;
+    const cached = await app.request(`/services/${svc}/maintenance`, { headers: { 'if-none-match': tag } });
+    expect(cached.status).toBe(304);
+    expect(cached.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+});
