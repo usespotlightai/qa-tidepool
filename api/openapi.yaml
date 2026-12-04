@@ -1742,12 +1742,20 @@ paths:
               description: Weak ETag computed from the response body
               schema:
                 type: string
+            X-Total-Count:
+              description: Number of maintenance windows matching the filters before `limit`
+              schema:
+                type: integer
         "304":
           description: Not modified; `If-None-Match` matched the ETag. No body.
           headers:
             ETag:
               schema:
                 type: string
+            X-Total-Count:
+              description: Number of maintenance windows matching the filters before `limit`
+              schema:
+                type: integer
         "400": *a4
         "404":
           description: Service not found
