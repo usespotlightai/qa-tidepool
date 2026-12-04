@@ -1376,6 +1376,13 @@ paths:
             type: string
             format: date-time
           description: Inclusive lower bound on created_at. ISO-8601 with offset; encode `+` as %2B.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
         - name: If-None-Match
           in: header
           required: false

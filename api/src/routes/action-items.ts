@@ -32,18 +32,27 @@ const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
 });
 
+const LIMIT_MESSAGE = 'limit must be between 1 and 100';
+const limitQuerySchema = z.object({
+  limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(100, LIMIT_MESSAGE).optional(),
+});
+
 const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional() });
 
 // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
-const postmortemItemsQuerySchema = z.object({ since: timestamp('since').optional() });
+const postmortemItemsQuerySchema = z.object({ since: timestamp('since').optional(), ...limitQuerySchema.shape });
 
 /** `sinceIso` must be UTC `toISOString()` form, like the stored `created_at`, so the string comparison is chronological. */
-export const listActionItems = (db: Db, postmortemId: number, sinceIso?: string): ActionItemRow[] =>
-  (sinceIso === undefined
-    ? db.prepare('SELECT * FROM action_items WHERE postmortem_id = ? ORDER BY due_date, id').all(postmortemId)
-    : db
-        .prepare('SELECT * FROM action_items WHERE postmortem_id = ? AND created_at >= ? ORDER BY due_date, id')
-        .all(postmortemId, sinceIso)) as ActionItemRow[];
+export const listActionItems = (db: Db, postmortemId: number, sinceIso?: string, limit?: number): ActionItemRow[] => {
+  const params: (number | string)[] = [postmortemId];
+  if (sinceIso !== undefined) params.push(sinceIso);
+  if (limit !== undefined) params.push(limit);
+  return db
+    .prepare(
+      `SELECT * FROM action_items WHERE postmortem_id = ?${sinceIso === undefined ? '' : ' AND created_at >= ?'} ORDER BY due_date, id${limit === undefined ? '' : ' LIMIT ?'}`,
+    )
+    .all(...params) as ActionItemRow[];
+};
 
 export function actionItemsRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
@@ -102,9 +111,9 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     if (id === undefined || !postmortemExists(id)) {
       return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
     }
-    const { since } = c.req.valid('query');
+    const { since, limit } = c.req.valid('query');
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
-    const result = listActionItems(db, id, sinceIso);
+    const result = listActionItems(db, id, sinceIso, limit);
     const body = JSON.stringify(result);
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
