@@ -67,6 +67,7 @@
  "POST /postmortems/:id/action-items",
  "GET /postmortems/:id/action-items",
  "GET /postmortems/:id/action-items",
+ "GET /postmortems/:id/action-items",
  "PATCH /action-items/:id",
  "DELETE /action-items/:id",
  "ALL /slo",
