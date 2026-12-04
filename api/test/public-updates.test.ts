@@ -35,6 +35,37 @@ beforeEach(async () => {
   incidentId = await makeIncident();
 });
 
+describe('public updates content type', () => {
+  const post = (path: string, headers: Record<string, string>, body: string) =>
+    app.request(path, { method: 'POST', headers, body });
+  const valid = '{"status":"investigating","message":"looking"}';
+  const count = async () => ((await (await send('GET', url())).json()) as unknown[]).length;
+
+  it('answers 415 for text/plain and inserts nothing', async () => {
+    const res = await post(url(), { 'content-type': 'text/plain' }, valid);
+    expect(res.status).toBe(415);
+    expect(await res.json()).toEqual({
+      error: 'unsupported media type',
+      detail: 'Content-Type must be application/json',
+    });
+    expect(await count()).toBe(0);
+  });
+
+  it('answers 415 without a Content-Type', async () => {
+    expect((await post(url(), {}, valid)).status).toBe(415);
+  });
+
+  it('accepts application/json, with parameters too', async () => {
+    expect((await post(url(), { 'content-type': 'application/json' }, valid)).status).toBe(201);
+    expect((await post(url(), { 'content-type': 'Application/JSON; charset=utf-8' }, valid)).status).toBe(201);
+  });
+
+  it('checks the incident first, then the body', async () => {
+    expect((await post(url(9999), { 'content-type': 'text/plain' }, valid)).status).toBe(404);
+    expect((await post(url(), { 'content-type': 'application/json' }, '{bad')).status).toBe(400);
+  });
+});
+
 describe('public updates', () => {
   it('creates an update with a trimmed message', async () => {
     const res = await send('POST', url(), { status: 'investigating', message: '  looking  ' });
