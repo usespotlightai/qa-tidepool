@@ -177,3 +177,47 @@ describe('listPublicUpdatesFor', () => {
     expect(listPublicUpdatesFor(db, [])).toEqual([]);
   });
 });
+
+describe('public updates conditional GET', () => {
+  const get = (inm?: string, id: number | string = incidentId) =>
+    app.request(url(id), { headers: inm ? { 'if-none-match': inm } : {} });
+
+  it('answers a matching If-None-Match with an empty 304', async () => {
+    await send('POST', url(), { status: 'investigating', message: 'a' });
+    const first = await get();
+    const tag = first.headers.get('etag');
+    expect(first.status).toBe(200);
+    expect(tag).toMatch(/^W\/"/);
+    const second = await get(tag ?? '');
+    expect(second.status).toBe(304);
+    expect(await second.text()).toBe('');
+    expect(second.headers.get('etag')).toBe(tag);
+  });
+
+  it('returns the full list on a mismatch', async () => {
+    await send('POST', url(), { status: 'investigating', message: 'a' });
+    const res = await get('W/"nope"');
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as PublicUpdateRow[]).map((u) => u.message)).toEqual(['a']);
+  });
+
+  it('changes the ETag after a new update', async () => {
+    const tag = (await get()).headers.get('etag') ?? '';
+    await send('POST', url(), { status: 'identified', message: 'b' });
+    const res = await get(tag);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('etag')).not.toBe(tag);
+  });
+
+  it('gives an empty list a stable ETag', async () => {
+    const tag = (await get()).headers.get('etag') ?? '';
+    expect(tag).not.toBe('');
+    expect((await get(tag)).status).toBe(304);
+  });
+
+  it('404s an unknown incident even with If-None-Match', async () => {
+    const res = await get('*', 9999);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('etag')).toBeNull();
+  });
+});
