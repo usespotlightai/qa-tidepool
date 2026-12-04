@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
+import { etagMatches, weakEtag } from '../etag.js';
 import { addTimelineEntry, listTimeline } from '../timeline.js';
 import { invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
@@ -61,10 +62,16 @@ export function timelineRoutes(db: Db): Hono {
     }
     const { limit, order } = parsed.data;
     const entries = listTimeline(db, id, limit, order);
+    const body = JSON.stringify(entries);
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.log(`incident.timeline_not_modified incident_id=${id} count=${entries.length}`);
+      return c.body(null, 304, { ETag: etag });
+    }
     if (limit !== undefined) {
       console.log(`incident.timeline_listed incident_id=${id} limit=${limit} returned=${entries.length}`);
     }
-    return c.json(entries);
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   return app;
