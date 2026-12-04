@@ -719,8 +719,20 @@ describe('GET /maintenance Cache-Control', () => {
     expect(bad.status).toBe(400);
     expect(bad.headers.get('cache-control')).toBe('no-store');
 
-    const other = await app.request(`/maintenance/overlaps?from=${at(0)}&to=${at(1)}`);
+    const other = await create(svc, 1, 2);
     expect(other.headers.get('cache-control')).toBeNull();
+  });
+});
+
+describe('GET /maintenance/overlaps Cache-Control', () => {
+  it('sends no-store on 200 and 400', async () => {
+    const ok = await app.request(`/maintenance/overlaps?from=${at(0)}&to=${at(1)}`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+
+    const bad = await app.request(`/maintenance/overlaps?from=${at(0)}`);
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('cache-control')).toBe('no-store');
   });
 });
 
