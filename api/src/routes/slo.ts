@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { computeSlo, type SloIncident } from '../domain/slo.js';
-import { parseId } from '../validation.js';
+import { parseId, validateQuery } from '../validation.js';
 import {
   evaluateBudgetAlerts,
   getOpenAlert,
@@ -13,6 +13,13 @@ import {
   type SloService,
 } from '../budget-alerts.js';
 import type { RegisterFn } from './deps.js';
+
+export const MAX_SLO_LIMIT = 100;
+const LIMIT_MESSAGE = `limit must be between 1 and ${MAX_SLO_LIMIT}`;
+
+const listQuerySchema = z.object({
+  limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(MAX_SLO_LIMIT, LIMIT_MESSAGE).optional(),
+});
 
 export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   const app = new Hono();
@@ -42,10 +49,12 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     };
   };
 
-  app.get('/slo', (c) => {
+  app.get('/slo', validateQuery(listQuerySchema), (c) => {
+    const { limit } = c.req.valid('query');
     const at = now();
     evaluateBudgetAlerts(db, at, threshold);
-    const services = db.prepare('SELECT id, name, slo_target FROM services ORDER BY lower(name), id').all() as SloService[];
+    const sql = 'SELECT id, name, slo_target FROM services ORDER BY lower(name), id';
+    const services = (limit === undefined ? db.prepare(sql).all() : db.prepare(`${sql} LIMIT ?`).all(limit)) as SloService[];
     const byService = new Map<number, IncidentRow[]>();
     for (const i of loadSloIncidents(db, at)) {
       const list = byService.get(i.service_id);

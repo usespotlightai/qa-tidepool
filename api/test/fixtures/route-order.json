@@ -61,6 +61,7 @@
  "PATCH /action-items/:id",
  "DELETE /action-items/:id",
  "GET /slo",
+ "GET /slo",
  "GET /services/:id/slo",
  "GET /services/:id/alerts",
  "POST /services/:id/maintenance",
