@@ -95,6 +95,7 @@
  "PATCH /maintenance/:id",
  "POST /maintenance/:id/cancel",
  "GET /public/status",
+ "GET /public/status",
  "GET /public/incidents",
  "GET /public/incidents",
  "GET /public/uptime",
