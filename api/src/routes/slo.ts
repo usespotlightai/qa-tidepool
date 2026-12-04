@@ -130,8 +130,13 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     // With a limit or offset, X-Total-Count is the number matching `since` before either, as on GET /slo.
     const total = limit === undefined && !offset ? alerts.length : countAlerts(db, id, sinceDate);
     console.log(`alerts.list service_id=${id} since=${sinceDate?.toISOString() ?? '-'} order=${order ?? '-'} limit=${limit ?? '-'} offset=${offset ?? '-'} count=${alerts.length} total=${total}`);
-    c.header('X-Total-Count', String(total));
-    return c.json(alerts);
+    const body = JSON.stringify(alerts);
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.log(`alerts.not_modified service_id=${id} count=${alerts.length}`);
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
+    }
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
   return app;

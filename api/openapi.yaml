@@ -1679,6 +1679,10 @@ paths:
         "200":
           description: Alerts
           headers:
+            ETag:
+              description: Weak ETag computed from the response body
+              schema:
+                type: string
             X-Total-Count:
               schema:
                 type: integer
@@ -1688,6 +1692,16 @@ paths:
               schema:
                 type: array
                 items: *a6
+        "304":
+          description: Not modified; `If-None-Match` matched the ETag. No body.
+          headers:
+            ETag:
+              schema:
+                type: string
+            X-Total-Count:
+              description: Number of alerts matching `since`
+              schema:
+                type: integer
         "400":
           $ref: "#/components/responses/ValidationError"
         "404":
