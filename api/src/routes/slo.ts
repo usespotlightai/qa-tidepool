@@ -3,7 +3,6 @@ import { z } from 'zod';
 import type { Db } from '../db.js';
 import { computeSlo, type SloIncident } from '../domain/slo.js';
 import { parseId, validateQuery } from '../validation.js';
-import { noStore } from '../http.js';
 import {
   evaluateBudgetAlerts,
   getOpenAlert,
@@ -13,6 +12,7 @@ import {
   type IncidentRow,
   type SloService,
 } from '../budget-alerts.js';
+import { noStore } from '../http.js';
 import type { RegisterFn } from './deps.js';
 
 export const MAX_SLO_LIMIT = 100;
@@ -74,7 +74,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   // A non-numeric id never matches a service, so it is a plain 404.
-  app.get('/services/:id/slo', (c) => {
+  app.get('/services/:id/slo', noStore, (c) => {
     const id = parseId(c.req.param('id'));
     const service = id !== undefined
       ? (db.prepare('SELECT id, name, slo_target FROM services WHERE id = ?').get(id) as
