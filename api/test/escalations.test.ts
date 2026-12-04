@@ -80,3 +80,22 @@ describe('GET /incidents/:id/escalations', () => {
     expect(other.map((e) => e.to_name)).toEqual(['to-b']);
   });
 });
+
+describe('GET /incidents/:id/escalations Cache-Control', () => {
+  it('sends no-store on a 200', async () => {
+    const res = await send('GET', url());
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 404', async () => {
+    const res = await send('GET', url(9999));
+    expect(res.status).toBe(404);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('does not leak onto other incident routes', async () => {
+    const res = await send('GET', `/incidents/${incidentId}`);
+    expect(res.headers.get('cache-control')).toBeNull();
+  });
+});
