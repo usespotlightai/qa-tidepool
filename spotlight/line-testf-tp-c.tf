@@ -110,6 +110,7 @@ resource "spotlight_line" "testf_tp_c" {
     color       = "#edc12b"
     description = "Makes the change the spec describes, with tests, and pushes it."
     harness     = "claude-code"
+    model       = "claude-haiku-4-5" # test (f) row 4: a 200k window, so the plant can pass 60%
     prompt      = file("${path.module}/prompts/testf/tp-c/implementation.md")
     check       = local.check_command
     diffs       = true
