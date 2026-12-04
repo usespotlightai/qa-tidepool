@@ -1353,27 +1353,21 @@ describe("GET /incidents", () => {
     });
   });
   it("unknown query param", async () => {
-    // DIVERGES: unknown field/param is silently ignored (200), not rejected.
     const res = await send(app, "GET", "/incidents?bogus=1");
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual([
-      {
-        "id": 1,
-        "service_id": 1,
-        "title": "down",
-        "severity": "SEV1",
-        "status": "resolved",
-        "created_at": "2026-01-01T00:00:00.000Z",
-        "acknowledged_at": "2026-01-01T00:00:00.000Z",
-        "acknowledged_by": null,
-        "resolved_at": "2026-01-01T00:00:00.000Z",
-        "responder": null,
-        "resolved_by": null,
-        "owner_name": null,
-        "owner_email": null,
-        "tags": []
-      }
-    ]);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      "error": "invalid request",
+      "issues": [
+        {
+          "code": "unrecognized_keys",
+          "keys": [
+            "bogus"
+          ],
+          "path": [],
+          "message": "Unrecognized key: \"bogus\""
+        }
+      ]
+    });
   });
 });
 
