@@ -88,3 +88,32 @@ describe('GET /postmortems/:id/action-items ETag', () => {
     expect(bad.status).toBe(400);
   });
 });
+
+describe('GET /postmortems/:id/action-items Cache-Control', () => {
+  it('sends no-store on 200', async () => {
+    const res = await list();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on 404 and 400', async () => {
+    const missing = await send('GET', '/postmortems/9999/action-items');
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('cache-control')).toBe('no-store');
+    const bad = await list({}, '?limit=0');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on 304', async () => {
+    const res = await list({ 'if-none-match': await etagOf() });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('does not send it on other action-item routes', async () => {
+    const posted = await send('POST', `/postmortems/${pm}/action-items`, item);
+    expect(posted.headers.get('cache-control')).toBeNull();
+    expect((await send('GET', '/action-items')).headers.get('cache-control')).toBeNull();
+  });
+});
