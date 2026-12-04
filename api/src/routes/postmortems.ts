@@ -10,6 +10,7 @@ import {
   timelineEntrySchema,
   type TransitionAction,
 } from '../domain/postmortem.js';
+import { noStore } from '../http.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
 import { parseId, parseJson, validateQuery } from '../validation.js';
@@ -129,7 +130,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     return c.json(rows.map(serializePostmortem));
   });
 
-  app.get('/postmortems/:id', (c) => {
+  app.get('/postmortems/:id', noStore, (c) => {
     const id = parseId(c.req.param('id'));
     const row = id === undefined ? undefined : findPostmortem(id);
     if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
