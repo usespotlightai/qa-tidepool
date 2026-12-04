@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
@@ -266,6 +266,44 @@ describe('GET endpoints', () => {
     expect(await ids('?limit=1&state=scheduled')).toEqual([b.id]);
     expect(await ids(`?limit=1&service_id=${svc}&state=scheduled`)).toEqual([c.id]);
     expect(await ids('')).toEqual([a.id, b.id, c.id]);
+  });
+  describe('service list offset', () => {
+    const url = (q: string) => `/services/${svc}/maintenance${q}`;
+    const ids = async (q: string) => ((await (await json('GET', url(q))).json()) as W[]).map((w) => w.id);
+    it('skips windows after the state filter, before limit', async () => {
+      const a = await mk(svc, 1, 2);
+      await mk(svc2, 3, 4);
+      const c = await mk(svc, 5, 6);
+      const d = await mk(svc, 7, 8);
+      await json('POST', `/maintenance/${a.id}/cancel`);
+      expect(await ids('?offset=0')).toEqual(await ids(''));
+      expect(await ids('?offset=1')).toEqual([c.id, d.id]);
+      expect(await ids('?offset=1&limit=1')).toEqual([c.id]);
+      expect(await ids('?offset=1&state=scheduled')).toEqual([d.id]);
+      expect(await ids('?offset=10000')).toEqual([]);
+      const res = await json('GET', url('?offset=10000'));
+      expect(res.status).toBe(200);
+      expect(res.headers.get('X-Total-Count')).toBe('3');
+    });
+    it('rejects an offset outside 0..10000 naming the bounds', async () => {
+      for (const q of ['10001', '-1', 'abc']) {
+        const res = await json('GET', url(`?offset=${q}`));
+        expect(res.status, q).toBe(400);
+        const body = (await res.json()) as { issues: { message: string }[] };
+        expect(body.issues[0]?.message).toBe('offset must be an integer between 0 and 10000');
+      }
+    });
+    it('is a 404 for an unknown service', async () => {
+      expect((await json('GET', '/services/999/maintenance?offset=1')).status).toBe(404);
+    });
+    it('logs the offset', async () => {
+      await mk(svc, 1, 2);
+      const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      await json('GET', url('?offset=1'));
+      const lines = spy.mock.calls.map((a) => String(a[0]));
+      spy.mockRestore();
+      expect(lines.some((l) => l.startsWith('maintenance.service_list') && l.includes(' offset=1 '))).toBe(true);
+    });
   });
   describe('offset', () => {
     const ids = async (q: string) =>
