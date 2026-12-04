@@ -1477,7 +1477,7 @@ paths:
                 items:
                   $ref: "#/components/schemas/ActionItem"
         "400":
-          description: Request failed validation. Same body on every route.
+          description: Request failed validation, including a query parameter given more than once (the issue names it). Same body on every route.
           headers:
             X-Request-Id:
               schema:
