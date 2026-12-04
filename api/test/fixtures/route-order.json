@@ -23,6 +23,7 @@
  "GET /incidents",
  "GET /incidents",
  "GET /incidents",
+ "GET /incidents",
  "GET /incidents/:id",
  "PATCH /incidents/:id",
  "PATCH /incidents/:id",
