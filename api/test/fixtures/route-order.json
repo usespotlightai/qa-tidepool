@@ -67,6 +67,7 @@
  "GET /postmortems/:id/action-items",
  "PATCH /action-items/:id",
  "DELETE /action-items/:id",
+ "ALL /slo",
  "GET /slo",
  "GET /slo",
  "GET /services/:id/slo",
