@@ -23,7 +23,7 @@ const listQuerySchema = z.object({
   limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(MAX_SLO_LIMIT, LIMIT_MESSAGE).optional(),
 });
 
-const alertsQuery = z.object({ since: z.string().datetime({ offset: true }).optional() });
+const alertsQuery = z.strictObject({ since: z.string().datetime({ offset: true }).optional() });
 
 export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   const app = new Hono();
