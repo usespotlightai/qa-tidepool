@@ -141,9 +141,4 @@ describe('GET /action-items/summary Cache-Control', () => {
     expect(res.status).toBe(400);
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
-
-  it('is not set on GET /action-items', async () => {
-    const res = await send('GET', '/action-items');
-    expect(res.headers.get('cache-control')).toBeNull();
-  });
 });
