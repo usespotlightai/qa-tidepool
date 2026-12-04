@@ -21,6 +21,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 - Probe starts with `probe started probes=N interval_seconds=N`. Exit code 2 = bad config (see mode 4).
 - `GET /postmortems` always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 400. Check: `curl -sI localhost:3000/postmortems | grep -i -e cache-control -e x-content-type-options`. There is no log line or metric for it.
 - `GET /incidents` also always sends `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 400 (bare and paged). Check: `curl -sI localhost:3000/incidents | grep -i -e cache-control -e x-content-type-options`. There is no log line or metric for it.
+- `GET /services/:id/alerts` always sends `X-Content-Type-Options: nosniff` (and `Cache-Control: no-store`), also on 400 and 404. Check: `curl -sI localhost:3000/services/<id>/alerts | grep -i -e cache-control -e x-content-type-options`. There is no log line or metric for it.
 
 ## 2. Top failure modes
 
