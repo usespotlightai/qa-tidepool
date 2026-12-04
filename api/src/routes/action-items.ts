@@ -140,7 +140,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     return c.json(row, 201);
   });
 
-  app.get('/postmortems/:id/action-items', noStore, validateQuery(postmortemItemsQuerySchema), (c) => {
+  app.get('/postmortems/:id/action-items', noStore, echoRequestId, validateQuery(postmortemItemsQuerySchema), (c) => {
     const id = parseId(c.req.param('id'));
     if (id === undefined || !postmortemExists(id)) {
       return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
