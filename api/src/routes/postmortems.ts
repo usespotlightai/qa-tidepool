@@ -10,6 +10,7 @@ import {
   timelineEntrySchema,
   type TransitionAction,
 } from '../domain/postmortem.js';
+import { etagMatches, weakEtag } from '../etag.js';
 import { noSniff, noStore } from '../http.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
@@ -126,8 +127,14 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
         } ORDER BY pm.created_at DESC, pm.id DESC${q.limit === undefined ? '' : ' LIMIT ?'}`,
       )
       .all(...params) as PostmortemRow[];
+    const body = JSON.stringify(rows.map(serializePostmortem));
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.log(`postmortems.not_modified count=${rows.length} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'}`);
+      return c.body(null, 304, { ETag: etag });
+    }
     console.log(`postmortems.listed count=${rows.length} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'}`);
-    return c.json(rows.map(serializePostmortem));
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   app.get('/postmortems/:id', noStore, (c) => {
