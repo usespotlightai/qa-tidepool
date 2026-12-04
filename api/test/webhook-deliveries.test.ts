@@ -205,6 +205,31 @@ describe('GET /webhooks/:id/deliveries', () => {
   });
 });
 
+describe('GET /webhooks/:id/deliveries unknown query parameters', () => {
+  it('accepts a known parameter', async () => {
+    const res = await call('GET', `/webhooks/${sub}/deliveries?limit=1`);
+    expect(res.status).toBe(200);
+  });
+
+  it('rejects an unknown parameter with a 400 naming it', async () => {
+    const res = await call('GET', `/webhooks/${sub}/deliveries?bogus=1`);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe('invalid request');
+    expect(JSON.stringify(body)).toContain('bogus');
+  });
+
+  it('rejects a known parameter combined with an unknown one', async () => {
+    const res = await call('GET', `/webhooks/${sub}/deliveries?status=pending&bogus=1`);
+    expect(res.status).toBe(400);
+  });
+
+  it('validates before the 404 for an unknown webhook', async () => {
+    const res = await call('GET', '/webhooks/999/deliveries?bogus=1');
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('GET /webhooks/:id/deliveries ETag', () => {
   const get = (path: string, inm?: string) =>
     app.request(path, { headers: inm === undefined ? {} : { 'If-None-Match': inm } });
