@@ -13,7 +13,6 @@ const START_GRACE_MS = 60_000;
 const STATES = ['scheduled', 'active', 'completed', 'canceled'] as const;
 
 const iso = z.string().datetime();
-const title = z.string().trim().min(1).max(200);
 const createTitle = z.string().trim().min(1).max(120);
 const description = z.string().max(2000);
 
@@ -25,7 +24,7 @@ const createSchema = z.object({
 });
 
 const patchSchema = z
-  .object({ title, description, starts_at: iso, ends_at: iso })
+  .object({ title: createTitle, description, starts_at: iso, ends_at: iso })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
