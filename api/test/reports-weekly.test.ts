@@ -117,6 +117,45 @@ describe('GET /reports/weekly', () => {
     expect((await get('/reports/weekly', '?team=')).status).toBe(400);
   });
 
+  it('resolves ?week= to the UTC Monday..Sunday range and counts edge incidents', async () => {
+    addIncident(a, '2026-11-29T23:59:59.999Z');
+    addIncident(a, '2026-11-30T00:00:00.000Z');
+    addIncident(a, '2026-12-06T23:59:59.999Z');
+    addIncident(a, '2026-12-07T00:00:00.000Z');
+    const body = await ok('/reports/weekly', '?week=2026-W49');
+    expect(body.from).toBe('2026-11-30T00:00:00.000Z');
+    expect(body.to).toBe('2026-12-06T23:59:59.999Z');
+    expect(body.volume.weeks).toHaveLength(1);
+    expect(body.volume.weeks[0]?.total).toBe(2);
+  });
+
+  it('combines ?week= with team and include_loadtest', async () => {
+    const lt = addService('loadtest-x', 'red');
+    addIncident(a, '2026-12-01T00:00:00.000Z');
+    addIncident(lt, '2026-12-01T00:00:00.000Z');
+    addIncident(b, '2026-12-01T00:00:00.000Z');
+    expect((await ok('/reports/weekly', '?week=2026-W49&team=red')).volume.weeks[0]?.total).toBe(1);
+    expect((await ok('/reports/weekly', '?week=2026-W49&team=red&include_loadtest=true')).volume.weeks[0]?.total).toBe(2);
+  });
+
+  it('rejects a bad ?week= or week with from/to, naming week', async () => {
+    for (const q of [
+      '?week=2026-w49',
+      '?week=2026W49',
+      '?week=2026-W00',
+      '?week=2026-W54',
+      '?week=2025-W53',
+      '?week=',
+      '?week=2026-W49&from=2026-11-30T00:00:00Z',
+      '?week=2026-W49&to=2026-12-01T00:00:00Z',
+    ]) {
+      const res = await get('/reports/weekly', q);
+      expect(res.status, q).toBe(400);
+      const body = (await res.json()) as { issues: { path: string[] }[] };
+      expect(body.issues[0]?.path, q).toContain('week');
+    }
+  });
+
   it('matches the standalone endpoints for the same params, with and without team', async () => {
     addIncident(a, '2026-11-25T00:00:00.000Z', 'SEV1', '2026-11-25T01:00:00.000Z');
     addIncident(b, '2026-11-26T00:00:00.000Z', 'SEV3', '2026-11-26T02:00:00.000Z');
