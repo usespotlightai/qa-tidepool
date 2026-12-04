@@ -19,9 +19,12 @@ import type { RegisterFn } from './deps.js';
 
 export const MAX_SLO_LIMIT = 100;
 const LIMIT_MESSAGE = `limit must be between 1 and ${MAX_SLO_LIMIT}`;
+export const MAX_SLO_OFFSET = 10000;
+const OFFSET_MESSAGE = `offset must be between 0 and ${MAX_SLO_OFFSET}`;
 
 const listQuerySchema = z.object({
   limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(MAX_SLO_LIMIT, LIMIT_MESSAGE).optional(),
+  offset: z.coerce.number().int(OFFSET_MESSAGE).min(0, OFFSET_MESSAGE).max(MAX_SLO_OFFSET, OFFSET_MESSAGE).optional(),
   order: z.enum(['asc', 'desc']).optional(),
 }).strict();
 
@@ -72,11 +75,14 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   app.get('/slo', noStore, validateQuery(listQuerySchema), (c) => {
-    const { limit, order } = c.req.valid('query');
+    const { limit, offset, order } = c.req.valid('query');
     const at = now();
     evaluateBudgetAlerts(db, at, threshold);
     const sql = LIST_SQL[order ?? 'default'];
-    const services = (limit === undefined ? db.prepare(sql).all() : db.prepare(`${sql} LIMIT ?`).all(limit)) as SloService[];
+    // SQLite needs a LIMIT before OFFSET; -1 means no limit.
+    const services = (offset
+      ? db.prepare(`${sql} LIMIT ? OFFSET ?`).all(limit ?? -1, offset)
+      : limit === undefined ? db.prepare(sql).all() : db.prepare(`${sql} LIMIT ?`).all(limit)) as SloService[];
     const { total } = db.prepare('SELECT COUNT(*) AS total FROM services').get() as { total: number };
     c.header('X-Total-Count', String(total));
     const byService = new Map<number, IncidentRow[]>();
@@ -92,7 +98,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
       console.info(`slo.not_modified returned=${services.length} total=${total}`);
       return c.body(null, 304, { ETag: etag });
     }
-    console.info(`slo.list limit=${limit ?? '-'} order=${order ?? '-'} count=${services.length} total=${total}`);
+    console.info(`slo.list limit=${limit ?? '-'} offset=${offset ?? '-'} order=${order ?? '-'} count=${services.length} total=${total}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
