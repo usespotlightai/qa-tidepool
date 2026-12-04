@@ -1867,6 +1867,12 @@ paths:
       summary: List maintenance windows
       operationId: listMaintenance
       parameters:
+        - name: X-Request-Id
+          in: header
+          required: false
+          description: Echoed on the 200, 304 and 400 responses when 1..128 printable ASCII characters; otherwise ignored.
+          schema:
+            type: string
         - name: state
           in: query
           required: false
@@ -1900,13 +1906,27 @@ paths:
               schema:
                 type: integer
               description: Number of maintenance windows matching the filters before `limit`
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/MaintenanceWindow"
-        "400": *a4
+        "400":
+          description: Request failed validation. Same body on every route.
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
         "429": *a2
   /maintenance/overlaps:
     get:
