@@ -90,6 +90,7 @@ describe('timeline', () => {
     ['missing body', {}],
     ['empty body', { body: '' }],
     ['whitespace body', { body: '   ' }],
+    ['tabs/newlines body', { body: '\t\n ' }],
     ['non-string body', { body: 5 }],
     ['empty author', { body: 'x', author: ' ' }],
     ['unknown key kind', { body: 'x', kind: 'status_change' }],
@@ -119,6 +120,26 @@ describe('timeline', () => {
 
     it('applies the cap after trimming', async () => {
       expect((await send('POST', url(), { body: `  ${'a'.repeat(2000)}  ` })).status).toBe(201);
+    });
+  });
+
+  describe('body trimming', () => {
+    const list = async () => (await (await send('GET', url())).json()) as TimelineRow[];
+
+    it('trims surrounding whitespace, keeps inner whitespace, and stores the trimmed value', async () => {
+      const res = await send('POST', url(), { body: '  \t hello  world \n ' });
+      expect(res.status).toBe(201);
+      expect(((await res.json()) as TimelineRow).body).toBe('hello  world');
+      expect((await list()).map((e) => e.body)).toEqual(['hello  world']);
+    });
+
+    it('rejects a blank body with 400 naming body, storing nothing', async () => {
+      const res = await send('POST', url(), { body: '\t\n ' });
+      expect(res.status).toBe(400);
+      const json = (await res.json()) as { error: string; issues: { path: string[] }[] };
+      expect(json.error).toBe('invalid request');
+      expect(json.issues[0]?.path).toEqual(['body']);
+      expect(await list()).toEqual([]);
     });
   });
 
