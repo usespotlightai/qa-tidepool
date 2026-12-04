@@ -26,6 +26,8 @@ export const CHANNEL_KINDS = ['email', 'slack'] as const;
 export const listQuerySchema = z.object({ kind: z.enum(CHANNEL_KINDS).optional() });
 
 const name = z.string().max(80);
+/** On create, a supplied name is trimmed and must not be blank; an omitted one defaults to ''. */
+const createName = z.string().trim().min(1).max(80);
 const address = z.string().max(254).email();
 const webhookUrl = z
   .string()
@@ -43,8 +45,8 @@ const webhookUrl = z
   );
 
 export const createSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('email'), address, name: name.default('') }),
-  z.object({ kind: z.literal('slack'), webhook_url: webhookUrl, name: name.default('') }),
+  z.object({ kind: z.literal('email'), address, name: createName.optional().default('') }),
+  z.object({ kind: z.literal('slack'), webhook_url: webhookUrl, name: createName.optional().default('') }),
 ]);
 
 export const patchSchema = z

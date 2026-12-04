@@ -87,7 +87,28 @@ describe('POST /teams/:team/channels', () => {
     it('exempts empty and omitted names', async () => {
       expect((await call('POST', '/teams/platform/channels', email)).status).toBe(201);
       expect((await call('POST', '/teams/platform/channels', email)).status).toBe(201);
-      expect((await call('POST', '/teams/platform/channels', named(''))).status).toBe(201);
+    });
+    it('trims the name on create', async () => {
+      const res = await call('POST', '/teams/platform/channels', named('  ops  '));
+      expect(res.status).toBe(201);
+      expect(((await res.json()) as Ch).name).toBe('ops');
+      expect(db.prepare('SELECT name FROM notification_channels').all()).toEqual([{ name: 'ops' }]);
+      const sl = await call('POST', '/teams/platform/channels', { ...slack, name: '  #pager ' });
+      expect(((await sl.json()) as Ch).name).toBe('#pager');
+    });
+    it('answers 400 for a blank name and inserts nothing', async () => {
+      for (const n of ['', '   ', '\t\n']) {
+        expect((await call('POST', '/teams/platform/channels', named(n))).status).toBe(400);
+      }
+      expect(db.prepare('SELECT COUNT(*) AS n FROM notification_channels').get()).toEqual({ n: 0 });
+    });
+    it('applies the max length after trimming', async () => {
+      expect((await call('POST', '/teams/platform/channels', named(` ${'a'.repeat(80)} `))).status).toBe(201);
+      expect((await call('POST', '/teams/platform/channels', named('a'.repeat(81)))).status).toBe(400);
+    });
+    it('still conflicts on a padded duplicate', async () => {
+      await call('POST', '/teams/platform/channels', named('Ops'));
+      expect((await call('POST', '/teams/platform/channels', named(' ops '))).status).toBe(409);
     });
     it('allows re-creating a name after delete', async () => {
       const first = (await (await call('POST', '/teams/platform/channels', named('Ops'))).json()) as Ch;
