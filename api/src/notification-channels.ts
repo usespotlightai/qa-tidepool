@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Db } from './db.js';
 import { timestamp } from './domain/timestamp.js';
+import { offsetQuerySchema } from './validation.js';
 import type { SecretBox } from './webhook-secrets.js';
 
 export type ChannelRow = {
@@ -29,6 +30,7 @@ export const listQuerySchema = z.object({
   kind: z.enum(CHANNEL_KINDS).optional(),
   since: timestamp('since').optional(),
   limit: z.coerce.number({ message: LIMIT_MSG }).int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG).optional(),
+  offset: offsetQuerySchema.optional(),
 });
 
 const name = z.string().max(80);
