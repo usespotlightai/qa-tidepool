@@ -2,7 +2,6 @@ resource "spotlight_line" "testf_tp_b" {
   team_id = spotlight_team.core.id
   key     = "tp-b"
   name    = "Test F B"
-  role    = "delivery"
 
   repository {
     name  = local.repository
