@@ -840,6 +840,13 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - name: since
+          in: query
+          required: false
+          description: Inclusive lower bound on `created_at`, applied before `limit`. ISO-8601 with offset; encode `+` as %2B. A repeated value is rejected.
+          schema:
+            type: string
+            format: date-time
         - name: order
           in: query
           required: false
@@ -858,7 +865,7 @@ paths:
                 type: array
                 items: *a6
         "400":
-          description: Invalid `limit` (the issue message names 1 and 100), invalid `order`, or an unknown query parameter
+          description: Invalid `limit` (the issue message names 1 and 100), invalid `order`, invalid `since`, or an unknown query parameter
           content:
             application/json:
               schema:
