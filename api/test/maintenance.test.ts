@@ -648,6 +648,18 @@ describe('GET /maintenance/overlaps', () => {
     expect(body[0]?.state).toBe('scheduled');
   });
 
+  it('sends X-Content-Type-Options: nosniff on a 200', async () => {
+    const res = await get(at(2), at(8));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('sends X-Content-Type-Options: nosniff on a 400', async () => {
+    const res = await json('GET', `/maintenance/overlaps?to=${encodeURIComponent(at(8))}`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
   it('breaks starts_at ties by id', async () => {
     const a = await mk(svc, 3, 4);
     const b = await mk(svc2, 3, 4);
