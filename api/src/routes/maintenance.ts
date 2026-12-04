@@ -41,7 +41,7 @@ const limitField = z.coerce
   .min(1, LIMIT_MSG)
   .max(100, LIMIT_MSG)
   .optional();
-const listQuery = z.object({ state: z.enum(STATES).optional(), limit: limitField, since: isoOffset.optional() });
+const listQuery = z.strictObject({ state: z.enum(STATES).optional(), limit: limitField, since: isoOffset.optional() });
 const allQuery = z.strictObject({
   state: z.enum(STATES).optional(),
   service_id: z.coerce.number().int().positive().optional(),
