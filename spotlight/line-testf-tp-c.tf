@@ -6,7 +6,9 @@ resource "spotlight_line" "testf_tp_c" {
   repository {
     name  = local.repository
     image = local.runner_image
-    setup = local.setup_command
+    # test (f) row 4: load about 120k tokens of reference into every session through ~/.claude/CLAUDE.md, which Claude Code loads at start,
+    # so context pressure does not depend on the agent obeying a read instruction (Haiku ignored it).
+    setup = "(${local.setup_command}) && R=$(git rev-parse --show-toplevel 2>/dev/null || pwd) && mkdir -p ~/.claude && { echo '# Reference for this repository: package-lock.json and every file under web/src, in full'; cat \"$R/package-lock.json\"; find \"$R/web/src\" -type f -print0 | xargs -0 cat; } > ~/.claude/CLAUDE.md && wc -c ~/.claude/CLAUDE.md"
   }
 
   source {
