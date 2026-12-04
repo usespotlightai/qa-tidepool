@@ -3,7 +3,7 @@ import { etag } from 'hono/etag';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { PUBLIC_UPDATE_STATUSES, addPublicUpdate, listPublicUpdates } from '../public-updates.js';
-import { invalidRequest, parseId, parseJson } from '../validation.js';
+import { invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const updateSchema = z.strictObject({
@@ -28,6 +28,8 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
   app.post('/:id/public-updates', async (c) => {
     const id = incidentId(c.req.param());
     if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+    const unsupported = requireJson(c);
+    if (unsupported) return unsupported;
     const parsed = await parseJson(c, updateSchema);
     if (!parsed.ok) return parsed.response;
     const row = addPublicUpdate(db, id, parsed.data.status, parsed.data.message, now());
