@@ -27,7 +27,7 @@ const listQuerySchema = z.strictObject({
   since: timestamp('since').optional(),
 });
 
-type Vars = { order: 'asc' | 'desc'; limit: number | undefined; since: string | undefined };
+type Vars = { order: 'asc' | 'desc'; limit: number | undefined; since: string | undefined; count?: number };
 
 export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: Vars }> {
   const app = new Hono<{ Variables: Vars }>();
@@ -75,6 +75,12 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
       c.set('limit', parsed.data.limit);
       c.set('since', parsed.data.since === undefined ? undefined : new Date(parsed.data.since).toISOString());
       await next();
+      if (c.res.status === 200) {
+        const count = c.get('count');
+        if (count !== undefined) {
+          console.info(`incident.public_updates_list incident_id=${id} count=${count}`);
+        }
+      }
       if (c.res.status === 304) {
         // etag replaces the response with a bare 304 that drops headers set earlier.
         c.header('X-Content-Type-Options', 'nosniff');
@@ -93,6 +99,7 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
           `incident.public_updates_listed incident_id=${id} limit=${limit ?? '-'} since=${since ?? '-'} returned=${rows.length}`,
         );
       }
+      c.set('count', rows.length);
       // The total before any limit (but after since), so it cannot come from rows.length.
       const total = limit === undefined && since === undefined ? rows.length : countPublicUpdates(db, id, since);
       c.header('X-Total-Count', String(total));
