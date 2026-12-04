@@ -11,11 +11,11 @@ const updateSchema = z.strictObject({
   message: z.string().trim().min(1).max(280),
 });
 
-// The list takes no query parameters; add a known one here. Strict, so any key is rejected and named.
-const listQuerySchema = z.strictObject({});
+// Strict, so any unknown key is rejected and named. A repeated key arrives as an array and fails the enum.
+const listQuerySchema = z.strictObject({ order: z.enum(['asc', 'desc']).optional() });
 
-export function publicUpdatesRoutes(db: Db, now: () => Date): Hono {
-  const app = new Hono();
+export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: { order: 'asc' | 'desc' } }> {
+  const app = new Hono<{ Variables: { order: 'asc' | 'desc' } }>();
 
   // A non-numeric id never matches an incident, so it is a plain 404.
   const incidentId = (param: Record<string, string>): number | undefined => {
@@ -43,12 +43,15 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono {
       const id = incidentId(c.req.param());
       if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
       // 404 wins over a bad query, so the query is checked here, not by validator middleware.
-      const keys = Object.fromEntries(Object.keys(c.req.queries()).map((k) => [k, true]));
-      const parsed = listQuerySchema.safeParse(keys);
+      const query = Object.fromEntries(
+        Object.entries(c.req.queries()).map(([k, v]) => [k, v.length === 1 ? v[0] : v]),
+      );
+      const parsed = listQuerySchema.safeParse(query);
       if (!parsed.success) {
-        console.log(`incident.public_updates_rejected incident_id=${id} reason=unknown_query_param`);
+        console.log(`incident.public_updates_rejected incident_id=${id} reason=invalid_query`);
         return invalidRequest(c, parsed.error.issues);
       }
+      c.set('order', parsed.data.order ?? 'desc');
       await next();
       if (c.res.status === 304) {
         console.log(JSON.stringify({ event: 'public_updates_not_modified', incident_id: id }));
@@ -58,7 +61,7 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono {
     (c) => {
       const id = incidentId(c.req.param());
       if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
-      const rows = listPublicUpdates(db, id);
+      const rows = listPublicUpdates(db, id, c.get('order'));
       c.header('X-Total-Count', String(rows.length));
       return c.json(rows);
     },
