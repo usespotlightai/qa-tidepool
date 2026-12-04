@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { etagMatches, weakEtag } from '../etag.js';
+import { timestamp } from '../domain/timestamp.js';
 import { addTimelineEntry, listTimeline } from '../timeline.js';
 import { invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
@@ -11,7 +12,7 @@ const noteSchema = z.strictObject({
   author: z.string().trim().min(1).optional(),
 });
 
-// Strict, so any key but `limit` and `order` is rejected and named. Digits only: z.coerce alone would accept " 5" or "1e1".
+// Strict, so any key but `limit`, `order` and `since` is rejected and named. Digits only: z.coerce alone would accept " 5" or "1e1".
 const LIMIT_MSG = 'limit must be an integer between 1 and 100';
 const listQuerySchema = z.strictObject({
   limit: z
@@ -21,6 +22,8 @@ const listQuerySchema = z.strictObject({
     .pipe(z.number().int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG))
     .optional(),
   order: z.enum(['asc', 'desc']).optional(),
+  // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
+  since: timestamp('since').optional(),
 });
 
 export function timelineRoutes(db: Db): Hono {
@@ -60,16 +63,19 @@ export function timelineRoutes(db: Db): Hono {
       );
       return invalidRequest(c, parsed.error.issues);
     }
-    const { limit, order } = parsed.data;
-    const entries = listTimeline(db, id, limit, order);
+    const { limit, order, since } = parsed.data;
+    const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
+    const entries = listTimeline(db, id, limit, order, sinceIso);
     const body = JSON.stringify(entries);
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.log(`incident.timeline_not_modified incident_id=${id} count=${entries.length}`);
       return c.body(null, 304, { ETag: etag });
     }
-    if (limit !== undefined) {
-      console.log(`incident.timeline_listed incident_id=${id} limit=${limit} returned=${entries.length}`);
+    if (limit !== undefined || sinceIso !== undefined) {
+      console.log(
+        `incident.timeline_listed incident_id=${id} limit=${limit ?? '-'} since=${sinceIso ?? '-'} returned=${entries.length}`,
+      );
     }
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
