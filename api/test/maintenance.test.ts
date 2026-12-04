@@ -207,6 +207,28 @@ describe('GET endpoints', () => {
     expect((await json('GET', `/services/${svc}/maintenance?state=bogus`)).status).toBe(400);
     expect((await json('GET', '/services/999/maintenance')).status).toBe(404);
   });
+  it('caps a service list with limit (1..100) after filtering', async () => {
+    const a = await mk(svc, 1, 2);
+    await mk(svc2, 3, 4);
+    const c = await mk(svc, 5, 6);
+    const d = await mk(svc, 7, 8);
+    await json('POST', `/maintenance/${a.id}/cancel`);
+    const ids = async (q: string) =>
+      ((await (await json('GET', `/services/${svc}/maintenance${q}`)).json()) as W[]).map((w) => w.id);
+    expect(await ids('?limit=1')).toEqual([a.id]);
+    expect(await ids('?limit=100')).toEqual([a.id, c.id, d.id]);
+    expect(await ids('')).toEqual([a.id, c.id, d.id]);
+    expect(await ids('?limit=1&state=scheduled')).toEqual([c.id]);
+    expect((await json('GET', '/services/999/maintenance?limit=1')).status).toBe(404);
+  });
+  it('rejects a service list limit outside 1..100 naming the bounds', async () => {
+    for (const q of ['0', '101', 'abc', '1.5', '']) {
+      const res = await json('GET', `/services/${svc}/maintenance?limit=${q}`);
+      expect(res.status, q).toBe(400);
+      const body = (await res.json()) as { issues: { message: string }[] };
+      expect(body.issues[0]?.message).toBe('limit must be an integer between 1 and 100');
+    }
+  });
   it('lists across services with filters', async () => {
     const a = await mk(svc, 1, 2);
     const b = await mk(svc2, 3, 4);

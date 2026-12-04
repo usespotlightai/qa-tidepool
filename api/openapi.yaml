@@ -1654,6 +1654,14 @@ paths:
               - active
               - completed
               - canceled
+        - name: limit
+          in: query
+          required: false
+          description: Caps the number of windows returned (applied after the state filter)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         "200":
           description: Windows
