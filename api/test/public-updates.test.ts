@@ -275,6 +275,73 @@ describe('GET public-updates query validation', () => {
     });
   });
 
+  describe('since', () => {
+    const seed = async () => {
+      const id = await makeIncident();
+      for (let i = 1; i <= 3; i++) addPublicUpdate(db, id, 'monitoring', `u${i}`, new Date(Date.UTC(2026, 0, 1, 0, i)));
+      return id;
+    };
+    const msgs = async (res: Response) => ((await res.json()) as PublicUpdateRow[]).map((u) => u.message);
+
+    it('is inclusive at the boundary and excludes earlier updates', async () => {
+      const id = await seed();
+      const res = await app.request(url(id) + '?since=2026-01-01T00:02:00Z');
+      expect(res.status).toBe(200);
+      expect(await msgs(res)).toEqual(['u3', 'u2']);
+      expect(res.headers.get('X-Total-Count')).toBe('2');
+    });
+
+    it('returns [] with a zero total when nothing matches', async () => {
+      const id = await seed();
+      const res = await app.request(url(id) + '?since=2026-02-01T00:00:00Z');
+      expect(await res.json()).toEqual([]);
+      expect(res.headers.get('X-Total-Count')).toBe('0');
+    });
+
+    it('accepts offsets and fractional seconds', async () => {
+      const id = await seed();
+      expect(await msgs(await app.request(url(id) + '?since=2026-01-01T02:02:00%2B02:00'))).toEqual(['u3', 'u2']);
+      expect(await msgs(await app.request(url(id) + '?since=2026-01-01T00:02:00.001Z'))).toEqual(['u3']);
+      expect(await msgs(await app.request(url(id) + '?since=2026-01-01T00:01:59.999Z'))).toEqual(['u3', 'u2']);
+    });
+
+    it('combines with order and limit; the total reflects the filter, not the limit', async () => {
+      const id = await seed();
+      const res = await app.request(url(id) + '?since=2026-01-01T00:02:00Z&order=asc&limit=1');
+      expect(await msgs(res)).toEqual(['u2']);
+      expect(res.headers.get('X-Total-Count')).toBe('2');
+    });
+
+    it.each([
+      '?since=yesterday',
+      '?since=',
+      '?since=2026-12-01',
+      '?since=2026-13-45T00:00:00Z',
+      '?since=2026-01-01T00:00:00Z&since=2026-01-02T00:00:00Z',
+    ])('rejects %s naming since', async (q) => {
+      const id = await makeIncident();
+      const res = await app.request(url(id) + q);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string; issues: unknown };
+      expect(body.error).toBe('invalid request');
+      expect(JSON.stringify(body.issues)).toContain('since');
+    });
+
+    it('keeps 404 ahead of a bad since', async () => {
+      expect((await app.request(url(9999) + '?since=nope')).status).toBe(404);
+    });
+
+    it('varies the ETag by since and still answers 304', async () => {
+      const id = await seed();
+      const a = await app.request(url(id) + '?since=2026-01-01T00:02:00Z');
+      const b = await app.request(url(id) + '?since=2026-01-01T00:03:00Z');
+      const tag = a.headers.get('ETag');
+      expect(tag).not.toBe(b.headers.get('ETag'));
+      const again = await app.request(url(id) + '?since=2026-01-01T00:02:00Z', { headers: { 'If-None-Match': tag ?? '' } });
+      expect(again.status).toBe(304);
+    });
+  });
+
   it('keeps 404 ahead of a bad order', async () => {
     expect((await app.request(url(9999) + '?order=bad')).status).toBe(404);
   });

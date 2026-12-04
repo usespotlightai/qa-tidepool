@@ -3,6 +3,7 @@ import { etag } from 'hono/etag';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { PUBLIC_UPDATE_STATUSES, addPublicUpdate, countPublicUpdates, listPublicUpdates } from '../public-updates.js';
+import { timestamp } from '../domain/timestamp.js';
 import { invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
@@ -22,9 +23,10 @@ const listQuerySchema = z.strictObject({
     .pipe(z.number().int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG))
     .optional(),
   order: z.enum(['asc', 'desc']).optional(),
+  since: timestamp('since').optional(),
 });
 
-type Vars = { order: 'asc' | 'desc'; limit: number | undefined };
+type Vars = { order: 'asc' | 'desc'; limit: number | undefined; since: string | undefined };
 
 export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: Vars }> {
   const app = new Hono<{ Variables: Vars }>();
@@ -67,6 +69,7 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
       }
       c.set('order', parsed.data.order ?? 'desc');
       c.set('limit', parsed.data.limit);
+      c.set('since', parsed.data.since === undefined ? undefined : new Date(parsed.data.since).toISOString());
       await next();
       if (c.res.status === 304) {
         console.log(JSON.stringify({ event: 'public_updates_not_modified', incident_id: id }));
@@ -77,12 +80,16 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
       const id = incidentId(c.req.param());
       if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
       const limit = c.get('limit');
-      const rows = listPublicUpdates(db, id, c.get('order'), limit);
-      if (limit !== undefined) {
-        console.log(`incident.public_updates_listed incident_id=${id} limit=${limit} returned=${rows.length}`);
+      const since = c.get('since');
+      const rows = listPublicUpdates(db, id, c.get('order'), limit, since);
+      if (limit !== undefined || since !== undefined) {
+        console.log(
+          `incident.public_updates_listed incident_id=${id} limit=${limit ?? '-'} since=${since ?? '-'} returned=${rows.length}`,
+        );
       }
-      // The total before any limit, so it cannot come from rows.length.
-      c.header('X-Total-Count', String(limit === undefined ? rows.length : countPublicUpdates(db, id)));
+      // The total before any limit (but after since), so it cannot come from rows.length.
+      const total = limit === undefined && since === undefined ? rows.length : countPublicUpdates(db, id, since);
+      c.header('X-Total-Count', String(total));
       return c.json(rows);
     },
   );
