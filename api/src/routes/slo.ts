@@ -103,6 +103,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     if (id === undefined || !exists) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const alerts = listAlerts(db, id, sinceDate);
     console.log(`alerts.list service_id=${id} since=${sinceDate?.toISOString() ?? '-'} count=${alerts.length}`);
+    c.header('X-Total-Count', String(alerts.length));
     return c.json(alerts);
   });
 
