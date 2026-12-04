@@ -87,7 +87,7 @@ describe('GET /services/:id/slo', () => {
       expect(res.status).toBe(404);
       expect(res.headers.get('cache-control')).toBe('no-store');
     }
-    expect((await send('GET', '/slo')).headers.get('cache-control')).toBeNull();
+    expect((await send('GET', '/slo')).headers.get('cache-control')).toBe('no-store');
   });
 
   it('reports a full budget with no incidents', async () => {
