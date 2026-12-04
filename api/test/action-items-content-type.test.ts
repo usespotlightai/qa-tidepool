@@ -5,6 +5,7 @@ import { openDb, type ActionItemRow } from '../src/db.js';
 
 let app: Hono;
 let itemId: number;
+let pmId: number;
 
 const json = { 'content-type': 'application/json' };
 const send = (method: string, path: string, body?: unknown) =>
@@ -21,8 +22,8 @@ beforeEach(async () => {
   const inc = ((await (await send('POST', '/incidents', { service_id: 1, title: 'x', severity: 'SEV1' })).json()) as { id: number }).id;
   await send('POST', `/incidents/${inc}/acknowledge`);
   await send('POST', `/incidents/${inc}/resolve`);
-  const pm = ((await (await send('POST', `/incidents/${inc}/postmortem`)).json()) as { id: number }).id;
-  const res = await send('POST', `/postmortems/${pm}/action-items`, {
+  pmId = ((await (await send('POST', `/incidents/${inc}/postmortem`)).json()) as { id: number }).id;
+  const res = await send('POST', `/postmortems/${pmId}/action-items`, {
     title: 'Add alert',
     owner_email: 'a@example.io',
     due_date: '2026-03-01',
@@ -55,5 +56,36 @@ describe('PATCH /action-items/:id content type', () => {
   it('checks the item first, then the body', async () => {
     expect((await patch('/action-items/9999', { 'content-type': 'text/plain' }, '{"title":"x"}')).status).toBe(404);
     expect((await patch(url(), json, '{bad')).status).toBe(400);
+  });
+});
+
+describe('POST /postmortems/:id/action-items content type', () => {
+  const body = '{"title":"New","owner_email":"b@example.io","due_date":"2026-04-01"}';
+  const post = (path: string, headers: Record<string, string>, b: string) =>
+    app.request(path, { method: 'POST', headers, body: b });
+  const path = () => `/postmortems/${pmId}/action-items`;
+
+  it('answers 415 for text/plain and creates nothing', async () => {
+    const res = await post(path(), { 'content-type': 'text/plain' }, body);
+    expect(res.status).toBe(415);
+    expect(await res.json()).toEqual({
+      error: 'unsupported media type',
+      detail: 'Content-Type must be application/json',
+    });
+    expect(await current()).toHaveLength(1);
+  });
+
+  it('answers 415 without a Content-Type', async () => {
+    expect((await post(path(), {}, body)).status).toBe(415);
+  });
+
+  it('accepts application/json, with parameters too', async () => {
+    expect((await post(path(), json, body)).status).toBe(201);
+    expect((await post(path(), { 'content-type': 'Application/JSON; charset=utf-8' }, body)).status).toBe(201);
+  });
+
+  it('checks the postmortem first, then the body', async () => {
+    expect((await post('/postmortems/9999/action-items', { 'content-type': 'text/plain' }, body)).status).toBe(404);
+    expect((await post(path(), json, '{bad')).status).toBe(400);
   });
 });
