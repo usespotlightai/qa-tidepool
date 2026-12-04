@@ -40,6 +40,7 @@ const allQuery = z.strictObject({
   service_id: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number({ message: LIMIT_MSG }).int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG).optional(),
   since: isoOffset.optional(),
+  order: z.enum(['asc', 'desc']).optional(),
 });
 
 const canon = (s: string): string => new Date(s).toISOString();
@@ -47,11 +48,11 @@ const canon = (s: string): string => new Date(s).toISOString();
 /**
  * Windows overlapping `[from, to)` (`ends_at > from AND starts_at < to`), canceled ones included so
  * callers can apply the canceled rules (see `mergedIntervals`). Ordered by `starts_at, id`.
- * Every filter is optional. `excludeCanceled` drops canceled windows (default: included).
+ * `orderByCreated` orders by `created_at, id` in that direction instead. Every filter is optional. `excludeCanceled` drops canceled windows (default: included).
  */
 export function loadMaintenanceWindows(
   db: Db,
-  opts: { serviceId?: number; from?: Date; to?: Date; createdSince?: Date; excludeCanceled?: boolean } = {},
+  opts: { serviceId?: number; from?: Date; to?: Date; createdSince?: Date; excludeCanceled?: boolean; orderByCreated?: 'asc' | 'desc' } = {},
 ): MaintenanceRow[] {
   const where: string[] = [];
   const args: (string | number)[] = [];
@@ -72,7 +73,9 @@ export function loadMaintenanceWindows(
     args.push(opts.createdSince.toISOString());
   }
   if (opts.excludeCanceled) where.push('canceled_at IS NULL');
-  const sql = `SELECT ${COLUMNS} FROM maintenance_windows${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY starts_at, id`;
+  const dir = opts.orderByCreated === 'asc' ? 'ASC' : 'DESC';
+  const orderBy = opts.orderByCreated ? `created_at ${dir}, id ${dir}` : 'starts_at, id';
+  const sql = `SELECT ${COLUMNS} FROM maintenance_windows${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY ${orderBy}`;
   return db.prepare(sql).all(...args) as MaintenanceRow[];
 }
 
@@ -111,8 +114,9 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     state: MaintenanceState | undefined,
     at: Date,
     createdSince?: Date,
+    orderByCreated?: 'asc' | 'desc',
   ) =>
-    loadMaintenanceWindows(db, { serviceId, createdSince })
+    loadMaintenanceWindows(db, { serviceId, createdSince, orderByCreated })
       .map((r) => toApi(r, at))
       .filter((r) => !state || r.state === state);
 
@@ -165,11 +169,17 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
 
   app.get('/maintenance', etag({ weak: true }), validateQuery(allQuery), (c) => {
     const q = c.req.valid('query');
-    const rows = listFor(q.service_id, q.state, now(), q.since === undefined ? undefined : new Date(q.since));
+    const rows = listFor(
+      q.service_id,
+      q.state,
+      now(),
+      q.since === undefined ? undefined : new Date(q.since),
+      q.order,
+    );
     c.header('X-Total-Count', String(rows.length));
     const capped = q.limit === undefined ? rows : rows.slice(0, q.limit);
     console.log(
-      `maintenance.list since=${q.since === undefined ? '-' : canon(q.since)} limit=${q.limit ?? '-'} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} count=${capped.length} total=${rows.length}`,
+      `maintenance.list since=${q.since === undefined ? '-' : canon(q.since)} limit=${q.limit ?? '-'} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} order=${q.order ?? '-'} count=${capped.length} total=${rows.length}`,
     );
     return c.json(capped);
   });

@@ -1660,6 +1660,15 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - name: order
+          in: query
+          required: false
+          description: Sorts by creation time (`created_at`, ties by `id`, same direction). Without it the order is `starts_at, id`.
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
       responses:
         "200":
           description: Windows
