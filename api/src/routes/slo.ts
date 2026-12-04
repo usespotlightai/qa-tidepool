@@ -120,7 +120,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     return c.json(report(service, loadSloIncidents(db, at, service.id), maintenance, at));
   });
 
-  app.get('/services/:id/alerts', noStore, noSniff, echoRequestId, validateQuery(alertsQuery), (c) => {
+  app.get('/services/:id/alerts', noStore, noSniff, echoRequestId, rejectRepeatedQuery('alerts.list_rejected'), validateQuery(alertsQuery), (c) => {
     const { since, order, limit, offset } = c.req.valid('query');
     const sinceDate = since === undefined ? undefined : new Date(since);
     const id = parseId(c.req.param('id'));
