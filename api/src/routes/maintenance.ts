@@ -41,6 +41,13 @@ const limitField = z.coerce
   .min(1, LIMIT_MSG)
   .max(100, LIMIT_MSG)
   .optional();
+const OFFSET_MSG = 'offset must be an integer between 0 and 10000';
+const offsetField = z.coerce
+  .number({ message: OFFSET_MSG })
+  .int(OFFSET_MSG)
+  .min(0, OFFSET_MSG)
+  .max(10000, OFFSET_MSG)
+  .optional();
 const listQuery = z.strictObject({
   state: z.enum(STATES).optional(),
   limit: limitField,
@@ -51,6 +58,7 @@ const allQuery = z.strictObject({
   state: z.enum(STATES).optional(),
   service_id: z.coerce.number().int().positive().optional(),
   limit: limitField,
+  offset: offsetField,
   since: isoOffset.optional(),
   order: z.enum(['asc', 'desc']).optional(),
 });
@@ -206,9 +214,10 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       q.order,
     );
     c.header('X-Total-Count', String(rows.length));
-    const capped = q.limit === undefined ? rows : rows.slice(0, q.limit);
+    const skipped = q.offset ? rows.slice(q.offset) : rows;
+    const capped = q.limit === undefined ? skipped : skipped.slice(0, q.limit);
     console.log(
-      `maintenance.list since=${q.since === undefined ? '-' : canon(q.since)} limit=${q.limit ?? '-'} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} order=${q.order ?? '-'} count=${capped.length} total=${rows.length}`,
+      `maintenance.list since=${q.since === undefined ? '-' : canon(q.since)} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} order=${q.order ?? '-'} count=${capped.length} total=${rows.length}`,
     );
     return c.json(capped);
   });

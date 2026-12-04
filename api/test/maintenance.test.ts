@@ -267,6 +267,30 @@ describe('GET endpoints', () => {
     expect(await ids(`?limit=1&service_id=${svc}&state=scheduled`)).toEqual([c.id]);
     expect(await ids('')).toEqual([a.id, b.id, c.id]);
   });
+  describe('offset', () => {
+    const ids = async (q: string) =>
+      ((await (await json('GET', `/maintenance${q}`)).json()) as W[]).map((w) => w.id);
+    it('skips windows after ordering, before limit', async () => {
+      const a = await mk(svc, 1, 2);
+      const b = await mk(svc2, 3, 4);
+      const c = await mk(svc, 5, 6);
+      expect(await ids('?offset=0')).toEqual(await ids(''));
+      expect(await ids('?offset=1')).toEqual([b.id, c.id]);
+      expect(await ids('?offset=1&limit=1')).toEqual([b.id]);
+      expect(await ids('?offset=1&order=desc')).toEqual([b.id, a.id]);
+      expect(await ids('?offset=10000')).toEqual([]);
+      const res = await json('GET', '/maintenance?offset=1&limit=1');
+      expect(res.headers.get('X-Total-Count')).toBe('3');
+    });
+    it('rejects an offset outside 0..10000 naming the bounds', async () => {
+      for (const q of ['10001', '-1', 'abc', '1.5']) {
+        const res = await json('GET', `/maintenance?offset=${q}`);
+        expect(res.status, q).toBe(400);
+        const body = (await res.json()) as { issues: { message: string }[] };
+        expect(body.issues[0]?.message).toBe('offset must be an integer between 0 and 10000');
+      }
+    });
+  });
   describe('order', () => {
     const ids = async (q: string) =>
       ((await (await json('GET', `/maintenance${q}`)).json()) as W[]).map((w) => w.id);
