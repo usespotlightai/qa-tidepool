@@ -64,24 +64,28 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     // created_at is stored as UTC ISO, so normalise the bound before comparing as strings.
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
     if (sinceIso !== undefined) params.push(sinceIso);
+    const where = `WHERE team = ?${kind === undefined ? '' : ' AND kind = ?'}${sinceIso === undefined ? '' : ' AND created_at >= ?'}`;
+    const { total } = db
+      .prepare(`SELECT COUNT(*) AS total FROM notification_channels ${where}`)
+      .get(...params) as { total: number };
     if (limit !== undefined) params.push(limit);
     const rows = db
       .prepare(
-        `SELECT ${COLUMNS} FROM notification_channels WHERE team = ?${kind === undefined ? '' : ' AND kind = ?'}${sinceIso === undefined ? '' : ' AND created_at >= ?'} ORDER BY id${limit === undefined ? '' : ' LIMIT ?'}`,
+        `SELECT ${COLUMNS} FROM notification_channels ${where} ORDER BY id${limit === undefined ? '' : ' LIMIT ?'}`,
       )
       .all(...params) as ChannelRow[];
     if (limit !== undefined || sinceIso !== undefined) {
       console.info(
-        `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} returned=${rows.length}`,
+        `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} returned=${rows.length} total=${total}`,
       );
     }
     const body = JSON.stringify(rows.map(toApi));
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.info(`channels.not_modified team=${team} returned=${rows.length}`);
-      return c.body(null, 304, { ETag: etag });
+      console.info(`channels.not_modified team=${team} returned=${rows.length} total=${total}`);
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
   app.get('/:team/channels/:channelId', noStore, (c) => {

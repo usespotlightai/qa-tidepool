@@ -2441,6 +2441,11 @@ paths:
       responses:
         "200":
           description: Channels ordered by id (empty for an unknown team)
+          headers:
+            X-Total-Count:
+              description: Number of the team's channels matching `kind` and `since`, before any limit
+              schema:
+                type: integer
           content:
             application/json:
               schema:
