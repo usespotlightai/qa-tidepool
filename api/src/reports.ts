@@ -157,6 +157,7 @@ export type ActionItemFilter = {
   serviceId?: number | undefined;
   team?: string | undefined;
   includeLoadtest?: boolean | undefined;
+  since?: string | undefined;
 };
 
 export function queryActionItems(db: Db, today: string, f: ActionItemFilter): ActionItemListRow[] {
@@ -181,6 +182,10 @@ export function queryActionItems(db: Db, today: string, f: ActionItemFilter): Ac
   if (f.team !== undefined) {
     where.push('s.owner_team = ?');
     params.push(f.team);
+  }
+  if (f.since !== undefined) {
+    where.push('ai.created_at >= ?');
+    params.push(f.since);
   }
   if (f.includeLoadtest === false) where.push(NOT_LOADTEST('s.name'));
   const rows = db
