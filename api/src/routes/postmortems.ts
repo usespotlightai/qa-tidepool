@@ -10,6 +10,7 @@ import {
   timelineEntrySchema,
   type TransitionAction,
 } from '../domain/postmortem.js';
+import { timestamp } from '../domain/timestamp.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { noSniff, noStore } from '../http.js';
 import { listEscalations } from '../escalations.js';
@@ -32,6 +33,7 @@ const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   incident_id: z.coerce.number().int().positive().optional(),
   order: z.enum(['asc', 'desc']).optional(),
+  since: timestamp('since').optional(),
   ...limitQuerySchema.shape,
 });
 
@@ -120,6 +122,11 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       where.push('pm.incident_id = ?');
       params.push(q.incident_id);
     }
+    const sinceIso = q.since === undefined ? undefined : new Date(q.since).toISOString();
+    if (sinceIso !== undefined) {
+      where.push('pm.created_at >= ?');
+      params.push(sinceIso);
+    }
     const from = `FROM postmortems pm JOIN incidents i ON i.id = pm.incident_id${
       where.length > 0 ? ` WHERE ${where.join(' AND ')}` : ''
     }`;
@@ -138,10 +145,10 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     const body = JSON.stringify(rows.map(serializePostmortem));
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.log(`postmortems.not_modified count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} order=${q.order ?? '-'}`);
+      console.log(`postmortems.not_modified count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    console.log(`postmortems.listed count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} order=${q.order ?? '-'}`);
+    console.log(`postmortems.listed count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
