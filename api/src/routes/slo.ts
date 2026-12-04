@@ -31,7 +31,10 @@ const LIST_SQL = {
   desc: 'SELECT id, name, slo_target FROM services ORDER BY id DESC',
 } as const;
 
-const alertsQuery = z.strictObject({ since: z.string().datetime({ offset: true }).optional() });
+const alertsQuery = z.strictObject({
+  since: z.string().datetime({ offset: true }).optional(),
+  order: z.enum(['asc', 'desc']).optional(),
+});
 
 export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   const app = new Hono();
@@ -107,13 +110,13 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   app.get('/services/:id/alerts', noStore, noSniff, validateQuery(alertsQuery), (c) => {
-    const { since } = c.req.valid('query');
+    const { since, order } = c.req.valid('query');
     const sinceDate = since === undefined ? undefined : new Date(since);
     const id = parseId(c.req.param('id'));
     const exists = id !== undefined && db.prepare('SELECT 1 FROM services WHERE id = ?').get(id);
     if (id === undefined || !exists) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
-    const alerts = listAlerts(db, id, sinceDate);
-    console.log(`alerts.list service_id=${id} since=${sinceDate?.toISOString() ?? '-'} count=${alerts.length}`);
+    const alerts = listAlerts(db, id, sinceDate, order);
+    console.log(`alerts.list service_id=${id} since=${sinceDate?.toISOString() ?? '-'} order=${order ?? '-'} count=${alerts.length}`);
     c.header('X-Total-Count', String(alerts.length));
     return c.json(alerts);
   });
