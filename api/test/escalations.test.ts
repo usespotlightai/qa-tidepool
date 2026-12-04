@@ -99,3 +99,28 @@ describe('GET /incidents/:id/escalations Cache-Control', () => {
     expect(res.headers.get('cache-control')).toBeNull();
   });
 });
+
+describe('GET /incidents/:id/escalations nosniff', () => {
+  it('sends nosniff on a 200', async () => {
+    const res = await send('GET', url());
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('sends nosniff on a 404', async () => {
+    const res = await send('GET', url(9999));
+    expect(res.status).toBe(404);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('sends nosniff on a non-numeric id', async () => {
+    const res = await send('GET', url('abc'));
+    expect(res.status).toBe(404);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('does not leak onto other incident routes', async () => {
+    const res = await send('GET', `/incidents/${incidentId}`);
+    expect(res.headers.get('x-content-type-options')).toBeNull();
+  });
+});

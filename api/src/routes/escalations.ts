@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { listEscalations } from '../escalations.js';
-import { noStore } from '../http.js';
+import { noSniff, noStore } from '../http.js';
 import { parseId } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
@@ -17,7 +17,7 @@ export function escalationsRoutes(db: Db): Hono {
     return row ? id : undefined;
   };
 
-  app.get('/:id/escalations', noStore, (c) => {
+  app.get('/:id/escalations', noStore, noSniff, (c) => {
     const id = incidentId(c.req.param());
     if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     return c.json(listEscalations(db, id));
