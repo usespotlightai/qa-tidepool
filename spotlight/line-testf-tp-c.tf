@@ -18,7 +18,7 @@ resource "spotlight_line" "testf_tp_c" {
 
   replay_check {
     max_regressions = 0
-    ceiling         = 8
+    ceiling         = 20 # test (f) row 4: a calibration of Implementation needs about 17.16 USD (temporary)
     currency        = "USD"
     min_gain        = 0.1
   }
