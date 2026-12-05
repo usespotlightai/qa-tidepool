@@ -1782,6 +1782,10 @@ paths:
         "200":
           description: Reports
           headers:
+            Content-Language:
+              description: Always `en`
+              schema:
+                type: string
             ETag:
               description: Weak ETag hashed from the body
               schema:
@@ -1804,6 +1808,10 @@ paths:
         "304":
           description: Not modified; `If-None-Match` matched the ETag. No body.
           headers:
+            Content-Language:
+              description: Always `en`
+              schema:
+                type: string
             ETag:
               schema:
                 type: string
