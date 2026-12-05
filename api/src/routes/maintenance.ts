@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { etag, RETAINED_304_HEADERS } from 'hono/etag';
 import { z } from 'zod';
 import { etagMatches, weakEtag } from '../etag.js';
-import { echoRequestId, noSniff, noStore } from '../http.js';
+import { echoRequestId, noSniff, noStore, varyAcceptEncoding } from '../http.js';
 import { invalidRequest, parseId, parseJson, rejectRepeatedQuery, requireJson, validateQuery } from '../validation.js';
 import type { Db, MaintenanceRow } from '../db.js';
 import { maintenanceState, windowsOverlap, type MaintenanceState } from '../domain/maintenance.js';
@@ -207,7 +207,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
   });
 
   // etag() rebuilds a 304 and drops every header not in retainedHeaders: list any header a 304 must carry.
-  app.get('/maintenance', noStore, noSniff, echoRequestId, etag({ weak: true, retainedHeaders: [...RETAINED_304_HEADERS, 'x-content-type-options', 'x-request-id'] }), rejectRepeatedQuery('maintenance.list_rejected'), validateQuery(allQuery), (c) => {
+  app.get('/maintenance', noStore, noSniff, varyAcceptEncoding, echoRequestId, etag({ weak: true, retainedHeaders: [...RETAINED_304_HEADERS, 'x-content-type-options', 'x-request-id'] }), rejectRepeatedQuery('maintenance.list_rejected'), validateQuery(allQuery), (c) => {
     const q = c.req.valid('query');
     const rows = listFor(
       q.service_id,
