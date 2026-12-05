@@ -199,6 +199,19 @@ describe('GET /postmortems', () => {
     expect(bad.status).toBe(400);
     expect(bad.headers.get('x-content-type-options')).toBe('nosniff');
   });
+
+  it('sends Cross-Origin-Resource-Policy: same-origin on 200, 304 and 400', async () => {
+    const ok = await send('GET', '/postmortems');
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    const etag = ok.headers.get('etag') as string;
+    const res304 = await app.request('/postmortems', { headers: { 'if-none-match': etag } });
+    expect(res304.status).toBe(304);
+    expect(res304.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    const bad = await send('GET', '/postmortems?bogus=1');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+  });
 });
 
 describe('GET /postmortems Cache-Control', () => {

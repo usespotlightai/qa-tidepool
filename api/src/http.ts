@@ -13,6 +13,12 @@ export const noSniff: MiddlewareHandler = async (c, next) => {
 };
 
 // Set before `next()` so it is on the context for validator 400s and `app.onError` responses too.
+export const corpSameOrigin: MiddlewareHandler = async (c, next) => {
+  c.header('Cross-Origin-Resource-Policy', 'same-origin');
+  await next();
+};
+
+// Set before `next()` so it is on the context for validator 400s and `app.onError` responses too.
 export const referrerPolicy: MiddlewareHandler = async (c, next) => {
   c.header('Referrer-Policy', 'no-referrer');
   await next();

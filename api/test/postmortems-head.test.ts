@@ -24,7 +24,7 @@ beforeEach(async () => {
   expect((await send('POST', `/incidents/${id}/postmortem`)).status).toBe(201);
 });
 
-const compared = ['content-type', 'etag', 'x-content-type-options', 'cache-control', 'x-total-count'];
+const compared = ['content-type', 'etag', 'x-content-type-options', 'cross-origin-resource-policy', 'cache-control', 'x-total-count'];
 
 async function expectHeadLikeGet(path: string, status: number, headers?: Record<string, string>) {
   const get = await app.request(path, { headers });
