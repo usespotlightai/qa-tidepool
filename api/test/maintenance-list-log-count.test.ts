@@ -35,7 +35,7 @@ describe('GET /maintenance log count', () => {
       String(call[0]).startsWith('maintenance.list '),
     );
     expect(listCalls).toHaveLength(1);
-    expect(String(listCalls[0][0])).toMatch(/ count=0 total=0$/);
+    expect(String(listCalls[0][0])).toMatch(/ count=0 total=0 ms=\d+$/);
   });
 
   it('logs count=3 total=3 for non-empty list', async () => {
@@ -69,7 +69,7 @@ describe('GET /maintenance log count', () => {
     );
     expect(listCalls).toHaveLength(1);
     const logLine = String(listCalls[0][0]);
-    expect(logLine).toMatch(/ count=3 total=3$/);
+    expect(logLine).toMatch(/ count=3 total=3 ms=\d+$/);
   });
 
   it('logs count=2 total=3 with limit=2', async () => {
@@ -103,6 +103,34 @@ describe('GET /maintenance log count', () => {
     );
     expect(listCalls).toHaveLength(1);
     const logLine = String(listCalls[0][0]);
-    expect(logLine).toMatch(/ count=2 total=3$/);
+    expect(logLine).toMatch(/ count=2 total=3 ms=\d+$/);
+  });
+
+  it('logs the duration as a whole number of ms, last on the line', async () => {
+    const res = await send('GET', '/maintenance');
+    expect(res.status).toBe(200);
+    const listCalls = logSpy.mock.calls.filter((call: unknown[]) =>
+      String(call[0]).startsWith('maintenance.list '),
+    );
+    expect(listCalls).toHaveLength(1);
+    const match = / ms=(\d+)$/.exec(String(listCalls[0][0]));
+    expect(match).not.toBeNull();
+    const ms = Number(match?.[1]);
+    expect(Number.isInteger(ms)).toBe(true);
+    expect(ms).toBeGreaterThanOrEqual(0);
+  });
+
+  it('logs the time the handler took, rounded to whole ms', async () => {
+    // A real handler this small usually takes 0 ms, which a hard-coded ms=0 would also log. Each performance.now()
+    // call moves the fake clock on by 42.75 ms, so the handler's two reads are exactly that far apart.
+    let t = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => (t += 42.75));
+    const res = await send('GET', '/maintenance');
+    expect(res.status).toBe(200);
+    const listCalls = logSpy.mock.calls.filter((call: unknown[]) =>
+      String(call[0]).startsWith('maintenance.list '),
+    );
+    expect(listCalls).toHaveLength(1);
+    expect(String(listCalls[0][0])).toMatch(/ ms=43$/);
   });
 });
