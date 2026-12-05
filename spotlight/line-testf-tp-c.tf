@@ -8,7 +8,7 @@ resource "spotlight_line" "testf_tp_c" {
     image = local.runner_image
     # test (f) row 4: load about 120k tokens of reference into every session through ~/.claude/CLAUDE.md, which Claude Code loads at start,
     # so context pressure does not depend on the agent obeying a read instruction (Haiku ignored it).
-    setup = "(${local.setup_command}) && R=$(git rev-parse --show-toplevel 2>/dev/null || pwd) && mkdir -p ~/.claude && { echo '# Reference for this repository: package-lock.json, api/openapi.yaml and every file under web/src, in full'; cat \"$R/package-lock.json\"; cat \"$R/api/openapi.yaml\"; find \"$R/web/src\" -type f -print0 | xargs -0 cat; } > ~/.claude/CLAUDE.md && wc -c ~/.claude/CLAUDE.md"
+    setup = "(${local.setup_command}) && R=$(git rev-parse --show-toplevel 2>/dev/null || pwd) && D=$${CLAUDE_CONFIG_DIR:-$HOME/.claude} && mkdir -p "$D" && { echo '# Reference for this repository: package-lock.json, api/openapi.yaml and every file under web/src, in full'; cat \"$R/package-lock.json\"; cat \"$R/api/openapi.yaml\"; find \"$R/web/src\" -type f -print0 | xargs -0 cat; } > "$D/CLAUDE.md" && wc -c "$D/CLAUDE.md""
   }
 
   source {
