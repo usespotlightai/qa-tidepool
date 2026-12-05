@@ -1504,6 +1504,10 @@ paths:
         "200":
           description: Action items
           headers:
+            Content-Language:
+              description: Always `en`
+              schema:
+                type: string
             X-Total-Count:
               description: Number of matching items before any paging
               schema:
