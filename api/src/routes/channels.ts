@@ -19,6 +19,10 @@ import type { RegisterFn } from './deps.js';
 const validateListQuery = zValidator('query', listQuerySchema, (result, c) => {
   if (!result.success) {
     for (const issue of result.error.issues) {
+      if (issue.path[0] === 'order') {
+        console.info('channels.list_rejected reason=invalid_order param=order');
+        continue;
+      }
       if (issue.code !== 'unrecognized_keys') continue;
       for (const key of issue.keys) {
         console.info(`channels.list_rejected reason=unknown_query_param param=${JSON.stringify(key)}`);
@@ -72,7 +76,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
 
   app.get('/:team/channels', noSniff, noStore, corpSameOrigin, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('channels.list_rejected'), validateListQuery, (c) => {
     const startedAt = performance.now();
-    const { kind, since, limit, offset } = c.req.valid('query');
+    const { kind, since, limit, offset, order } = c.req.valid('query');
     const team = c.req.param('team');
     const params: (string | number)[] = [team];
     if (kind !== undefined) params.push(kind);
@@ -83,13 +87,14 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     const paged = offset !== undefined && offset > 0;
     if (limit !== undefined || paged) params.push(limit ?? -1);
     if (paged) params.push(offset);
+    const orderBy = order === 'asc' ? 'created_at ASC, id ASC' : order === 'desc' ? 'created_at DESC, id DESC' : 'id';
     const rows = db
       .prepare(
-        `SELECT ${COLUMNS} FROM notification_channels WHERE team = ?${kind === undefined ? '' : ' AND kind = ?'}${sinceIso === undefined ? '' : ' AND created_at >= ?'} ORDER BY id${limit === undefined && !paged ? '' : ' LIMIT ?'}${paged ? ' OFFSET ?' : ''}`,
+        `SELECT ${COLUMNS} FROM notification_channels WHERE team = ?${kind === undefined ? '' : ' AND kind = ?'}${sinceIso === undefined ? '' : ' AND created_at >= ?'} ORDER BY ${orderBy}${limit === undefined && !paged ? '' : ' LIMIT ?'}${paged ? ' OFFSET ?' : ''}`,
       )
       .all(...params) as ChannelRow[];
     console.info(
-      `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} offset=${offset ?? ''} count=${rows.length} ms=${Math.round(performance.now() - startedAt)}`,
+      `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} offset=${offset ?? ''} order=${order ?? ''} count=${rows.length} ms=${Math.round(performance.now() - startedAt)}`,
     );
     const body = JSON.stringify(rows.map(toApi));
     const etag = weakEtag(body);
