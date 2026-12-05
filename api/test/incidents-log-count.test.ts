@@ -35,7 +35,7 @@ describe('GET /incidents log count', () => {
       String(call[0]).startsWith('incidents.list '),
     );
     expect(listedCalls).toHaveLength(1);
-    expect(String(listedCalls[0][0])).toMatch(/ count=0$/);
+    expect(String(listedCalls[0][0])).toMatch(/ count=0 ms=\d+$/);
   });
 
   it('logs count=3 for non-empty list', async () => {
@@ -58,7 +58,7 @@ describe('GET /incidents log count', () => {
       String(call[0]).startsWith('incidents.list '),
     );
     expect(listedCalls).toHaveLength(1);
-    expect(String(listedCalls[0][0])).toMatch(/ count=3$/);
+    expect(String(listedCalls[0][0])).toMatch(/ count=3 ms=\d+$/);
   });
 
   it('logs count=2 for paged list with limit=2', async () => {
@@ -81,6 +81,21 @@ describe('GET /incidents log count', () => {
       String(call[0]).startsWith('incidents.list '),
     );
     expect(listedCalls).toHaveLength(1);
-    expect(String(listedCalls[0][0])).toMatch(/ count=2$/);
+    expect(String(listedCalls[0][0])).toMatch(/ count=2 ms=\d+$/);
+  });
+
+  it('logs ms as a whole number for bare and paged lists', async () => {
+    for (const path of ['/incidents', '/incidents?paged=true&limit=2']) {
+      logSpy.mockClear();
+      const res = await send('GET', path);
+      expect(res.status).toBe(200);
+      const listedCalls = logSpy.mock.calls.filter((call: unknown[]) =>
+        String(call[0]).startsWith('incidents.list '),
+      );
+      expect(listedCalls).toHaveLength(1);
+      const match = / ms=(\d+)$/.exec(String(listedCalls[0][0]));
+      expect(match).not.toBeNull();
+      expect(Number.isInteger(Number(match?.[1]))).toBe(true);
+    }
   });
 });
