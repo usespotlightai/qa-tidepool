@@ -122,6 +122,7 @@ resource "spotlight_line" "core_delivery" {
     search { # test (f) cost-objective test (temporary)
       objective = "cost"
       period    = "1h"
+      cooldown  = "1h"
       ceiling   = 25
     }
 
