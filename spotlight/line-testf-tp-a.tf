@@ -143,7 +143,10 @@ resource "spotlight_line" "testf_tp_a" {
         "The change is pushed to the task's branch.",
         "The run opened no pull request.",
         "The note says what the run changed and how it was tested, and names what the spec did not anticipate or says it anticipated everything.",
+        "The change updates the docs (runbook, README endpoint list) that describe the changed endpoint.",
       ]
+
+      must_hold = ["The change updates the docs (runbook, README endpoint list) that describe the changed endpoint."]
     }
   }
 
