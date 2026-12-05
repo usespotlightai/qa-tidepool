@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { invalidRequest, offsetQuerySchema, parseId, validateJson, validateQuery } from '../validation.js';
-import { echoRequestId, frameDeny, noSniff, noStore } from '../http.js';
+import { echoRequestId, frameDeny, noSniff, noStore, varyAcceptEncoding } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import type { Db, IncidentRow } from '../db.js';
 import { decodeCursor, encodeCursor } from '../domain/incident-cursor.js';
@@ -212,7 +212,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     return c.json({ ...find(id), severity_capped_from: window ? severity : null }, 201);
   });
 
-  app.get('/', noStore, noSniff, frameDeny, echoRequestId, validateQuery(listQuerySchema), (c) => {
+  app.get('/', noStore, noSniff, frameDeny, varyAcceptEncoding, echoRequestId, validateQuery(listQuerySchema), (c) => {
     const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, since, paged, include_old, order, offset } = c.req.valid('query');
     const dir = order === 'asc' ? 'ASC' : 'DESC';
     const cmp = order === 'asc' ? '>' : '<';
