@@ -202,9 +202,9 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     const tag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), tag)) {
       console.log(`maintenance.service_not_modified service_id=${sid} count=${capped.length}`);
-      return c.body(null, 304, { ETag: tag, 'X-Total-Count': total });
+      return c.body(null, 304, { ETag: tag, 'X-Total-Count': total, 'Content-Language': 'en' });
     }
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: tag, 'X-Total-Count': total });
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: tag, 'X-Total-Count': total, 'Content-Language': 'en' });
   });
 
   // etag() rebuilds a 304 and drops every header not in retainedHeaders: list any header a 304 must carry.
