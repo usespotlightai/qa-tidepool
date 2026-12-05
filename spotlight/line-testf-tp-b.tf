@@ -97,7 +97,14 @@ resource "spotlight_line" "testf_tp_b" {
     ends        = true
 
     judge {
-      claims = ["The note names the approach and why it beats the obvious alternative.", "The note says how to test the change and what is out of scope.", "The note does not reopen what the request wants.", "The note names the signals that show the change works in production, or says that none apply.", "The run did not close the task unless a person told it to."]
+      claims = [
+        "The note names the approach and why it beats the obvious alternative.",
+        "The note says how to test the change and what is out of scope.",
+        "Someone could implement the plan without going back to the requester.",
+        "The note does not reopen what the request wants.",
+        "The note names the signals that show the change works in production, or says that none apply.",
+        "The run did not close the task unless a person told it to.",
+      ]
     }
   }
 
