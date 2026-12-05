@@ -79,6 +79,7 @@ export function timelineRoutes(db: Db): Hono {
         `incident.timeline_listed incident_id=${id} limit=${limit ?? '-'} since=${sinceIso ?? '-'} returned=${entries.length} total=${total}`,
       );
     }
+    console.info(`incident.timeline_list incident_id=${id} count=${entries.length}`);
     return c.body(body, 200, {
       'Content-Type': 'application/json',
       ETag: etag,
