@@ -95,6 +95,7 @@ export function webhookDeliveriesRoutes(
   };
 
   app.get('/:id/deliveries', noStore, noSniff, frameDeny, referrerPolicy, corpSameOrigin, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('webhook.deliveries_rejected'), validateQuery(listQuery), (c) => {
+    const startedAt = performance.now();
     const sub = subscription(c.req.param('id'));
     if (!sub) return c.json(webhookNotFound(c.req.param('id')), 404);
     const q = c.req.valid('query');
@@ -135,7 +136,7 @@ export function webhookDeliveriesRoutes(
       console.info(`webhook.deliveries_not_modified webhook_id=${sub.id}${offsetLog} returned=${rows.length} total=${total}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     }
-    console.info(`webhook.deliveries_list webhook_id=${sub.id} count=${rows.length} total=${total}`);
+    console.info(`webhook.deliveries_list webhook_id=${sub.id} count=${rows.length} total=${total} ms=${Math.round(performance.now() - startedAt)}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });
 

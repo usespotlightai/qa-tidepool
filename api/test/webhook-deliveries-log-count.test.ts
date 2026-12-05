@@ -50,7 +50,7 @@ describe('GET /webhooks/:id/deliveries log count', () => {
     expect(await res.json()).toEqual([]);
     const calls = listCalls();
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatch(new RegExp(`webhook_id=${sub} count=0 total=0$`));
+    expect(calls[0]).toMatch(new RegExp(`webhook_id=${sub} count=0 total=0 ms=\\d+$`));
   });
 
   it('logs count=3 total=3 for a non-empty list', async () => {
@@ -60,13 +60,13 @@ describe('GET /webhooks/:id/deliveries log count', () => {
     expect(await res.json()).toHaveLength(3);
     const calls = listCalls();
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatch(/ count=3 total=3$/);
+    expect(calls[0]).toMatch(/ count=3 total=3 ms=\d+$/);
   });
 
   it('logs count=2 total=3 with limit=2', async () => {
     addDeliveries(3);
     await app.request(`/webhooks/${sub}/deliveries?limit=2`);
-    expect(listCalls()[0]).toMatch(/ count=2 total=3$/);
+    expect(listCalls()[0]).toMatch(/ count=2 total=3 ms=\d+$/);
   });
 
   it('logs nothing on 304 or 404', async () => {
