@@ -187,6 +187,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
   });
 
   app.get('/services/:id/maintenance', noStore, noSniff, varyAcceptEncoding, frameDeny, referrerPolicy, corpSameOrigin, echoRequestId, rejectRepeatedQuery('maintenance.service_list_rejected'), validateQuery(listQuery), (c) => {
+    const startedAt = performance.now();
     const sid = serviceId(c.req.param('id'));
     if (sid === undefined) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const { state, limit, offset, since, order } = c.req.valid('query');
@@ -195,7 +196,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     const skipped = offset ? rows.slice(offset) : rows;
     const capped = limit === undefined ? skipped : skipped.slice(0, limit);
     console.log(
-      `maintenance.service_list service_id=${sid} since=${since === undefined ? '-' : canon(since)} limit=${limit ?? '-'} offset=${offset ?? '-'} state=${state ?? '-'} order=${order ?? '-'} count=${capped.length} total=${rows.length}`,
+      `maintenance.service_list service_id=${sid} since=${since === undefined ? '-' : canon(since)} limit=${limit ?? '-'} offset=${offset ?? '-'} state=${state ?? '-'} order=${order ?? '-'} count=${capped.length} total=${rows.length} ms=${Math.round(performance.now() - startedAt)}`,
     );
     const body = JSON.stringify(capped);
     const tag = weakEtag(body);

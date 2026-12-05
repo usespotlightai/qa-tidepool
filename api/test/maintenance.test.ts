@@ -1014,7 +1014,7 @@ describe('GET /services/:id/maintenance log count', () => {
 
     const matches = lines.filter((l) => l.startsWith('maintenance.service_list'));
     expect(matches).toHaveLength(1);
-    expect(matches[0]).toMatch(/ count=0 total=0$/);
+    expect(matches[0]).toMatch(/ count=0 total=0 ms=\d+$/);
   });
 
   it('logs count=3 total=3 for non-empty list', async () => {
@@ -1033,7 +1033,7 @@ describe('GET /services/:id/maintenance log count', () => {
 
     const matches = lines.filter((l) => l.startsWith('maintenance.service_list'));
     expect(matches).toHaveLength(1);
-    expect(matches[0]).toMatch(/ count=3 total=3$/);
+    expect(matches[0]).toMatch(/ count=3 total=3 ms=\d+$/);
   });
 
   it('logs count=2 total=3 with limit=2', async () => {
@@ -1051,7 +1051,7 @@ describe('GET /services/:id/maintenance log count', () => {
 
     const matches = lines.filter((l) => l.startsWith('maintenance.service_list'));
     expect(matches).toHaveLength(1);
-    expect(matches[0]).toMatch(/ count=2 total=3$/);
+    expect(matches[0]).toMatch(/ count=2 total=3 ms=\d+$/);
   });
 });
 
