@@ -78,7 +78,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     await next();
   });
 
-  app.get('/slo', noStore, corpSameOrigin, frameDeny, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('slo.list_rejected'), validateQuery(listQuerySchema), (c) => {
+  app.get('/slo', noStore, corpSameOrigin, frameDeny, referrerPolicy, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('slo.list_rejected'), validateQuery(listQuerySchema), (c) => {
     const { limit, offset, order, team } = c.req.valid('query');
     const at = now();
     evaluateBudgetAlerts(db, at, threshold);
