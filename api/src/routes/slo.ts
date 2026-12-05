@@ -79,6 +79,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   app.get('/slo', noStore, corpSameOrigin, frameDeny, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('slo.list_rejected'), validateQuery(listQuerySchema), (c) => {
+    const startedAt = performance.now();
     const { limit, offset, order, team } = c.req.valid('query');
     const at = now();
     evaluateBudgetAlerts(db, at, threshold);
@@ -104,7 +105,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
       console.info(`slo.not_modified returned=${services.length} total=${total}`);
       return c.body(null, 304, { ETag: etag, 'Content-Language': 'en' });
     }
-    console.info(`slo.list limit=${limit ?? '-'} offset=${offset ?? '-'} order=${order ?? '-'} team=${team ?? '-'} count=${services.length} total=${total}`);
+    console.info(`slo.list limit=${limit ?? '-'} offset=${offset ?? '-'} order=${order ?? '-'} team=${team ?? '-'} count=${services.length} total=${total} ms=${Math.round(performance.now() - startedAt)}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'Content-Language': 'en' });
   });
 
