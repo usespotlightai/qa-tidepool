@@ -13,7 +13,8 @@ import {
 } from '../domain/postmortem.js';
 import { timestamp } from '../domain/timestamp.js';
 import { etagMatches, weakEtag } from '../etag.js';
-import { corpSameOrigin, echoRequestId, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
+<<<<<<< HEAD
+import { corpSameOrigin, echoRequestId, frameDeny, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
 import { offsetQuerySchema, parseId, parseJson, rejectRepeatedQuery, validateQuery } from '../validation.js';
@@ -108,7 +109,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     return c.json(serializePostmortem(row));
   });
 
-  app.get('/postmortems', noStore, noSniff, corpSameOrigin, referrerPolicy, echoRequestId, varyAcceptEncoding, rejectRepeatedQuery('postmortems.list_rejected'), validateQuery(listQuerySchema), (c) => {
+  app.get('/postmortems', noStore, noSniff, corpSameOrigin, referrerPolicy, echoRequestId, varyAcceptEncoding, frameDeny, rejectRepeatedQuery('postmortems.list_rejected'), validateQuery(listQuerySchema), (c) => {
     const q = c.req.valid('query');
     const where: string[] = [];
     const params: (string | number)[] = [];
