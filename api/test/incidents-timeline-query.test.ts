@@ -47,6 +47,69 @@ describe('GET /incidents/:id/timeline query parameters', () => {
     expect((await send('GET', `/incidents/${id}/timeline?x=`)).status).toBe(400);
   });
 
+  describe('offset', () => {
+    type Entry = { id: number };
+    const get = async (q: string) => send('GET', `/incidents/${id}/timeline${q}`);
+    const issuesOf = async (res: Response) => JSON.stringify(((await res.json()) as { issues: unknown[] }).issues);
+    let all: Entry[];
+    beforeEach(async () => {
+      for (const body of ['a', 'b', 'c']) await send('POST', `/incidents/${id}/timeline`, { body });
+      all = (await (await get('')).json()) as Entry[];
+      expect(all.length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('offset=0 matches no query', async () => {
+      const res = await get('?offset=0');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(all);
+    });
+
+    it('offset=1 skips the first entry', async () => {
+      expect(await (await get('?offset=1')).json()).toEqual(all.slice(1));
+    });
+
+    it('offset=10000 returns [] with the full total', async () => {
+      const res = await get('?offset=10000');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual([]);
+      expect(res.headers.get('X-Total-Count')).toBe(String(all.length));
+    });
+
+    it.each(['10001', '-1', 'abc', '', '1.5', ' 5', '1e1', '1&offset=2'])('offset=%s is a 400 naming the bounds', async (v) => {
+      const res = await get(`?offset=${v}`);
+      expect(res.status).toBe(400);
+      expect(await issuesOf(res)).toContain('between 0 and 10000');
+    });
+
+    it('combines with limit', async () => {
+      expect(await (await get('?offset=1&limit=1')).json()).toEqual(all.slice(1, 2));
+    });
+
+    it('combines with order=desc', async () => {
+      const desc = (await (await get('?order=desc')).json()) as Entry[];
+      expect(await (await get('?order=desc&offset=1')).json()).toEqual(desc.slice(1));
+    });
+
+    it('applies after since', async () => {
+      const at = encodeURIComponent('1970-01-01T00:00:00.000+00:00');
+      expect(await (await get(`?since=${at}&offset=1`)).json()).toEqual(all.slice(1));
+    });
+
+    it('404 wins over a bad offset', async () => {
+      expect((await send('GET', '/incidents/999/timeline?offset=10001')).status).toBe(404);
+    });
+
+    it('ETag differs by offset', async () => {
+      const a = (await get('')).headers.get('ETag')!;
+      const b = (await get('?offset=1')).headers.get('ETag')!;
+      expect(a).not.toBe(b);
+      const cond = (inm: string) =>
+        app.request(`/incidents/${id}/timeline?offset=1`, { headers: { 'if-none-match': inm } });
+      expect((await cond(b)).status).toBe(304);
+      expect((await cond(a)).status).toBe(200);
+    });
+  });
+
   describe('limit', () => {
     type Entry = { id: number };
     const get = async (q: string) => send('GET', `/incidents/${id}/timeline${q}`);
