@@ -1,5 +1,7 @@
 ## Implementation
 
+Tool names are case-sensitive. To run shell commands (git, npm, tests, the check), call the tool `Bash` with a capital B; there is no tool named `bash`.
+
 Make the change the spec describes, and no more than it.
 
 Match the surrounding code: its naming, its structure, its idioms. Write tests
