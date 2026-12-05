@@ -95,4 +95,50 @@ describe('GET /postmortems log count', () => {
     const logLine = String(listedCalls[0][0]);
     expect(logLine).toMatch(/^postmortems\.listed count=2 total=3 /);
   });
+
+  it('logs the duration as a whole number of ms on postmortems.listed, last on the line', async () => {
+    const res = await send('GET', '/postmortems');
+    expect(res.status).toBe(200);
+    const listedCalls = logSpy.mock.calls.filter((call: unknown[]) =>
+      String(call[0]).startsWith('postmortems.listed'),
+    );
+    expect(listedCalls).toHaveLength(1);
+    expect(String(listedCalls[0][0])).toMatch(/ ms=\d+$/);
+  });
+
+  it('logs the duration as a whole number of ms on postmortems.not_modified with 304 response', async () => {
+    // Create service, incident, and postmortem
+    const svc = (await json<{ id: number }>(await send('POST', '/services', { name: 'checkout', owner_team: 'platform' }))).id;
+    clock = new Date(clock.getTime() + 60_000);
+    const inc = (await json<{ id: number }>(await send('POST', '/incidents', { service_id: svc, title: 'x', severity: 'SEV1' }))).id;
+    await send('POST', `/incidents/${inc}/acknowledge`);
+    await send('POST', `/incidents/${inc}/resolve`);
+    await send('POST', `/incidents/${inc}/postmortem`);
+
+    // Clear previous log calls from setup
+    logSpy.mockClear();
+
+    // First request to get the ETag
+    const res1 = await send('GET', '/postmortems');
+    expect(res1.status).toBe(200);
+    const etag = res1.headers.get('etag');
+    expect(etag).toBeDefined();
+
+    // Clear logs from first request
+    logSpy.mockClear();
+
+    // Second request with If-None-Match header to trigger 304
+    const res2 = await app.request('/postmortems', {
+      method: 'GET',
+      headers: { 'if-none-match': etag as string },
+    });
+    expect(res2.status).toBe(304);
+
+    // Filter for the postmortems.not_modified log
+    const notModifiedCalls = logSpy.mock.calls.filter((call: unknown[]) =>
+      String(call[0]).startsWith('postmortems.not_modified'),
+    );
+    expect(notModifiedCalls).toHaveLength(1);
+    expect(String(notModifiedCalls[0][0])).toMatch(/ ms=\d+$/);
+  });
 });
