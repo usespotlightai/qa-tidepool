@@ -27,8 +27,8 @@ resource "spotlight_line" "testf_tp_c" {
   search {
     requests_per_day       = 8
     monthly_ceiling        = 90 # test (f) row 4: room for 6d4cc025's search (temporary)
-    ceiling                = 30 # test (f) row 4: 6d4cc025 needs about 25.32 USD (temporary; set back after)
-    canary_monthly_ceiling = 30 # test (f) row 4: must be >= the search ceiling (temporary)
+    ceiling                = 40 # test (f) row 4: 6d4cc025 calibrates first, about 35.54 USD (temporary; set back after)
+    canary_monthly_ceiling = 40 # test (f) row 4: must be >= the search ceiling (temporary)
     gate_tasks             = 6
     gate_wait_days         = 21
     catastrophe_margin     = 0.25
