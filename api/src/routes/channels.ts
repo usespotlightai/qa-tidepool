@@ -87,11 +87,9 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
         `SELECT ${COLUMNS} FROM notification_channels WHERE team = ?${kind === undefined ? '' : ' AND kind = ?'}${sinceIso === undefined ? '' : ' AND created_at >= ?'} ORDER BY id${limit === undefined && !paged ? '' : ' LIMIT ?'}${paged ? ' OFFSET ?' : ''}`,
       )
       .all(...params) as ChannelRow[];
-    if (limit !== undefined || sinceIso !== undefined || offset !== undefined) {
-      console.info(
-        `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} offset=${offset ?? ''} returned=${rows.length}`,
-      );
-    }
+    console.info(
+      `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} offset=${offset ?? ''} count=${rows.length}`,
+    );
     const body = JSON.stringify(rows.map(toApi));
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
