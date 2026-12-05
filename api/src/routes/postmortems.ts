@@ -109,6 +109,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
   });
 
   app.get('/postmortems', noStore, noSniff, corpSameOrigin, referrerPolicy, echoRequestId, varyAcceptEncoding, frameDeny, rejectRepeatedQuery('postmortems.list_rejected'), validateQuery(listQuerySchema), (c) => {
+    const startedAt = performance.now();
     const q = c.req.valid('query');
     const where: string[] = [];
     const params: (string | number)[] = [];
@@ -152,10 +153,10 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     const body = JSON.stringify(rows.map(serializePostmortem));
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.log(`postmortems.not_modified count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'}`);
+      console.log(`postmortems.not_modified count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'} ms=${Math.round(performance.now() - startedAt)}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    console.log(`postmortems.listed count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'}`);
+    console.log(`postmortems.listed count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'} ms=${Math.round(performance.now() - startedAt)}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
