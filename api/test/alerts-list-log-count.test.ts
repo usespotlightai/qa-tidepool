@@ -49,7 +49,7 @@ describe('GET /services/:id/alerts log count', () => {
       String(call[0]).startsWith('alerts.list '),
     );
     expect(listCalls).toHaveLength(1);
-    expect(String(listCalls[0][0])).toMatch(/ count=0 total=0$/);
+    expect(String(listCalls[0][0])).toMatch(/ count=0 total=0 ms=\d+$/);
   });
 
   it('logs count=3 total=3 for non-empty list', async () => {
@@ -88,7 +88,7 @@ describe('GET /services/:id/alerts log count', () => {
     );
     expect(listCalls).toHaveLength(1);
     const logLine = String(listCalls[0][0]);
-    expect(logLine).toMatch(/ count=3 total=3$/);
+    expect(logLine).toMatch(/ count=3 total=3 ms=\d+$/);
   });
 
   it('logs count=2 total=3 with limit=2', async () => {
@@ -127,6 +127,32 @@ describe('GET /services/:id/alerts log count', () => {
     );
     expect(listCalls).toHaveLength(1);
     const logLine = String(listCalls[0][0]);
-    expect(logLine).toMatch(/ count=2 total=3$/);
+    expect(logLine).toMatch(/ count=2 total=3 ms=\d+$/);
+  });
+
+  it('logs the handler duration as a whole number of ms', async () => {
+    const svc = (await json<{ id: number }>(await send('POST', '/services', { name: 'checkout', owner_team: 'platform' }))).id;
+    logSpy.mockClear();
+    const res = await send('GET', `/services/${svc}/alerts`);
+    expect(res.status).toBe(200);
+    const listCalls = logSpy.mock.calls.filter((call: unknown[]) => String(call[0]).startsWith('alerts.list '));
+    expect(listCalls).toHaveLength(1);
+    const m = / ms=(\d+)$/.exec(String(listCalls[0][0]));
+    expect(m).not.toBeNull();
+    expect(Number.isInteger(Number(m![1]))).toBe(true);
+    expect(Number(m![1])).toBeGreaterThanOrEqual(0);
+  });
+
+  it('logs the time the handler took, rounded to whole ms', async () => {
+    const svc = (await json<{ id: number }>(await send('POST', '/services', { name: 'checkout', owner_team: 'platform' }))).id;
+    logSpy.mockClear();
+    // Each performance.now() call moves the fake clock on by 42.75 ms, so the handler's two reads are that far apart.
+    let t = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => (t += 42.75));
+    const res = await send('GET', `/services/${svc}/alerts`);
+    expect(res.status).toBe(200);
+    const listCalls = logSpy.mock.calls.filter((call: unknown[]) => String(call[0]).startsWith('alerts.list '));
+    expect(listCalls).toHaveLength(1);
+    expect(String(listCalls[0][0])).toMatch(/ ms=43$/);
   });
 });

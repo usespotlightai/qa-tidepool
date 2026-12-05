@@ -121,6 +121,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   app.get('/services/:id/alerts', noStore, noSniff, corpSameOrigin, referrerPolicy, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('alerts.list_rejected'), validateQuery(alertsQuery), (c) => {
+    const startedAt = performance.now();
     const { since, order, limit, offset } = c.req.valid('query');
     const sinceDate = since === undefined ? undefined : new Date(since);
     const id = parseId(c.req.param('id'));
@@ -129,7 +130,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     const alerts = listAlerts(db, id, sinceDate, order, limit, offset);
     // With a limit or offset, X-Total-Count is the number matching `since` before either, as on GET /slo.
     const total = limit === undefined && !offset ? alerts.length : countAlerts(db, id, sinceDate);
-    console.log(`alerts.list service_id=${id} since=${sinceDate?.toISOString() ?? '-'} order=${order ?? '-'} limit=${limit ?? '-'} offset=${offset ?? '-'} count=${alerts.length} total=${total}`);
+    console.log(`alerts.list service_id=${id} since=${sinceDate?.toISOString() ?? '-'} order=${order ?? '-'} limit=${limit ?? '-'} offset=${offset ?? '-'} count=${alerts.length} total=${total} ms=${Math.round(performance.now() - startedAt)}`);
     const body = JSON.stringify(alerts);
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
