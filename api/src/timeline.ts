@@ -55,17 +55,22 @@ export type TimelineOrder = 'asc' | 'desc';
 // Default: id order (strictly increasing, so it orders entries even when created_at ties). With an explicit
 // order, created_at decides and id breaks ties in the same direction. The direction comes from the enum only.
 // An optional sinceIso (UTC toISOString form, like created_at, so the text comparison is chronological) keeps entries
-// created at or after it; it applies before the limit. An optional limit keeps the first N entries; callers such as export pass none and get them all.
+// created at or after it; it applies before the limit. An optional offset skips that many entries after ordering and since, before the limit. An optional limit keeps the first N entries; callers such as export pass none and get them all.
 export function listTimeline(
   db: Db,
   incidentId: number,
   limit?: number,
   order?: TimelineOrder,
   sinceIso?: string,
+  offset?: number,
 ): TimelineRow[] {
   const orderBy = order === undefined ? 'id ASC' : order === 'desc' ? 'created_at DESC, id DESC' : 'created_at ASC, id ASC';
   const { where, params } = timelineFilter(incidentId, sinceIso);
   const sql = `SELECT ${COLUMNS} FROM incident_timeline WHERE ${where} ORDER BY ${orderBy}`;
+  if (offset !== undefined) {
+    // SQLite needs a LIMIT before OFFSET; -1 means no limit.
+    return db.prepare(`${sql} LIMIT ? OFFSET ?`).all(...params, limit ?? -1, offset) as TimelineRow[];
+  }
   if (limit === undefined) return db.prepare(sql).all(...params) as TimelineRow[];
   return db.prepare(`${sql} LIMIT ?`).all(...params, limit) as TimelineRow[];
 }

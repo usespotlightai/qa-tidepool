@@ -13,14 +13,21 @@ const noteSchema = z.strictObject({
   author: z.string().trim().min(1).optional(),
 });
 
-// Strict, so any key but `limit`, `order` and `since` is rejected and named. Digits only: z.coerce alone would accept " 5" or "1e1".
+// Strict, so any key but `limit`, `offset`, `order` and `since` is rejected and named. Digits only: z.coerce alone would accept " 5" or "1e1".
 const LIMIT_MSG = 'limit must be an integer between 1 and 100';
+const OFFSET_MSG = 'offset must be an integer between 0 and 10000';
 const listQuerySchema = z.strictObject({
   limit: z
     .string({ message: LIMIT_MSG })
     .regex(/^\d+$/, LIMIT_MSG)
     .transform(Number)
     .pipe(z.number().int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG))
+    .optional(),
+  offset: z
+    .string({ message: OFFSET_MSG })
+    .regex(/^\d+$/, OFFSET_MSG)
+    .transform(Number)
+    .pipe(z.number().int(OFFSET_MSG).min(0, OFFSET_MSG).max(10000, OFFSET_MSG))
     .optional(),
   order: z.enum(['asc', 'desc']).optional(),
   // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
@@ -64,9 +71,9 @@ export function timelineRoutes(db: Db): Hono {
       );
       return invalidRequest(c, parsed.error.issues);
     }
-    const { limit, order, since } = parsed.data;
+    const { limit, offset, order, since } = parsed.data;
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
-    const entries = listTimeline(db, id, limit, order, sinceIso);
+    const entries = listTimeline(db, id, limit, order, sinceIso, offset);
     const total = countTimeline(db, id, sinceIso);
     const body = JSON.stringify(entries);
     const etag = weakEtag(body);
@@ -74,9 +81,9 @@ export function timelineRoutes(db: Db): Hono {
       console.log(`incident.timeline_not_modified incident_id=${id} count=${entries.length}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     }
-    if (limit !== undefined || sinceIso !== undefined) {
+    if (limit !== undefined || offset !== undefined || sinceIso !== undefined) {
       console.log(
-        `incident.timeline_listed incident_id=${id} limit=${limit ?? '-'} since=${sinceIso ?? '-'} returned=${entries.length} total=${total}`,
+        `incident.timeline_listed incident_id=${id} limit=${limit ?? '-'} offset=${offset ?? '-'} since=${sinceIso ?? '-'} returned=${entries.length} total=${total}`,
       );
     }
     console.info(`incident.timeline_list incident_id=${id} count=${entries.length}`);
