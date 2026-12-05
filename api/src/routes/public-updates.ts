@@ -85,6 +85,7 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
       if (c.res.status === 304) {
         // etag replaces the response with a bare 304 that drops headers set earlier.
         c.header('X-Content-Type-Options', 'nosniff');
+        c.header('Content-Language', 'en');
         const reqId = c.req.header('x-request-id');
         if (reqId !== undefined && /^[\x20-\x7e]{1,128}$/.test(reqId)) c.header('X-Request-Id', reqId);
         console.log(JSON.stringify({ event: 'public_updates_not_modified', incident_id: id }));
@@ -106,6 +107,7 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
       // The total before any limit (but after since), so it cannot come from rows.length.
       const total = limit === undefined && since === undefined ? rows.length : countPublicUpdates(db, id, since);
       c.header('X-Total-Count', String(total));
+      c.header('Content-Language', 'en');
       return c.json(rows);
     },
   );
