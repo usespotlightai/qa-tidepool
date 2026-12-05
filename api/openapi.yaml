@@ -2048,7 +2048,7 @@ paths:
       tags:
         - Maintenance
       summary: List maintenance windows
-      description: A 400 names the parameter when any query parameter is repeated. The 200, 304 and 400 responses carry the header `X-Frame-Options` set to `DENY`.
+      description: A 400 names the parameter when any query parameter is repeated. The 200, 304 and 400 responses carry the header `X-Frame-Options` set to `DENY` and `Cross-Origin-Resource-Policy` set to `same-origin`.
       operationId: listMaintenance
       parameters:
         - name: X-Request-Id
@@ -2099,6 +2099,11 @@ paths:
                 type: string
                 const: DENY
               description: Always `DENY`
+            Cross-Origin-Resource-Policy:
+              schema:
+                type: string
+                const: same-origin
+              description: Always `same-origin`
           content:
             application/json:
               schema:
@@ -2117,6 +2122,11 @@ paths:
                 type: string
                 const: DENY
               description: Always `DENY`
+            Cross-Origin-Resource-Policy:
+              schema:
+                type: string
+                const: same-origin
+              description: Always `same-origin`
           content:
             application/json:
               schema:
