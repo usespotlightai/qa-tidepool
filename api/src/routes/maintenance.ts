@@ -208,6 +208,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
 
   // etag() rebuilds a 304 and drops every header not in retainedHeaders: list any header a 304 must carry.
   app.get('/maintenance', noStore, noSniff, varyAcceptEncoding, frameDeny, echoRequestId, etag({ weak: true, retainedHeaders: [...RETAINED_304_HEADERS, 'x-content-type-options', 'x-frame-options', 'x-request-id'] }), rejectRepeatedQuery('maintenance.list_rejected'), validateQuery(allQuery), (c) => {
+    const startedAt = performance.now();
     const q = c.req.valid('query');
     const rows = listFor(
       q.service_id,
@@ -220,7 +221,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     const skipped = q.offset ? rows.slice(q.offset) : rows;
     const capped = q.limit === undefined ? skipped : skipped.slice(0, q.limit);
     console.log(
-      `maintenance.list since=${q.since === undefined ? '-' : canon(q.since)} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} order=${q.order ?? '-'} count=${capped.length} total=${rows.length}`,
+      `maintenance.list since=${q.since === undefined ? '-' : canon(q.since)} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} order=${q.order ?? '-'} count=${capped.length} total=${rows.length} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.json(capped);
   });
