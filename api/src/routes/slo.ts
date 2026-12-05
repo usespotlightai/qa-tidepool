@@ -99,10 +99,10 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.info(`slo.not_modified returned=${services.length} total=${total}`);
-      return c.body(null, 304, { ETag: etag });
+      return c.body(null, 304, { ETag: etag, 'Content-Language': 'en' });
     }
     console.info(`slo.list limit=${limit ?? '-'} offset=${offset ?? '-'} order=${order ?? '-'} count=${services.length} total=${total}`);
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'Content-Language': 'en' });
   });
 
   // A non-numeric id never matches a service, so it is a plain 404.
