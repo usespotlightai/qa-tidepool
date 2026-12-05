@@ -16,7 +16,7 @@ import { etagMatches, weakEtag } from '../etag.js';
 import { corpSameOrigin, echoRequestId, frameDeny, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
-import { offsetQuerySchema, parseId, parseJson, rejectRepeatedQuery, validateQuery } from '../validation.js';
+import { offsetQuerySchema, parseId, parseJson, rejectRepeatedQuery, requireJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const patchSchema = z
@@ -171,6 +171,8 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     const id = parseId(c.req.param('id'));
     const row = id === undefined ? undefined : findPostmortem(id);
     if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
+    const unsupported = requireJson(c);
+    if (unsupported) return unsupported;
     const editRejected = () => {
       console.log(`postmortem.edit_rejected postmortem_id=${row.id} reason=published`);
       return c.json({ error: 'postmortem is published' }, 409);
