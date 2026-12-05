@@ -50,4 +50,3 @@ Keep the note short: what changed, what was tested, what the spec missed, in tha
 
 Project conventions the team reviews for:
 - CHANGELOG.md lists shipped milestones only. Don't add an entry for a single PR. Only the task that finishes a milestone adds one entry for the whole milestone, with "PRs:" links to all of its PRs.
-- Every endpoint, query parameter or CLI flag you add or change goes in README's "Pages and endpoints" or CLI section.
