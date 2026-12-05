@@ -228,6 +228,73 @@ describe('GET public-updates query validation', () => {
     expect(JSON.stringify(((await res.json()) as { issues: unknown }).issues)).toContain('foo');
   });
 
+  describe('offset', () => {
+    const seed = async (n: number) => {
+      const id = await makeIncident();
+      for (let i = 1; i <= n; i++) addPublicUpdate(db, id, 'monitoring', `u${i}`, new Date(2026, 0, 1, 0, i));
+      return id;
+    };
+    const msgs = async (res: Response) => ((await res.json()) as PublicUpdateRow[]).map((u) => u.message);
+
+    it('offset=0 matches no offset', async () => {
+      const id = await seed(3);
+      const a = await app.request(url(id));
+      const b = await app.request(url(id) + '?offset=0');
+      expect(await msgs(b)).toEqual(await msgs(a));
+      expect(b.headers.get('X-Total-Count')).toBe('3');
+    });
+
+    it('offset=1 skips the newest, or the oldest with order=asc, and pages with limit', async () => {
+      const id = await seed(3);
+      expect(await msgs(await app.request(url(id) + '?offset=1'))).toEqual(['u2', 'u1']);
+      expect(await msgs(await app.request(url(id) + '?offset=1&order=asc'))).toEqual(['u2', 'u3']);
+      expect(await msgs(await app.request(url(id) + '?offset=1&limit=1'))).toEqual(['u2']);
+    });
+
+    it('offset=10000 returns an empty page with the full total', async () => {
+      const id = await seed(3);
+      const res = await app.request(url(id) + '?offset=10000');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual([]);
+      expect(res.headers.get('X-Total-Count')).toBe('3');
+    });
+
+    it('total reflects since and ignores offset', async () => {
+      const id = await seed(3);
+      const since = new Date(2026, 0, 1, 0, 2).toISOString();
+      const res = await app.request(url(id) + `?offset=1&since=${encodeURIComponent(since)}`);
+      expect(await msgs(res)).toEqual(['u2']);
+      expect(res.headers.get('X-Total-Count')).toBe('2');
+    });
+
+    it.each(['?offset=10001', '?offset=-1', '?offset=abc', '?offset=', '?offset=1&offset=2'])(
+      'rejects %s',
+      async (q) => {
+        const id = await makeIncident();
+        const res = await app.request(url(id) + q);
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as { error: string; issues: unknown };
+        expect(body.error).toBe('invalid request');
+        if (q === '?offset=10001') expect(JSON.stringify(body.issues)).toContain('0 and 10000');
+      },
+    );
+
+    it('unknown incident with a bad offset is 404', async () => {
+      expect((await app.request(url(9999) + '?offset=10001')).status).toBe(404);
+    });
+
+    it('logs offset on list and rejection', async () => {
+      const id = await seed(3);
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      await app.request(url(id) + '?offset=1');
+      await app.request(url(id) + '?offset=10001');
+      const lines = log.mock.calls.map((c) => String(c[0]));
+      expect(lines).toContain(`incident.public_updates_listed incident_id=${id} limit=- since=- offset=1 returned=2`);
+      expect(lines).toContain(`incident.public_updates_rejected incident_id=${id} reason=invalid_query`);
+      log.mockRestore();
+    });
+  });
+
   describe('limit', () => {
     const seed = async (n: number) => {
       const id = await makeIncident();

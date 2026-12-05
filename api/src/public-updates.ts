@@ -30,6 +30,7 @@ export function addPublicUpdate(
 
 // Newest first by default: created_at DESC, with id DESC (strictly increasing) breaking ties; 'asc' mirrors it.
 // An optional limit caps the rows after ordering (newest N by default, oldest N for 'asc').
+// An optional offset skips that many rows after ordering and limiting rules apply to the rest.
 // An optional sinceIso (canonical toISOString form, as stored) keeps updates created at or after it.
 export function listPublicUpdates(
   db: Db,
@@ -37,6 +38,7 @@ export function listPublicUpdates(
   order: 'asc' | 'desc' = 'desc',
   limit?: number,
   sinceIso?: string,
+  offset?: number,
 ): PublicUpdateRow[] {
   const dir = order === 'asc' ? 'ASC' : 'DESC';
   const args: (number | string)[] = [incidentId];
@@ -46,7 +48,11 @@ export function listPublicUpdates(
     args.push(sinceIso);
   }
   sql += ` ORDER BY created_at ${dir}, id ${dir}`;
-  if (limit !== undefined) {
+  if (offset !== undefined && offset > 0) {
+    // SQLite needs a LIMIT before OFFSET; -1 means no limit.
+    sql += ' LIMIT ? OFFSET ?';
+    args.push(limit ?? -1, offset);
+  } else if (limit !== undefined) {
     sql += ' LIMIT ?';
     args.push(limit);
   }

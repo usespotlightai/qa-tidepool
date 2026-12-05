@@ -5,7 +5,7 @@ import type { Db } from '../db.js';
 import { echoRequestId, noSniff, noStore, varyAcceptEncoding } from '../http.js';
 import { PUBLIC_UPDATE_STATUSES, addPublicUpdate, countPublicUpdates, listPublicUpdates } from '../public-updates.js';
 import { timestamp } from '../domain/timestamp.js';
-import { invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
+import { invalidRequest, offsetQuerySchema, parseId, parseJson, requireJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const updateSchema = z.strictObject({
@@ -25,9 +25,10 @@ const listQuerySchema = z.strictObject({
     .optional(),
   order: z.enum(['asc', 'desc']).optional(),
   since: timestamp('since').optional(),
+  offset: offsetQuerySchema.optional(),
 });
 
-type Vars = { order: 'asc' | 'desc'; limit: number | undefined; since: string | undefined; count?: number };
+type Vars = { order: 'asc' | 'desc'; limit: number | undefined; since: string | undefined; offset: number | undefined; count?: number };
 
 export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: Vars }> {
   const app = new Hono<{ Variables: Vars }>();
@@ -75,6 +76,7 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
       c.set('order', parsed.data.order ?? 'desc');
       c.set('limit', parsed.data.limit);
       c.set('since', parsed.data.since === undefined ? undefined : new Date(parsed.data.since).toISOString());
+      c.set('offset', parsed.data.offset);
       await next();
       if (c.res.status === 200) {
         const count = c.get('count');
@@ -97,15 +99,16 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
       if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
       const limit = c.get('limit');
       const since = c.get('since');
-      const rows = listPublicUpdates(db, id, c.get('order'), limit, since);
-      if (limit !== undefined || since !== undefined) {
+      const offset = c.get('offset');
+      const rows = listPublicUpdates(db, id, c.get('order'), limit, since, offset);
+      if (limit !== undefined || since !== undefined || offset !== undefined) {
         console.log(
-          `incident.public_updates_listed incident_id=${id} limit=${limit ?? '-'} since=${since ?? '-'} returned=${rows.length}`,
+          `incident.public_updates_listed incident_id=${id} limit=${limit ?? '-'} since=${since ?? '-'} offset=${offset ?? '-'} returned=${rows.length}`,
         );
       }
       c.set('count', rows.length);
-      // The total before any limit (but after since), so it cannot come from rows.length.
-      const total = limit === undefined && since === undefined ? rows.length : countPublicUpdates(db, id, since);
+      // The total before any limit or offset (but after since), so it cannot come from rows.length.
+      const total = limit === undefined && since === undefined && offset === undefined ? rows.length : countPublicUpdates(db, id, since);
       c.header('X-Total-Count', String(total));
       c.header('Content-Language', 'en');
       return c.json(rows);
