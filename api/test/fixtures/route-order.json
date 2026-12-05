@@ -129,6 +129,7 @@
  "GET /services/:id/maintenance",
  "GET /services/:id/maintenance",
  "GET /services/:id/maintenance",
+ "GET /services/:id/maintenance",
  "GET /maintenance",
  "GET /maintenance",
  "GET /maintenance",
