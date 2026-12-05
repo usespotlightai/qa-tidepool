@@ -212,6 +212,19 @@ describe('GET /postmortems', () => {
     expect(bad.status).toBe(400);
     expect(bad.headers.get('cross-origin-resource-policy')).toBe('same-origin');
   });
+
+  it('sends X-Frame-Options: DENY on 200, 304 and 400', async () => {
+    const ok = await send('GET', '/postmortems');
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('x-frame-options')).toBe('DENY');
+    const etag = ok.headers.get('etag') as string;
+    const res304 = await app.request('/postmortems', { headers: { 'if-none-match': etag } });
+    expect(res304.status).toBe(304);
+    expect(res304.headers.get('x-frame-options')).toBe('DENY');
+    const bad = await send('GET', '/postmortems?bogus=1');
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('x-frame-options')).toBe('DENY');
+  });
 });
 
 describe('GET /postmortems Cache-Control', () => {

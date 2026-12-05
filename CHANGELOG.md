@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 
+api: GET /postmortems sends X-Frame-Options: DENY on every response (200, 304, 400).
 api: GET /action-items sends Referrer-Policy: no-referrer on every response (200, 304, 400).
 api: test that GET /incidents logs count=<n> on empty, non-empty and paged lists.
 api: test that GET /postmortems logs postmortems.listed count=<n> (empty and non-empty list).
