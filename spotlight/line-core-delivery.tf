@@ -27,6 +27,7 @@ resource "spotlight_line" "core_delivery" {
     requests_per_day = 12
     # Raised from the default 50 for the default-on verification (DOP-14); main session spend decision.
     monthly_ceiling  = 200
+    canary_monthly_ceiling = 25 # test (f) cost-objective test: must be >= the search ceiling (temporary)
   }
 
   station {
@@ -117,6 +118,12 @@ resource "spotlight_line" "core_delivery" {
     skills      = [spotlight_skill.core_tidepool-conventions.key, spotlight_skill.core_small-pull-requests.key]
     passes_to   = ["spec", "code-review"]
     ends        = false
+
+    search { # test (f) cost-objective test (temporary)
+      objective = "cost"
+      period    = "1h"
+      ceiling   = 25
+    }
 
     judge {
       pass_threshold = 0.8
