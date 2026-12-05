@@ -18,7 +18,7 @@ resource "spotlight_line" "testf_tp_c" {
 
   replay_check {
     max_regressions = 0
-    ceiling         = 25 # test (f) final round: a calibration of Implementation needs about 22 USD (temporary)
+    ceiling         = 8
     currency        = "USD"
     min_gain        = 0.1
   }
@@ -26,9 +26,8 @@ resource "spotlight_line" "testf_tp_c" {
   # Test (f): QA-sized budgets, one plant set per line.
   search {
     requests_per_day       = 8
-    monthly_ceiling        = 90 # test (f) final round: room for row 4's search (temporary)
-    ceiling                = 40 # test (f) final round: row 4's search (temporary)
-    canary_monthly_ceiling = 40 # test (f) final round: must be >= the search ceiling (temporary)
+    monthly_ceiling        = 60
+    canary_monthly_ceiling = 10
     gate_tasks             = 6
     gate_wait_days         = 21
     catastrophe_margin     = 0.25
