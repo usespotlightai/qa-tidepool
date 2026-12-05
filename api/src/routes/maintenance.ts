@@ -208,7 +208,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
   });
 
   // etag() rebuilds a 304 and drops every header not in retainedHeaders: list any header a 304 must carry.
-  app.get('/maintenance', noStore, noSniff, varyAcceptEncoding, frameDeny, corpSameOrigin, echoRequestId, etag({ weak: true, retainedHeaders: [...RETAINED_304_HEADERS, 'x-content-type-options', 'x-frame-options', 'cross-origin-resource-policy', 'x-request-id'] }), rejectRepeatedQuery('maintenance.list_rejected'), validateQuery(allQuery), (c) => {
+  app.get('/maintenance', noStore, noSniff, varyAcceptEncoding, frameDeny, corpSameOrigin, echoRequestId, etag({ weak: true, retainedHeaders: [...RETAINED_304_HEADERS, 'x-content-type-options', 'x-frame-options', 'cross-origin-resource-policy', 'x-request-id', 'content-language'] }), rejectRepeatedQuery('maintenance.list_rejected'), validateQuery(allQuery), (c) => {
     const startedAt = performance.now();
     const q = c.req.valid('query');
     const rows = listFor(
@@ -219,6 +219,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       q.order,
     );
     c.header('X-Total-Count', String(rows.length));
+    c.header('Content-Language', 'en');
     const skipped = q.offset ? rows.slice(q.offset) : rows;
     const capped = q.limit === undefined ? skipped : skipped.slice(0, q.limit);
     console.log(
