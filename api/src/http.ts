@@ -12,6 +12,12 @@ export const noSniff: MiddlewareHandler = async (c, next) => {
   await next();
 };
 
+// Set before `next()` so it is on the context for validator 400s and `app.onError` responses too.
+export const referrerPolicy: MiddlewareHandler = async (c, next) => {
+  c.header('Referrer-Policy', 'no-referrer');
+  await next();
+};
+
 const REQUEST_ID = /^[\x20-\x7e]{1,128}$/;
 
 // Set before `next()` so it is on the context for validator 400s and `app.onError` responses too.
