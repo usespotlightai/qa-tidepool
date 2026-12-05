@@ -71,6 +71,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
   });
 
   app.get('/:team/channels', noSniff, noStore, corpSameOrigin, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('channels.list_rejected'), validateListQuery, (c) => {
+    const startedAt = performance.now();
     const { kind, since, limit, offset } = c.req.valid('query');
     const team = c.req.param('team');
     const params: (string | number)[] = [team];
@@ -88,7 +89,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
       )
       .all(...params) as ChannelRow[];
     console.info(
-      `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} offset=${offset ?? ''} count=${rows.length}`,
+      `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} offset=${offset ?? ''} count=${rows.length} ms=${Math.round(performance.now() - startedAt)}`,
     );
     const body = JSON.stringify(rows.map(toApi));
     const etag = weakEtag(body);
