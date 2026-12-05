@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { etag, RETAINED_304_HEADERS } from 'hono/etag';
 import { z } from 'zod';
 import { etagMatches, weakEtag } from '../etag.js';
-import { corpSameOrigin, echoRequestId, frameDeny, noSniff, noStore, varyAcceptEncoding } from '../http.js';
+import { corpSameOrigin, echoRequestId, frameDeny, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
 import { invalidRequest, parseId, parseJson, rejectRepeatedQuery, requireJson, validateQuery } from '../validation.js';
 import type { Db, MaintenanceRow } from '../db.js';
 import { maintenanceState, windowsOverlap, type MaintenanceState } from '../domain/maintenance.js';
@@ -186,7 +186,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     return c.json(toApi(row, at), 201);
   });
 
-  app.get('/services/:id/maintenance', noStore, noSniff, varyAcceptEncoding, frameDeny, echoRequestId, rejectRepeatedQuery('maintenance.service_list_rejected'), validateQuery(listQuery), (c) => {
+  app.get('/services/:id/maintenance', noStore, noSniff, varyAcceptEncoding, frameDeny, referrerPolicy, echoRequestId, rejectRepeatedQuery('maintenance.service_list_rejected'), validateQuery(listQuery), (c) => {
     const sid = serviceId(c.req.param('id'));
     if (sid === undefined) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const { state, limit, offset, since, order } = c.req.valid('query');
