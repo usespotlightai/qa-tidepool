@@ -154,10 +154,10 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.log(`postmortems.not_modified count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'} ms=${Math.round(performance.now() - startedAt)}`);
-      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     }
     console.log(`postmortems.listed count=${rows.length} total=${total} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} order=${q.order ?? '-'} since=${sinceIso ?? '-'} ms=${Math.round(performance.now() - startedAt)}`);
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });
 
   app.get('/postmortems/:id', noStore, (c) => {
