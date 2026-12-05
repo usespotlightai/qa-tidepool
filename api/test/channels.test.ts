@@ -295,6 +295,48 @@ describe('GET, PATCH, DELETE', () => {
     expect(await unknown.json()).toEqual([]);
   });
 
+  describe('order', () => {
+    const setCreated = (id: number, ts: string) =>
+      db.prepare('UPDATE notification_channels SET created_at = ? WHERE id = ?').run(ts, id);
+    const ids = async (q: string) =>
+      ((await (await call('GET', `/teams/platform/channels${q}`)).json()) as Ch[]).map((c) => c.id);
+    beforeEach(async () => {
+      for (const b of [email, slack, email, email]) await call('POST', '/teams/platform/channels', b);
+      setCreated(1, '2026-06-01T12:00:00.000Z');
+      setCreated(2, '2026-06-01T10:00:00.000Z');
+      setCreated(3, '2026-06-01T11:00:00.000Z');
+      setCreated(4, '2026-06-01T11:00:00.000Z');
+    });
+
+    it('defaults to id order', async () => {
+      expect(await ids('')).toEqual([1, 2, 3, 4]);
+    });
+
+    it('sorts by created_at ascending, ties by id', async () => {
+      expect(await ids('?order=asc')).toEqual([2, 3, 4, 1]);
+    });
+
+    it('sorts by created_at descending, ties by id descending', async () => {
+      expect(await ids('?order=desc')).toEqual([1, 4, 3, 2]);
+    });
+
+    it('combines with kind, limit and offset', async () => {
+      expect(await ids('?order=desc&kind=email')).toEqual([1, 4, 3]);
+      expect(await ids('?order=desc&limit=1&offset=1')).toEqual([4]);
+    });
+
+    it('rejects other values with 400', async () => {
+      for (const q of ['?order=up', '?order=ASC', '?order=', '?order=asc&order=desc']) {
+        const res = await call('GET', `/teams/platform/channels${q}`);
+        expect(res.status).toBe(400);
+        expect(((await res.json()) as { error: string }).error).toBe('invalid request');
+      }
+      const res = await call('GET', '/teams/platform/channels?order=up');
+      const body = (await res.json()) as { issues: { path: unknown[] }[] };
+      expect(body.issues[0]?.path).toEqual(['order']);
+    });
+  });
+
   describe('since', () => {
     const setCreated = (id: number, ts: string) =>
       db.prepare('UPDATE notification_channels SET created_at = ? WHERE id = ?').run(ts, id);
