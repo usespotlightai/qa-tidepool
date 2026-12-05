@@ -79,6 +79,7 @@
  "GET /action-items",
  "GET /action-items",
  "GET /action-items",
+ "GET /action-items",
  "GET /action-items/summary",
  "GET /action-items/summary",
  "GET /action-items/summary",
