@@ -14,7 +14,7 @@ import {
   type IncidentRow,
   type SloService,
 } from '../budget-alerts.js';
-import { corpSameOrigin, echoRequestId, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
+import { corpSameOrigin, echoRequestId, frameDeny, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
 import type { RegisterFn } from './deps.js';
 
 export const MAX_SLO_LIMIT = 100;
@@ -77,7 +77,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     await next();
   });
 
-  app.get('/slo', noStore, corpSameOrigin, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('slo.list_rejected'), validateQuery(listQuerySchema), (c) => {
+  app.get('/slo', noStore, corpSameOrigin, frameDeny, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('slo.list_rejected'), validateQuery(listQuerySchema), (c) => {
     const { limit, offset, order } = c.req.valid('query');
     const at = now();
     evaluateBudgetAlerts(db, at, threshold);

@@ -1778,6 +1778,11 @@ paths:
               schema:
                 type: string
               description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
+            X-Frame-Options:
+              schema:
+                type: string
+                const: DENY
+              description: Always `DENY`
           content:
             application/json:
               schema:
@@ -1794,6 +1799,11 @@ paths:
               schema:
                 type: string
               description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
+            X-Frame-Options:
+              schema:
+                type: string
+                const: DENY
+              description: Always `DENY`
         "429": *a2
   /services/{id}/slo:
     get:
