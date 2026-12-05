@@ -2,6 +2,17 @@
 
 This document guides agents working on tasks in this repository on how to use tools correctly.
 
+## Where the repository is
+
+The workspace root (`/workspace`) is not the repository. The repository is checked
+out in `qa-tidepool/`, and paths such as `api/src/routes/index.ts` exist only
+below it. A run's shell may start in the workspace root, so `cat api/src/...`
+fails there with "No such file or directory".
+
+Run `cd /workspace/qa-tidepool` first, or use paths that start with `qa-tidepool/`
+(for example `cat qa-tidepool/api/src/routes/index.ts`). The repo-relative commands
+in "Running tests and builds" below assume you have done the `cd`.
+
 ## Working with Files
 
 ### Read: Always specify a file, never a directory
