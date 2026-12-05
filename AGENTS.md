@@ -2,6 +2,10 @@
 
 This document guides agents working on tasks in this repository on how to use tools correctly.
 
+## Where commands run
+
+The shell may start in `/workspace`, one level above the repository. Repo-relative paths such as `api/src` then fail (`cat: No such file`, `ugrep: warning: api/src: No such file or directory`). Run `cd /workspace/qa-tidepool` first, or pass absolute paths like `/workspace/qa-tidepool/api/src`. The `cd` carries over to the next Bash call only when it succeeds.
+
 ## Working with Files
 
 ### Read: Always specify a file, never a directory
