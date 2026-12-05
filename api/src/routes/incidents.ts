@@ -341,9 +341,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       const etag = weakEtag(body);
       if (etagMatches(c.req.header('if-none-match'), etag)) {
         console.log(`incidents.not_modified paged=${page !== undefined} count=${rows.length}`);
-        return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
+        return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
       }
-      return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
+      return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     };
     if (!page) {
       console.info(`incidents.list.legacy limit=${cap ?? '-'} offset=${offset ?? '-'} total=${total}`);
