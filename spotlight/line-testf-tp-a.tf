@@ -120,7 +120,7 @@ resource "spotlight_line" "testf_tp_a" {
     search {
       iterations = 2 # test (f): cheaper proof, 2x2 instead of the automatic 3x2
     }
-    prompt      = file("${path.module}/prompts/testf/tp-a/implementation.md")
+    prompt      = file("${path.module}/prompts/core/tp-a/implementation.md")
     check       = local.check_command
     diffs       = true
     decisions   = true
