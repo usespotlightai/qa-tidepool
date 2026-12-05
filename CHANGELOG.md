@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 api: GET /postmortems logs the request duration as ms=<n> on the postmortems.listed and postmortems.not_modified lines.
 api: GET /postmortems sends X-Frame-Options: DENY on every response (200, 304, 400).
+api: GET /incidents sends Referrer-Policy: no-referrer on every response (200, 304, 400).
 api: GET /action-items sends Referrer-Policy: no-referrer on every response (200, 304, 400).
 api: GET /maintenance sends Cross-Origin-Resource-Policy: same-origin on every response (200, 304, 400).
 api: test that GET /incidents logs count=<n> on empty, non-empty and paged lists.

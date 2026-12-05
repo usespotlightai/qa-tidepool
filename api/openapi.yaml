@@ -472,7 +472,7 @@ paths:
       tags:
         - Incidents
       summary: List incidents
-      description: Newest first. The `owner` filter is trimmed and matched case-insensitively against the owner email; unowned incidents never match.
+      description: 'Newest first. The `owner` filter is trimmed and matched case-insensitively against the owner email; unowned incidents never match. Sets `Referrer-Policy: no-referrer` on every response.'
       operationId: listIncidents
       parameters:
         - name: X-Request-Id
@@ -529,6 +529,11 @@ paths:
               schema:
                 type: string
               description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
+            Referrer-Policy:
+              schema:
+                type: string
+                const: no-referrer
+              description: Always `no-referrer`
           content:
             application/json:
               schema:
@@ -542,6 +547,11 @@ paths:
               schema:
                 type: string
               description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
+            Referrer-Policy:
+              schema:
+                type: string
+                const: no-referrer
+              description: Always `no-referrer`
           content:
             application/json:
               schema:
