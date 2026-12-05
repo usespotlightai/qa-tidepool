@@ -24,9 +24,9 @@ resource "spotlight_line" "testf_tp_d" {
   # Test (f): QA-sized budgets, one plant set per line.
   search {
     requests_per_day       = 8
-    monthly_ceiling        = 95 # test (f) row 5: 19.06 committed + 70 for the search (temporary)
-    ceiling                = 70 # test (f) row 5: 34791fd3 needs about 64.08 USD (temporary; set back after)
-    canary_monthly_ceiling = 70 # test (f) row 5: must be >= the search ceiling (temporary)
+    monthly_ceiling        = 115 # test (f) row 5: ~19.26 spent in January (8f62167d) + 90 for the search (temporary)
+    ceiling                = 90 # test (f) row 5: 34791fd3 calibration needs about 89.96 USD (temporary; set back after)
+    canary_monthly_ceiling = 90 # test (f) row 5: must be >= the search ceiling (temporary)
     gate_tasks             = 6
     gate_wait_days         = 21
     catastrophe_margin     = 0.25
