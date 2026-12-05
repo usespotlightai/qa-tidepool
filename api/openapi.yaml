@@ -1088,6 +1088,10 @@ paths:
         "200":
           description: Updates
           headers:
+            Content-Language:
+              description: Always `en`
+              schema:
+                type: string
             X-Total-Count:
               schema:
                 type: integer
@@ -1104,6 +1108,10 @@ paths:
         "304":
           description: Not modified (`If-None-Match` matched the ETag)
           headers:
+            Content-Language:
+              description: Always `en`
+              schema:
+                type: string
             X-Request-Id:
               schema:
                 type: string
