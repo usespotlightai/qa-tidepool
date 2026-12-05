@@ -93,4 +93,14 @@ describe('GET /action-items log count', () => {
     const logLine = String(listedCalls[0][0]);
     expect(logLine).toMatch(/^action_items\.listed count=2 total=3 /);
   });
+
+  it('logs the duration as a whole number of ms, last on the line', async () => {
+    const res = await send('GET', '/action-items');
+    expect(res.status).toBe(200);
+    const listedCalls = logSpy.mock.calls.filter((call: unknown[]) =>
+      String(call[0]).startsWith('action_items.listed'),
+    );
+    expect(listedCalls).toHaveLength(1);
+    expect(String(listedCalls[0][0])).toMatch(/ ms=\d+$/);
+  });
 });

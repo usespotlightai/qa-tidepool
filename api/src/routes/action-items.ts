@@ -81,6 +81,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as ActionItemRow | undefined;
 
   app.get('/action-items', noStore, noSniff, referrerPolicy, echoRequestId, rejectRepeatedQuery('action_items.list_rejected'), validateQuery(listQuerySchema), (c) => {
+    const startedAt = performance.now();
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
     const sinceIso = q.since === undefined ? undefined : new Date(q.since).toISOString();
@@ -103,7 +104,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
     console.log(
-      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} since=${sinceIso ?? '-'} order=${q.order ?? '-'}`,
+      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} since=${sinceIso ?? '-'} order=${q.order ?? '-'} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
