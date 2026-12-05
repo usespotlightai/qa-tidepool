@@ -13,7 +13,6 @@ import {
 } from '../domain/postmortem.js';
 import { timestamp } from '../domain/timestamp.js';
 import { etagMatches, weakEtag } from '../etag.js';
-<<<<<<< HEAD
 import { corpSameOrigin, echoRequestId, frameDeny, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
 import { listEscalations } from '../escalations.js';
 import { listTimeline } from '../timeline.js';
