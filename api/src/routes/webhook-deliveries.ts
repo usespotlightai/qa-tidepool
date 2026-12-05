@@ -5,7 +5,7 @@ import { EVENT_TYPES } from '../webhook-subscriptions.js';
 import { timestamp } from '../domain/timestamp.js';
 import { offsetQuerySchema, parseId, rejectRepeatedQuery, validateQuery } from '../validation.js';
 import { etagMatches, weakEtag } from '../etag.js';
-import { echoRequestId, frameDeny, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
+import { corpSameOrigin, echoRequestId, frameDeny, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
 import { isLeased, type AttemptRow } from '../webhook-delivery.js';
 import type { DeliveryRow, EventRow } from '../webhook-events.js';
 import type { RegisterFn } from './deps.js';
@@ -94,7 +94,7 @@ export function webhookDeliveriesRoutes(
       .get(id, subId) as ListRow | undefined;
   };
 
-  app.get('/:id/deliveries', noStore, noSniff, frameDeny, referrerPolicy, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('webhook.deliveries_rejected'), validateQuery(listQuery), (c) => {
+  app.get('/:id/deliveries', noStore, noSniff, frameDeny, referrerPolicy, corpSameOrigin, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('webhook.deliveries_rejected'), validateQuery(listQuery), (c) => {
     const sub = subscription(c.req.param('id'));
     if (!sub) return c.json(webhookNotFound(c.req.param('id')), 404);
     const q = c.req.valid('query');
