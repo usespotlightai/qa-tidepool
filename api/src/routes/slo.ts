@@ -135,9 +135,9 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.log(`alerts.not_modified service_id=${id} count=${alerts.length}`);
-      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     }
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });
 
   return app;
