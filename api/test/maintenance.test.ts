@@ -500,6 +500,20 @@ describe('GET /maintenance unknown query parameters', () => {
   });
 });
 
+describe('GET /maintenance Vary', () => {
+  it('sends Vary: Accept-Encoding on 200 and 304', async () => {
+    await mk(svc, 1, 2);
+    const first = await app.request('/maintenance');
+    expect(first.status).toBe(200);
+    expect(first.headers.get('vary')).toBe('Accept-Encoding');
+    const res = await app.request('/maintenance', {
+      headers: { 'if-none-match': first.headers.get('etag') as string },
+    });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('vary')).toBe('Accept-Encoding');
+  });
+});
+
 describe('GET /maintenance conditional requests', () => {
   const get = (path: string, inm?: string) =>
     app.request(path, { headers: inm ? { 'if-none-match': inm } : {} });
