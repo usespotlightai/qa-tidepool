@@ -158,6 +158,6 @@ resource "spotlight_line" "core_lab" {
   # general station: the Glossary station only writes entries and refused maintenance tasks.
   maintenance {
     station = "fixes"
-    file    = "ask"
+    file    = "automatic"
   }
 }
