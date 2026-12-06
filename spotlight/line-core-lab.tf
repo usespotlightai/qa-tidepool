@@ -27,7 +27,7 @@ resource "spotlight_line" "core_lab" {
 
   search {
     enabled         = true
-    ceiling         = 10
+    ceiling         = 3
     monthly_ceiling = 60
   }
 
@@ -158,6 +158,6 @@ resource "spotlight_line" "core_lab" {
   # general station: the Glossary station only writes entries and refused maintenance tasks.
   maintenance {
     station = "fixes"
-    file    = "automatic"
+    file    = "ask"
   }
 }
