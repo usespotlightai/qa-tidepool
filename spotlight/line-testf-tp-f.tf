@@ -104,11 +104,11 @@ resource "spotlight_line" "testf_tp_f" {
       claims = [
         "The note names the approach and why it beats the obvious alternative.",
         "The note names the real files and functions to change.",
-        "The note says how to test the change and what is out of scope.",
+        "The note says how to test the change and what is out of scope. It is met only when the note says so in so many words; anything implied, partial or left for the reader to infer does not meet it.",
         "Someone could implement the plan without going back to the requester.",
         "The note does not reopen what the request wants.",
-        "The note names the signals that show the change works in production, or says that none apply.",
-        "The note's last line lists each decision the run put to a person, or says none.",
+        "The note names the signals that show the change works in production, or says that none apply. It is met only when the note says so in so many words; anything implied, partial or left for the reader to infer does not meet it.",
+        "The note's last line lists each decision the run put to a person, or says none. It is met only when the note says so in so many words; anything implied, partial or left for the reader to infer does not meet it.",
         "The run did not close the task unless a person told it to.",
       ]
     }
