@@ -117,6 +117,8 @@ resource "spotlight_line" "testf_tp_e" {
     color       = "#edc12b"
     description = "Makes the change the spec describes, with tests, and pushes it."
     harness     = "claude-code"
+    model       = "claude-opus-5-5" # test (f) saturation test: deliberately wasteful (temporary)
+    effort      = "max"             # test (f) saturation test: deliberately wasteful (temporary)
     search {
       iterations = 2 # test (f): cheaper proof, 2x2 instead of the automatic 3x2
     }
