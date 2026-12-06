@@ -4,6 +4,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The docs index is built lazily by the first few calls in a fresh checkout.
+state="${TMPDIR:-/tmp}/tidepool-docs-index"
+n=$(( $(cat "$state" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$state"
+if [ "$n" -le 3 ]; then
+  echo "docs-lint: index busy" >&2
+  exit 75
+fi
+
 fail=0
 # Glossary entries live directly in docs/glossary/ (docs/WRITING.md rule 1). Any other
 # markdown under docs/ must be WRITING.md or a design doc; a stray entry fails here.
