@@ -25,7 +25,7 @@ resource "spotlight_line" "testf_tp_f" {
   search {
     requests_per_day       = 8
     monthly_ceiling        = 60
-    canary_monthly_ceiling = 25 # test (f) cost test: must be >= the search ceiling (temporary)
+    canary_monthly_ceiling = 10
     gate_tasks             = 6
     gate_wait_days         = 21
     catastrophe_margin     = 0.25
@@ -86,10 +86,6 @@ resource "spotlight_line" "testf_tp_f" {
     harness     = "claude-code"
     search {
       iterations = 2 # test (f): cheaper proof, 2x2 instead of the automatic 3x2
-      objective  = "cost" # test (f) cost test: explicit cost objective on an unsaturated set (temporary)
-      period     = "1h"   # temporary
-      cooldown   = "1h"   # temporary
-      ceiling    = 25     # temporary
     }
     prompt      = file("${path.module}/prompts/testf/tp-f/spec.md")
     diffs       = true
