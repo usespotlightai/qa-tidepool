@@ -25,10 +25,23 @@ resource "spotlight_line" "core_lab" {
     path       = "spotlight/line-core-lab.tf"
   }
 
+  # Round 10 (improvement loop end to end on Pricey's cost-outlier): calibration and checks
+  # replay under this ceiling.
+  replay_check {
+    max_regressions = 0
+    ceiling         = 6
+    currency        = "USD"
+    min_gain        = 0.1
+  }
+
+  # Round 10: no scheduled searches (a person starts the pattern search), and a ceiling that
+  # fits the round's $20 budget.
   search {
-    enabled         = true
-    ceiling         = 10
-    monthly_ceiling = 60
+    enabled                = true
+    ceiling                = 8
+    monthly_ceiling        = 60
+    canary_monthly_ceiling = 10
+    period                 = "365d"
   }
 
   station {
@@ -100,6 +113,16 @@ resource "spotlight_line" "core_lab" {
     skills      = []
     passes_to   = []
     ends        = false
+
+    # Round 10: what a good review note makes true, so replays can be scored.
+    judge {
+      claims = [
+        "The note says what the named file does.",
+        "The note names one concrete risk in that file.",
+        "The note names one test that is missing for that file.",
+        "The run changed no file.",
+      ]
+    }
   }
 
   # Ineffective memory, second try (R7-11): a fresh station gets 10 runs before a wrong memory exists,
@@ -159,5 +182,16 @@ resource "spotlight_line" "core_lab" {
   maintenance {
     station = "fixes"
     file    = "automatic"
+    # Round 10: a person starts searches, and a config fix runs as a canary before merge.
+    search = "ask"
+
+    canary {
+      enabled     = true
+      share       = 0.5
+      margin      = 0.05
+      harm_margin = 0.1
+      window      = "14d"
+      on_pass     = "suggest"
+    }
   }
 }
