@@ -12,8 +12,11 @@ resource "spotlight_line" "core_lab" {
     # Slow-setup fix (QA round 7): the lab's stations read and write docs and review code; none
     # builds or tests, so the cold install of npm, pip and Go modules is gone. What's left only
     # bundles the API, web and CLI source and the OpenAPI file into 16 parts for the Heavy station (context-pressure).
+    # Round 10 (R10-14): the bundle is excluded in .git/info/exclude, so a run's diff leaves it out
+    # on every commit a run or replay starts from.
     setup = <<-EOT
-      mkdir -p .lab-bundle
+      mkdir -p .lab-bundle .git/info
+      grep -qxF '/.lab-bundle/' .git/info/exclude 2>/dev/null || echo '/.lab-bundle/' >> .git/info/exclude
       { find api/src web/src cli/src -type f \( -name '*.ts' -o -name '*.tsx' \) ! -name '*.test.*' | sort; echo api/openapi.yaml; } | while read -r f; do printf '\n## %s\n\n' "$f"; cat "$f"; done > .lab-bundle/all.md
       awk -v n="$(( ($(wc -l < .lab-bundle/all.md) + 15) / 16 ))" '{ print > (".lab-bundle/part-" (int((NR - 1) / n) + 1) ".md") }' .lab-bundle/all.md
       rm .lab-bundle/all.md
