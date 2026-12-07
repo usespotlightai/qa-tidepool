@@ -40,7 +40,7 @@ resource "spotlight_line" "core_lab" {
     enabled                = true
     ceiling                = 12
     monthly_ceiling        = 60
-    canary_monthly_ceiling = 10
+    canary_monthly_ceiling = 12
     period                 = "365d"
   }
 
