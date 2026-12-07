@@ -38,7 +38,7 @@ resource "spotlight_line" "core_lab" {
   # fits the round's $20 budget.
   search {
     enabled                = true
-    ceiling                = 8
+    ceiling                = 12
     monthly_ceiling        = 60
     canary_monthly_ceiling = 10
     period                 = "365d"
