@@ -246,7 +246,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
   };
   const notFound = (raw: string) => ({ error: `maintenance window ${raw} not found` });
 
-  app.get('/maintenance/:id', (c) => {
+  app.get('/maintenance/:id', noSniff, (c) => {
     c.header('Cache-Control', 'no-store');
     const row = findParam(c.req.param('id'));
     return row ? c.json(toApi(row, now())) : c.json(notFound(c.req.param('id')), 404);
