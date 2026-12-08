@@ -25,7 +25,7 @@ resource "spotlight_line" "testf_tp_b" {
   search {
     requests_per_day       = 8
     monthly_ceiling        = 60
-    canary_monthly_ceiling = 30 # test (f): room for a real canary on N6 (866c2ef0)
+    canary_monthly_ceiling = 45 # test (f): room for a real canary on N6 (866c2ef0); round 10: $20.49 spent in Jan, next search plans $10
     gate_tasks             = 6
     gate_wait_days         = 21
     catastrophe_margin     = 0.25
