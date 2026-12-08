@@ -172,7 +172,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /action-items/summary`: counts per owner as `[{owner_email, open, overdue, done}]`, ordered by overdue desc, then owner_email asc. Emails are trimmed and lowercased; `open` is every not-done item, so `overdue` is a subset of it. With `?by=owner` the response is instead `{summary: [...the array above], byOwner: [{owner, open, done}]}`, ordered by open desc, then owner asc; any other `by` value is a 400. Responses, including 400, carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. It also sets `Cross-Origin-Resource-Policy: same-origin` on every response (200, 400).
 - `PATCH /action-items/:id`: edit title, owner_email, due_date or status (open or done); the body must be sent as `application/json` (a missing or other Content-Type is 415, checked after the 404 for an unknown id); a `title` that is empty or only whitespace is a 400 `invalid request` and nothing in the body is applied
 - `DELETE /action-items/:id`: delete an action item
-- `GET /oncall`: list on-call rotations
+- `GET /oncall`: list on-call rotations; responses carry `Cache-Control: no-store`
 - `GET /oncall/:team`: get a team's rotation; responses carry `Cache-Control: no-store`
 - `GET /oncall/:team/next`: get the next weekly shift on a team's rotation
 - `POST /oncall/:team/rotation`: set a team's rotation

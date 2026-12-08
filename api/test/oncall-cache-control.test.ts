@@ -28,3 +28,26 @@ describe('GET /oncall/:team Cache-Control', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 });
+
+describe('GET /oncall Cache-Control', () => {
+  it('sends no-store on a 200 with no rotations', async () => {
+    const res = await app.request('/oncall');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 200 with a rotation', async () => {
+    await app.request('/oncall/pay/rotation', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ people: ['a'], rotation_start: '2020-01-01' }),
+    });
+    const res = await app.request('/oncall');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  // The list route has no 4xx path and forcing a 500 needs a throwing db stub; noStore runs before
+  // next(), so it is also set on onError responses (see http.ts).
+});
