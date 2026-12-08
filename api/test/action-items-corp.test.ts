@@ -25,9 +25,21 @@ describe('GET /action-items Cross-Origin-Resource-Policy', () => {
     expect(res.headers.get(CORP)).toBe('same-origin');
   });
 
-  it('does not set it on /action-items/summary', async () => {
+  it('sets it on the summary 200', async () => {
     const res = await app.request('/action-items/summary');
     expect(res.status).toBe(200);
-    expect(res.headers.get(CORP)).toBeNull();
+    expect(res.headers.get(CORP)).toBe('same-origin');
+  });
+
+  it('sets it on the summary 200 with by=owner', async () => {
+    const res = await app.request('/action-items/summary?by=owner');
+    expect(res.status).toBe(200);
+    expect(res.headers.get(CORP)).toBe('same-origin');
+  });
+
+  it('sets it on a summary validation 400', async () => {
+    const res = await app.request('/action-items/summary?by=bogus');
+    expect(res.status).toBe(400);
+    expect(res.headers.get(CORP)).toBe('same-origin');
   });
 });

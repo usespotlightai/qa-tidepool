@@ -109,7 +109,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });
 
-  app.get('/action-items/summary', noStore, noSniff, validateQuery(summaryQuerySchema), (c) => {
+  app.get('/action-items/summary', noStore, noSniff, corpSameOrigin, validateQuery(summaryQuerySchema), (c) => {
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
     const result = queryActionItemSummary(db, today);
