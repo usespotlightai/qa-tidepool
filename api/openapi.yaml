@@ -3037,6 +3037,7 @@ paths:
         - Webhooks
       summary: List webhook subscriptions
       operationId: listWebhooks
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       parameters:
         - name: service_id
           in: query
