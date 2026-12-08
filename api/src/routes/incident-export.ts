@@ -15,6 +15,7 @@ export function incidentExportRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
   app.get('/:id/export', noStore, noSniff, (c) => {
+    const startedAt = performance.now();
     const rawId = c.req.param('id');
     const id = parseId(rawId);
     const incident = id === undefined ? undefined : findIncident(db, id);
@@ -46,7 +47,7 @@ export function incidentExportRoutes(db: Db, now: () => Date): Hono {
       action_items: actionItems,
     };
     console.log(
-      `incident.exported incident_id=${incident.id} format=${format} timeline=${data.timeline.length} has_postmortem=${postmortem !== null} action_items=${actionItems.length}`,
+      `incident.exported incident_id=${incident.id} format=${format} timeline=${data.timeline.length} has_postmortem=${postmortem !== null} action_items=${actionItems.length} ms=${Math.round(performance.now() - startedAt)}`,
     );
     if (format === 'md') {
       const svc = db.prepare('SELECT name FROM services WHERE id = ?').get(incident.service_id) as
