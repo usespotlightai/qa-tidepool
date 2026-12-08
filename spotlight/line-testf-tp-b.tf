@@ -161,7 +161,7 @@ resource "spotlight_line" "testf_tp_b" {
     decisions   = true
     memories    = true
     tools       = ["pull-request"]
-    skills      = [spotlight_skill.core_tidepool-conventions.key]
+    skills      = []
     passes_to   = ["spec", "implementation"]
     ends        = true
 
