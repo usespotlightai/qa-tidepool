@@ -601,7 +601,9 @@ describe('GET public-updates Cache-Control', () => {
   });
 
   it('does not leak onto other routes or the POST', async () => {
-    expect((await app.request(`/incidents/${incidentId}`)).headers.get('cache-control')).toBeNull();
+    const patch = await send('PATCH', `/incidents/${incidentId}`, { title: 'x' });
+    expect(patch.status).toBe(200);
+    expect(patch.headers.get('cache-control')).toBeNull();
     const post = await send('POST', url(), { status: 'investigating', message: 'a' });
     expect(post.status).toBe(201);
     expect(post.headers.get('cache-control')).toBeNull();

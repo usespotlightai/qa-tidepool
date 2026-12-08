@@ -357,7 +357,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   // A non-numeric id never matches an incident, so it is a plain 404.
-  app.get('/:id', (c) => {
+  app.get('/:id', noStore, (c) => {
     const id = parseId(c.req.param('id'));
     const row = id === undefined ? undefined : find(id);
     return row ? c.json(row) : c.json({ error: `incident ${c.req.param('id')} not found` }, 404);

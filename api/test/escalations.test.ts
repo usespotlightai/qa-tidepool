@@ -95,7 +95,8 @@ describe('GET /incidents/:id/escalations Cache-Control', () => {
   });
 
   it('does not leak onto other incident routes', async () => {
-    const res = await send('GET', `/incidents/${incidentId}`);
+    const res = await send('PATCH', `/incidents/${incidentId}`, { title: 'x' });
+    expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBeNull();
   });
 });
