@@ -177,6 +177,7 @@
  "POST /oncall/:team/rotation",
  "POST /oncall/:team/rotation",
  "GET /oncall",
+ "GET /oncall",
  "GET /oncall/:team/next",
  "GET /oncall/:team",
  "GET /oncall/:team",

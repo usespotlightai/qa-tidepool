@@ -56,7 +56,7 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
   });
 
   // Current on-call for every team; teams whose rotation has not started are omitted.
-  app.get('/', (c) => {
+  app.get('/', noStore, (c) => {
     const at = now();
     const result = [...loadAllRotations(db)].flatMap(([team, rotation]) => {
       const onCall = currentOnCall(rotation, at);
