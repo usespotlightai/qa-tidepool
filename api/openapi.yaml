@@ -2813,6 +2813,11 @@ paths:
               schema:
                 type: string
               description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
+            Referrer-Policy:
+              schema:
+                type: string
+                const: no-referrer
+              description: Always `no-referrer` (also sent on 400)
           content:
             application/json:
               schema:
@@ -2826,6 +2831,11 @@ paths:
               schema:
                 type: string
               description: The request's `X-Request-Id`, echoed when present and valid (1..128 printable ASCII)
+            Referrer-Policy:
+              schema:
+                type: string
+                const: no-referrer
+              description: Always `no-referrer` (also sent on 400)
         "400": *a4
         "429": *a2
   /teams/{team}/channels/{channelId}:
