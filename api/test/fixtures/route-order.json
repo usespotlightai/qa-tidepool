@@ -119,6 +119,7 @@
  "GET /slo",
  "GET /services/:id/slo",
  "GET /services/:id/slo",
+ "GET /services/:id/slo",
  "GET /services/:id/alerts",
  "GET /services/:id/alerts",
  "GET /services/:id/alerts",

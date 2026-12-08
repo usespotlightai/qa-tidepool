@@ -1864,12 +1864,24 @@ paths:
       responses:
         "200":
           description: Report
+          headers:
+            X-Frame-Options:
+              schema:
+                type: string
+                const: DENY
+              description: Always `DENY`
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SloReport"
         "404":
           description: Service not found
+          headers:
+            X-Frame-Options:
+              schema:
+                type: string
+                const: DENY
+              description: Always `DENY`
           content:
             application/json:
               schema:
