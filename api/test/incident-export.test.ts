@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
@@ -243,5 +243,32 @@ describe('GET /incidents/:id/export nosniff', () => {
     const id = await mkIncident();
     const res = await app.request(`/incidents/${id}`);
     expect(res.headers.get('x-content-type-options')).toBeNull();
+  });
+});
+
+describe('GET /incidents/:id/export duration log', () => {
+  const exportedLines = (spy: ReturnType<typeof vi.spyOn>) =>
+    spy.mock.calls.map((c: unknown[]) => String(c[0])).filter((l: string) => l.startsWith('incident.exported'));
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(['json', 'md'])('logs one incident.exported line ending in ms=<n> for format=%s', async (format) => {
+    const id = await mkIncident();
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const res = await send('GET', `/incidents/${id}/export?format=${format}`);
+    expect(res.status).toBe(200);
+    const lines = exportedLines(spy);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/ ms=\d+$/);
+  });
+
+  it('logs no incident.exported line on 404 or bad format', async () => {
+    const id = await mkIncident();
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect((await send('GET', '/incidents/9999/export')).status).toBe(404);
+    expect((await send('GET', `/incidents/${id}/export?format=pdf`)).status).toBe(400);
+    expect(exportedLines(spy)).toHaveLength(0);
   });
 });
