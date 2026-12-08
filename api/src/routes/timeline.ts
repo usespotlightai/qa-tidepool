@@ -56,6 +56,7 @@ export function timelineRoutes(db: Db): Hono {
   });
 
   app.get('/:id/timeline', noStore, noSniff, echoRequestId, varyAcceptEncoding, (c) => {
+    const startedAt = performance.now();
     const id = incidentId(c.req.param());
     if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     // 404 wins over a bad query, so the query is checked here, not by validator middleware.
@@ -86,7 +87,7 @@ export function timelineRoutes(db: Db): Hono {
         `incident.timeline_listed incident_id=${id} limit=${limit ?? '-'} offset=${offset ?? '-'} since=${sinceIso ?? '-'} returned=${entries.length} total=${total}`,
       );
     }
-    console.info(`incident.timeline_list incident_id=${id} count=${entries.length}`);
+    console.info(`incident.timeline_list incident_id=${id} count=${entries.length} ms=${Math.round(performance.now() - startedAt)}`);
     return c.body(body, 200, {
       'Content-Type': 'application/json',
       ETag: etag,
