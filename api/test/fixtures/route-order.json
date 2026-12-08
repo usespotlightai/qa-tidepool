@@ -151,6 +151,7 @@
  "GET /maintenance/overlaps",
  "GET /maintenance/overlaps",
  "GET /maintenance/:id",
+ "GET /maintenance/:id",
  "PATCH /maintenance/:id",
  "POST /maintenance/:id/cancel",
  "GET /public/status",
