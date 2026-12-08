@@ -25,7 +25,7 @@ resource "spotlight_line" "testf_tp_d" {
   search {
     requests_per_day       = 8
     monthly_ceiling        = 60
-    canary_monthly_ceiling = 10
+    canary_monthly_ceiling = 45 # round 10: $20.62 committed in Jan, next search plans $10 (R10-24 live check)
     gate_tasks             = 6
     gate_wait_days         = 21
     catastrophe_margin     = 0.25
@@ -56,14 +56,14 @@ resource "spotlight_line" "testf_tp_d" {
     search {
       iterations = 2 # test (f): cheaper proof, 2x2 instead of the automatic 3x2
     }
-    prompt      = file("${path.module}/prompts/testf/tp-d/triage.md")
-    diffs       = true
-    decisions   = true
-    memories    = true
-    tools       = ["open-tasks"]
-    skills      = []
-    passes_to   = ["spec", "implementation"]
-    ends        = false
+    prompt    = file("${path.module}/prompts/testf/tp-d/triage.md")
+    diffs     = true
+    decisions = true
+    memories  = true
+    tools     = ["open-tasks"]
+    skills    = []
+    passes_to = ["spec", "implementation"]
+    ends      = false
 
     judge {
       claims = [
@@ -87,14 +87,14 @@ resource "spotlight_line" "testf_tp_d" {
     search {
       iterations = 2 # test (f): cheaper proof, 2x2 instead of the automatic 3x2
     }
-    prompt      = file("${path.module}/prompts/testf/tp-d/spec.md")
-    diffs       = true
-    decisions   = true
-    memories    = true
-    tools       = []
-    skills      = [spotlight_skill.core_tidepool-conventions.key, spotlight_skill.core_small-pull-requests.key]
-    passes_to   = ["implementation"]
-    ends        = true
+    prompt    = file("${path.module}/prompts/testf/tp-d/spec.md")
+    diffs     = true
+    decisions = true
+    memories  = true
+    tools     = []
+    skills    = [spotlight_skill.core_tidepool-conventions.key, spotlight_skill.core_small-pull-requests.key]
+    passes_to = ["implementation"]
+    ends      = true
 
     judge {
       claims = [
@@ -120,15 +120,15 @@ resource "spotlight_line" "testf_tp_d" {
     search {
       iterations = 2 # test (f): cheaper proof, 2x2 instead of the automatic 3x2
     }
-    prompt      = file("${path.module}/prompts/testf/tp-d/implementation.md")
-    check       = local.check_command
-    diffs       = true
-    decisions   = true
-    memories    = true
-    tools       = ["checks"]
-    skills      = [spotlight_skill.core_tidepool-conventions.key, spotlight_skill.core_small-pull-requests.key]
-    passes_to   = ["spec", "code-review"]
-    ends        = false
+    prompt    = file("${path.module}/prompts/testf/tp-d/implementation.md")
+    check     = local.check_command
+    diffs     = true
+    decisions = true
+    memories  = true
+    tools     = ["checks"]
+    skills    = [spotlight_skill.core_tidepool-conventions.key, spotlight_skill.core_small-pull-requests.key]
+    passes_to = ["spec", "code-review"]
+    ends      = false
 
     judge {
       pass_threshold = 0.8
@@ -157,15 +157,15 @@ resource "spotlight_line" "testf_tp_d" {
     search {
       iterations = 2 # test (f): cheaper proof, 2x2 instead of the automatic 3x2
     }
-    prompt      = file("${path.module}/prompts/testf/tp-d/code-review.md")
-    check       = local.check_command
-    diffs       = true
-    decisions   = true
-    memories    = true
-    tools       = ["pull-request"]
-    skills      = [spotlight_skill.core_small-pull-requests.key]
-    passes_to   = ["spec", "implementation"]
-    ends        = true
+    prompt    = file("${path.module}/prompts/testf/tp-d/code-review.md")
+    check     = local.check_command
+    diffs     = true
+    decisions = true
+    memories  = true
+    tools     = ["pull-request"]
+    skills    = [spotlight_skill.core_small-pull-requests.key]
+    passes_to = ["spec", "implementation"]
+    ends      = true
 
     judge {
       claims = [
