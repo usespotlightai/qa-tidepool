@@ -8,6 +8,7 @@ import { statusSchema } from '../domain/types.js';
 import { loadTagsFor } from '../incident-tags.js';
 import { COLUMNS as INCIDENT_COLUMNS } from './incidents.js';
 import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
+import { referrerPolicy } from '../http.js';
 import type { RegisterFn } from './deps.js';
 
 const SERVICE_COLUMNS = 'id, name, owner_team, priority, escalation_timeout_minutes, slo_target, archived_at';
@@ -89,7 +90,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     }
   });
 
-  app.get('/', (c) => {
+  app.get('/', referrerPolicy, (c) => {
     const team = c.req.query('team');
     const sort = c.req.query('sort');
     if (sort !== undefined && sort !== 'name') return c.json({ error: "sort must be 'name'" }, 400);
