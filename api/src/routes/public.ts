@@ -9,7 +9,7 @@ import { validateQuery } from '../validation.js';
 import { latestProbeResults } from './probes.js';
 import { listPublicUpdatesFor } from '../public-updates.js';
 import type { RegisterFn } from './deps.js';
-import { noStore } from '../http.js';
+import { corpSameOrigin, noStore } from '../http.js';
 
 const DAY_MS = 86_400_000;
 const incidentsQuerySchema = z.object({ service_id: z.coerce.number().int().positive().optional() });
@@ -24,7 +24,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
   // GET /status: derived per-service status. Four queries regardless of the number of services.
-  app.get('/status', noStore, (c) => {
+  app.get('/status', noStore, corpSameOrigin, (c) => {
     const at = now();
     const services = db.prepare('SELECT id, name FROM services ORDER BY id').all() as {
       id: number;

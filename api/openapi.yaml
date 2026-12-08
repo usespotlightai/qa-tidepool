@@ -2314,6 +2314,12 @@ paths:
       responses:
         "200":
           description: Status
+          headers:
+            Cross-Origin-Resource-Policy:
+              schema:
+                type: string
+                const: same-origin
+              description: Always `same-origin`
           content:
             application/json:
               schema:
