@@ -123,7 +123,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `PATCH /maintenance/:id`: edit a window (requires `Content-Type: application/json` (parameters like charset allowed); a missing or other type is 415 `{error: 'unsupported media type', detail}`, checked after the 404 and before the body is parsed; title max 120 characters after trim, 400 naming `title` and the limit otherwise; scheduled: any field; active: title, description, ends_at; completed or canceled: 409)
 - `POST /maintenance/:id/cancel`: cancel a scheduled or active window (409 if already canceled or completed)
 - `POST /webhooks`: create a webhook subscription (`url`, `event_types`, optional `service_id`, `description`, `secret` of at least 16 characters; a secret is generated if omitted and returned only in this response)
-- `GET /webhooks`: list subscriptions (filters `service_id`, `paused`); the secret is never shown, only `secret_set`
+- `GET /webhooks`: list subscriptions (filters `service_id`, `paused`); the secret is never shown, only `secret_set`; every response, errors included, carries `Cache-Control: no-store`
 - `GET /webhooks/:id`: get a subscription
 - `PATCH /webhooks/:id`: edit `url`, `description`, `event_types`, `service_id`, `paused` or rotate `secret` (the new secret is returned once)
 - `DELETE /webhooks/:id`: delete a subscription (204)
