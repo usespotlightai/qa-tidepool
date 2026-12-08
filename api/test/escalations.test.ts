@@ -124,3 +124,28 @@ describe('GET /incidents/:id/escalations nosniff', () => {
     expect(res.headers.get('x-content-type-options')).toBeNull();
   });
 });
+
+describe('GET /incidents/:id/escalations X-Frame-Options', () => {
+  it('sends DENY on a 200', async () => {
+    const res = await send('GET', url());
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+  });
+
+  it('sends DENY on a 404', async () => {
+    const res = await send('GET', url(9999));
+    expect(res.status).toBe(404);
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+  });
+
+  it('sends DENY on a non-numeric id', async () => {
+    const res = await send('GET', url('abc'));
+    expect(res.status).toBe(404);
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+  });
+
+  it('does not leak onto other incident routes', async () => {
+    const res = await send('GET', `/incidents/${incidentId}`);
+    expect(res.headers.get('x-frame-options')).toBeNull();
+  });
+});
