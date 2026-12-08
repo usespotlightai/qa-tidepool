@@ -9,7 +9,7 @@ import {
   type ChannelRow,
 } from '../notification-channels.js';
 import { etagMatches, weakEtag } from '../etag.js';
-import { corpSameOrigin, echoRequestId, noSniff, noStore, varyAcceptEncoding } from '../http.js';
+import { corpSameOrigin, echoRequestId, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
 import type { SecretBox } from '../webhook-secrets.js';
 import { zValidator } from '@hono/zod-validator';
 import { invalidRequest, onInvalid, parseId, rejectRepeatedQuery, requireJson, validateJson } from '../validation.js';
@@ -74,7 +74,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     return c.json(toApi(row), 201);
   });
 
-  app.get('/:team/channels', noSniff, noStore, corpSameOrigin, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('channels.list_rejected'), validateListQuery, (c) => {
+  app.get('/:team/channels', noSniff, referrerPolicy, noStore, corpSameOrigin, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('channels.list_rejected'), validateListQuery, (c) => {
     const startedAt = performance.now();
     const { kind, since, limit, offset, order } = c.req.valid('query');
     const team = c.req.param('team');
