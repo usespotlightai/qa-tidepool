@@ -37,13 +37,13 @@ resource "spotlight_line" "core_lab" {
     min_gain        = 0.1
   }
 
-  # Round 10: no scheduled searches (a person starts the pattern search), and a ceiling that
-  # fits the round's $20 budget.
+  # Round 10: no scheduled searches (a person starts the pattern search). Pricey's search,
+  # its calibration included, plans about $22.59, so the ceiling leaves room above it.
   search {
     enabled                = true
-    ceiling                = 12
+    ceiling                = 30
     monthly_ceiling        = 60
-    canary_monthly_ceiling = 12
+    canary_monthly_ceiling = 30
     period                 = "365d"
   }
 
