@@ -43,7 +43,7 @@ describe('GET /incidents/:id/timeline log count', () => {
     const items = await json<unknown[]>(res);
     expect(items).toHaveLength(0);
     expect(listCalls()).toHaveLength(1);
-    expect(String(listCalls()[0][0])).toBe(`incident.timeline_list incident_id=${id} count=0`);
+    expect(String(listCalls()[0][0])).toMatch(new RegExp(`^incident\\.timeline_list incident_id=${id} count=0 ms=\\d+$`));
   });
 
   it('logs the number of entries for a non-empty timeline', async () => {
@@ -55,7 +55,7 @@ describe('GET /incidents/:id/timeline log count', () => {
     const items = await json<unknown[]>(res);
     expect(items).toHaveLength(3);
     expect(listCalls()).toHaveLength(1);
-    expect(String(listCalls()[0][0])).toMatch(/ count=3$/);
+    expect(String(listCalls()[0][0])).toMatch(/ count=3 ms=\d+$/);
   });
 
   it('logs the returned count when limit applies', async () => {
@@ -65,6 +65,6 @@ describe('GET /incidents/:id/timeline log count', () => {
     const res = await send('GET', `/incidents/${id}/timeline?limit=2`);
     expect(await json<unknown[]>(res)).toHaveLength(2);
     expect(listCalls()).toHaveLength(1);
-    expect(String(listCalls()[0][0])).toMatch(/ count=2$/);
+    expect(String(listCalls()[0][0])).toMatch(/ count=2 ms=\d+$/);
   });
 });
