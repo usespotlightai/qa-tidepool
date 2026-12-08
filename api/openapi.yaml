@@ -107,15 +107,34 @@ paths:
         - Services
       summary: List services
       operationId: listServices
+      description: "Sets `Referrer-Policy: no-referrer` on every response"
       responses:
         "200":
           description: Services ordered by id
+          headers:
+            Referrer-Policy:
+              schema:
+                type: string
+                const: no-referrer
+              description: Always `no-referrer`
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/Service"
+        "400":
+          description: Request failed validation
+          headers:
+            Referrer-Policy:
+              schema:
+                type: string
+                const: no-referrer
+              description: Always `no-referrer`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
         "429": *a2
   /services/{id}:
     get:
