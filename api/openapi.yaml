@@ -563,6 +563,7 @@ paths:
         - Incidents
       summary: Get an incident
       operationId: getIncident
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       parameters:
         - *a3
       responses:
