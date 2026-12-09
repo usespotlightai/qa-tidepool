@@ -18,7 +18,7 @@ resource "spotlight_line" "testf_tp_c" {
 
   replay_check {
     max_regressions = 0
-    ceiling         = 8
+    ceiling         = 32
     currency        = "USD"
     min_gain        = 0.1
   }
