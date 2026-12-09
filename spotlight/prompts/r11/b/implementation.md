@@ -18,6 +18,8 @@ request and response shapes against the README's "Pages and endpoints" and the
 existing tests, and make sure the change does not alter them unless the spec
 says so.
 
+Before you commit, run `npm run lint:routes` and fix what it reports.
+
 Commit your work and push it. The workspace is already on the branch this
 task belongs to, so push that branch and nothing else:
 

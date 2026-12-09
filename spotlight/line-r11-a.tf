@@ -102,7 +102,7 @@ resource "spotlight_line" "r11_a" {
     decisions   = true
     memories    = true
     tools       = ["checks"]
-    skills      = []
+    skills      = [spotlight_skill.testf_deploy-runbook.key] # round 11 row 1 plant: a skill the prompt never asks for
     passes_to   = ["spec", "code-review"]
     ends        = false
 

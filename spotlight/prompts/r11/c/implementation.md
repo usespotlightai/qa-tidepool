@@ -46,5 +46,5 @@ A problem in your own code is not the spec's to fix; that stays yours.
 Keep the note short: what changed, what was tested, what the spec missed, in that order.
 
 Project conventions the team reviews for:
-- A change people can see (an endpoint, a response, a page, a CLI flag) adds one line under "## Unreleased" in CHANGELOG.md, as "<area>: <what changed>".
+- Do not edit CHANGELOG.md; release notes are written separately.
 - Every endpoint, query parameter or CLI flag you add or change goes in README's "Pages and endpoints" or CLI section.
