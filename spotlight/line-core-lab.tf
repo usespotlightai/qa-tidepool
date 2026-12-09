@@ -32,7 +32,7 @@ resource "spotlight_line" "core_lab" {
   # replay under this ceiling.
   replay_check {
     max_regressions = 0
-    ceiling         = 6
+    ceiling         = 9 # round 10: R10-18 live check, a Pricey calibration needs about $8.85
     currency        = "USD"
     min_gain        = 0.1
   }
