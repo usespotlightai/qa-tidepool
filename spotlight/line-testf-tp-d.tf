@@ -25,7 +25,8 @@ resource "spotlight_line" "testf_tp_d" {
   search {
     requests_per_day       = 8
     monthly_ceiling        = 60
-    canary_monthly_ceiling = 55 # round 11: $42 committed in Jan, next search plans $10 (F14 live check)
+    ceiling                = 21 # round 11: F14 live check, a calibrating search plans about $20.30 with judging
+    canary_monthly_ceiling = 66 # round 11: $44.90 committed in Jan, next search plans $21 (F14 live check)
     gate_tasks             = 6
     gate_wait_days         = 21
     catastrophe_margin     = 0.25
