@@ -16,10 +16,9 @@ resource "spotlight_line" "core_delivery" {
   }
 
   replay_check {
-    max_regressions = 0
-    ceiling         = 10
-    currency        = "USD"
-    min_gain        = 0.1
+    ceiling  = 10
+    currency = "USD"
+    min_gain = 0.1
   }
 
   # Raised from the default 3 for the default-on verification (DOP-12).

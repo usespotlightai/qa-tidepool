@@ -31,10 +31,9 @@ resource "spotlight_line" "core_lab" {
   # Round 10 (improvement loop end to end on Pricey's cost-outlier): calibration and checks
   # replay under this ceiling.
   replay_check {
-    max_regressions = 0
-    ceiling         = 21 # round 10: R10-18 live check, a Pricey calibration needs about $20.03 with judging (R10-21)
-    currency        = "USD"
-    min_gain        = 0.1
+    ceiling  = 21 # round 10: R10-18 live check, a Pricey calibration needs about $20.03 with judging (R10-21)
+    currency = "USD"
+    min_gain = 0.1
   }
 
   # Round 10: no scheduled searches (a person starts the pattern search). Pricey's search,
