@@ -40,7 +40,7 @@ resource "spotlight_line" "core_lab" {
   # Round 10: no scheduled searches (a person starts the pattern search). Pricey's search,
   # its calibration included, plans about $22.59, so the ceiling leaves room above it.
   search {
-    enabled                = true
+    enabled                = false # round 11: idle QA line; its spend stays apart from the run
     ceiling                = 30
     monthly_ceiling        = 100 # round 10: $36.89 committed in Jan, next search plans $30 (R10-23 live check)
     canary_monthly_ceiling = 30

@@ -24,6 +24,7 @@ resource "spotlight_line" "core_delivery" {
 
   # Raised from the default 3 for the default-on verification (DOP-12).
   search {
+    enabled          = false # round 11: idle QA line; its spend stays apart from the run
     requests_per_day = 12
     # Raised from the default 50 for the default-on verification (DOP-14); main session spend decision.
     monthly_ceiling  = 200

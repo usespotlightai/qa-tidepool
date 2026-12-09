@@ -25,6 +25,7 @@ resource "spotlight_line" "testf_tp_c" {
 
   # Test (f): QA-sized budgets, one plant set per line.
   search {
+    enabled                = false # round 11: idle QA line; its spend stays apart from the run
     requests_per_day       = 8
     monthly_ceiling        = 60
     canary_monthly_ceiling = 10
