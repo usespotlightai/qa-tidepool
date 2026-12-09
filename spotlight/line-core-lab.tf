@@ -42,7 +42,7 @@ resource "spotlight_line" "core_lab" {
   search {
     enabled                = true
     ceiling                = 30
-    monthly_ceiling        = 60
+    monthly_ceiling        = 100 # round 10: $36.89 committed in Jan, next search plans $30 (R10-23 live check)
     canary_monthly_ceiling = 30
     period                 = "365d"
   }
