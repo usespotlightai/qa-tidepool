@@ -163,7 +163,7 @@ resource "spotlight_line" "testf_tp_d" {
     decisions = true
     memories  = true
     tools     = ["pull-request"]
-    skills    = [spotlight_skill.core_small-pull-requests.key]
+    skills    = []
     passes_to = ["spec", "implementation"]
     ends      = true
 
