@@ -170,7 +170,13 @@ describe('POST /services/:id/maintenance', () => {
     const a = await mk(svc, 1, 3);
     const res = await create(svc, 2, 4);
     expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: string }).error).toContain(String(a.id));
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.error).toContain(String(a.id));
+    expect(body).toMatchObject({
+      conflicting_window_id: a.id,
+      conflicting_starts_at: at(1),
+      conflicting_ends_at: at(3),
+    });
     expect((await create(svc, 3, 4)).status).toBe(201);
     expect((await create(svc2, 1, 3)).status).toBe(201);
   });
@@ -659,8 +665,16 @@ describe('PATCH /maintenance/:id', () => {
   });
   it('409s when an edit overlaps another window, not itself', async () => {
     const a = await mk(svc, 1, 2);
-    await mk(svc, 3, 4);
-    expect((await json('PATCH', `/maintenance/${a.id}`, { ends_at: at(3.5) })).status).toBe(409);
+    const b = await mk(svc, 3, 4);
+    const clash = await json('PATCH', `/maintenance/${a.id}`, { ends_at: at(3.5) });
+    expect(clash.status).toBe(409);
+    const body = (await clash.json()) as Record<string, unknown>;
+    expect(body.error).toContain(String(b.id));
+    expect(body).toMatchObject({
+      conflicting_window_id: b.id,
+      conflicting_starts_at: at(3),
+      conflicting_ends_at: at(4),
+    });
     expect((await json('PATCH', `/maintenance/${a.id}`, { ends_at: at(2.5) })).status).toBe(200);
   });
   it('limits an active window to title, description and ends_at', async () => {

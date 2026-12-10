@@ -130,6 +130,22 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       (w) => w.id !== exceptId && w.canceled_at === null && windowsOverlap(w, { starts_at: start, ends_at: end }),
     );
 
+  const overlapRejected = (
+    op: 'create' | 'edit',
+    serviceId: number,
+    clash: { id: number; starts_at: string; ends_at: string },
+  ) => {
+    console.log(
+      JSON.stringify({ event: 'maintenance.overlap_rejected', op, service_id: serviceId, conflicting_window_id: clash.id }),
+    );
+    return {
+      error: `maintenance window overlaps window ${clash.id}`,
+      conflicting_window_id: clash.id,
+      conflicting_starts_at: clash.starts_at,
+      conflicting_ends_at: clash.ends_at,
+    };
+  };
+
   const listFor = (
     serviceId: number | undefined,
     state: MaintenanceState | undefined,
@@ -174,7 +190,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       return invalidRequest(c, invalid('starts_at must not be in the past', 'starts_at').issues);
     }
     const clash = overlapping(sid, starts_at, ends_at);
-    if (clash) return c.json({ error: `maintenance window overlaps window ${clash.id}` }, 409);
+    if (clash) return c.json(overlapRejected('create', sid, clash), 409);
     const ts = at.toISOString();
     const info = db
       .prepare(
@@ -289,7 +305,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       return invalidRequest(c, invalid('ends_at must be after now for an active window', 'ends_at').issues);
     }
     const clash = overlapping(row.service_id, starts_at, ends_at, row.id);
-    if (clash) return c.json({ error: `maintenance window overlaps window ${clash.id}` }, 409);
+    if (clash) return c.json(overlapRejected('edit', row.service_id, clash), 409);
     db.prepare(
       'UPDATE maintenance_windows SET title = ?, description = ?, starts_at = ?, ends_at = ?, updated_at = ? WHERE id = ?',
     ).run(body.title ?? row.title, body.description ?? row.description, starts_at, ends_at, at.toISOString(), row.id);

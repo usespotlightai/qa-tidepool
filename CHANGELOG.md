@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: the maintenance window overlap 409 (create and edit) also carries conflicting_window_id, conflicting_starts_at and conflicting_ends_at; the error text is unchanged.
 
 api: GET /teams/:team/channels sends X-Total-Count, the number of matching channels before limit and offset (200 and 304).
 api: POST /services sends Location: /services/<id> with the 201.
