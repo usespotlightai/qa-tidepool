@@ -17,6 +17,7 @@ api: GET /teams/:team/channels sends X-Total-Count, the number of matching chann
 api: POST /services sends Location: /services/<id> with the 201.
 api: PATCH /incidents/:id/owner adds a note to the incident timeline when the owner is set, changed or cleared (none when unchanged).
 api: GET /services/:id/rotation and /on-call 404 now name the service id ("no rotation for service <id>").
+api: POST /incidents answers an unknown service_id with the standard 400 (`invalid request` plus an issue on `service_id`) instead of a bare `unknown service_id` error.
 api: DELETE /services/:id 409 now reports incident_count and archive_url, and its error message suggests archiving instead.
 api: GET /maintenance/:id sends a weak ETag and answers a matching If-None-Match with 304.
 api: GET /incidents/:id/escalations sends an X-Total-Count header with the number of escalations (absent on 404).

@@ -484,7 +484,7 @@ paths:
       tags:
         - Incidents
       summary: Open an incident
-      description: An unknown `service_id` is a 400 (`unknown service_id`, body `{error}`), not a 404. Without `responder`, the service rotation then the team rotation is used. New SEV1/SEV2 incidents on a service in planned maintenance are stored as SEV3 unless `force_severity` is true; `severity_capped_from` then holds the requested severity.
+      description: An unknown `service_id` is a 400 validation failure (`{error, issues}` with an issue on `service_id`), not a 404. Without `responder`, the service rotation then the team rotation is used. New SEV1/SEV2 incidents on a service in planned maintenance are stored as SEV3 unless `force_severity` is true; `severity_capped_from` then holds the requested severity.
       operationId: createIncident
       requestBody:
         required: true
@@ -533,13 +533,11 @@ paths:
                           - $ref: "#/components/schemas/Severity"
                           - type: "null"
         "400":
-          description: 'Validation failure (`{error, issues}`), or `{error: "unknown service_id"}`'
+          description: 'Validation failure (`{error, issues}`), including an unknown `service_id`'
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: "#/components/schemas/ValidationError"
-                  - $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/ValidationError"
         "429": *a2
     get:
       tags:

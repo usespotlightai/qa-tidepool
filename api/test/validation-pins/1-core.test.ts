@@ -1200,11 +1200,20 @@ describe("POST /incidents", () => {
     });
   });
   it("unknown service_id", async () => {
-    // DIVERGES: {error} only, no issues.
+    // DIVERGES: hand-built issues entry (code 'custom'), not a zod-native issue.
     const res = await send(app, "POST", "/incidents", { json: {"service_id":999,"title":"t","severity":"SEV3"} });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      "error": "unknown service_id"
+      "error": "invalid request",
+      "issues": [
+        {
+          "code": "custom",
+          "path": [
+            "service_id"
+          ],
+          "message": "service 999 not found"
+        }
+      ]
     });
   });
   it("extra field", async () => {

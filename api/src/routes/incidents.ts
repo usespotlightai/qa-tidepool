@@ -159,7 +159,11 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       .prepare('SELECT id, owner_team, archived_at FROM services WHERE id = ?')
       .get(service_id) as { id: number; owner_team: string; archived_at: string | null } | undefined;
     // The id is in the body, not the URL, so an unknown service is a 400, not a 404.
-    if (!service) return c.json({ error: 'unknown service_id' }, 400);
+    if (!service) {
+      return invalidRequest(c, [
+        { code: 'custom', path: ['service_id'], message: `service ${service_id} not found` },
+      ]);
+    }
     if (service.archived_at !== null) {
       console.info(`incident.create refused service=${service.id} reason=archived`);
       return c.json({ error: `service ${service.id} is archived` }, 409);
