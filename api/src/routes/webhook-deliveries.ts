@@ -140,7 +140,7 @@ export function webhookDeliveriesRoutes(
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });
 
-  app.get('/:id/deliveries/:deliveryId', (c) => {
+  app.get('/:id/deliveries/:deliveryId', noStore, (c) => {
     const sub = subscription(c.req.param('id'));
     if (!sub) return c.json(webhookNotFound(c.req.param('id')), 404);
     const row = findDelivery(sub.id, c.req.param('deliveryId'));
