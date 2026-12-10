@@ -2756,7 +2756,7 @@ paths:
       tags:
         - Reports
       summary: Incidents as CSV
-      description: Range is at most 366 days. `from` and `to` are required.
+      description: Range is at most 366 days. `from` and `to` are required. Columns end with `acknowledged_by` and `resolved_by` (empty when unset).
       operationId: getIncidentsCsv
       parameters:
         - name: from

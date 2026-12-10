@@ -3,20 +3,20 @@ import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
 
-const HEADER = 'id,service_id,service_name,owner_team,title,severity,status,created_at,acknowledged_at,resolved_at,responder,owner_name,owner_email';
+const HEADER = 'id,service_id,service_name,owner_team,title,severity,status,created_at,acknowledged_at,resolved_at,responder,owner_name,owner_email,acknowledged_by,resolved_by';
 let app: Hono;
 let db: Db;
 
 const addService = (name: string, team: string) =>
   Number(db.prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)').run(name, team).lastInsertRowid);
 const addIncident = (svc: number, createdAt: string, over: Record<string, string | null> = {}) => {
-  const v = { title: 't', severity: 'SEV2', status: 'triggered', acknowledged_at: null, resolved_at: null, responder: null, owner_name: null, owner_email: null, ...over };
+  const v = { title: 't', severity: 'SEV2', status: 'triggered', acknowledged_at: null, resolved_at: null, responder: null, owner_name: null, owner_email: null, acknowledged_by: null, resolved_by: null, ...over };
   return Number(
     db
       .prepare(
-        'INSERT INTO incidents (service_id, title, severity, status, created_at, acknowledged_at, resolved_at, responder, owner_name, owner_email) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO incidents (service_id, title, severity, status, created_at, acknowledged_at, resolved_at, responder, owner_name, owner_email, acknowledged_by, resolved_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
       )
-      .run(svc, v.title, v.severity, v.status, createdAt, v.acknowledged_at, v.resolved_at, v.responder, v.owner_name, v.owner_email).lastInsertRowid,
+      .run(svc, v.title, v.severity, v.status, createdAt, v.acknowledged_at, v.resolved_at, v.responder, v.owner_name, v.owner_email, v.acknowledged_by, v.resolved_by).lastInsertRowid,
   );
 };
 const get = (qs: string) => app.request(`/reports/incidents.csv?${qs}`);
@@ -53,13 +53,13 @@ describe('GET /reports/incidents.csv', () => {
   it('writes a full row and nulls as empty cells', async () => {
     const id = addIncident(svcA, '2026-03-05T10:00:00.000Z', {
       title: 'Down', severity: 'SEV1', status: 'resolved', acknowledged_at: '2026-03-05T10:05:00.000Z',
-      resolved_at: '2026-03-05T11:00:00.000Z', responder: 'bob', owner_name: 'Ann', owner_email: 'ann@x.io',
+      resolved_at: '2026-03-05T11:00:00.000Z', responder: 'bob', owner_name: 'Ann', owner_email: 'ann@x.io', acknowledged_by: 'carol', resolved_by: 'dave',
     });
     const bare = addIncident(svcA, '2026-03-06T10:00:00.000Z');
     expect(await lines(RANGE)).toEqual([
       HEADER,
-      `${id},${svcA},checkout,payments,Down,SEV1,resolved,2026-03-05T10:00:00.000Z,2026-03-05T10:05:00.000Z,2026-03-05T11:00:00.000Z,bob,Ann,ann@x.io`,
-      `${bare},${svcA},checkout,payments,t,SEV2,triggered,2026-03-06T10:00:00.000Z,,,,,`,
+      `${id},${svcA},checkout,payments,Down,SEV1,resolved,2026-03-05T10:00:00.000Z,2026-03-05T10:05:00.000Z,2026-03-05T11:00:00.000Z,bob,Ann,ann@x.io,carol,dave`,
+      `${bare},${svcA},checkout,payments,t,SEV2,triggered,2026-03-06T10:00:00.000Z,,,,,,,`,
     ]);
   });
 
@@ -70,6 +70,26 @@ describe('GET /reports/incidents.csv', () => {
     expect(body).toContain(',"a, ""b""\nc",');
     expect(body).toContain(`,"'=HYPERLINK(""x"")",`);
     expect(body).toContain(",'@bob,");
+  });
+
+  it('guards acknowledged_by and resolved_by', async () => {
+    addIncident(svcA, '2026-03-05T10:00:00.000Z', { acknowledged_by: '=cmd', resolved_by: '@eve' });
+    const body = await (await get(RANGE)).text();
+    expect(body).toContain(",'=cmd,'@eve\r\n");
+  });
+
+  it('shows who acknowledged and resolved through the API', async () => {
+    const created = await app.request('/incidents', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ service_id: svcA, title: 'x', severity: 'SEV2' }),
+    });
+    const { id } = (await created.json()) as { id: number };
+    const h = { 'X-Tidepool-User': 'zed' };
+    expect((await app.request(`/incidents/${id}/acknowledge`, { method: 'POST', headers: h })).status).toBe(200);
+    expect((await app.request(`/incidents/${id}/resolve`, { method: 'POST', headers: { 'X-Tidepool-User': 'amy' } })).status).toBe(200);
+    const rows = (await lines(`from=${new Date(Date.now() - 86_400_000).toISOString()}&to=${new Date(Date.now() + 86_400_000).toISOString()}`)).slice(1);
+    expect(rows[0]!.endsWith(',,,,zed,amy')).toBe(true);
   });
 
   it('orders by created_at then id', async () => {
