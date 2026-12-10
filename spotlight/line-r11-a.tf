@@ -96,6 +96,7 @@ resource "spotlight_line" "r11_a" {
     color       = "#edc12b"
     description = "Makes the change the spec describes, with tests, and pushes it."
     harness     = "claude-code"
+    model       = "claude-haiku-4-5"
     prompt      = file("${path.module}/prompts/r11/a/implementation.md")
     check       = local.check_command
     diffs       = true
@@ -130,6 +131,7 @@ resource "spotlight_line" "r11_a" {
     color       = "#56b98d"
     description = "Reviews the change against the spec and opens the pull request."
     harness     = "claude-code"
+    model       = "claude-haiku-4-5"
     prompt      = file("${path.module}/prompts/r11/base/code-review.md")
     check       = local.check_command
     diffs       = true
