@@ -67,6 +67,7 @@ api: GET /incidents/:id/public-updates logs incident.public_updates_list inciden
 api: GET /incidents/:id/public-updates echoes X-Request-Id header (1..128 printable ASCII) on 200, 304, 400 and 404.
 api: HEAD /postmortems/:id/action-items answers with the same status and headers as GET and no body.
 api: POST /incidents sends Location: /incidents/<id> with the 201.
+api: PATCH /incidents/:id appends a timeline note "Severity changed from X to Y" when severity changes, authored by X-Tidepool-User (400 if over 100 characters).
 
 ## Service archiving
 
