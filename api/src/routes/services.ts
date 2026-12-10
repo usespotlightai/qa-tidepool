@@ -6,7 +6,7 @@ import { currentServiceOnCall, type ServiceRotation } from '../domain/service-on
 import { invalidRequest, parseId, validateJson } from '../validation.js';
 import { statusSchema } from '../domain/types.js';
 import { loadTagsFor } from '../incident-tags.js';
-import { COLUMNS as INCIDENT_COLUMNS } from './incidents.js';
+import { COLUMNS as INCIDENT_COLUMNS, severityQuerySchema } from './incidents.js';
 import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { referrerPolicy } from '../http.js';
@@ -31,7 +31,7 @@ const patchSchema = createSchema
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
-const incidentsQuerySchema = z.object({ status: statusSchema.optional() });
+const incidentsQuerySchema = z.object({ status: statusSchema.optional(), severity: severityQuerySchema });
 
 const NAME_TAKEN = { error: 'service name already in use' };
 
@@ -195,16 +195,27 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const id = parseId(c.req.param('id'));
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
-    const parsed = incidentsQuerySchema.safeParse(c.req.query());
+    // queries() keeps every value of a repeated key; status stays first-value-wins as before.
+    const raw = c.req.queries();
+    const parsed = incidentsQuerySchema.safeParse({ status: raw.status?.[0], severity: raw.severity });
     if (!parsed.success) return invalidRequest(c, parsed.error.issues);
     const { status } = parsed.data;
+    const severity = [...new Set(parsed.data.severity ?? [])];
+    const clauses = ['service_id = ?'];
+    const params: (string | number)[] = [existing.id];
+    if (status) {
+      clauses.push('status = ?');
+      params.push(status);
+    }
+    if (severity.length > 0) {
+      clauses.push(`severity IN (${severity.map(() => '?').join(',')})`);
+      params.push(...severity);
+    }
     const rows = db
-      .prepare(
-        `SELECT ${INCIDENT_COLUMNS} FROM incidents WHERE service_id = ?${status ? ' AND status = ?' : ''} ORDER BY created_at DESC, id DESC`,
-      )
-      .all(...(status ? [existing.id, status] : [existing.id])) as IncidentRow[];
+      .prepare(`SELECT ${INCIDENT_COLUMNS} FROM incidents WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC, id DESC`)
+      .all(...params) as IncidentRow[];
     const tags = loadTagsFor(db, rows.map((r) => r.id));
-    console.log(`services.incidents.list service=${existing.id} status=${status ?? '-'} count=${rows.length}`);
+    console.log(`services.incidents.list service=${existing.id} status=${status ?? '-'} severity=${severity.length > 0 ? severity.join(',') : '-'} count=${rows.length}`);
     return c.json(rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] })));
   });
 
