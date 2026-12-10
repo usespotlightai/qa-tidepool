@@ -76,7 +76,8 @@ describe('GET /incidents/:id/export json', () => {
     await send('POST', `/postmortems/${pm}/action-items`, { title: 'late', owner_email: 'a@b.io', due_date: '2031-01-01' });
     await send('POST', `/postmortems/${pm}/action-items`, { title: 'early', owner_email: 'a@b.io', due_date: '2030-01-01' });
     const body = await json<IncidentExport>(await send('GET', `/incidents/${id}/export`));
-    expect(body.postmortem).toEqual(await json(await send('GET', `/incidents/${id}/postmortem`)));
+    const { action_items: _items, ...bare } = await json<Record<string, unknown>>(await send('GET', `/incidents/${id}/postmortem`));
+    expect(body.postmortem).toEqual(bare);
     expect(body.postmortem).not.toHaveProperty('action_items');
     expect(body.action_items.map((a) => a.title)).toEqual(['late', 'early']);
     expect(body.action_items[0]?.id).toBeLessThan(body.action_items[1]?.id ?? 0);

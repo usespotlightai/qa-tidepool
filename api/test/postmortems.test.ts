@@ -87,9 +87,24 @@ describe('GET postmortem', () => {
     const created = (await (await send('POST', `/incidents/${id}/postmortem`)).json()) as { id: number };
     const byIncident = await send('GET', `/incidents/${id}/postmortem`);
     expect(byIncident.status).toBe(200);
-    expect(await (await send('GET', `/postmortems/${created.id}`)).json()).toEqual({ ...(await byIncident.json()), action_items: [] });
+    expect(await (await send('GET', `/postmortems/${created.id}`)).json()).toEqual(await byIncident.json());
+    expect(((await (await send('GET', `/incidents/${id}/postmortem`)).json()) as { action_items: unknown[] }).action_items).toEqual([]);
     { const r = await send('GET', '/postmortems/99'); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: 'postmortem 99 not found' }); }
     { const r = await send('GET', '/postmortems/abc'); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: 'postmortem abc not found' }); }
+  });
+});
+
+describe('GET /incidents/:id/postmortem action items', () => {
+  it('lists the same action items, in the same order, as GET /postmortems/:id', async () => {
+    const id = await mkIncident('SEV1', true);
+    const pm = ((await (await send('POST', `/incidents/${id}/postmortem`)).json()) as { id: number }).id;
+    for (const title of ['first', 'second']) {
+      expect((await send('POST', `/postmortems/${pm}/action-items`, { title, owner_email: 'ann@example.io', due_date: '2026-07-01' })).status).toBe(201);
+    }
+    const byIncident = (await (await send('GET', `/incidents/${id}/postmortem`)).json()) as { action_items: { title: string }[] };
+    const byId = (await (await send('GET', `/postmortems/${pm}`)).json()) as { action_items: unknown[] };
+    expect(byIncident.action_items).toHaveLength(2);
+    expect(byIncident.action_items).toEqual(byId.action_items);
   });
 });
 
