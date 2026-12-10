@@ -56,6 +56,7 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
       return c.json({ error: `team ${team} not found` }, 404);
     }
     replace(team, people, rotation_start);
+    console.log(JSON.stringify({ event: 'oncall.rotation_saved', team, people: people.length }));
     return c.json({ team, people, rotation_start });
   });
 
