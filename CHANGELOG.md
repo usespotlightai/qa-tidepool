@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 api: GET /healthz includes the API version (from api/package.json) in the body, on 200 and 503.
+api: send RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers on every rate-limited response (including 429, 404 and 500; health paths exempt).
 api: GET /public/uptime accepts ?days= (1-90, default 90) for a shorter window; an invalid value is a 400.
 api: POST /probes/results rejects the whole batch with 400 if any `checked_at` is more than 5 minutes after server time (naming the offending item in the issues).
 api: GET /action-items/summary answers a 400 naming any unknown query parameter instead of ignoring it.

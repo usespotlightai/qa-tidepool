@@ -117,14 +117,22 @@ export function rateLimit(opts: RateLimitOptions): MiddlewareHandler {
     }
     entry.count++;
 
+    const resetIn = Math.max(1, Math.ceil((entry.resetAt - nowMs) / 1000));
+    const setHeaders = () => {
+      c.header('RateLimit-Limit', String(opts.max));
+      c.header('RateLimit-Remaining', String(Math.max(0, opts.max - entry.count)));
+      c.header('RateLimit-Reset', String(resetIn));
+    };
+
     if (entry.count > opts.max) {
-      const retryAfter = Math.max(1, Math.ceil((entry.resetAt - nowMs) / 1000));
       console.warn(
         JSON.stringify({ event: 'rate_limited', ip, path: c.req.path, limit: opts.max }),
       );
-      c.header('Retry-After', String(retryAfter));
+      c.header('Retry-After', String(resetIn));
+      setHeaders();
       return c.json({ error: 'rate limit exceeded' }, 429);
     }
-    return next();
+    await next();
+    setHeaders();
   };
 }
