@@ -101,6 +101,25 @@ describe('GET /webhooks', () => {
   });
 });
 
+describe('GET /webhooks?event_type=', () => {
+  it('filters by event type, combined with other filters', async () => {
+    const a = await create({ event_types: ['incident.escalated', 'budget.alert'] });
+    const b = await create({ event_types: ['incident.created'], service_id: svc });
+    const c = await create({ event_types: ['incident.escalated'], service_id: svc });
+    await call('POST', `/webhooks/${c.id}/pause`);
+    const list = async (q: string) =>
+      ((await (await call('GET', `/webhooks${q}`)).json()) as Sub[]).map((s) => s.id);
+    expect(await list('?event_type=incident.escalated')).toEqual([a.id, c.id]);
+    expect(await list(`?event_type=incident.escalated&service_id=${svc}`)).toEqual([c.id]);
+    expect(await list('?event_type=incident.escalated&paused=false')).toEqual([a.id]);
+    expect(await list('?event_type=maintenance.started')).toEqual([]);
+    expect(b.id).toBeGreaterThan(0);
+    for (const q of ['nope', '', 'webhook.ping', 'budget.alert&event_type=incident.created']) {
+      expect((await call('GET', `/webhooks?event_type=${q}`)).status).toBe(400);
+    }
+  });
+});
+
 describe('PATCH /webhooks/:id', () => {
   it('edits fields without exposing the secret', async () => {
     const s = await create();

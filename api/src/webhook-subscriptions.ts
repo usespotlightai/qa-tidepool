@@ -80,6 +80,7 @@ export const patchSchema = z
 export const listQuery = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   paused: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+  event_type: z.enum(EVENT_TYPES).optional(),
 });
 
 export const generateSecret = (): string => randomBytes(32).toString('hex');
