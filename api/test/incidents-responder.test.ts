@@ -86,4 +86,45 @@ describe('responder / deprecated assignee alias', () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'responder and assignee must match' });
   });
+  describe('100-character cap', () => {
+    const at = 'x'.repeat(100);
+    const over = 'x'.repeat(101);
+
+    it('POST accepts 100 and refuses 101 for responder and assignee', async () => {
+      expect((await post({ responder: at })).status).toBe(201);
+      expect((await post({ assignee: at })).status).toBe(201);
+      for (const key of ['responder', 'assignee']) {
+        const res = await post({ [key]: over });
+        expect(res.status).toBe(400);
+        expect(((await res.json()) as { error: string }).error).toBe('invalid request');
+      }
+      const list = (await (await send('GET', '/incidents')).json()) as unknown[];
+      expect(list).toHaveLength(2);
+    });
+
+    it('counts after trimming and stores the trimmed value', async () => {
+      const res = await post({ responder: `  ${at}  ` });
+      expect(res.status).toBe(201);
+      expect(((await res.json()) as { responder: string }).responder).toBe(at);
+    });
+
+    it('PATCH accepts 100, refuses 101, and null still clears', async () => {
+      const { id } = await created({ responder: 'ann' });
+      for (const key of ['responder', 'assignee']) {
+        expect((await send('PATCH', `/incidents/${id}`, { [key]: over })).status).toBe(400);
+      }
+      expect((await send('PATCH', `/incidents/${id}`, { responder: at })).status).toBe(200);
+      const res = await send('PATCH', `/incidents/${id}`, { responder: null });
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { responder: unknown }).responder).toBeNull();
+    });
+
+    it('does not cap the GET list filter', async () => {
+      for (const key of ['responder', 'assignee']) {
+        const res = await send('GET', `/incidents?${key}=${over}`);
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual([]);
+      }
+    });
+  });
 });
