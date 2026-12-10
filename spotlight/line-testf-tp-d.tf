@@ -23,6 +23,7 @@ resource "spotlight_line" "testf_tp_d" {
 
   # Test (f): QA-sized budgets, one plant set per line.
   search {
+    enabled                = false # round 11: idle QA line; its spend stays apart from the run
     requests_per_day       = 8
     monthly_ceiling        = 60
     ceiling                = 21 # round 11: F14 live check, a calibrating search plans about $20.30 with judging

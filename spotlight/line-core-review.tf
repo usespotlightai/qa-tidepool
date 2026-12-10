@@ -22,6 +22,10 @@ resource "spotlight_line" "core_review" {
     min_gain        = 0.1
   }
 
+  search {
+    enabled = false # round 11: idle QA line; its spend stays apart from the run
+  }
+
   station {
     key       = "backlog"
     name      = "Backlog"
