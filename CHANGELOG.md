@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 api: POST /incidents/:id/reopen takes an optional `note` (1-1000 characters) that is added to the incident timeline; an invalid body is now a 400.
 api: the maintenance window overlap 409 (create and edit) also carries conflicting_window_id, conflicting_starts_at and conflicting_ends_at; the error text is unchanged.
 
+api: GET /services/:id/slo sends a weak ETag and answers a matching If-None-Match with 304.
 api: GET /webhooks/:id/deliveries/:deliveryId sends Cache-Control: no-store on every response (200, 404).
 api: GET /oncall/:team/next sends Cache-Control: no-store (200 and 404).
 api: GET /services/:id/incidents accepts ?limit= (1-100) to return only the newest N incidents; without it the list is unlimited.

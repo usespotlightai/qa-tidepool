@@ -1996,12 +1996,17 @@ paths:
         - SLO
       summary: SLO report for a service
       operationId: getServiceSlo
+      description: "A 200 carries a weak `ETag` hashed from the body; a matching `If-None-Match` gets 304 with no body (never on a 404). Budget alerts are evaluated on every request, including a 304"
       parameters:
         - *a3
       responses:
         "200":
           description: Report
           headers:
+            ETag:
+              schema:
+                type: string
+              description: Weak ETag hashed from the body
             X-Content-Type-Options:
               schema:
                 type: string
@@ -2016,6 +2021,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SloReport"
+        "304":
+          description: Not modified; `If-None-Match` matched the `ETag`. No body
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Weak ETag hashed from the body
         "404":
           description: Service not found
           headers:

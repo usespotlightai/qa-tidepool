@@ -120,7 +120,14 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     const at = now();
     evaluateBudgetAlerts(db, at, threshold, service.id);
     const maintenance = loadMaintenanceIntervals(db, at, service.id).get(service.id) ?? [];
-    return c.json(report(service, loadSloIncidents(db, at, service.id), maintenance, at));
+    const body = JSON.stringify(report(service, loadSloIncidents(db, at, service.id), maintenance, at));
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.info(`slo.not_modified service_id=${service.id}`);
+      return c.body(null, 304, { ETag: etag });
+    }
+    console.info(`slo.report service_id=${service.id}`);
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   app.get('/services/:id/alerts', noStore, noSniff, corpSameOrigin, referrerPolicy, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('alerts.list_rejected'), validateQuery(alertsQuery), (c) => {
