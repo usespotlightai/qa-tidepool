@@ -145,7 +145,20 @@ export function webhookDeliveriesRoutes(
     if (!sub) return c.json(webhookNotFound(c.req.param('id')), 404);
     const row = findDelivery(sub.id, c.req.param('deliveryId'));
     if (!row) return c.json(deliveryNotFound(c.req.param('deliveryId')), 404);
-    return c.json(serialize(row, attemptsFor([row.id]).get(row.id) ?? []));
+    const stored = db.prepare('SELECT payload FROM webhook_events WHERE id = ?').get(row.event_id) as
+      | { payload: string }
+      | undefined;
+    let payload: unknown = stored?.payload ?? null;
+    if (stored !== undefined) {
+      try {
+        payload = JSON.parse(stored.payload);
+      } catch {
+        console.warn(`webhook.delivery_payload_unparsable webhook_id=${sub.id} delivery_id=${row.id} event_id=${row.event_id}`);
+      }
+    }
+    const body = serialize(row, attemptsFor([row.id]).get(row.id) ?? []);
+    console.info(`webhook.delivery_fetched webhook_id=${sub.id} delivery_id=${row.id} event_id=${row.event_id}`);
+    return c.json({ ...body, event: { ...body.event, payload } });
   });
 
   app.post('/:id/deliveries/:deliveryId/redeliver', (c) => {
