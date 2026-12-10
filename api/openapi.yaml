@@ -2863,6 +2863,8 @@ paths:
                         type:
                           - integer
                           - "null"
+                        minimum: 100
+                        maximum: 599
                       latency_ms:
                         type: integer
                         minimum: 0

@@ -11,6 +11,7 @@ api: DELETE /oncall/:team/rotation removes a team's rotation (204, or 404 when i
 api: GET /incidents/:id/postmortem includes action_items, as GET /postmortems/:id does.
 api: the maintenance window overlap 409 (create and edit) also carries conflicting_window_id, conflicting_starts_at and conflicting_ends_at; the error text is unchanged.
 api: GET /incidents/:id/export sends Content-Disposition: attachment; filename="incident-<id>.json" (or .md per format) on 200s.
+api: POST /probes/results rejects a status_code outside 100-599 with 400 (null still allowed); one bad item rejects the whole batch.
 
 api: GET /services/:id/slo sends a weak ETag and answers a matching If-None-Match with 304.
 api: GET /webhooks/:id/deliveries/:deliveryId sends Cache-Control: no-store on every response (200, 404).

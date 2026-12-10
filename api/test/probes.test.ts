@@ -74,6 +74,8 @@ describe('POST /probes/results', () => {
       [result(id, { latency_ms: -1 })],
       [result(id, { probe: '   ' })],
       [result(id, { service_id: 0 })],
+      ...[0, 99, 600, 9999, -1, 200.5].map((status_code) => [result(id, { status_code })]),
+      [result(id), result(id, { status_code: 9999 })],
     ];
     for (const results of bad) {
       const res = await post(results);
@@ -84,6 +86,13 @@ describe('POST /probes/results', () => {
     }
     expect((await send('POST', '/probes/results', {})).status).toBe(400);
     expect(count()).toBe(0);
+  });
+
+  it('accepts status_code 100 and 599 at the bounds', async () => {
+    const id = await mkService();
+    const res = await post([result(id, { status_code: 100 }), result(id, { status_code: 599 })]);
+    expect(res.status).toBe(201);
+    expect(count()).toBe(2);
   });
 
   it('allows ok:false with a null error', async () => {

@@ -12,7 +12,7 @@ const resultSchema = z.object({
   service_id: z.number().int().positive(),
   url: z.string().url(),
   ok: z.boolean(),
-  status_code: z.number().int().nullable(),
+  status_code: z.number().int().min(100).max(599).nullable(),
   latency_ms: z.number().int().min(0),
   error: z.string().max(500).nullable(),
   checked_at: z.string().datetime(),
@@ -52,7 +52,12 @@ export function latestProbeResults(db: Db, serviceId?: number): ProbeRow[] {
 export function probesRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
-  app.post('/results', validateJson(batchSchema), (c) => {
+  app.post('/results', validateJson(batchSchema, (issues) => {
+    console.info('probe results rejected', {
+      reason: 'invalid request',
+      paths: issues.map((i) => i.path.join('.')),
+    });
+  }), (c) => {
     const { results } = c.get('body');
     const ids = [...new Set(results.map((r) => r.service_id))].sort((a, b) => a - b);
     const exists = db.prepare('SELECT 1 FROM services WHERE id = ?');
