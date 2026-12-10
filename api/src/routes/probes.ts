@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
-import { validateJson } from '../validation.js';
+import { rejectRepeatedQuery, validateJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -16,6 +16,8 @@ const resultSchema = z.object({
   error: z.string().max(500).nullable(),
   checked_at: z.string().datetime(),
 });
+
+const listQuerySchema = z.object({ service_id: z.coerce.number().int().positive().optional() });
 
 const batchSchema = z.object({ results: z.array(resultSchema).min(1).max(100) });
 
@@ -32,17 +34,18 @@ type ProbeRow = {
 };
 
 /** Latest result per (probe, service_id), by checked_at then id. */
-export function latestProbeResults(db: Db): ProbeRow[] {
+export function latestProbeResults(db: Db, serviceId?: number): ProbeRow[] {
   return db
     .prepare(
       `SELECT probe, service_id, url, ok, status_code, latency_ms, error, checked_at, received_at
            FROM probe_results r
-          WHERE id = (SELECT id FROM probe_results r2
+          WHERE ${serviceId === undefined ? '1 = 1' : 'r.service_id = ?'}
+            AND id = (SELECT id FROM probe_results r2
                        WHERE r2.probe = r.probe AND r2.service_id = r.service_id
                        ORDER BY r2.checked_at DESC, r2.id DESC LIMIT 1)
           ORDER BY service_id, probe`,
     )
-    .all() as ProbeRow[];
+    .all(...(serviceId === undefined ? [] : [serviceId])) as ProbeRow[];
 }
 
 export function probesRoutes(db: Db, now: () => Date): Hono {
@@ -87,8 +90,10 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
     return c.json({ accepted: results.length }, 201);
   });
 
-  app.get('/', (c) => {
-    const rows = latestProbeResults(db);
+  app.get('/', rejectRepeatedQuery('probes.list_rejected'), validateQuery(listQuerySchema), (c) => {
+    const q = c.req.valid('query');
+    const rows = latestProbeResults(db, q.service_id);
+    console.log(`probes.listed service_id=${q.service_id ?? '-'} count=${rows.length}`);
     return c.json(rows.map((r) => ({ ...r, ok: r.ok === 1, last_checked_at: r.checked_at ?? null })));
   });
 

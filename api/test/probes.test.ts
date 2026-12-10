@@ -163,4 +163,47 @@ describe('GET /probes', () => {
     for (const r of list) expect(r.last_checked_at).toBe(r.checked_at);
     expect(list[0]?.last_checked_at).toBe('2026-01-10T09:30:00Z');
   });
+
+  describe('?service_id=', () => {
+    const list = async (qs: string) => (await send('GET', `/probes${qs}`)).json() as Promise<{ service_id: number; probe: string; latency_ms: number }[]>;
+
+    it('returns only that service, latest per probe, ordered by probe', async () => {
+      const a = await mkService('a');
+      const b = await mkService('b');
+      await post([
+        result(b, { probe: 'x' }),
+        result(a, { probe: 'z' }),
+        result(a, { probe: 'y', latency_ms: 1, checked_at: '2026-01-10T09:00:00Z' }),
+        result(a, { probe: 'y', latency_ms: 2, checked_at: '2026-01-10T09:30:00Z' }),
+      ]);
+      const rows = await list(`?service_id=${a}`);
+      expect(rows.map((r) => [r.service_id, r.probe])).toEqual([[a, 'y'], [a, 'z']]);
+      expect(rows[0]?.latency_ms).toBe(2);
+      expect(await list('')).toHaveLength(3);
+    });
+
+    it('returns [] for a service without probes or an unknown service', async () => {
+      const a = await mkService('a');
+      const res = await send('GET', `/probes?service_id=${a}`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual([]);
+      expect(await list('?service_id=9999')).toEqual([]);
+    });
+
+    it.each(['abc', '0', '-1', '1.5', '', '1&service_id=2'])('400 for service_id=%s', async (v) => {
+      expect((await send('GET', `/probes?service_id=${v}`)).status).toBe(400);
+    });
+
+    it('ignores unknown params', async () => {
+      expect((await send('GET', '/probes?foo=1')).status).toBe(200);
+    });
+
+    it('leaves the public status route unfiltered', async () => {
+      const a = await mkService('a');
+      const b = await mkService('b');
+      await post([result(a), result(b)]);
+      expect(await list('')).toHaveLength(2);
+      expect((await send('GET', '/public/status')).status).toBe(200);
+    });
+  });
 });
