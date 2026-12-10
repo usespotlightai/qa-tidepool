@@ -41,7 +41,7 @@ const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'frida
 
 const rotationSchema = z.object({
   people: z
-    .array(z.object({ name: z.string().trim().min(1).max(NAME_MAX), email: z.string().trim().email(),
+    .array(z.object({ name: z.string().trim().min(1), email: z.string().trim().email(),
         phone: z
           .string()
           .trim()
