@@ -2,10 +2,11 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { noStore } from '../http.js';
-import { rejectRepeatedQuery, validateJson, validateQuery } from '../validation.js';
+import { invalidRequest, rejectRepeatedQuery, validateJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 const resultSchema = z.object({
   probe: z.string().trim().min(1).max(100),
@@ -59,14 +60,37 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
     });
   }), (c) => {
     const { results } = c.get('body');
+    const received = now();
+    const limit = received.getTime() + MAX_FUTURE_SKEW_MS;
+
+    const futureIssues = results.flatMap((r, i) =>
+      Date.parse(r.checked_at) > limit
+        ? [
+            {
+              path: ['results', i, 'checked_at'],
+              message: `checked_at is more than 5 minutes in the future (probe ${r.probe}, service ${r.service_id})`,
+            },
+          ]
+        : [],
+    );
+
+    if (futureIssues.length > 0) {
+      console.info('probe results rejected', {
+        reason: 'checked_at_future',
+        count: futureIssues.length,
+        probes: [...new Set(results.flatMap((r, i) => (futureIssues.some((x) => x.path[1] === i) ? r.probe : [])))],
+      });
+      return invalidRequest(c, futureIssues);
+    }
+
     const ids = [...new Set(results.map((r) => r.service_id))].sort((a, b) => a - b);
     const exists = db.prepare('SELECT 1 FROM services WHERE id = ?');
     const missing = ids.find((id) => !exists.get(id));
     if (missing !== undefined) {
-      console.info('probe results rejected', { service_id: missing, count: results.length });
+      console.info('probe results rejected', { reason: 'service_not_found', service_id: missing, count: results.length });
       return c.json({ error: `service ${missing} not found` }, 404);
     }
-    const received = now();
+
     const insert = db.prepare(
       `INSERT INTO probe_results
          (probe, service_id, url, ok, status_code, latency_ms, error, checked_at, received_at)
