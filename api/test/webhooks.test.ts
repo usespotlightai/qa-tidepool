@@ -60,6 +60,11 @@ describe('POST /webhooks', () => {
     expect(body.service_id).toBe(svc);
   });
 
+  it('accepts a 256-character secret', async () => {
+    const body = await create({ secret: 'a'.repeat(256) });
+    expect(body.secret).toBe('a'.repeat(256));
+  });
+
   it.each([
     ['bad url', { url: 'not a url' }, 'url'],
     ['non-http url', { url: 'ftp://example.com/x' }, 'url'],
@@ -68,6 +73,7 @@ describe('POST /webhooks', () => {
     ['unknown event type', { event_types: ['nope'] }, 'event_types'],
     ['webhook.ping type', { event_types: ['webhook.ping'] }, 'event_types'],
     ['short secret', { secret: 'short' }, 'secret'],
+    ['long secret', { secret: 'a'.repeat(257) }, 'secret'],
     ['long description', { description: 'x'.repeat(201) }, 'description'],
     ['unknown service', { service_id: 9999 }, 'service_id'],
   ])('400 on %s, naming the field', async (_n, extra, field) => {
@@ -153,6 +159,17 @@ describe('PATCH /webhooks/:id', () => {
     const row = db.prepare('SELECT secret FROM webhook_subscriptions WHERE id = ?').get(s.id) as { secret: string };
     expect(testSecrets.decrypt(row.secret)).toBe('b'.repeat(20));
     expect(((await (await call('GET', `/webhooks/${s.id}`)).json()) as Sub).secret).toBeUndefined();
+  });
+
+  it('refuses a 257-character secret and keeps the stored one; accepts 256', async () => {
+    const s = await create({ secret: 'c'.repeat(20) });
+    const res = await call('PATCH', `/webhooks/${s.id}`, { secret: 'a'.repeat(257) });
+    expect(res.status).toBe(400);
+    const issues = ((await res.json()) as { issues: { path: string[] }[] }).issues;
+    expect(issues[0]?.path[0]).toBe('secret');
+    const row = db.prepare('SELECT secret FROM webhook_subscriptions WHERE id = ?').get(s.id) as { secret: string };
+    expect(testSecrets.decrypt(row.secret)).toBe('c'.repeat(20));
+    expect((await call('PATCH', `/webhooks/${s.id}`, { secret: 'a'.repeat(256) })).status).toBe(200);
   });
 
   it.each<Record<string, unknown>>([
