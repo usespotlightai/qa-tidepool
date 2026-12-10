@@ -24,20 +24,25 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
   // GET /status: derived per-service status. Four queries regardless of the number of services.
-  app.get('/status', noStore, corpSameOrigin, (c) => {
+  app.get('/status', noStore, corpSameOrigin, validateQuery(incidentsQuerySchema), (c) => {
+    const { service_id } = c.req.valid('query');
     const at = now();
-    const services = db.prepare('SELECT id, name FROM services ORDER BY id').all() as {
+    const services = db
+      .prepare(`SELECT id, name FROM services${service_id === undefined ? '' : ' WHERE id = ?'} ORDER BY id`)
+      .all(...(service_id === undefined ? [] : [service_id])) as {
       id: number;
       name: string;
     }[];
-    const windows = loadMaintenanceWindows(db, { from: at }).filter((w) => w.canceled_at === null);
-    const open = db.prepare("SELECT service_id, severity FROM incidents WHERE status != 'resolved'").all() as {
+    const windows = loadMaintenanceWindows(db, { from: at, serviceId: service_id }).filter((w) => w.canceled_at === null);
+    const open = db
+      .prepare(`SELECT service_id, severity FROM incidents WHERE status != 'resolved'${service_id === undefined ? '' : ' AND service_id = ?'}`)
+      .all(...(service_id === undefined ? [] : [service_id])) as {
       service_id: number;
       severity: string;
     }[];
     // Latest per probe first, staleness after: an old failure behind a newer pass never counts.
     const probeDownIds = new Set(
-      latestProbeResults(db)
+      latestProbeResults(db, service_id)
         .filter((r) => isProbeDown({ ok: r.ok === 1, checked_at: r.checked_at }, at))
         .map((r) => r.service_id),
     );
@@ -69,7 +74,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
         next_maintenance: publicWindow(next),
       };
     });
-    console.log(JSON.stringify({ event: 'public.status', services: body.length, ...counts, probe_down: probeDown }));
+    console.log(JSON.stringify({ event: 'public.status', services: body.length, ...counts, probe_down: probeDown, service_id: service_id ?? null }));
     return c.json({ generated_at: at.toISOString(), services: body });
   });
 

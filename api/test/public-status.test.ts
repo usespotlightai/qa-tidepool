@@ -134,7 +134,7 @@ describe('GET /public/status with probes', () => {
     log.mockClear();
     await app.request('/public/status');
     expect(log).toHaveBeenCalledWith(
-      JSON.stringify({ event: 'public.status', services: 1, outage: 0, degraded: 1, maintenance: 0, probe_down: 1 }),
+      JSON.stringify({ event: 'public.status', services: 1, outage: 0, degraded: 1, maintenance: 0, probe_down: 1, service_id: null }),
     );
   });
 });
@@ -273,7 +273,7 @@ describe('GET /public/status', () => {
     log.mockClear();
     await app.request('/public/status');
     expect(log).toHaveBeenCalledWith(
-      JSON.stringify({ event: 'public.status', services: 1, outage: 1, degraded: 0, maintenance: 0, probe_down: 0 }),
+      JSON.stringify({ event: 'public.status', services: 1, outage: 1, degraded: 0, maintenance: 0, probe_down: 0, service_id: null }),
     );
   });
 
@@ -301,5 +301,67 @@ describe('GET /public/status Cache-Control', () => {
     const res = await app.request('/public/status');
     expect(res.status).toBe(500);
     expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  describe('?service_id=', () => {
+    it('returns only that service, identical to the unfiltered entry', async () => {
+      const a = await mkSvc('a');
+      const b = await mkSvc('b');
+      const c = await mkSvc('c');
+      await window(a, -1, 1);
+      await incident(b, 'SEV1');
+      const all = await status();
+      for (const s of [a, b, c]) {
+        const res = await app.request(`/public/status?service_id=${s}`);
+        const body = (await res.json()) as Body;
+        expect(body.services).toEqual([all.services.find((x) => x.id === s)]);
+      }
+    });
+
+    it('is not affected by another service probe being down', async () => {
+      const a = await mkSvc('a');
+      const b = await mkSvc('b');
+      await probe(a, false);
+      const one = (await (await app.request(`/public/status?service_id=${a}`)).json()) as Body;
+      expect(one.services[0]?.status).toBe('degraded');
+      const other = (await (await app.request(`/public/status?service_id=${b}`)).json()) as Body;
+      expect(other.services[0]?.status).toBe('operational');
+    });
+
+    it('gives an empty list for an unknown id', async () => {
+      await mkSvc('a');
+      const res = await app.request('/public/status?service_id=999');
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Body;
+      expect(body.services).toEqual([]);
+      expect(typeof body.generated_at).toBe('string');
+    });
+
+    it.each(['abc', '0', '-1', '1.5', ''])('rejects %j with 400', async (v) => {
+      expect((await app.request(`/public/status?service_id=${v}`)).status).toBe(400);
+    });
+
+    it('rejects a repeated value with 400', async () => {
+      expect((await app.request('/public/status?service_id=1&service_id=2')).status).toBe(400);
+    });
+
+    it('sends no-store and same-origin on 200 and 400', async () => {
+      const a = await mkSvc('a');
+      for (const q of [`service_id=${a}`, 'service_id=abc']) {
+        const res = await app.request(`/public/status?${q}`);
+        expect(res.headers.get('cache-control')).toBe('no-store');
+        expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+      }
+    });
+
+    it('logs the filter', async () => {
+      const log = vi.spyOn(console, 'log');
+      const a = await mkSvc('a');
+      log.mockClear();
+      await app.request(`/public/status?service_id=${a}`);
+      expect(log).toHaveBeenCalledWith(
+        JSON.stringify({ event: 'public.status', services: 1, outage: 0, degraded: 0, maintenance: 0, probe_down: 0, service_id: a }),
+      );
+    });
   });
 });
