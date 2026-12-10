@@ -80,7 +80,7 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
   app.get('/:team/next', noStore, (c) => {
     const team = c.req.param('team');
     const rotation = loadRotation(db, team);
-    if (!rotation) return c.json({ error: 'no rotation for team' }, 404);
+    if (!rotation) return c.json({ error: `no rotation for team: ${team}` }, 404);
     const next = nextOnCall(rotation, now());
     if (!next) return c.json({ error: 'rotation has not started' }, 404);
     return c.json({ team, ...next });
