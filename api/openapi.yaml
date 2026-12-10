@@ -460,9 +460,12 @@ paths:
                 title: *a1
                 severity:
                   $ref: "#/components/schemas/Severity"
-                responder: *a1
+                responder:
+                  type: string
+                  maxLength: 100
                 assignee:
                   type: string
+                  maxLength: 100
                   deprecated: true
                   description: Deprecated alias for `responder`, accepted for one release. If both are given they must match (400 otherwise).
                 force_severity:
@@ -629,10 +632,12 @@ paths:
                   type:
                     - string
                     - "null"
+                  maxLength: 100
                 assignee:
                   type:
                     - string
                     - "null"
+                  maxLength: 100
                   deprecated: true
                   description: Deprecated alias for `responder`, accepted for one release. If both are given they must match (400 otherwise).
       responses:

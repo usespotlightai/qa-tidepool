@@ -24,13 +24,16 @@ import type { RegisterFn } from './deps.js';
 // Titles longer than this are cut by the pager, so refuse them.
 export const TITLE_LIMIT = 200;
 
+// Responder names longer than this are refused, like other free-text fields.
+export const RESPONDER_MAX = 100;
+
 const createSchema = z.object({
   service_id: z.number().int().positive(),
   title: z.string().trim().min(1).max(TITLE_LIMIT),
   severity: severitySchema,
-  responder: z.string().trim().min(1).optional(),
+  responder: z.string().trim().min(1).max(RESPONDER_MAX).optional(),
   // Deprecated alias for responder, accepted for one release.
-  assignee: z.string().trim().min(1).optional(),
+  assignee: z.string().trim().min(1).max(RESPONDER_MAX).optional(),
   force_severity: z.boolean().default(false),
 });
 
@@ -40,9 +43,9 @@ const patchSchema = z
   .strictObject({
     title: z.string().trim().min(1).max(TITLE_LIMIT),
     severity: severitySchema,
-    responder: z.string().trim().min(1).nullable(),
+    responder: z.string().trim().min(1).max(RESPONDER_MAX).nullable(),
     // Deprecated alias for responder, accepted for one release.
-    assignee: z.string().trim().min(1).nullable(),
+    assignee: z.string().trim().min(1).max(RESPONDER_MAX).nullable(),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
@@ -69,9 +72,9 @@ const listQuerySchema = z.object({
   // Repeatable (OR); a lone value arrives as a string. An invalid value is a 400.
   severity: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(severitySchema).min(1)).optional(),
   owner: z.string().trim().min(1).optional(),
-  responder: z.string().trim().min(1).optional(),
+  responder: z.string().trim().min(1).max(RESPONDER_MAX).optional(),
   // Deprecated alias for responder, accepted for one release.
-  assignee: z.string().trim().min(1).optional(),
+  assignee: z.string().trim().min(1).max(RESPONDER_MAX).optional(),
   unassigned: z.literal('true').optional(),
   // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
   created_after: timestamp('created_after').optional(),
