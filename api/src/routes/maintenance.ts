@@ -32,7 +32,7 @@ const patchSchema = z
 
 const isoOffset = z.string().datetime({ offset: true });
 const overlapsQuery = z
-  .object({ from: isoOffset, to: isoOffset })
+  .object({ from: isoOffset, to: isoOffset, service_id: z.coerce.number().int().positive().optional() })
   .refine((v) => Date.parse(v.to) > Date.parse(v.from), { path: ['to'], message: 'to must be after from' });
 const LIMIT_MSG = 'limit must be an integer between 1 and 100';
 const limitField = z.coerce
@@ -230,13 +230,14 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
 
   // Registered before `/maintenance/:id`, which would otherwise capture "overlaps" and 404.
   app.get('/maintenance/overlaps', noStore, noSniff, validateQuery(overlapsQuery), (c) => {
-    const { from, to } = c.req.valid('query');
+    const { from, to, service_id } = c.req.valid('query');
     const rows = loadMaintenanceWindows(db, {
       from: new Date(from),
       to: new Date(to),
+      serviceId: service_id,
       excludeCanceled: true,
     });
-    console.log(`maintenance.overlaps from=${canon(from)} to=${canon(to)} count=${rows.length}`);
+    console.log(`maintenance.overlaps from=${canon(from)} to=${canon(to)} count=${rows.length} service_id=${service_id ?? '-'}`);
     return c.json(rows.map((r) => toApi(r, now())));
   });
 

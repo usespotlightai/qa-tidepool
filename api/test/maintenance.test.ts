@@ -771,6 +771,41 @@ describe('GET /maintenance/overlaps', () => {
     expect(body.issues[0]?.path).toEqual([field]);
   });
 
+  describe('service_id filter', () => {
+    const getFor = (sid: string) =>
+      json('GET', `/maintenance/overlaps?from=${encodeURIComponent(at(2))}&to=${encodeURIComponent(at(8))}&service_id=${sid}`);
+
+    it('returns only that service, ordered, skipping canceled', async () => {
+      const a = await mk(svc, 4, 5);
+      const b = await mk(svc, 3, 4);
+      await mk(svc2, 3, 4);
+      const c = await mk(svc, 6, 7);
+      await json('POST', `/maintenance/${c.id}/cancel`);
+      await mk(svc, 8, 9); // starts at to: excluded
+      const res = await getFor(String(svc));
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(((await res.json()) as W[]).map((w) => w.id)).toEqual([b.id, a.id]);
+    });
+
+    it('returns [] for an unknown service', async () => {
+      await mk(svc, 3, 4);
+      const res = await getFor('9999');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual([]);
+    });
+
+    it.each(['abc', '0', '-1', '1.5'])('400 naming service_id: %s', async (v) => {
+      const res = await getFor(v);
+      expect(res.status).toBe(400);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      const body = (await res.json()) as { issues: { path: string[] }[] };
+      expect(body.issues[0]?.path).toEqual(['service_id']);
+    });
+  });
+
   it('does not shadow /maintenance/:id', async () => {
     const w = await mk(svc, 1, 2);
     expect((await json('GET', `/maintenance/${w.id}`)).status).toBe(200);

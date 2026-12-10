@@ -2233,6 +2233,13 @@ paths:
           schema:
             type: string
             format: date-time
+        - name: service_id
+          in: query
+          required: false
+          description: Only windows of this service; an unknown id gives an empty list
+          schema:
+            type: integer
+            minimum: 1
       responses:
         "200":
           description: Windows ordered by starts_at, then id
