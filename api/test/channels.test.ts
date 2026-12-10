@@ -148,7 +148,60 @@ describe('POST /teams/:team/channels', () => {
       const noKey = createApp(db, { now: () => new Date('2026-06-01T12:00:00.000Z') });
       expect((await call('POST', '/teams/platform/channels', slack, noKey)).status).toBe(409);
     });
-    // PATCH is unchanged: a rename to an existing name is not checked (follow-up).
+    describe('rename', () => {
+      const mk = async (body: unknown) => (await (await call('POST', '/teams/platform/channels', body)).json()) as Ch;
+      const rename = (id: number, body: unknown, team = 'platform', a: Hono = app) =>
+        call('PATCH', `/teams/${team}/channels/${id}`, body, a);
+      const nameOf = (id: number) =>
+        (db.prepare('SELECT name FROM notification_channels WHERE id = ?').get(id) as { name: string }).name;
+
+      it('answers 409 and leaves the name unchanged', async () => {
+        await mk(named('Ops'));
+        const b = await mk(named('Other'));
+        const res = await rename(b.id, { name: 'Ops' });
+        expect(res.status).toBe(409);
+        expect(await res.json()).toEqual({ error: 'channel name already in use' });
+        expect(nameOf(b.id)).toBe('Other');
+      });
+      it('matches case and whitespace variants', async () => {
+        await mk(named('Ops'));
+        const b = await mk(named('Other'));
+        expect((await rename(b.id, { name: ' ops ' })).status).toBe(409);
+      });
+      it('allows renaming to its own name or a case variant', async () => {
+        const a = await mk(named('Ops'));
+        expect((await rename(a.id, { name: 'Ops' })).status).toBe(200);
+        expect((await rename(a.id, { name: 'OPS' })).status).toBe(200);
+      });
+      it('allows a name used in another team', async () => {
+        await call('POST', '/teams/growth%20team/channels', named('Ops'));
+        const b = await mk(named('Other'));
+        expect((await rename(b.id, { name: 'Ops' })).status).toBe(200);
+      });
+      it('conflicts across kinds', async () => {
+        await mk(named('#oncall'));
+        const s = await mk({ ...slack, name: 'x' });
+        expect((await rename(s.id, { name: '#oncall' })).status).toBe(409);
+      });
+      it('skips the check when name is omitted', async () => {
+        await mk(named('Ops'));
+        const b = await mk(named('Ops2'));
+        db.prepare('UPDATE notification_channels SET name = ? WHERE id = ?').run('Ops', b.id);
+        expect((await rename(b.id, { address: 'new@example.com' })).status).toBe(200);
+      });
+      it('answers 409, not 503, with a webhook_url and no secret key', async () => {
+        await mk(named('#oncall'));
+        const s = await mk({ ...slack, name: 'x' });
+        const noKey = createApp(db, { now: () => new Date('2026-06-01T12:00:00.000Z') });
+        expect((await rename(s.id, { name: '#oncall', webhook_url: SLACK }, 'platform', noKey)).status).toBe(409);
+      });
+      it('allows a freed name after delete', async () => {
+        const a = await mk(named('Ops'));
+        const b = await mk(named('Other'));
+        await call('DELETE', `/teams/platform/channels/${a.id}`);
+        expect((await rename(b.id, { name: 'Ops' })).status).toBe(200);
+      });
+    });
   });
 
   it('url-encoded team names work', async () => {

@@ -3234,6 +3234,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "409":
+          description: channel name already in use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429": *a2
         "503":
           description: TIDEPOOL_SECRET_KEY is not set (Slack channels)
