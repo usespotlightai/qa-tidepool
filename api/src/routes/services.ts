@@ -7,6 +7,7 @@ import { invalidRequest, parseId, validateJson } from '../validation.js';
 import { statusSchema } from '../domain/types.js';
 import { loadTagsFor } from '../incident-tags.js';
 import { COLUMNS as INCIDENT_COLUMNS, severityQuerySchema } from './incidents.js';
+import { limitQuerySchema } from './action-items.js';
 import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { referrerPolicy } from '../http.js';
@@ -31,7 +32,7 @@ const patchSchema = createSchema
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
-const incidentsQuerySchema = z.object({ status: statusSchema.optional(), severity: severityQuerySchema });
+const incidentsQuerySchema = z.object({ status: statusSchema.optional(), severity: severityQuerySchema, ...limitQuerySchema.shape });
 
 const NAME_TAKEN = { error: 'service name already in use' };
 
@@ -199,9 +200,9 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     // queries() keeps every value of a repeated key; status stays first-value-wins as before.
     const raw = c.req.queries();
-    const parsed = incidentsQuerySchema.safeParse({ status: raw.status?.[0], severity: raw.severity });
+    const parsed = incidentsQuerySchema.safeParse({ status: raw.status?.[0], severity: raw.severity, limit: raw.limit?.[0] });
     if (!parsed.success) return invalidRequest(c, parsed.error.issues);
-    const { status } = parsed.data;
+    const { status, limit } = parsed.data;
     const severity = [...new Set(parsed.data.severity ?? [])];
     const clauses = ['service_id = ?'];
     const params: (string | number)[] = [existing.id];
@@ -214,10 +215,10 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       params.push(...severity);
     }
     const rows = db
-      .prepare(`SELECT ${INCIDENT_COLUMNS} FROM incidents WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC, id DESC`)
-      .all(...params) as IncidentRow[];
+      .prepare(`SELECT ${INCIDENT_COLUMNS} FROM incidents WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC, id DESC${limit === undefined ? '' : ' LIMIT ?'}`)
+      .all(...params, ...(limit === undefined ? [] : [limit])) as IncidentRow[];
     const tags = loadTagsFor(db, rows.map((r) => r.id));
-    console.log(`services.incidents.list service=${existing.id} status=${status ?? '-'} severity=${severity.length > 0 ? severity.join(',') : '-'} count=${rows.length}`);
+    console.log(`services.incidents.list service=${existing.id} status=${status ?? '-'} severity=${severity.length > 0 ? severity.join(',') : '-'} limit=${limit ?? '-'} count=${rows.length}`);
     return c.json(rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] })));
   });
 

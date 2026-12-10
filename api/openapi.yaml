@@ -275,7 +275,7 @@ paths:
       tags:
         - Services
       summary: List a service's incidents
-      description: Newest first, bare array. Not paged; old resolved incidents are not hidden.
+      description: Newest first, bare array. Not paged (`limit` is a cap, not a page); old resolved incidents are not hidden.
       operationId: listServiceIncidents
       parameters:
         - *a3
@@ -284,6 +284,14 @@ paths:
           required: false
           schema:
             $ref: "#/components/schemas/IncidentStatus"
+        - name: limit
+          in: query
+          required: false
+          description: Return only the newest N incidents (1-100), after the status and severity filters. Without it all incidents are returned.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         "200":
           description: The service's incidents, with tags

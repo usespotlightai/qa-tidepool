@@ -112,4 +112,37 @@ describe('GET /services/:id/incidents', () => {
       expect((await get('?severity=SEV9', 42)).status).toBe(404);
     });
   });
+
+  describe('?limit=', () => {
+    it('keeps the newest N, with tags, and limit=100 equals no limit', async () => {
+      const ids: number[] = [];
+      for (let n = 0; n < 4; n++) ids.push(await mk(sid));
+      const two = (await (await get('?limit=2')).json()) as Item[];
+      expect(two.map((i) => i.id)).toEqual([ids[3], ids[2]]);
+      expect(two[0]?.tags).toEqual([]);
+      const all = await (await get()).json();
+      expect(await (await get('?limit=100')).json()).toEqual(all);
+    });
+
+    it('applies after the status and severity filters; first limit wins', async () => {
+      const a = await mk(sid, 'SEV1');
+      const b = await mk(sid, 'SEV2');
+      await mk(sid, 'SEV3');
+      const res = (await (await get('?severity=SEV1&severity=SEV2&limit=1&limit=5')).json()) as Item[];
+      expect(res.map((i) => i.id)).toEqual([b]);
+      expect(a).toBeLessThan(b);
+      const none = (await (await get('?status=resolved&limit=1')).json()) as Item[];
+      expect(none).toEqual([]);
+    });
+
+    it.each(['0', '101', 'abc', '1.5', ''])('rejects limit=%s with a 400 naming limit', async (v) => {
+      const res = await get(`?limit=${v}`);
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(await res.json())).toContain('limit');
+    });
+
+    it('checks the service first', async () => {
+      expect((await get('?limit=0', 9999)).status).toBe(404);
+    });
+  });
 });
