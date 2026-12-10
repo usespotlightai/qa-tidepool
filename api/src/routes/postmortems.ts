@@ -190,6 +190,12 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       return parsed.response;
     }
     const v = parsed.data;
+    // Compute which fields changed before the UPDATE
+    const fieldsChanged: string[] = [];
+    if (v.summary !== undefined && v.summary !== row.summary) fieldsChanged.push('summary');
+    if (v.impact !== undefined && v.impact !== row.impact) fieldsChanged.push('impact');
+    if (v.root_cause !== undefined && v.root_cause !== row.root_cause) fieldsChanged.push('root_cause');
+    if (v.timeline !== undefined && JSON.stringify(v.timeline) !== row.timeline) fieldsChanged.push('timeline');
     // The row was read before awaiting the body; a publish may have landed since.
     const result = db
       .prepare(
@@ -204,6 +210,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       row.id,
     );
     if (result.changes === 0) return editRejected();
+    console.log(`postmortem.edited postmortem_id=${row.id} fields=${fieldsChanged.join(',') || '-'}`);
     return c.json(serializePostmortem(findPostmortem(row.id) as PostmortemRow));
   });
 
