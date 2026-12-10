@@ -222,6 +222,46 @@ describe('PATCH /services/:id', () => {
   });
 });
 
+describe('name and owner_team length caps', () => {
+  it('POST accepts the limits and trims before counting', async () => {
+    const res = await send('POST', '/services', { name: `${'n'.repeat(100)}   `, owner_team: 't'.repeat(64) });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as Service).name).toBe('n'.repeat(100));
+  });
+
+  it.each([
+    ['name', { name: 'n'.repeat(101), owner_team: 't' }],
+    ['owner_team', { name: 'n', owner_team: 't'.repeat(65) }],
+  ])('POST returns 400 for over-length %s', async (_l, body) => {
+    expect((await send('POST', '/services', body)).status).toBe(400);
+    const list = (await (await send('GET', '/services')).json()) as Service[];
+    expect(list).toHaveLength(0);
+  });
+
+  it('PATCH enforces the limits and leaves the row unchanged on 400', async () => {
+    const s = await create();
+    expect((await send('PATCH', `/services/${s.id}`, { name: 'n'.repeat(101) })).status).toBe(400);
+    expect((await send('PATCH', `/services/${s.id}`, { owner_team: 't'.repeat(65) })).status).toBe(400);
+    expect(await (await send('GET', `/services/${s.id}`)).json()).toMatchObject({ name: 'checkout', owner_team: 'payments' });
+    expect((await send('PATCH', `/services/${s.id}`, { name: 'n'.repeat(100) })).status).toBe(200);
+    expect((await send('PATCH', `/services/${s.id}`, { owner_team: 't'.repeat(64) })).status).toBe(200);
+  });
+
+  it('PATCH of another field keeps a legacy over-length name', async () => {
+    const db = openDb(':memory:');
+    const a = createApp(db);
+    const long = 'x'.repeat(150);
+    const info = db.prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)').run(long, 'payments');
+    const res = await a.request(`/services/${Number(info.lastInsertRowid)}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ priority: 2 }),
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Service).name).toBe(long);
+  });
+});
+
 describe('DELETE /services/:id', () => {
   it('deletes the service', async () => {
     const s = await create();

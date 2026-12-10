@@ -13,9 +13,12 @@ import type { RegisterFn } from './deps.js';
 
 const SERVICE_COLUMNS = 'id, name, owner_team, priority, escalation_timeout_minutes, slo_target, archived_at';
 
+const NAME_MAX = 100;
+const OWNER_TEAM_MAX = 64;
+
 const createSchema = z.object({
-  name: z.string().trim().min(1),
-  owner_team: z.string().trim().min(1),
+  name: z.string().trim().min(1).max(NAME_MAX),
+  owner_team: z.string().trim().min(1).max(OWNER_TEAM_MAX),
 });
 
 const patchSchema = createSchema
@@ -38,7 +41,7 @@ const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'frida
 
 const rotationSchema = z.object({
   people: z
-    .array(z.object({ name: z.string().trim().min(1), email: z.string().trim().email(),
+    .array(z.object({ name: z.string().trim().min(1).max(NAME_MAX), email: z.string().trim().email(),
         phone: z
           .string()
           .trim()
