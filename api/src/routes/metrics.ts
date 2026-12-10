@@ -17,12 +17,12 @@ const querySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
 });
 
-export function metricsRoutes(db: Db): Hono {
+export function metricsRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
   app.get('/', validateQuery(querySchema), (c) => {
     const q = c.req.valid('query');
-    const toMs = q.to === undefined ? Date.now() : Date.parse(q.to);
+    const toMs = q.to === undefined ? now().getTime() : Date.parse(q.to);
     const fromMs = q.from === undefined ? toMs - 30 * DAY_MS : Date.parse(q.from);
     if (fromMs > toMs) return invalidRequest(c, [{ code: 'custom', path: ['from'], message: 'from must not be after to' }]);
     // Stored created_at is toISOString() (UTC, Z, ms), so compare normalised strings.
@@ -62,5 +62,5 @@ export function metricsRoutes(db: Db): Hono {
 }
 
 export const register: RegisterFn = (app, d) => {
-  app.route('/metrics', metricsRoutes(d.db));
+  app.route('/metrics', metricsRoutes(d.db, d.now));
 };

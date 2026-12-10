@@ -9,6 +9,9 @@ interface MetricsBody {
   services: ServiceMetrics[];
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const FIXED_NOW = new Date('2026-06-15T00:00:00Z');
+
 let app: Hono;
 let db: Db;
 let a: number;
@@ -42,7 +45,7 @@ const metrics = async (query = ''): Promise<ServiceMetrics[]> => (await body(que
 
 beforeEach(() => {
   db = openDb(':memory:');
-  app = createApp(db);
+  app = createApp(db, { now: () => new Date(FIXED_NOW) });
   a = addService('alpha');
   b = addService('beta');
 });
@@ -90,14 +93,32 @@ describe('GET /metrics', () => {
   });
 
   it('defaults to the last 30 days', async () => {
-    const ago = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString();
+    const ago = (days: number): string => new Date(FIXED_NOW.getTime() - days * DAY_MS).toISOString();
     addIncident(a, ago(29));
     addIncident(a, ago(31));
     expect((await metrics())[0]?.incident_count).toBe(1);
   });
 
+  it('defaults to as the injected now', async () => {
+    // An incident 1 hour after fixed-now should be excluded when using default bounds
+    const oneHourAfter = new Date(FIXED_NOW.getTime() + 60 * 60 * 1000).toISOString();
+    addIncident(a, oneHourAfter);
+    expect((await metrics())[0]?.incident_count).toBe(0);
+  });
+
+  it('explicit from/to ignores the injected clock', async () => {
+    // Create incidents that are outside the default range but within explicit bounds
+    const twoMonthsAgo = new Date(FIXED_NOW.getTime() - 60 * DAY_MS).toISOString();
+    addIncident(a, twoMonthsAgo);
+    // Should be excluded with defaults but included with explicit bounds
+    expect((await metrics())[0]?.incident_count).toBe(0);
+    const from = new Date(FIXED_NOW.getTime() - 70 * DAY_MS).toISOString();
+    const to = FIXED_NOW.toISOString();
+    expect((await metrics(`?from=${from}&to=${to}`))[0]?.incident_count).toBe(1);
+  });
+
   it('filters by service_id', async () => {
-    addIncident(a, new Date().toISOString());
+    addIncident(a, FIXED_NOW.toISOString());
     const one = await metrics(`?service_id=${b}`);
     expect(one).toHaveLength(1);
     expect(one[0]?.service_name).toBe('beta');
