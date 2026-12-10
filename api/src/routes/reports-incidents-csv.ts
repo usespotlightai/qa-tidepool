@@ -4,6 +4,7 @@ import type { Db } from '../db.js';
 import { invalidRequest, validateQuery } from '../validation.js';
 import { INCIDENT_CSV_COLUMNS, INCIDENT_CSV_TEXT_COLUMNS, toCsv } from '../domain/csv.js';
 import { timestamp } from '../domain/timestamp.js';
+import { severitySchema } from '../domain/types.js';
 import type { RegisterFn } from './deps.js';
 
 const MAX_RANGE_MS = 366 * 86_400_000;
@@ -13,6 +14,8 @@ const querySchema = z.object({
   to: timestamp('to'),
   team: z.string().min(1).optional(),
   service_id: z.coerce.number().int().positive().optional(),
+  // Repeatable (OR), same as GET /incidents; a lone value arrives as a string. An invalid value is a 400.
+  severity: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(severitySchema).min(1)).optional(),
 });
 
 type CsvRow = Record<(typeof INCIDENT_CSV_COLUMNS)[number], string | number | null>;
@@ -43,6 +46,11 @@ export function reportsIncidentsCsvRoutes(db: Db): Hono {
       where.push('i.service_id = ?');
       params.push(q.service_id);
     }
+    if (q.severity !== undefined) {
+      const severities = [...new Set(q.severity)];
+      where.push(`i.severity IN (${severities.map(() => '?').join(',')})`);
+      params.push(...severities);
+    }
     const rows = db
       .prepare(
         `SELECT i.id, i.service_id, s.name AS service_name, s.owner_team, i.title, i.severity, i.status,
@@ -58,7 +66,7 @@ export function reportsIncidentsCsvRoutes(db: Db): Hono {
     );
     const csv = toCsv(INCIDENT_CSV_COLUMNS, cells, INCIDENT_CSV_TEXT_COLUMNS);
     console.log(
-      `reports.incidents_csv count=${rows.length} from=${fromIso} to=${toIso} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'}`,
+      `reports.incidents_csv count=${rows.length} from=${fromIso} to=${toIso} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} severity=${q.severity?.join('|') ?? '-'}`,
     );
     return c.body(csv, 200, {
       'Content-Type': 'text/csv; charset=utf-8',

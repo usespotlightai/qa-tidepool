@@ -96,7 +96,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `GET /metrics`: `{uptime_seconds, services}`: `uptime_seconds` is whole seconds since the api process started; `services` is the per-service incident metrics (MTTA/MTTR) over `from`/`to` (default last 30 days), optionally for one `service_id` (404 `{error: "service <id> not found"}` when that service does not exist)
 - Reports: `GET /reports/response-times`: MTTA/MTTR (median, p90) per service and team over `from`/`to`, excluding maintenance time; excludes services whose name starts with `loadtest-` by default (case-sensitive prefix); `?include_loadtest=true` brings them back (only `true`/`false` accepted, else 400)
 - `GET /reports/volume`: incident counts by severity per UTC Monday-start week, zero-filled (`from`, `to`, `days` 1-90 (window length when `from` is absent, default 30), `team`, `service_id`, `include_loadtest`; 400 on bad input or `from` after `to`); excludes `loadtest-` services by default, `?include_loadtest=true` keeps them
-- `GET /reports/incidents.csv`: CSV export of incidents created in `from`..`to` (ISO-8601 with offset, both required, max 366 days; optional `team`, `service_id`), ordered by `created_at` then `id`
+- `GET /reports/incidents.csv`: CSV export of incidents created in `from`..`to` (ISO-8601 with offset, both required, max 366 days; optional `team`, `service_id`, repeatable `severity` (e.g. `severity=SEV1&severity=SEV2`; 400 on an unknown value)), ordered by `created_at` then `id`
 - `GET /reports/weekly`: combined response times, volume, current 30-day SLO budget per service and open action items (`from`, `to` default last 7 days, or `week=YYYY-Www` for one UTC ISO week, Monday to Sunday inclusive (400 if malformed or combined with `from`/`to`), `team`, `include_loadtest`; 400 on bad input or `from` after `to`); excludes `loadtest-` services by default from all sections, including `slo` and `action_items`; `?include_loadtest=true` keeps them
 - `POST /probes/results`: record a batch of 1-100 probe results (`probe`, `service_id`, `url`, `ok`, `status_code`, `latency_ms`, `error`, `checked_at`); 201 `{accepted}`, 400 on a bad body, 404 naming an unknown service id (nothing stored). No auth (private network); rows older than 7 days are deleted on insert
 - `GET /probes`: latest result per (probe, service_id), ordered by `service_id` then `probe`, with `received_at` and `last_checked_at` (the newest check time); optional `?service_id=` returns one service's probes (400 on a non-positive-integer or repeated value, `[]` for an unknown service)
@@ -450,7 +450,7 @@ Status is `operational`, `degraded`, `outage` or `maintenance`. The uptime is th
 Writes the incidents CSV (`GET /reports/incidents.csv`) to stdout exactly as the API sent it, so redirecting works. Errors and hints go to stderr.
 
 ```
-tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>] > incidents.csv
+tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>] [--severity SEV1..SEV4]... > incidents.csv
 ```
 
 `--from` and `--to` are required: `YYYY-MM-DD` (from is the start of that UTC day, to the end of it) or a full ISO-8601 date-time with a timezone. `--service` is the numeric service id. Exit codes: `0` success, `1` API error (for example a range over 366 days) or unreachable API, `2` missing or invalid flag, `--from` after `--to`, or an unknown subcommand.

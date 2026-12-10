@@ -57,6 +57,22 @@ describe('tidepool export incidents', () => {
     expect(q.get('service_id')).toBe('3');
   });
 
+  it('sends each --severity as a repeated param, deduped', async () => {
+    const { run, urls } = setup();
+    const r = await run('export', 'incidents', '--from', '2026-01-01', '--to', '2026-01-31', '--severity', 'SEV1', '--severity', 'SEV2', '--severity', 'SEV1');
+    expect(r.code).toBe(0);
+    expect(urls[0]).toContain('severity=SEV1&severity=SEV2');
+    expect(new URL(`http://x${urls[0]}`).searchParams.getAll('severity')).toEqual(['SEV1', 'SEV2']);
+  });
+
+  it('rejects an unknown --severity without calling the API', async () => {
+    const { run, urls } = setup();
+    const r = await run('export', 'incidents', '--from', '2026-01-01', '--to', '2026-01-31', '--severity', 'sev1');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('--severity');
+    expect(urls).toEqual([]);
+  });
+
   it.each([
     [['--to', '2026-01-02'], '--from'],
     [['--from', '2026-01-02'], '--to'],
