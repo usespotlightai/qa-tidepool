@@ -2361,13 +2361,30 @@ paths:
       operationId: getMaintenance
       parameters:
         - *a3
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: The window
+          description: The window. Carries a weak `ETag` hashed from the body
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Weak ETag hashed from the body
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/MaintenanceWindow"
+        "304":
+          description: Not modified; `If-None-Match` matched the `ETag`. No body (never on a 404)
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Weak ETag hashed from the body
         "404":
           description: Maintenance window not found
           content:
