@@ -3195,6 +3195,7 @@ paths:
       tags:
         - Webhooks
       summary: Get a subscription
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       operationId: getWebhook
       parameters:
         - *a3
