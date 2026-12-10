@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 
+api: GET /services/:id/slo sends a weak ETag and answers a matching If-None-Match with 304.
 api: GET /webhooks/:id/deliveries/:deliveryId sends Cache-Control: no-store on every response (200, 404).
 api: GET /teams/:team/channels sends X-Total-Count, the number of matching channels before limit and offset (200 and 304).
 api: POST /services sends Location: /services/<id> with the 201.
