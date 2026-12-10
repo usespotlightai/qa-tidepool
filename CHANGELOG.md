@@ -17,6 +17,7 @@ api: POST /incidents and PATCH /incidents/:id refuse a responder (or deprecated 
 api: POST /webhooks and PATCH /webhooks/:id refuse secrets over 256 characters (400 naming secret).
 api: GET /services sends Referrer-Policy: no-referrer on every response (200, 400).
 api: GET /services/:id/slo sends X-Frame-Options: DENY on every response (200, 404).
+api: GET /services/:id/slo sends X-Content-Type-Options: nosniff on every response (200, 404).
 api: GET /postmortems logs the request duration as ms=<n> on the postmortems.listed and postmortems.not_modified lines.
 api: GET /postmortems sends X-Frame-Options: DENY on every response (200, 304, 400).
 docs: AGENTS.md tells agents that Read takes file paths only and to use ls/find/grep for directories (fixes EISDIR Read failures).
