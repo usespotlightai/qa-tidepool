@@ -150,6 +150,56 @@ describe('GET /public/status with probes', () => {
     });
   });
 
+  describe('uptime ?days=', () => {
+    type D = { days: number; services: { id: number; days: { date: string; uptime_percent: number }[] }[] };
+    const get = async (q = ''): Promise<D> => (await app.request(`/public/uptime${q}`)).json() as Promise<D>;
+
+    it('defaults to 90 days', async () => {
+      await mkSvc('a');
+      const body = await get();
+      expect(body.days).toBe(90);
+      expect(body.services[0]!.days).toHaveLength(90);
+    });
+
+    it('returns the last N days, matching the tail of the 90-day response', async () => {
+      await mkSvc('a');
+      const full = await get();
+      const body = await get('?days=30');
+      expect(body.days).toBe(30);
+      expect(body.services[0]!.days).toHaveLength(30);
+      expect(body.services[0]!.days).toEqual(full.services[0]!.days.slice(-30));
+      expect(body.services[0]!.days.at(-1)!.date).toBe(at(0).slice(0, 10));
+    });
+
+    it('accepts the bounds 1 and 90', async () => {
+      await mkSvc('a');
+      expect((await get('?days=1')).services[0]!.days).toHaveLength(1);
+      expect((await get('?days=90')).services[0]!.days).toHaveLength(90);
+    });
+
+    it.each(['0', '91', '-1', 'abc', '1.5', '', '1&days=2'])('rejects days=%s with the uniform 400', async (v) => {
+      const res = await app.request(`/public/uptime?days=${v}`);
+      expect(res.status).toBe(400);
+      expect(Object.keys((await res.json()) as object).sort()).toEqual(['error', 'issues']);
+    });
+
+    it('ignores an incident older than the window', async () => {
+      const a = await mkSvc('a');
+      now = new Date(at(0).slice(0, 10) + 'T12:00:00.000Z');
+      now = new Date(now.getTime() - 45 * 24 * HOUR);
+      const id = ((await (await incident(a, 'SEV1')).json()) as { id: number }).id;
+      now = new Date(now.getTime() + HOUR);
+      await json('POST', `/incidents/${id}/acknowledge`);
+      now = new Date(now.getTime() + HOUR);
+      await json('POST', `/incidents/${id}/resolve`);
+      now = new Date(at(0));
+      const full = await get();
+      expect(full.services[0]!.days.some((d) => d.uptime_percent < 100)).toBe(true);
+      const body = await get('?days=30');
+      expect(body.services[0]!.days.every((d) => d.uptime_percent === 100)).toBe(true);
+    });
+  });
+
   it('logs probe_down count', async () => {
     const log = vi.spyOn(console, 'log');
     const a = await mkSvc('a');
