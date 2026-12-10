@@ -28,13 +28,14 @@ const listQuerySchema = z.object({
   limit: z.coerce.number().int(LIMIT_MESSAGE).min(1, LIMIT_MESSAGE).max(MAX_SLO_LIMIT, LIMIT_MESSAGE).optional(),
   offset: offsetSchema,
   order: z.enum(['asc', 'desc']).optional(),
+  team: z.string().min(1).optional(),
 }).strict();
 
 // services has no created_at; AUTOINCREMENT ids only grow, so id is creation order.
-const LIST_SQL = {
-  default: 'SELECT id, name, slo_target FROM services ORDER BY lower(name), id',
-  asc: 'SELECT id, name, slo_target FROM services ORDER BY id ASC',
-  desc: 'SELECT id, name, slo_target FROM services ORDER BY id DESC',
+const ORDER_SQL = {
+  default: 'ORDER BY lower(name), id',
+  asc: 'ORDER BY id ASC',
+  desc: 'ORDER BY id DESC',
 } as const;
 
 const alertsQuery = z.strictObject({
@@ -78,15 +79,17 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   app.get('/slo', noStore, corpSameOrigin, frameDeny, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('slo.list_rejected'), validateQuery(listQuerySchema), (c) => {
-    const { limit, offset, order } = c.req.valid('query');
+    const { limit, offset, order, team } = c.req.valid('query');
     const at = now();
     evaluateBudgetAlerts(db, at, threshold);
-    const sql = LIST_SQL[order ?? 'default'];
+    const where = team === undefined ? '' : ' WHERE owner_team = ?';
+    const bound = team === undefined ? [] : [team];
+    const sql = `SELECT id, name, slo_target FROM services${where} ${ORDER_SQL[order ?? 'default']}`;
     // SQLite needs a LIMIT before OFFSET; -1 means no limit.
     const services = (offset
-      ? db.prepare(`${sql} LIMIT ? OFFSET ?`).all(limit ?? -1, offset)
-      : limit === undefined ? db.prepare(sql).all() : db.prepare(`${sql} LIMIT ?`).all(limit)) as SloService[];
-    const { total } = db.prepare('SELECT COUNT(*) AS total FROM services').get() as { total: number };
+      ? db.prepare(`${sql} LIMIT ? OFFSET ?`).all(...bound, limit ?? -1, offset)
+      : limit === undefined ? db.prepare(sql).all(...bound) : db.prepare(`${sql} LIMIT ?`).all(...bound, limit)) as SloService[];
+    const { total } = db.prepare(`SELECT COUNT(*) AS total FROM services${where}`).get(...bound) as { total: number };
     c.header('X-Total-Count', String(total));
     const byService = new Map<number, IncidentRow[]>();
     for (const i of loadSloIncidents(db, at)) {
@@ -101,7 +104,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
       console.info(`slo.not_modified returned=${services.length} total=${total}`);
       return c.body(null, 304, { ETag: etag, 'Content-Language': 'en' });
     }
-    console.info(`slo.list limit=${limit ?? '-'} offset=${offset ?? '-'} order=${order ?? '-'} count=${services.length} total=${total}`);
+    console.info(`slo.list limit=${limit ?? '-'} offset=${offset ?? '-'} order=${order ?? '-'} team=${team ?? '-'} count=${services.length} total=${total}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'Content-Language': 'en' });
   });
 
