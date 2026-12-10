@@ -89,6 +89,7 @@ api: HEAD /postmortems/:id/action-items answers with the same status and headers
 api: POST /incidents sends Location: /incidents/<id> with the 201.
 api: PATCH /incidents/:id appends a timeline note "Severity changed from X to Y" when severity changes, authored by X-Tidepool-User (400 if over 100 characters).
 api: PATCH /teams/:team/channels/:id answers 409 "channel name already in use" when the new name is taken by another channel in the team (same case-insensitive, trimmed rule as create).
+api: PATCH /postmortems/:id logs postmortem.edited postmortem_id=<id> fields=<field,names|-> on 200 when fields change.
 
 ## Service archiving
 
