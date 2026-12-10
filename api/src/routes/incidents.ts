@@ -21,6 +21,9 @@ import { incidentEventData, recordEvent, type EventRow } from '../webhook-events
 import { timestamp } from '../domain/timestamp.js';
 import type { RegisterFn } from './deps.js';
 
+// Titles longer than this are cut by the pager, so refuse them.
+export const TITLE_LIMIT = 200;
+
 const createSchema = z.object({
   service_id: z.number().int().positive(),
   title: z.string().trim().min(1),
@@ -35,7 +38,7 @@ const createSchema = z.object({
 // Transitions belong to their own endpoints.
 const patchSchema = z
   .strictObject({
-    title: z.string().trim().min(1),
+    title: z.string().trim().min(1).max(TITLE_LIMIT),
     severity: severitySchema,
     responder: z.string().trim().min(1).nullable(),
     // Deprecated alias for responder, accepted for one release.
@@ -50,8 +53,6 @@ const ackSchema = z.strictObject({ note: z.string().trim().min(1).max(1000).opti
 // Default list hides incidents resolved more than this many days ago.
 export const OLD_RESOLVED_DAYS = 30;
 
-// Titles longer than this are cut by the pager, so refuse them.
-export const TITLE_LIMIT = 200;
 export const MAX_PAGE_LIMIT = 200;
 
 // Owner is a both-or-neither pair; `null` clears it.
