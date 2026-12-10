@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 api: POST /incidents/:id/reopen takes an optional `note` (1-1000 characters) that is added to the incident timeline; an invalid body is now a 400.
 api: DELETE /oncall/:team/rotation removes a team's rotation (204, or 404 when it has none).
+api: GET /reports/incidents.csv appends acknowledged_by and resolved_by columns (empty when unset); the header changes, so positional consumers should be checked.
 api: the maintenance window overlap 409 (create and edit) also carries conflicting_window_id, conflicting_starts_at and conflicting_ends_at; the error text is unchanged.
 
 api: GET /services/:id/slo sends a weak ETag and answers a matching If-None-Match with 304.

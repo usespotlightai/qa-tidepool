@@ -54,7 +54,8 @@ export function reportsIncidentsCsvRoutes(db: Db): Hono {
     const rows = db
       .prepare(
         `SELECT i.id, i.service_id, s.name AS service_name, s.owner_team, i.title, i.severity, i.status,
-                i.created_at, i.acknowledged_at, i.resolved_at, i.responder, i.owner_name, i.owner_email
+                i.created_at, i.acknowledged_at, i.resolved_at, i.responder, i.owner_name, i.owner_email,
+                i.acknowledged_by, i.resolved_by
          FROM incidents i
          JOIN services s ON s.id = i.service_id
          WHERE ${where.join(' AND ')}
