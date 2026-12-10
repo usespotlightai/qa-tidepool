@@ -208,7 +208,7 @@ behavior.
 
 The API limits each client IP to `RATE_LIMIT_MAX` requests (default 100) per
 `RATE_LIMIT_WINDOW_MS` (default 60000) and answers 429 with `Retry-After` beyond
-that. `/health` and `/healthz` are exempt. Counters are in memory, so this
+that. `/health`, `/healthz` and `/healthz/ping` are exempt. Counters are in memory, so this
 assumes a single instance.
 
 The client key is the direct peer's address. `X-Forwarded-For` is trusted only when

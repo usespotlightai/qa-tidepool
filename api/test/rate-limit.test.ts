@@ -102,14 +102,22 @@ describe('rate limiting', () => {
     expect((await get(app, '/services', '1.1.1.1')).status).toBe(200);
   });
 
-  it('never limits /health and /healthz', async () => {
+  it('never limits /health, /healthz and /healthz/ping', async () => {
     const { app } = setup(1);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await get(app, '/services', '1.1.1.1');
     for (let i = 0; i < 5; i++) {
       expect((await get(app, '/health', '1.1.1.1')).status).toBe(200);
       expect((await get(app, '/healthz', '1.1.1.1')).status).toBe(200);
+      expect((await get(app, '/healthz/ping', '1.1.1.1')).status).toBe(200);
     }
+  });
+
+  it('does not exempt other /healthz/ paths', async () => {
+    const { app } = setup(1);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await get(app, '/healthz/other', '1.1.1.1');
+    expect((await get(app, '/healthz/other', '1.1.1.1')).status).toBe(429);
   });
 
   it('logs a rate_limited line', async () => {
