@@ -172,6 +172,7 @@
  "GET /public/status",
  "GET /public/incidents",
  "GET /public/incidents",
+ "GET /public/incidents",
  "GET /public/uptime",
  "GET /public/uptime",
  "GET /metrics",

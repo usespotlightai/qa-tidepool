@@ -76,7 +76,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
   // GET /incidents: incidents with a public update that are open or resolved within 90 days.
   // Two queries regardless of the number of incidents. Visibility follows the internal status;
   // the latest public status is only displayed.
-  app.get('/incidents', validateQuery(incidentsQuerySchema), (c) => {
+  app.get('/incidents', noStore, validateQuery(incidentsQuerySchema), (c) => {
     const { service_id } = c.req.valid('query');
     const cutoff = new Date(now().getTime() - 90 * DAY_MS).toISOString();
     const params: (string | number)[] = [cutoff];
