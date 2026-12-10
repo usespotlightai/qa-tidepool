@@ -250,7 +250,14 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
   app.get('/maintenance/:id', noSniff, (c) => {
     c.header('Cache-Control', 'no-store');
     const row = findParam(c.req.param('id'));
-    return row ? c.json(toApi(row, now())) : c.json(notFound(c.req.param('id')), 404);
+    if (!row) return c.json(notFound(c.req.param('id')), 404);
+    const body = JSON.stringify(toApi(row, now()));
+    const tag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), tag)) {
+      console.log(`maintenance.get_not_modified id=${row.id}`);
+      return c.body(null, 304, { ETag: tag });
+    }
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: tag });
   });
 
   app.patch('/maintenance/:id', async (c) => {
