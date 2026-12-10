@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { invalidRequest, offsetQuerySchema, parseId, validateJson, validateQuery } from '../validation.js';
+import { actorHeader, invalidRequest, offsetQuerySchema, parseId, validateJson, validateQuery } from '../validation.js';
 import { echoRequestId, frameDeny, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import type { Db, IncidentRow } from '../db.js';
@@ -426,6 +426,8 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const id = parseId(c.req.param('id'));
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+    const header = actorHeader(c);
+    if (!header.ok) return header.response;
     // Only acknowledge reads a body (optional); resolve ignores it. Checked before the 409 state check.
     let note: string | undefined;
     if (action === 'acknowledge') {
@@ -447,7 +449,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const at = now();
     const changedAt = at.toISOString();
     // Actor: X-Tidepool-User (blank counts as absent), else the responder, else NULL.
-    const actor = c.req.header('X-Tidepool-User')?.trim() || existing.responder || null;
+    const actor = header.value || existing.responder || null;
     const recorded = db.transaction(() => {
       const info =
         action === 'reopen'
