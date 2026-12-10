@@ -55,6 +55,14 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
     return c.json({ team, people, rotation_start });
   });
 
+  app.delete('/:team/rotation', (c) => {
+    const team = c.req.param('team');
+    const { changes } = db.prepare('DELETE FROM oncall_rotations WHERE team = ?').run(team);
+    if (changes === 0) return c.json({ error: `no rotation for team: ${team}` }, 404);
+    console.info(`oncall.rotation.delete team=${team} people=${changes}`);
+    return c.body(null, 204);
+  });
+
   // Current on-call for every team; teams whose rotation has not started are omitted.
   app.get('/', noStore, (c) => {
     const at = now();
