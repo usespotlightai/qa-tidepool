@@ -2650,6 +2650,16 @@ paths:
           description: ISO-8601 with offset
         - *a17
         - *a16
+        - name: severity
+          in: query
+          required: false
+          style: form
+          explode: true
+          description: Repeatable (`severity=SEV1&severity=SEV2`); incidents with any of the given severities. Exact case, no comma lists; an unknown value is a 400. ANDed with `team` and `service_id`.
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Severity"
       responses:
         "200":
           description: 'CSV attachment (`Content-Disposition: attachment; filename="incidents-<from>_<to>.csv"`)'

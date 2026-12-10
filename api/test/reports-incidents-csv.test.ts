@@ -97,6 +97,33 @@ describe('GET /reports/incidents.csv', () => {
     expect(await idsOf(`${RANGE}&team=payments&service_id=${svcB}`)).toEqual([]);
   });
 
+  it('filters by repeatable severity, ordered, deduped, and ANDed with team/service_id', async () => {
+    const a = addIncident(svcA, '2026-03-01T00:00:03Z', { severity: 'SEV1' });
+    const b = addIncident(svcA, '2026-03-01T00:00:01Z', { severity: 'SEV2' });
+    addIncident(svcA, '2026-03-01T00:00:02Z', { severity: 'SEV3' });
+    const d = addIncident(svcB, '2026-03-01T00:00:00Z', { severity: 'SEV1' });
+    expect(await idsOf(`${RANGE}&severity=SEV1`)).toEqual([d, a]);
+    expect(await idsOf(`${RANGE}&severity=SEV1&severity=SEV2`)).toEqual([d, b, a]);
+    expect(await idsOf(`${RANGE}&severity=SEV1&severity=SEV1`)).toEqual([d, a]);
+    expect(await idsOf(`${RANGE}&severity=SEV1&severity=SEV2&team=payments`)).toEqual([b, a]);
+    expect(await idsOf(`${RANGE}&severity=SEV1&service_id=${svcB}`)).toEqual([d]);
+    expect(await idsOf(`${RANGE}&severity=SEV4`)).toEqual([]);
+    expect(await (await get(`${RANGE}&severity=SEV4`)).text()).toBe(`${HEADER}\r\n`);
+    expect(await idsOf(RANGE)).toHaveLength(4);
+  });
+
+  it.each(['SEV9', 'sev1', 'SEV1,SEV2'])('rejects severity=%s with 400 naming severity', async (v) => {
+    const res = await get(`${RANGE}&severity=${v}`);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { issues: { path: unknown[] }[] };
+    expect(body.issues[0]?.path[0]).toBe('severity');
+  });
+
+  it('logs the severity filter', async () => {
+    await get(`${RANGE}&severity=SEV1&severity=SEV2`);
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('severity=SEV1|SEV2'));
+  });
+
   it('allows exactly 366 days and rejects 1 ms more', async () => {
     expect((await get('from=2026-01-01T00:00:00Z&to=2027-01-02T00:00:00Z')).status).toBe(200);
     const res = await get('from=2026-01-01T00:00:00Z&to=2027-01-02T00:00:00.001Z');

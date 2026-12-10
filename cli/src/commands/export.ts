@@ -5,7 +5,8 @@ import { parseWhen } from '../dates.js';
 import { UsageError } from '../errors.js';
 
 const USAGE_LINE =
-  'tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>]';
+  'tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>] [--severity SEV1..SEV4]...';
+const SEVERITIES: string[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
 const ID_USAGE_LINE = 'tidepool export <id> [--format json|md] [--out|--output <file>]  (export one incident)';
 const USAGE = ['Usage: tidepool export <subcommand> [options]', '', USAGE_LINE, ID_USAGE_LINE, ''].join('\n');
 
@@ -76,6 +77,7 @@ export const exportCommand: Command = {
           to: { type: 'string' },
           team: { type: 'string' },
           service: { type: 'string' },
+          severity: { type: 'string', multiple: true },
           url: { type: 'string' },
           tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
@@ -95,12 +97,18 @@ export const exportCommand: Command = {
     if (values.service !== undefined && !/^[1-9]\d*$/.test(values.service)) {
       throw new UsageError(`--service must be a positive integer service id: "${values.service}"`);
     }
+    const severity: string[] = [];
+    for (const s of values.severity ?? []) {
+      if (!SEVERITIES.includes(s)) throw new UsageError(`invalid --severity "${s}"; allowed: ${SEVERITIES.join(', ')}`);
+      if (!severity.includes(s)) severity.push(s);
+    }
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
     const csv = await client.exportIncidentsCsv({
       from: new Date(from).toISOString(),
       to: new Date(to).toISOString(),
       ...(values.team !== undefined ? { team: values.team } : {}),
       ...(values.service !== undefined ? { service_id: Number(values.service) } : {}),
+      ...(severity.length > 0 ? { severity } : {}),
     });
     ctx.out(csv);
     return 0;
