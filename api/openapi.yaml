@@ -2593,6 +2593,7 @@ paths:
       tags:
         - Public
       summary: Daily uptime for the last 90 days
+      description: Archived services are omitted.
       operationId: getPublicUptime
       responses:
         "200":

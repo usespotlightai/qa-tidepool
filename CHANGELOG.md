@@ -11,6 +11,7 @@ api: GET /webhooks/:id/deliveries/:deliveryId sends Cache-Control: no-store on e
 api: GET /oncall/:team/next sends Cache-Control: no-store (200 and 404).
 api: GET /services/:id/incidents accepts ?limit= (1-100) to return only the newest N incidents; without it the list is unlimited.
 api: GET /incidents/:id/export includes the incident's sorted tags (JSON `tags` field, Markdown `Tags` line).
+api: GET /public/uptime omits archived services, like GET /services.
 api: GET /teams/:team/channels sends X-Total-Count, the number of matching channels before limit and offset (200 and 304).
 api: POST /services sends Location: /services/<id> with the 201.
 api: PATCH /incidents/:id/owner adds a note to the incident timeline when the owner is set, changed or cleared (none when unchanged).

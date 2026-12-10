@@ -139,7 +139,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
     const t0 = performance.now();
     const at = now();
     const from = new Date(Math.floor(at.getTime() / DAY_MS) * DAY_MS - (UPTIME_DAYS - 1) * DAY_MS);
-    const services = db.prepare('SELECT id, name FROM services ORDER BY id').all() as {
+    const services = db.prepare('SELECT id, name FROM services WHERE archived_at IS NULL ORDER BY id').all() as {
       id: number;
       name: string;
     }[];
