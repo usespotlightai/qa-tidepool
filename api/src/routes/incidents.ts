@@ -213,6 +213,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
         `severity cap applied incident=${id} service=${service_id} from=${severity} window=${window.id}`,
       );
     }
+    c.header('Location', `/incidents/${id}`);
     return c.json({ ...find(id), severity_capped_from: window ? severity : null }, 201);
   });
 
