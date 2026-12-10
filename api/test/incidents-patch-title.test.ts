@@ -4,6 +4,7 @@ import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
 
 let app: Hono;
+let db: ReturnType<typeof openDb>;
 let svc: number;
 
 const send = (method: string, path: string, body?: unknown) =>
@@ -18,7 +19,8 @@ const create = async (title = 'x') =>
 const titleOf = async (id: number) => (await json<{ title: string }>(await send('GET', `/incidents/${id}`))).title;
 
 beforeEach(async () => {
-  app = createApp(openDb(':memory:'));
+  db = openDb(':memory:');
+  app = createApp(db);
   svc = (await json<{ id: number }>(await send('POST', '/services', { name: 'checkout', owner_team: 'platform' }))).id;
 });
 
@@ -42,7 +44,8 @@ describe('PATCH /incidents/:id title cap', () => {
   });
 
   it('still patches other fields on an incident with a long title', async () => {
-    const id = await create('b'.repeat(300));
+    const id = await create();
+    db.prepare('UPDATE incidents SET title = ? WHERE id = ?').run('b'.repeat(300), id);
     expect((await send('PATCH', `/incidents/${id}`, { severity: 'SEV2' })).status).toBe(200);
   });
 
