@@ -386,16 +386,36 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const body = c.get('body');
     const resolved = resolveResponder(c, body);
     if (!resolved.ok) return c.json(MISMATCH, 400);
+    const header = actorHeader(c);
+    if (!header.ok) return header.response;
     const severity = body.severity ?? existing.severity;
-    db.prepare(
-      'UPDATE incidents SET title = ?, severity = ?, severity_rank = ?, responder = ? WHERE id = ?',
-    ).run(
-      body.title ?? existing.title,
-      severity,
-      severityRank(severity),
-      resolved.value === undefined ? existing.responder : resolved.value,
-      existing.id,
-    );
+    const severityChanged = severity !== existing.severity;
+    db.transaction(() => {
+      db.prepare(
+        'UPDATE incidents SET title = ?, severity = ?, severity_rank = ?, responder = ? WHERE id = ?',
+      ).run(
+        body.title ?? existing.title,
+        severity,
+        severityRank(severity),
+        resolved.value === undefined ? existing.responder : resolved.value,
+        existing.id,
+      );
+      if (severityChanged) {
+        addTimelineEntry(
+          db,
+          existing.id,
+          'note',
+          `Severity changed from ${existing.severity} to ${severity}`,
+          header.value,
+          now(),
+        );
+      }
+    })();
+    if (severityChanged) {
+      console.info(
+        `incident.severity_changed incident=${existing.id} from=${existing.severity} to=${severity} by=${header.value ?? 'none'}`,
+      );
+    }
     return c.json(find(existing.id));
   });
 
