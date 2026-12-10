@@ -33,6 +33,34 @@ describe('rate limiting', () => {
     expect(await res.json()).toEqual({ error: 'rate limit exceeded' });
   });
 
+  it('sends RateLimit headers on every response, including 429 and 404', async () => {
+    const { app, advance } = setup();
+    const seen = async (path = '/services') => {
+      const r = await get(app, path, '1.1.1.1');
+      return [r.status, r.headers.get('ratelimit-limit'), r.headers.get('ratelimit-remaining'), r.headers.get('ratelimit-reset')];
+    };
+    expect(await seen()).toEqual([200, '3', '2', '60']);
+    advance(20000);
+    expect(await seen()).toEqual([200, '3', '1', '40']);
+    expect(await seen('/nope')).toEqual([404, '3', '0', '40']);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await seen()).toEqual([429, '3', '0', '40']);
+    advance(40000);
+    expect(await seen()).toEqual([200, '3', '2', '60']);
+    const other = await get(app, '/services', '2.2.2.2', '8.8.8.8');
+    expect(other.headers.get('ratelimit-remaining')).toBe('2');
+  });
+
+  it('sends no RateLimit headers on exempt paths', async () => {
+    const { app } = setup();
+    for (const p of ['/health', '/healthz', '/healthz/ping']) {
+      const r = await get(app, p, '1.1.1.1');
+      expect(r.headers.get('ratelimit-limit')).toBeNull();
+      expect(r.headers.get('ratelimit-remaining')).toBeNull();
+      expect(r.headers.get('ratelimit-reset')).toBeNull();
+    }
+  });
+
   it('ignores X-Forwarded-For by default and keys on the peer', async () => {
     const { app } = setup(1);
     vi.spyOn(console, 'warn').mockImplementation(() => {});

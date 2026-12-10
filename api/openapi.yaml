@@ -3,7 +3,7 @@ openapi: 3.1.0
 info:
   title: Tidepool API
   version: 0.1.0
-  description: 'Incident management API. Every route is rate limited (429 + `Retry-After`) except `/health`, `/healthz` and `/healthz/ping`; unknown routes return 404 `{error: "not found"}` and unexpected failures 500 `{error: "internal error"}`. Every request body or query that fails validation returns 400 `{error: "invalid request", issues}`. Response schemas are indicative; the route-coverage test only enforces methods and paths.'
+  description: 'Incident management API. Every route is rate limited (429 + `Retry-After`; every response carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`) except `/health`, `/healthz` and `/healthz/ping`; unknown routes return 404 `{error: "not found"}` and unexpected failures 500 `{error: "internal error"}`. Every request body or query that fails validation returns 400 `{error: "invalid request", issues}`. Response schemas are indicative; the route-coverage test only enforces methods and paths.'
 paths:
   /health:
     get:
@@ -3740,6 +3740,19 @@ paths:
                 $ref: "#/components/schemas/Error"
         "429": *a2
 components:
+  headers:
+    RateLimit-Limit:
+      description: Requests allowed per window for this client IP
+      schema:
+        type: integer
+    RateLimit-Remaining:
+      description: Requests left in the current window (0 on a 429)
+      schema:
+        type: integer
+    RateLimit-Reset:
+      description: Seconds until the window resets
+      schema:
+        type: integer
   parameters:
     id:
       name: id
@@ -3762,6 +3775,12 @@ components:
         Retry-After:
           schema: *a5
           description: Seconds until the window resets
+        RateLimit-Limit:
+          $ref: "#/components/headers/RateLimit-Limit"
+        RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimit-Remaining"
+        RateLimit-Reset:
+          $ref: "#/components/headers/RateLimit-Reset"
       content:
         application/json:
           schema:
