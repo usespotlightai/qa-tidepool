@@ -111,7 +111,7 @@ paths:
         - Services
       summary: List services
       operationId: listServices
-      description: "Sets `Referrer-Policy: no-referrer` on every response"
+      description: "Sets `Referrer-Policy: no-referrer` on every response (200, 304, 400). A 200 carries a weak `ETag` hashed from the body; a matching `If-None-Match` gets 304 with no body (never on a 400)"
       responses:
         "200":
           description: Services ordered by id
@@ -121,12 +121,28 @@ paths:
                 type: string
                 const: no-referrer
               description: Always `no-referrer`
+            ETag:
+              schema:
+                type: string
+              description: Weak ETag hashed from the body
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/Service"
+        "304":
+          description: Not modified; `If-None-Match` matched the `ETag`. No body
+          headers:
+            Referrer-Policy:
+              schema:
+                type: string
+                const: no-referrer
+              description: Always `no-referrer`
+            ETag:
+              schema:
+                type: string
+              description: Weak ETag hashed from the body
         "400":
           description: Request failed validation
           headers:
