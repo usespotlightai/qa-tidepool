@@ -195,6 +195,7 @@
  "GET /probes",
  "POST /oncall/:team/rotation",
  "POST /oncall/:team/rotation",
+ "DELETE /oncall/:team/rotation",
  "GET /oncall",
  "GET /oncall",
  "GET /oncall/:team/next",

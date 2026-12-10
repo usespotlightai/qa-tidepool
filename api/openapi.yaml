@@ -2903,6 +2903,26 @@ paths:
                   rotation_start: *a1
         "400": *a4
         "429": *a2
+    delete:
+      tags:
+        - On-call
+      summary: Remove a team rotation
+      operationId: deleteTeamRotation
+      parameters:
+        - name: team
+          in: path
+          required: true
+          schema: *a1
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Team has no rotation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
   /oncall:
     get:
       tags:

@@ -37,6 +37,16 @@ beforeEach(async () => {
 });
 
 describe('POST /incidents auto-assign', () => {
+  it('stops assigning after the team rotation is deleted, keeping earlier responders', async () => {
+    const before = (await (await post()).json()) as IncidentRow;
+    expect(before.responder).toBe('a');
+    expect((await send('DELETE', '/oncall/payments/rotation')).status).toBe(204);
+    const after = (await (await post()).json()) as IncidentRow;
+    expect(after.responder).toBeNull();
+    const got = (await (await send('GET', `/incidents/${before.id}`)).json()) as IncidentRow;
+    expect(got.responder).toBe('a');
+  });
+
   it('assigns the current on-call person', async () => {
     const res = await post();
     expect(res.status).toBe(201);

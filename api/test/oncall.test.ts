@@ -85,6 +85,32 @@ const send = (method: string, path: string, body?: unknown, raw?: string) =>
 const setRotation = (team: string, people: string[], rotation_start = '2026-01-05') =>
   send('POST', `/oncall/${team}/rotation`, { people, rotation_start });
 
+describe('DELETE /oncall/:team/rotation', () => {
+  it('removes the rotation', async () => {
+    await setRotation('pay', ['a', 'b']);
+    const res = await send('DELETE', '/oncall/pay/rotation');
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+    expect((await send('GET', '/oncall/pay')).status).toBe(404);
+    expect((await send('GET', '/oncall/pay/next')).status).toBe(404);
+    expect(await (await send('GET', '/oncall')).json()).toEqual([]);
+  });
+  it('404s when repeated or never set', async () => {
+    await setRotation('pay', ['a']);
+    await send('DELETE', '/oncall/pay/rotation');
+    expect((await send('DELETE', '/oncall/pay/rotation')).status).toBe(404);
+    expect((await send('DELETE', '/oncall/none/rotation')).status).toBe(404);
+  });
+  it('leaves other teams alone and allows re-setting', async () => {
+    await setRotation('pay', ['a']);
+    await setRotation('web', ['w']);
+    await send('DELETE', '/oncall/pay/rotation');
+    expect((await send('GET', '/oncall/web')).status).toBe(200);
+    expect((await setRotation('pay', ['z'])).status).toBe(200);
+    expect((await send('GET', '/oncall/pay')).status).toBe(200);
+  });
+});
+
 describe('oncall endpoints', () => {
   it('sets a rotation and reads the current on-call', async () => {
     const res = await setRotation('pay', ['a', ' b ']);
