@@ -158,6 +158,7 @@ export type ActionItemFilter = {
   team?: string | undefined;
   includeLoadtest?: boolean | undefined;
   since?: string | undefined;
+  dueBefore?: string | undefined;
   order?: 'asc' | 'desc' | undefined;
 };
 
@@ -193,6 +194,10 @@ export function queryActionItems(db: Db, today: string, f: ActionItemFilter): Ac
   if (f.since !== undefined) {
     where.push('ai.created_at >= ?');
     params.push(f.since);
+  }
+  if (f.dueBefore !== undefined) {
+    where.push('ai.due_date < ?');
+    params.push(f.dueBefore);
   }
   if (f.includeLoadtest === false) where.push(NOT_LOADTEST('s.name'));
   const rows = db

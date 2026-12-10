@@ -39,6 +39,7 @@ const listQuerySchema = z.object({
   ...limitQuerySchema.shape,
   offset: offsetQuerySchema.optional(),
   since: timestamp('since').optional(),
+  due_before: z.string().refine(isValidIsoDate, { message: 'due_before must be a valid YYYY-MM-DD date' }).optional(),
   order: z.enum(['asc', 'desc']).optional(),
 }).strict();
 
@@ -91,6 +92,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       owner: q.owner,
       serviceId: q.service_id,
       since: sinceIso,
+      dueBefore: q.due_before,
       order: q.order,
     });
     const total = result.length;
@@ -104,7 +106,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     }
     console.log(
-      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} since=${sinceIso ?? '-'} order=${q.order ?? '-'} ms=${Math.round(performance.now() - startedAt)}`,
+      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} since=${sinceIso ?? '-'} due_before=${q.due_before ?? '-'} order=${q.order ?? '-'} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });
