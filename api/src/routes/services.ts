@@ -214,12 +214,13 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       clauses.push(`severity IN (${severity.map(() => '?').join(',')})`);
       params.push(...severity);
     }
+    const { total } = db.prepare(`SELECT COUNT(*) AS total FROM incidents WHERE ${clauses.join(' AND ')}`).get(...params) as { total: number };
     const rows = db
       .prepare(`SELECT ${INCIDENT_COLUMNS} FROM incidents WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC, id DESC${limit === undefined ? '' : ' LIMIT ?'}`)
       .all(...params, ...(limit === undefined ? [] : [limit])) as IncidentRow[];
     const tags = loadTagsFor(db, rows.map((r) => r.id));
-    console.log(`services.incidents.list service=${existing.id} status=${status ?? '-'} severity=${severity.length > 0 ? severity.join(',') : '-'} limit=${limit ?? '-'} count=${rows.length}`);
-    return c.json(rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] })));
+    console.log(`services.incidents.list service=${existing.id} status=${status ?? '-'} severity=${severity.length > 0 ? severity.join(',') : '-'} limit=${limit ?? '-'} count=${rows.length} total=${total}`);
+    return c.json(rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] })), 200, { 'X-Total-Count': String(total) });
   });
 
   app.patch('/:id', validateJson(patchSchema), (c) => {

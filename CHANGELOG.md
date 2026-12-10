@@ -7,6 +7,7 @@ api: GET /action-items/summary answers a 400 naming any unknown query parameter 
 api: POST /incidents/:id/reopen takes an optional `note` (1-1000 characters) that is added to the incident timeline; an invalid body is now a 400.
 api: DELETE /oncall/:team/rotation removes a team's rotation (204, or 404 when it has none).
 api: GET /incidents/:id/postmortem includes action_items, as GET /postmortems/:id does.
+api: GET /services/:id/incidents sends X-Total-Count, the number of matching incidents before limit.
 api: the maintenance window overlap 409 (create and edit) also carries conflicting_window_id, conflicting_starts_at and conflicting_ends_at; the error text is unchanged.
 
 api: GET /services/:id/slo sends a weak ETag and answers a matching If-None-Match with 304.
