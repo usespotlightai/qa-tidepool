@@ -1427,8 +1427,12 @@ paths:
                 summary:
                   type: string
                   maxLength: 10000
-                impact: *a1
-                root_cause: *a1
+                impact:
+                  type: string
+                  maxLength: 10000
+                root_cause:
+                  type: string
+                  maxLength: 10000
                 timeline:
                   type: array
                   items: *a6

@@ -175,6 +175,38 @@ describe('PATCH /postmortems/:id', () => {
     expect((await send('PATCH', `/postmortems/${pmId}`, { summary: 'a'.repeat(10001) })).status).toBe(409);
   });
 
+  describe.each(['impact', 'root_cause'])('%s length cap', (field) => {
+    it('accepts exactly 10000 characters, stored verbatim', async () => {
+      const value = ' a'.repeat(5000);
+      const res = await send('PATCH', `/postmortems/${pmId}`, { [field]: value });
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as Record<string, string>)[field]).toBe(value);
+    });
+
+    it('400 naming the field and the limit for 10001 characters, leaving it unchanged', async () => {
+      await send('PATCH', `/postmortems/${pmId}`, { [field]: 'keep' });
+      const res = await send('PATCH', `/postmortems/${pmId}`, { [field]: 'a'.repeat(10001) });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string; issues: { path: unknown[]; message: string }[] };
+      expect(body.error).toBe('invalid request');
+      expect(body.issues[0]?.path).toEqual([field]);
+      expect(body.issues[0]?.message).toContain('10000');
+      expect(((await (await send('GET', `/postmortems/${pmId}`)).json()) as Record<string, string>)[field]).toBe('keep');
+    });
+
+    it('rejects the whole request, leaving summary unchanged', async () => {
+      await send('PATCH', `/postmortems/${pmId}`, { summary: 'keep' });
+      const res = await send('PATCH', `/postmortems/${pmId}`, { summary: 'new', [field]: 'a'.repeat(10001) });
+      expect(res.status).toBe(400);
+      expect(((await (await send('GET', `/postmortems/${pmId}`)).json()) as { summary: string }).summary).toBe('keep');
+    });
+
+    it('409 when published', async () => {
+      db.prepare("UPDATE postmortems SET state = 'published' WHERE id = ?").run(pmId);
+      expect((await send('PATCH', `/postmortems/${pmId}`, { [field]: 'a'.repeat(10001) })).status).toBe(409);
+    });
+  });
+
   it('404 for unknown id, 409 when published', async () => {
     { const r = await send('PATCH', '/postmortems/99', { summary: 'x' }); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: 'postmortem 99 not found' }); }
     db.prepare("UPDATE postmortems SET state = 'published' WHERE id = ?").run(pmId);
