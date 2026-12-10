@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 
 api: GET /healthz sends Cache-Control: no-store on every response (200, 503).
+api: GET /maintenance/overlaps takes an optional service_id filter (400 if malformed, [] if unknown).
 api: PATCH /incidents/:id refuses a title longer than 200 characters with a 400.
 api: POST /incidents rejects titles longer than 200 characters with 400 invalid request.
 api: POST /services and PATCH /services/:id return 400 when name is over 100 characters or owner_team over 64 (counted after trim).
