@@ -32,6 +32,24 @@ export function requireJson(c: Context): Response | undefined {
   return c.json({ error: 'unsupported media type', detail: 'Content-Type must be application/json' }, 415);
 }
 
+export const ACTOR_MAX = 100;
+
+/** The acting user from `X-Tidepool-User`, trimmed (blank counts as absent); 400 when longer than ACTOR_MAX. */
+export function actorHeader(
+  c: Context,
+): { ok: true; value: string | undefined } | { ok: false; response: Response } {
+  const value = c.req.header('X-Tidepool-User')?.trim();
+  if (value !== undefined && value.length > ACTOR_MAX) {
+    return {
+      ok: false,
+      response: invalidRequest(c, [
+        { code: 'too_big', path: ['X-Tidepool-User'], message: `must be at most ${ACTOR_MAX} characters` },
+      ]),
+    };
+  }
+  return { ok: true, value: value || undefined };
+}
+
 /** zValidator hook (query, and any validator that still uses zValidator). */
 export const onInvalid: Hook = (result, c) => {
   if (!result.success) return invalidRequest(c, result.error.issues);

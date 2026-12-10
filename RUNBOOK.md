@@ -116,7 +116,7 @@ Rollback:
 
 ## acknowledged_by column
 
-On startup the api adds the nullable `incidents.acknowledged_by` column if missing. There is no backfill: incidents acknowledged before this release keep `acknowledged_by` NULL. The column is set at acknowledge time, from `X-Tidepool-User` (blank counts as absent), else the responder, else NULL, and cleared on reopen. Acknowledging logs `incident.acknowledged incident=<id> by=<actor|none>`.
+On startup the api adds the nullable `incidents.acknowledged_by` column if missing. There is no backfill: incidents acknowledged before this release keep `acknowledged_by` NULL. The column is set at acknowledge time, from `X-Tidepool-User` (blank counts as absent; longer than 100 characters after trimming is a 400 `validation.rejected` on acknowledge, resolve and reopen), else the responder, else NULL, and cleared on reopen. Acknowledging logs `incident.acknowledged incident=<id> by=<actor|none>`.
 
 Rollback:
 - The previous image ignores the column, so rolling back the image breaks nothing.
