@@ -2869,7 +2869,10 @@ paths:
                         type: integer
                         minimum: 0
                       error: *a19
-                      checked_at: *a11
+                      checked_at:
+                        type: string
+                        format: date-time
+                        description: ISO-8601 timestamp (UTC). Rejected if more than 5 minutes in the future.
                     required:
                       - probe
                       - service_id
@@ -2890,7 +2893,12 @@ paths:
                 type: object
                 properties:
                   accepted: *a5
-        "400": *a4
+        "400":
+          description: 'Validation failure (`{error, issues}`), including if any `checked_at` is more than 5 minutes after server time (whole batch rejected)'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
         "404":
           description: "`service <id> not found`"
           content:

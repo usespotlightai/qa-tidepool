@@ -134,6 +134,72 @@ describe('POST /probes/results', () => {
     await send('DELETE', `/services/${id}`);
     expect(count()).toBe(0);
   });
+
+  it('accepts checked_at exactly now+5min', async () => {
+    const id = await mkService();
+    const future = new Date(clock.getTime() + 5 * 60 * 1000).toISOString();
+    const res = await post([result(id, { checked_at: future })]);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ accepted: 1 });
+    expect(count()).toBe(1);
+  });
+
+  it('rejects checked_at more than now+5min', async () => {
+    const id = await mkService();
+    const future = new Date(clock.getTime() + 5 * 60 * 1000 + 1).toISOString();
+    const res = await post([result(id, { checked_at: future })]);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: { path: (string | number)[]; message: string }[] };
+    expect(body.error).toBe('invalid request');
+    expect(body.issues).toHaveLength(1);
+    expect(body.issues[0]?.path).toEqual(['results', 0, 'checked_at']);
+    expect(count()).toBe(0);
+  });
+
+  it('rejects a mixed batch with one future item', async () => {
+    const id = await mkService();
+    const good = result(id, { probe: 'good' });
+    const future = new Date(clock.getTime() + 5 * 60 * 1000 + 1).toISOString();
+    const bad = result(id, { probe: 'bad', checked_at: future });
+    const res = await post([good, bad]);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: { path: (string | number)[] }[] };
+    expect(body.issues).toHaveLength(1);
+    expect(body.issues[0]?.path).toEqual(['results', 1, 'checked_at']);
+    expect(count()).toBe(0);
+  });
+
+  it('rejects a batch with multiple future items', async () => {
+    const id = await mkService();
+    const good = result(id, { probe: 'good' });
+    const future = new Date(clock.getTime() + 5 * 60 * 1000 + 1).toISOString();
+    const bad1 = result(id, { probe: 'bad1', checked_at: future });
+    const bad2 = result(id, { probe: 'bad2', checked_at: future });
+    const res = await post([good, bad1, bad2]);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: { path: (string | number)[] }[] };
+    expect(body.issues).toHaveLength(2);
+    expect(body.issues[0]?.path).toEqual(['results', 1, 'checked_at']);
+    expect(body.issues[1]?.path).toEqual(['results', 2, 'checked_at']);
+    expect(count()).toBe(0);
+  });
+
+  it('accepts past-dated results', async () => {
+    const id = await mkService();
+    const past = new Date(clock.getTime() - 24 * 60 * 60 * 1000).toISOString();
+    const res = await post([result(id, { checked_at: past })]);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ accepted: 1 });
+    expect(count()).toBe(1);
+  });
+
+  it('gives 400 for future checked_at before 404 for unknown service', async () => {
+    const id = await mkService();
+    const future = new Date(clock.getTime() + 5 * 60 * 1000 + 1).toISOString();
+    const res = await post([result(id + 5, { checked_at: future })]);
+    expect(res.status).toBe(400);
+    expect(count()).toBe(0);
+  });
 });
 
 describe('GET /probes', () => {
