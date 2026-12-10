@@ -13,6 +13,7 @@ api: GET /healthz sends Cache-Control: no-store on every response (200, 503).
 api: GET /maintenance/overlaps takes an optional service_id filter (400 if malformed, [] if unknown).
 api: GET /webhooks accepts ?event_type= to list the subscriptions that receive that event; unknown values get a 400.
 api: GET /probes takes an optional ?service_id= filter (400 on a non-positive-integer or repeated value; an unknown service returns []).
+api: GET /probes sends Cache-Control: no-store (200 and 400).
 api: GET /services sends a weak ETag and answers a matching If-None-Match with 304.
 api: GET /action-items accepts ?due_before=YYYY-MM-DD to list items due strictly before a date (400 on an invalid or repeated value).
 api: GET /tags lists every tag in use with its incident count, sorted by tag.
