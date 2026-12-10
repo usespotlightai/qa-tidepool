@@ -2488,6 +2488,7 @@ paths:
       tags:
         - Public
       summary: Public per-service status
+      description: Archived services are omitted.
       operationId: getPublicStatus
       parameters:
         - name: service_id

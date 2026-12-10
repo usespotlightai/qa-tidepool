@@ -172,11 +172,12 @@ Rollback:
 
 ## Archived services: webhooks and on-call
 
-Archiving is enforced in three places only: `GET /services` hides archived services, `POST /incidents` for one returns 409, and the web and CLI expose archive and unarchive. No other code reads `archived_at`, so for an archived service:
+Archiving is enforced in four places only: `GET /services` and `GET /public/status` hide archived services, `POST /incidents` for one returns 409, and the web and CLI expose archive and unarchive. No other code reads `archived_at`, so for an archived service:
 
 - **Webhooks:** events for its existing incidents are still emitted. Subscriptions scoped to it are not paused or removed, and a new subscription for it is still accepted. To stop traffic, pause the subscription: `tidepool webhooks pause <id>`.
 - **Escalation and paging:** escalation still runs for its open `triggered` incidents, so pages and Slack notices continue until they are acked or resolved. To stop them, ack or resolve those incidents.
 - **Rotation:** the service's rotation is kept and can still be read and edited (`/services/:id/rotation`). Team on-call (`/oncall`) is per team and unaffected.
+- **Public status:** it is omitted from `GET /public/status` (the `public.status` log line reports `archived_hidden`). Its public incidents still show in `/public/incidents`.
 - **New incidents:** refused with 409, so once the open incidents are closed there are no new webhooks, escalations or pages. Spot refusals in the API log: `incident.create refused service=<id> reason=archived`. Archive and unarchive log `service.archived id=…` and `service.unarchived id=…`.
 
 ## Incident retention
