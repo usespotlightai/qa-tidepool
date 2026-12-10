@@ -404,11 +404,33 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     const body = c.get('body');
-    db.prepare('UPDATE incidents SET owner_name = ?, owner_email = ? WHERE id = ?').run(
-      body ? body.name : null,
-      body ? body.email : null,
-      existing.id,
-    );
+    const label = (name: string, email: string) => `${name} <${email}>`;
+    const prev =
+      existing.owner_name !== null && existing.owner_email !== null
+        ? label(existing.owner_name, existing.owner_email)
+        : null;
+    const unchanged = body
+      ? existing.owner_name === body.name && existing.owner_email?.toLowerCase() === body.email.toLowerCase()
+      : prev === null;
+    let action: 'set' | 'changed' | 'cleared' | 'noop' = 'noop';
+    if (!unchanged) action = !body ? 'cleared' : prev === null ? 'set' : 'changed';
+    db.transaction(() => {
+      db.prepare('UPDATE incidents SET owner_name = ?, owner_email = ? WHERE id = ?').run(
+        body ? body.name : null,
+        body ? body.email : null,
+        existing.id,
+      );
+      if (action === 'noop') return;
+      const next = body ? label(body.name, body.email) : '';
+      const text =
+        action === 'set'
+          ? `Owner set to ${next}`
+          : action === 'changed'
+            ? `Owner changed from ${prev} to ${next}`
+            : `Owner cleared (was ${prev})`;
+      addTimelineEntry(db, existing.id, 'note', text, undefined, now());
+    })();
+    console.info(`incident.owner_set incident=${existing.id} action=${action}`);
     return c.json(find(existing.id));
   });
 

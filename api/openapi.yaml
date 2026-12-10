@@ -727,7 +727,7 @@ paths:
       tags:
         - Incidents
       summary: Set or clear the owner
-      description: Body is `{name, email}` or `null` to clear.
+      description: Body is `{name, email}` or `null` to clear. A real change adds a `note` timeline entry naming the new owner (and the previous one), or saying the owner was cleared; setting the same owner again (email compared case-insensitively) or clearing an unowned incident adds none.
       operationId: setIncidentOwner
       parameters:
         - *a3
