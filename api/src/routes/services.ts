@@ -8,6 +8,7 @@ import { statusSchema } from '../domain/types.js';
 import { loadTagsFor } from '../incident-tags.js';
 import { COLUMNS as INCIDENT_COLUMNS } from './incidents.js';
 import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
+import { etagMatches, weakEtag } from '../etag.js';
 import { referrerPolicy } from '../http.js';
 import type { RegisterFn } from './deps.js';
 
@@ -118,7 +119,15 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       params.push(q);
     }
     const where = clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '';
-    return c.json(db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services${where} ORDER BY ${orderBy}`).all(...params));
+    const rows = db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services${where} ORDER BY ${orderBy}`).all(...params);
+    const body = JSON.stringify(rows);
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.log(`services.not_modified count=${rows.length}`);
+      return c.body(null, 304, { ETag: etag });
+    }
+    console.log(`services.listed count=${rows.length}`);
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   // Archiving is idempotent: a repeat keeps the first archived_at.
