@@ -127,6 +127,29 @@ describe('GET /public/status with probes', () => {
     expect(await (await app.request('/public/uptime')).text()).toBe(before);
   });
 
+  describe('uptime and archived services', () => {
+    type U = { days: number; services: { id: number }[] };
+    const uptime = async (): Promise<U> => (await app.request('/public/uptime')).json() as Promise<U>;
+
+    it('omits archived services and brings them back on unarchive', async () => {
+      const a = await mkSvc('a');
+      const b = await mkSvc('b');
+      await incident(b, 'SEV1');
+      await json('POST', `/services/${b}/archive`);
+      expect((await uptime()).services.map((s) => s.id)).toEqual([a]);
+      await json('POST', `/services/${b}/unarchive`);
+      expect((await uptime()).services.map((s) => s.id)).toEqual([a, b]);
+    });
+
+    it('returns an empty list when every service is archived', async () => {
+      const a = await mkSvc('a');
+      await json('POST', `/services/${a}/archive`);
+      const res = await app.request('/public/uptime');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ days: 90, services: [] });
+    });
+  });
+
   it('logs probe_down count', async () => {
     const log = vi.spyOn(console, 'log');
     const a = await mkSvc('a');
