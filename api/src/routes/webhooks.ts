@@ -77,7 +77,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
     return c.json((db.prepare(sql).all(...args) as SubscriptionRow[]).map(toApi));
   });
 
-  app.get('/:id', (c) => {
+  app.get('/:id', noStore, (c) => {
     const row = findParam(c.req.param('id'));
     return row ? c.json(toApi(row)) : c.json(notFound(c.req.param('id')), 404);
   });

@@ -124,7 +124,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `POST /maintenance/:id/cancel`: cancel a scheduled or active window (409 if already canceled or completed)
 - `POST /webhooks`: create a webhook subscription (`url`, `event_types`, optional `service_id`, `description`, `secret` of 16 to 256 characters; a secret is generated if omitted and returned only in this response)
 - `GET /webhooks`: list subscriptions (filters `service_id`, `paused`, `event_type`: subscriptions whose `event_types` include it; 400 for an unknown, empty, repeated or `webhook.ping` value); the secret is never shown, only `secret_set`; every response, errors included, carries `Cache-Control: no-store`
-- `GET /webhooks/:id`: get a subscription
+- `GET /webhooks/:id`: get a subscription; every response, errors included, carries `Cache-Control: no-store`
 - `PATCH /webhooks/:id`: edit `url`, `description`, `event_types`, `service_id`, `paused` or rotate `secret` (16 to 256 characters; the new secret is returned once)
 - `DELETE /webhooks/:id`: delete a subscription (204)
 - `POST /webhooks/:id/pause`, `POST /webhooks/:id/resume`: pause or resume a subscription (idempotent)
