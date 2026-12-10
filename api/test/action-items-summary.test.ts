@@ -123,6 +123,37 @@ describe('GET /action-items/summary?by=owner', () => {
   });
 });
 
+describe('GET /action-items/summary unknown query parameters', () => {
+  it('rejects an unknown key with the uniform 400 naming it', async () => {
+    const res = await send('GET', '/action-items/summary?ower=x');
+    expect(res.status).toBe(400);
+    const body = await json<{ error: string; issues: { code: string; keys: string[] }[] }>(res);
+    expect(body.error).toBe('invalid request');
+    expect(body.issues[0]).toMatchObject({ code: 'unrecognized_keys', keys: ['ower'] });
+  });
+
+  it.each(['by=owner&bogus=1', 'service_id=1&bogus=1'])('rejects an unknown key beside known ones: %s', async (q) => {
+    expect((await send('GET', `/action-items/summary?${q}`)).status).toBe(400);
+  });
+
+  it.each(['', '?by=owner', '?service_id=1', '?by=owner&service_id=1'])('still accepts known parameters %j', async (q) => {
+    expect((await send('GET', `/action-items/summary${q}`)).status).toBe(200);
+  });
+
+  it('is no-store on the unknown-key 400', async () => {
+    const res = await send('GET', '/action-items/summary?ower=x');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('logs the rejected key', async () => {
+    const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    await send('GET', '/action-items/summary?ower=x');
+    expect(spy).toHaveBeenCalledWith('action_items.summary_rejected reason=unknown_query_param param="ower"');
+    spy.mockRestore();
+  });
+});
+
 describe('GET /action-items/summary Cache-Control', () => {
   it('is no-store on a 200', async () => {
     const res = await send('GET', '/action-items/summary');

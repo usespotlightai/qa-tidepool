@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import type { ActionItemRow, Db } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
@@ -7,7 +8,7 @@ import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.
 import { corpSameOrigin, echoRequestId, frameDeny, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { TITLE_LIMIT } from './incidents.js';
-import { offsetQuerySchema, parseId, parseJson, rejectRepeatedQuery, requireJson, validateQuery } from '../validation.js';
+import { offsetQuerySchema, onInvalid, parseId, parseJson, rejectRepeatedQuery, requireJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const fields = {
@@ -45,7 +46,20 @@ const listQuerySchema = z.object({
   order: z.enum(['asc', 'desc']).optional(),
 }).strict();
 
-const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional(), service_id: z.coerce.number().int().positive().optional() });
+const summaryQuerySchema = z.strictObject({ by: z.enum(['owner']).optional(), service_id: z.coerce.number().int().positive().optional() });
+
+/** Logs each unknown query parameter, then answers with the uniform 400. */
+const validateSummaryQuery = zValidator('query', summaryQuerySchema, (result, c) => {
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      if (issue.code !== 'unrecognized_keys') continue;
+      for (const key of issue.keys) {
+        console.info(`action_items.summary_rejected reason=unknown_query_param param=${JSON.stringify(key)}`);
+      }
+    }
+  }
+  return onInvalid?.(result, c);
+});
 
 // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
 const postmortemItemsQuerySchema = z
@@ -115,7 +129,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });
 
-  app.get('/action-items/summary', noStore, noSniff, corpSameOrigin, rejectRepeatedQuery('action_items.summary_rejected'), validateQuery(summaryQuerySchema), (c) => {
+  app.get('/action-items/summary', noStore, noSniff, corpSameOrigin, rejectRepeatedQuery('action_items.summary_rejected'), validateSummaryQuery, (c) => {
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
     const result = queryActionItemSummary(db, today, q.service_id);
