@@ -99,7 +99,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   app.get('/', referrerPolicy, (c) => {
     const team = c.req.query('team');
     const sort = c.req.query('sort');
-    if (sort !== undefined && sort !== 'name') return c.json({ error: "sort must be 'name'" }, 400);
+    if (sort !== undefined && sort !== 'name') return invalidRequest(c, [{ code: 'custom', path: ['sort'], message: "sort must be 'name'" }]);
     const orderBy = sort === 'name' ? 'LOWER(name), id' : 'id';
     const clauses: string[] = [];
     const params: string[] = [];
