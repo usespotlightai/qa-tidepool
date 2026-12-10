@@ -126,6 +126,12 @@ Rollback:
 - To clear the values: `UPDATE incidents SET acknowledged_by = NULL;`
 - To remove the column (SQLite 3.35 or later): `ALTER TABLE incidents DROP COLUMN acknowledged_by;`
 
+## Incident transition logging
+
+Resolving an incident logs `incident.resolved incident=<id> by=<actor|none>`, where `<actor|none>` follows the same pattern as acknowledge and reopen: the value from `X-Tidepool-User` header (blank counts as absent), else the incident's responder, else `none`. Resolving a non-SEV4 incident requires acknowledge first (409 otherwise). Acknowledge logs `incident.acknowledged incident=<id> by=<actor|none>` and reopen logs `incident.reopened incident=<id> by=<actor|none>`. On-call can grep `incident.resolved` and cross-check with `webhook.event recorded type=incident.resolved` to verify that every resolve was recorded.
+
+The ingest service emits a separate JSON log event named `incident.resolved` (see `ingest/src/ingest/handler.py:143`); on-call should grep by container or add `by=` to filter the api's plain-text resolve line.
+
 ## Rotating `TIDEPOOL_SECRET_KEY`
 
 The key encrypts webhook secrets and Slack channel URLs. On every start the api re-encrypts any such value that is plaintext or only readable with `TIDEPOOL_SECRET_KEY_PREVIOUS`, and logs `{"event":"secrets.reencrypted","rewritten":N,"failed":M}`.

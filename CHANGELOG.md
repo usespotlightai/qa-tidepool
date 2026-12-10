@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: POST /incidents/:id/resolve logs `incident.resolved incident=<id> by=<actor|none>` with the incident ID and actor (or `none`), so on-call can trace who closed it.
 api: GET /healthz includes the API version (from api/package.json) in the body, on 200 and 503.
 api: GET /public/uptime accepts ?days= (1-90, default 90) for a shorter window; an invalid value is a 400.
 api: POST /probes/results rejects the whole batch with 400 if any `checked_at` is more than 5 minutes after server time (naming the offending item in the issues).

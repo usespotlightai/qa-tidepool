@@ -570,6 +570,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     }
     if (action === 'acknowledge') console.info(`incident.acknowledged incident=${existing.id} by=${actor ?? 'none'}`);
     if (action === 'reopen') console.info(`incident.reopened incident=${existing.id} by=${actor ?? 'none'}`);
+    if (action === 'resolve') console.info(`incident.resolved incident=${existing.id} by=${actor ?? 'none'}`);
     logRecorded(recorded.event, find(existing.id) as IncidentRow, recorded.deliveries.length);
     return c.json(find(existing.id));
   };
