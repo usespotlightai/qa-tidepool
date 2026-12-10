@@ -364,7 +364,14 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   app.get('/:id', noStore, (c) => {
     const id = parseId(c.req.param('id'));
     const row = id === undefined ? undefined : find(id);
-    return row ? c.json(row) : c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+    if (!row) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+    const body = JSON.stringify(row);
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.log(`incident.not_modified id=${row.id}`);
+      return c.body(null, 304, { ETag: etag });
+    }
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   app.patch('/:id', validateJson(patchSchema), (c) => {
