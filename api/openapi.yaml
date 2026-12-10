@@ -2156,7 +2156,7 @@ paths:
       tags:
         - Maintenance
       summary: Schedule a maintenance window
-      description: 400 when `ends_at` is not after `starts_at`, the window exceeds 30 days, or `starts_at` is more than 60 s in the past. 409 when it overlaps another non-canceled window of the service.
+      description: 400 when `ends_at` is not after `starts_at`, the window exceeds 30 days, or `starts_at` is more than 60 s in the past. 409 when it overlaps another non-canceled window of the service, and 409 when the service is archived.
       operationId: createMaintenance
       parameters:
         - *a3
@@ -2197,11 +2197,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "`maintenance window overlaps window <id>`; the body also names the conflicting window"
+          description: "`maintenance window overlaps window <id>` (the body also names the conflicting window), or `service <id> is archived` (`{error}` only)"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MaintenanceOverlapError"
+                oneOf:
+                  - $ref: "#/components/schemas/MaintenanceOverlapError"
+                  - $ref: "#/components/schemas/Error"
         "415":
           description: Content-Type is not application/json
           content:

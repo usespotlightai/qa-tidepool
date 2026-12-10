@@ -110,6 +110,9 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       | undefined;
   const serviceExists = (id: number): boolean =>
     db.prepare('SELECT 1 FROM services WHERE id = ?').get(id) !== undefined;
+  const serviceArchived = (id: number): boolean =>
+    (db.prepare('SELECT archived_at FROM services WHERE id = ?').get(id) as { archived_at: string | null })
+      .archived_at !== null;
   const log = (event: string, row: MaintenanceRow, extra: object = {}) =>
     console.log(JSON.stringify({ event, id: row.id, service_id: row.service_id, ...extra }));
 
@@ -166,6 +169,10 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
   app.post('/services/:id/maintenance', async (c) => {
     const sid = serviceId(c.req.param('id'));
     if (sid === undefined) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
+    if (serviceArchived(sid)) {
+      console.info(`maintenance.create refused service=${sid} reason=archived`);
+      return c.json({ error: `service ${sid} is archived` }, 409);
+    }
     const unsupported = requireJson(c);
     if (unsupported) return unsupported;
     const parsed = await parseJson(c, createSchema);
