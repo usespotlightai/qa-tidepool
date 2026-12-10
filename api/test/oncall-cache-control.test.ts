@@ -51,3 +51,32 @@ describe('GET /oncall Cache-Control', () => {
   // The list route has no 4xx path and forcing a 500 needs a throwing db stub; noStore runs before
   // next(), so it is also set on onError responses (see http.ts).
 });
+
+describe('GET /oncall/:team/next Cache-Control', () => {
+  const setRotation = (rotation_start: string) =>
+    app.request('/oncall/pay/rotation', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ people: ['a'], rotation_start }),
+    });
+
+  it('sends no-store on a 200', async () => {
+    await setRotation('2020-01-01');
+    const res = await app.request('/oncall/pay/next');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 404 for an unknown team', async () => {
+    const res = await app.request('/oncall/nope/next');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 404 when the rotation has not started', async () => {
+    await setRotation('2999-01-01');
+    const res = await app.request('/oncall/pay/next');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
