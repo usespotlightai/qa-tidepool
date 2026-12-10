@@ -11,6 +11,7 @@ api: GET /action-items/summary answers a 400 naming any unknown query parameter 
 api: POST /oncall/:team/rotation answers 404 `team <name> not found` when no service has that owner team.
 api: POST /services/:id/maintenance answers 409 `service <id> is archived` for an archived service (checked after the 404, before the body); existing windows can still be edited and canceled.
 api: POST /incidents/:id/reopen takes an optional `note` (1-1000 characters) that is added to the incident timeline; an invalid body is now a 400.
+api: POST /incidents/:id/resolve takes an optional `note` (1-1000 characters) that is added to the incident timeline; an invalid body is now a 400.
 api: DELETE /oncall/:team/rotation removes a team's rotation (204, or 404 when it has none).
 api: GET /oncall/:team/next 404 names the team ("no rotation for team: <team>"), like GET /oncall/:team.
 api: GET /incidents/:id/postmortem includes action_items, as GET /postmortems/:id does.
