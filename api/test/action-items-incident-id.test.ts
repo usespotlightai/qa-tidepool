@@ -79,6 +79,6 @@ describe('GET /action-items?incident_id=', () => {
 
   it('logs incident_id', async () => {
     await send('GET', `/action-items?incident_id=${incA}`);
-    expect(logSpy.mock.calls.some((c) => String(c[0]).includes(`incident_id=${incA} `))).toBe(true);
+    expect(logSpy.mock.calls.some((c: unknown[]) => String(c[0]).includes(`incident_id=${incA} `))).toBe(true);
   });
 });
