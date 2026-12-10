@@ -22,8 +22,8 @@ import type { RegisterFn } from './deps.js';
 const patchSchema = z
   .strictObject({
     summary: z.string().trim().min(1).max(SUMMARY_MAX, `summary must be at most ${SUMMARY_MAX} characters`),
-    impact: z.string(),
-    root_cause: z.string(),
+    impact: z.string().max(SUMMARY_MAX, `impact must be at most ${SUMMARY_MAX} characters`),
+    root_cause: z.string().max(SUMMARY_MAX, `root_cause must be at most ${SUMMARY_MAX} characters`),
     timeline: z.array(timelineEntrySchema),
   })
   .partial()
@@ -179,7 +179,16 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     };
     if (!isEditable(row)) return editRejected();
     const parsed = await parseJson(c, patchSchema);
-    if (!parsed.ok) return parsed.response;
+    if (!parsed.ok) {
+      const { issues } = (await parsed.response.clone().json().catch(() => ({}))) as { issues?: { path?: unknown[]; message?: string }[] };
+      for (const issue of issues ?? []) {
+        const field = issue.path?.[0];
+        if ((field === 'impact' || field === 'root_cause') && issue.message?.includes('at most')) {
+          console.log(`postmortem.rejected postmortem_id=${row.id} action=patch reason=too_long field=${field}`);
+        }
+      }
+      return parsed.response;
+    }
     const v = parsed.data;
     // The row was read before awaiting the body; a publish may have landed since.
     const result = db
