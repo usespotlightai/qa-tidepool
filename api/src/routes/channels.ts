@@ -90,6 +90,9 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     // created_at is stored as UTC ISO, so normalise the bound before comparing as strings.
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
     if (sinceIso !== undefined) params.push(sinceIso);
+    const where = `team = ?${kind === undefined ? '' : ' AND kind = ?'}${sinceIso === undefined ? '' : ' AND created_at >= ?'}`;
+    // X-Total-Count: the matches before limit and offset, so taken before their params are added.
+    const total = (db.prepare(`SELECT COUNT(*) AS n FROM notification_channels WHERE ${where}`).get(...params) as { n: number }).n;
     // SQLite needs LIMIT before OFFSET; -1 means no limit.
     const paged = offset !== undefined && offset > 0;
     if (limit !== undefined || paged) params.push(limit ?? -1);
@@ -97,19 +100,19 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     const orderBy = order === 'asc' ? 'created_at ASC, id ASC' : order === 'desc' ? 'created_at DESC, id DESC' : 'id';
     const rows = db
       .prepare(
-        `SELECT ${COLUMNS} FROM notification_channels WHERE team = ?${kind === undefined ? '' : ' AND kind = ?'}${sinceIso === undefined ? '' : ' AND created_at >= ?'} ORDER BY ${orderBy}${limit === undefined && !paged ? '' : ' LIMIT ?'}${paged ? ' OFFSET ?' : ''}`,
+        `SELECT ${COLUMNS} FROM notification_channels WHERE ${where} ORDER BY ${orderBy}${limit === undefined && !paged ? '' : ' LIMIT ?'}${paged ? ' OFFSET ?' : ''}`,
       )
       .all(...params) as ChannelRow[];
     console.info(
-      `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} offset=${offset ?? ''} order=${order ?? ''} count=${rows.length} ms=${Math.round(performance.now() - startedAt)}`,
+      `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} offset=${offset ?? ''} order=${order ?? ''} count=${rows.length} total=${total} ms=${Math.round(performance.now() - startedAt)}`,
     );
     const body = JSON.stringify(rows.map(toApi));
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.info(`channels.not_modified team=${team} returned=${rows.length}`);
-      return c.body(null, 304, { ETag: etag, 'Content-Language': 'en' });
+      console.info(`channels.not_modified team=${team} returned=${rows.length} total=${total}`);
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     }
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'Content-Language': 'en' });
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });
 
   app.get('/:team/channels/:channelId', noStore, (c) => {

@@ -2993,6 +2993,10 @@ paths:
         "200":
           description: Channels ordered by id (empty for an unknown team)
           headers:
+            X-Total-Count:
+              description: Number of channels matching `kind` and `since` before `limit` and `offset` (also on 304)
+              schema:
+                type: integer
             X-Request-Id:
               schema:
                 type: string

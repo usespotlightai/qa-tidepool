@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 
+api: GET /teams/:team/channels sends X-Total-Count, the number of matching channels before limit and offset (200 and 304).
 api: DELETE /services/:id 409 now reports incident_count and archive_url, and its error message suggests archiving instead.
 api: GET /maintenance/:id sends a weak ETag and answers a matching If-None-Match with 304.
 api: GET /metrics answers 404 naming the id when service_id matches no service, instead of 200 with an empty list.
