@@ -98,7 +98,10 @@ describe('POST /incidents', () => {
       severity: 'SEV1',
     });
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'unknown service_id' });
+    expect(await res.json()).toEqual({
+      error: 'invalid request',
+      issues: [{ code: 'custom', path: ['service_id'], message: 'service 999 not found' }],
+    });
   });
 });
 
