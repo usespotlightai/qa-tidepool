@@ -276,8 +276,19 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const id = parseId(c.req.param('id'));
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
-    const referenced = db.prepare('SELECT 1 FROM incidents WHERE service_id = ? LIMIT 1').get(existing.id);
-    if (referenced) return c.json({ error: 'service has incidents' }, 409);
+    const { n } = db.prepare('SELECT COUNT(*) AS n FROM incidents WHERE service_id = ?').get(existing.id) as { n: number };
+    if (n > 0) {
+      console.info(`service.delete refused service=${existing.id} reason=has_incidents count=${n}`);
+      const archiveUrl = `/services/${existing.id}/archive`;
+      return c.json(
+        {
+          error: `service has incidents (${n}); archive it instead with POST ${archiveUrl}`,
+          incident_count: n,
+          archive_url: archiveUrl,
+        },
+        409,
+      );
+    }
     db.prepare('DELETE FROM services WHERE id = ?').run(existing.id);
     return c.body(null, 204);
   });

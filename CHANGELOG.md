@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 
+api: DELETE /services/:id 409 now reports incident_count and archive_url, and its error message suggests archiving instead.
 api: GET /metrics answers 404 naming the id when service_id matches no service, instead of 200 with an empty list.
 api: PATCH /teams/:team/channels/:id trims the name and allows 1-64 characters, like create (was 80, spaces kept); a blank or longer name is a 400.
 api: GET /public/incidents sends Cache-Control: no-store on every response.
