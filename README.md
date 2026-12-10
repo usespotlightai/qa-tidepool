@@ -175,7 +175,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /oncall`: list on-call rotations; responses carry `Cache-Control: no-store`
 - `GET /oncall/:team`: get a team's rotation; responses carry `Cache-Control: no-store`
 - `GET /oncall/:team/next`: get the next weekly shift on a team's rotation
-- `POST /oncall/:team/rotation`: set a team's rotation
+- `POST /oncall/:team/rotation`: set a team's rotation (1 to 50 people; 400 over 50)
 
 ## Service archiving
 

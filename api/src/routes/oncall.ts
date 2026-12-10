@@ -9,7 +9,7 @@ import { noStore } from '../http.js';
 type OncallRow = { person: string; rotation_start: string };
 
 const rotationSchema = z.object({
-  people: z.array(z.string().trim().min(1)).min(1),
+  people: z.array(z.string().trim().min(1)).min(1).max(50),
   rotation_start: z.string().refine(isValidIsoDate, { message: 'must be a valid YYYY-MM-DD date' }),
 });
 
