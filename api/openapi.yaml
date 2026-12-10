@@ -1612,6 +1612,11 @@ paths:
           in: query
           required: false
           schema: *a5
+        - name: incident_id
+          in: query
+          required: false
+          description: Only items of this incident's postmortem. ANDed with the other filters. An unknown incident, or one without a postmortem, returns 200 with `[]`. 400 when not a positive integer.
+          schema: *a5
         - name: team
           in: query
           required: false
