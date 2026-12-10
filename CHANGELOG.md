@@ -9,6 +9,7 @@ api: GET /maintenance/overlaps takes an optional service_id filter (400 if malfo
 api: PATCH /incidents/:id refuses a title longer than 200 characters with a 400.
 api: POST /incidents rejects titles longer than 200 characters with 400 invalid request.
 api: POST /services and PATCH /services/:id return 400 when name is over 100 characters or owner_team over 64 (counted after trim).
+api: POST /incidents/:id/timeline rejects an author longer than 100 characters (after trimming) with 400 invalid request.
 api: GET /services sends Referrer-Policy: no-referrer on every response (200, 400).
 api: GET /services/:id/slo sends X-Frame-Options: DENY on every response (200, 404).
 api: GET /postmortems logs the request duration as ms=<n> on the postmortems.listed and postmortems.not_modified lines.

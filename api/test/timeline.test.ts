@@ -123,6 +123,31 @@ describe('timeline', () => {
     });
   });
 
+  describe('author length cap', () => {
+    const list = async () => (await (await send('GET', url())).json()) as TimelineRow[];
+
+    it('accepts exactly 100 characters and stores them in full', async () => {
+      const author = 'a'.repeat(100);
+      expect((await send('POST', url(), { body: 'x', author })).status).toBe(201);
+      expect((await list()).map((e) => e.author)).toEqual([author]);
+    });
+
+    it('rejects 101 characters with 400 naming author and the limit, storing nothing', async () => {
+      const res = await send('POST', url(), { body: 'x', author: 'a'.repeat(101) });
+      expect(res.status).toBe(400);
+      const json = (await res.json()) as { error: string; issues: { path: string[]; message: string }[] };
+      expect(json.error).toBe('invalid request');
+      expect(json.issues[0]?.path).toEqual(['author']);
+      expect(json.issues[0]?.message).toContain('author');
+      expect(json.issues[0]?.message).toContain('100');
+      expect(await list()).toEqual([]);
+    });
+
+    it('applies the cap after trimming', async () => {
+      expect((await send('POST', url(), { body: 'x', author: `  ${'a'.repeat(100)}  ` })).status).toBe(201);
+    });
+  });
+
   describe('body trimming', () => {
     const list = async () => (await (await send('GET', url())).json()) as TimelineRow[];
 

@@ -10,7 +10,7 @@ import type { RegisterFn } from './deps.js';
 
 const noteSchema = z.strictObject({
   body: z.string().trim().min(1).max(2000, 'body must be at most 2000 characters'),
-  author: z.string().trim().min(1).optional(),
+  author: z.string().trim().min(1).max(100, 'author must be at most 100 characters').optional(),
 });
 
 // Strict, so any key but `limit`, `offset`, `order` and `since` is rejected and named. Digits only: z.coerce alone would accept " 5" or "1e1".
