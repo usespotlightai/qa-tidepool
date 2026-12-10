@@ -67,9 +67,9 @@ describe('POST /incidents/:id/acknowledge with a note', () => {
     expect((await post('/incidents/999/acknowledge', json({ note: 'a' }))).status).toBe(404);
   });
 
-  it('resolve ignores a note in the body', async () => {
+  it('resolve takes the same note and adds it to the timeline', async () => {
     await ack();
     expect((await post(`/incidents/${id}/resolve`, json({ note: 'bye' }))).status).toBe(200);
-    expect((await timeline()).some((e) => e.kind === 'note')).toBe(false);
+    expect((await timeline()).filter((e) => e.kind === 'note').map((e) => e.body)).toContain('bye');
   });
 });

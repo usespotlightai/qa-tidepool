@@ -50,7 +50,7 @@ const patchSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
-// Optional body of POST /incidents/:id/acknowledge and /reopen; the note lands on the timeline.
+// Optional body of POST /incidents/:id/acknowledge, /resolve and /reopen; the note lands on the timeline.
 const transitionNoteSchema = z.strictObject({ note: z.string().trim().min(1).max(1000).optional() });
 
 // Default list hides incidents resolved more than this many days ago.
@@ -486,22 +486,20 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     const header = actorHeader(c);
     if (!header.ok) return header.response;
-    // Only acknowledge and reopen read a body (optional); resolve ignores it. Checked before the 409 state check.
+    // Every transition reads an optional body with a note. Checked before the 409 state check.
     let note: string | undefined;
-    if (action === 'acknowledge' || action === 'reopen') {
-      const text = (await c.req.text().catch(() => '')).trim();
-      let raw: unknown = {};
-      if (text !== '') {
-        try {
-          raw = JSON.parse(text);
-        } catch {
-          raw = undefined;
-        }
+    const text = (await c.req.text().catch(() => '')).trim();
+    let raw: unknown = {};
+    if (text !== '') {
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        raw = undefined;
       }
-      const parsed = transitionNoteSchema.safeParse(raw);
-      if (!parsed.success) return invalidRequest(c, parsed.error.issues);
-      note = parsed.data.note;
     }
+    const parsed = transitionNoteSchema.safeParse(raw);
+    if (!parsed.success) return invalidRequest(c, parsed.error.issues);
+    note = parsed.data.note;
     const result = nextStatus(existing.status, existing.severity, action);
     if (!result.ok) return c.json({ error: result.reason }, 409);
     const at = now();
@@ -565,10 +563,11 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     }
     if (note !== undefined) {
       console.info(
-        `incident.${action === 'reopen' ? 'reopened' : 'acknowledged'}_with_note incident=${existing.id} note_len=${note.length}`,
+        `incident.${action === 'reopen' ? 'reopened' : action === 'resolve' ? 'resolved' : 'acknowledged'}_with_note incident=${existing.id} note_len=${note.length}`,
       );
     }
     if (action === 'acknowledge') console.info(`incident.acknowledged incident=${existing.id} by=${actor ?? 'none'}`);
+    if (action === 'resolve') console.info(`incident.resolved incident=${existing.id} by=${actor ?? 'none'}`);
     if (action === 'reopen') console.info(`incident.reopened incident=${existing.id} by=${actor ?? 'none'}`);
     logRecorded(recorded.event, find(existing.id) as IncidentRow, recorded.deliveries.length);
     return c.json(find(existing.id));

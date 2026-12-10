@@ -876,10 +876,22 @@ paths:
       tags:
         - Incidents
       summary: Resolve an incident
-      description: A non-SEV4 incident must be acknowledged first. Records an `incident.resolved` webhook event.
+      description: A non-SEV4 incident must be acknowledged first. Records an `incident.resolved` webhook event. An optional `note` is added to the timeline as a note entry after the status_change.
       operationId: resolveIncident
       parameters:
         - *a3
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
       responses:
         "200":
           description: Resolved
@@ -887,6 +899,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Incident"
+        "400":
+          description: Invalid request (bad note or body)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: Incident not found
           content:
