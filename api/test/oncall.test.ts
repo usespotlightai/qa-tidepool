@@ -88,6 +88,11 @@ const setRotation = (team: string, people: string[], rotation_start = '2026-01-0
   send('POST', `/oncall/${team}/rotation`, { people, rotation_start });
 
 describe('DELETE /oncall/:team/rotation', () => {
+  beforeEach(async () => {
+    await seedTeam('pay');
+    await seedTeam('web');
+  });
+
   it('removes the rotation', async () => {
     await setRotation('pay', ['a', 'b']);
     const res = await send('DELETE', '/oncall/pay/rotation');
