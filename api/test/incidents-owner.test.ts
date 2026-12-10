@@ -105,12 +105,50 @@ describe('PATCH /incidents/:id/owner', () => {
     expect(await res.json()).toEqual({ error: 'incident abc not found' });
   });
 
-  it('does not change the responder or add timeline entries', async () => {
-    const before = timelineCount();
+  it('does not change the responder', async () => {
     const set = (await (await setOwner({ name: 'Ada', email: 'ada@example.com' })).json()) as IncidentRow;
     expect(set.responder).toBe('sam');
     const cleared = (await (await setOwner(null)).json()) as IncidentRow;
     expect(cleared.responder).toBe('sam');
-    expect(timelineCount()).toBe(before);
+  });
+
+  describe('timeline', () => {
+    const notes = async () =>
+      ((await (await send('GET', `/incidents/${id}/timeline`)).json()) as { kind: string; body: string }[]).filter(
+        (e) => e.body.startsWith('Owner'),
+      );
+    const ada = { name: 'Ada', email: 'ada@example.com' };
+
+    it('records set, change and clear', async () => {
+      await setOwner(ada);
+      await setOwner({ name: 'Bo', email: 'bo@example.com' });
+      await setOwner(null);
+      const got = await notes();
+      expect(got.map((e) => e.kind)).toEqual(['note', 'note', 'note']);
+      expect(got.map((e) => e.body)).toEqual([
+        'Owner set to Ada <ada@example.com>',
+        'Owner changed from Ada <ada@example.com> to Bo <bo@example.com>',
+        'Owner cleared (was Bo <bo@example.com>)',
+      ]);
+    });
+
+    it('adds nothing for the same owner, a case-differing email or clearing when unowned', async () => {
+      await setOwner(null);
+      await setOwner(ada);
+      const before = timelineCount();
+      await setOwner(ada);
+      const res = await setOwner({ name: 'Ada', email: 'ADA@example.com' });
+      expect(res.status).toBe(200);
+      await setOwner(null);
+      await setOwner(null);
+      expect(timelineCount()).toBe(before + 1);
+    });
+
+    it('adds nothing for 404 or 400', async () => {
+      const before = timelineCount();
+      await setOwner(ada, 9999);
+      await setOwner({ name: '', email: 'x@example.com' });
+      expect(timelineCount()).toBe(before);
+    });
   });
 });
