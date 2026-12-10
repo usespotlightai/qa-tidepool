@@ -26,7 +26,7 @@ export const TITLE_LIMIT = 200;
 
 const createSchema = z.object({
   service_id: z.number().int().positive(),
-  title: z.string().trim().min(1),
+  title: z.string().trim().min(1).max(TITLE_LIMIT),
   severity: severitySchema,
   responder: z.string().trim().min(1).optional(),
   // Deprecated alias for responder, accepted for one release.
