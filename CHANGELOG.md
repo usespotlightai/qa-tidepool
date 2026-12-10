@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 
+api: GET /slo takes an optional team filter (exact owner team match); X-Total-Count counts only the filtered services.
 api: GET /healthz sends Cache-Control: no-store on every response (200, 503).
 api: GET /maintenance/overlaps takes an optional service_id filter (400 if malformed, [] if unknown).
 api: GET /webhooks accepts ?event_type= to list the subscriptions that receive that event; unknown values get a 400.
