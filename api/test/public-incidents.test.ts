@@ -155,3 +155,31 @@ describe('GET /public/incidents', () => {
     expect(spy).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('GET /public/incidents Cache-Control', () => {
+  beforeEach(() => {
+    now = NOW;
+    db = openDb(':memory:');
+    app = createApp(db, { now: () => now });
+  });
+
+  it('sends no-store on a 200', async () => {
+    const res = await app.request('/public/incidents');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 400', async () => {
+    const res = await app.request('/public/incidents?service_id=0');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on a 500', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    db.exec('DROP TABLE incidents');
+    const res = await app.request('/public/incidents');
+    expect(res.status).toBe(500);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
