@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
+import { version } from '../src/version.js';
 
 describe('GET /healthz', () => {
   it('returns ok when the database answers', async () => {
     const app = createApp(openDb(':memory:'));
     const res = await app.request('/healthz');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: 'ok', db: 'ok' });
+    expect(await res.json()).toEqual({ status: 'ok', db: 'ok', version });
   });
 
   it('sends Cache-Control: no-store on 200', async () => {
@@ -47,7 +48,7 @@ describe('GET /healthz', () => {
     const res = await app.request('/healthz');
     spy.mockRestore();
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ status: 'error', db: 'down' });
+    expect(await res.json()).toEqual({ status: 'error', db: 'down', version });
   });
 
   it('answers HEAD with 503 and no body when the query throws', async () => {
@@ -59,6 +60,13 @@ describe('GET /healthz', () => {
     spy.mockRestore();
     expect(res.status).toBe(503);
     expect(await res.text()).toBe('');
+  });
+
+  it('includes the version from api/package.json', async () => {
+    const app = createApp(openDb(':memory:'));
+    const res = await app.request('/healthz');
+    const body = await res.json() as { version: string };
+    expect(body.version).toBe('0.1.0');
   });
 });
 

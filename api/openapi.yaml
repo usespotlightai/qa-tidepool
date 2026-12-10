@@ -43,9 +43,10 @@ paths:
                 properties:
                   status: *a1
                   db: *a1
+                  version: *a1
         "429": *a2
         "503":
-          description: 'Database down: `{status: "error", db: "down"}`'
+          description: 'Database down: `{status: "error", db: "down", version: "<x.y.z>"}`'
           content:
             application/json:
               schema:
@@ -53,6 +54,7 @@ paths:
                 properties:
                   status: *a1
                   db: *a1
+                  version: *a1
   /healthz/ping:
     get:
       tags:

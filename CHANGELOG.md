@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /healthz includes the API version (from api/package.json) in the body, on 200 and 503.
 api: GET /public/uptime accepts ?days= (1-90, default 90) for a shorter window; an invalid value is a 400.
 api: GET /action-items/summary answers a 400 naming any unknown query parameter instead of ignoring it.
 api: POST /oncall/:team/rotation answers 404 `team <name> not found` when no service has that owner team.
