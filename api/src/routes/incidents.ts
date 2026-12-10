@@ -137,11 +137,20 @@ export const findIncident = (db: Db, id: number): IncidentRow | undefined =>
 export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hono {
   const app = new Hono();
 
-  const find = (id: number): (IncidentRow & { tags: string[]; watchers: string[]; escalationCount: number }) | undefined => {
+  const find = (
+    id: number,
+  ): (IncidentRow & { service_name: string; tags: string[]; watchers: string[]; escalationCount: number }) | undefined => {
     const row = findIncident(db, id);
-    return row
-      ? { ...row, tags: loadTags(db, id), watchers: loadWatchers(db, id), escalationCount: countEscalations(db, id) }
-      : undefined;
+    if (!row) return undefined;
+    // service_id is NOT NULL REFERENCES services and services are archived, never deleted.
+    const service = db.prepare('SELECT name FROM services WHERE id = ?').get(row.service_id) as { name: string };
+    return {
+      ...row,
+      service_name: service.name,
+      tags: loadTags(db, id),
+      watchers: loadWatchers(db, id),
+      escalationCount: countEscalations(db, id),
+    };
   };
 
   const logRecorded = (event: EventRow, row: IncidentRow, deliveries: number): void => {
