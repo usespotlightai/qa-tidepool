@@ -63,3 +63,10 @@ export function replaceTags(
     return { changed: true, tags: next };
   })();
 }
+
+/** Every tag in use with the number of incidents carrying it, any status, sorted by tag. */
+export function loadTagCounts(db: Db): { tag: string; count: number }[] {
+  return db
+    .prepare('SELECT tag, COUNT(*) AS count FROM incident_tags GROUP BY tag ORDER BY tag')
+    .all() as { tag: string; count: number }[];
+}

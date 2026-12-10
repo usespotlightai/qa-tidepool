@@ -2,6 +2,7 @@ import type { RegisterFn } from './deps.js';
 import { register as healthz } from './healthz.js';
 import { register as services } from './services.js';
 import { register as incidents } from './incidents.js';
+import { register as tags } from './tags.js';
 import { register as timeline } from './timeline.js';
 import { register as incidentExport } from './incident-export.js';
 import { register as publicUpdates } from './public-updates.js';
@@ -27,6 +28,7 @@ export const routeModules: readonly RegisterFn[] = [
   healthz,
   services,
   incidents,
+  tags,
   timeline,
   incidentExport,
   publicUpdates,
