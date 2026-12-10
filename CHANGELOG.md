@@ -15,6 +15,7 @@ api: GET /webhooks accepts ?event_type= to list the subscriptions that receive t
 api: GET /probes takes an optional ?service_id= filter (400 on a non-positive-integer or repeated value; an unknown service returns []).
 api: GET /probes sends Cache-Control: no-store (200 and 400).
 api: GET /services sends a weak ETag and answers a matching If-None-Match with 304.
+api: GET /incidents/:id sends a weak ETag and answers a matching If-None-Match with 304.
 api: GET /action-items accepts ?due_before=YYYY-MM-DD to list items due strictly before a date (400 on an invalid or repeated value).
 api: GET /tags lists every tag in use with its incident count, sorted by tag.
 api: GET /reports/incidents.csv accepts a repeatable ?severity= filter (SEV1..SEV4; unknown value is a 400); `tidepool export incidents` gains --severity.
