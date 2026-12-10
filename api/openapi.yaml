@@ -2134,11 +2134,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "`maintenance window overlaps window <id>`"
+          description: "`maintenance window overlaps window <id>`; the body also names the conflicting window"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/MaintenanceOverlapError"
         "415":
           description: Content-Type is not application/json
           content:
@@ -2441,11 +2441,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: Not editable or overlapping
+          description: Not editable, or overlapping (an overlap body also names the conflicting window, see MaintenanceOverlapError)
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/MaintenanceOverlapError"
         "415":
           description: Content-Type is not application/json
           content:
@@ -3628,6 +3630,21 @@ components:
         error: *a1
       required:
         - error
+    MaintenanceOverlapError:
+      type: object
+      properties:
+        error: *a1
+        conflicting_window_id:
+          type: integer
+        conflicting_starts_at:
+          type: string
+        conflicting_ends_at:
+          type: string
+      required:
+        - error
+        - conflicting_window_id
+        - conflicting_starts_at
+        - conflicting_ends_at
     ValidationError:
       type: object
       properties:
