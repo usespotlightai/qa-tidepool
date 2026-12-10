@@ -46,10 +46,20 @@ describe('GET /incidents/:id/export json', () => {
     expect(body.exported_at).toBe(FIXED.toISOString());
     expect(body.postmortem).toBeNull();
     expect(body.action_items).toEqual([]);
-    // Export does not carry tags (SPEC.md); everything else matches GET.
+    // Tags are a top-level export field, not part of `incident`.
+    expect(body.tags).toEqual([]);
     const { tags: _tags, watchers: _watchers, escalationCount: _count, ...got } = await json<Record<string, unknown>>(await send('GET', `/incidents/${id}`));
     expect(body.incident).toEqual(got);
     expect(body.timeline).toEqual(await json(await send('GET', `/incidents/${id}/timeline`)));
+  });
+
+  it('exports tags sorted', async () => {
+    const id = await mkIncident();
+    await send('PUT', `/incidents/${id}/tags`, { tags: ['web', 'db', 'vendor:stripe'] });
+    const body = await json<IncidentExport>(await send('GET', `/incidents/${id}/export`));
+    expect(body.tags).toEqual(['db', 'vendor:stripe', 'web']);
+    const text = await (await send('GET', `/incidents/${id}/export?format=md`)).text();
+    expect(text).toContain('- Tags: db, vendor:stripe, web');
   });
 
   it('?format=json is identical to no param', async () => {
@@ -170,6 +180,7 @@ describe('domain helpers', () => {
     const data: IncidentExport = {
       version: 1,
       exported_at: 'x',
+      tags: [],
       incident: { id: 1, service_id: 7, title: 't', severity: 'SEV3', status: 'triggered', created_at: 'c', acknowledged_at: null, resolved_at: null, responder: null, resolved_by: null, acknowledged_by: null, owner_name: null, owner_email: null },
       timeline: [],
       postmortem: null,
@@ -178,6 +189,7 @@ describe('domain helpers', () => {
     const text = renderIncidentMarkdown(data, null);
     expect(text).toContain('- Service: #7');
     expect(text).toContain('- Owner: —');
+    expect(text).toContain('- Tags: —');
     expect(text).toContain('_No entries._');
   });
 });
