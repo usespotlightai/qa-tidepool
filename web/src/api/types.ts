@@ -253,7 +253,7 @@ export interface WebhookDelivery {
   next_attempt_at: string | null;
   created_at: string;
   updated_at: string;
-  event: { id: number; type: WebhookEventType | 'webhook.ping'; created_at: string };
+  event: { id: number; type: WebhookEventType | 'webhook.ping'; created_at: string; payload?: unknown };
   attempts: WebhookAttempt[];
 }
 
