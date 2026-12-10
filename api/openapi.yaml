@@ -1244,6 +1244,11 @@ paths:
       responses:
         "200":
           description: Escalations
+          headers:
+            X-Total-Count:
+              description: Number of escalations for the incident (the list is unpaged)
+              schema:
+                type: integer
           content:
             application/json:
               schema:

@@ -20,7 +20,9 @@ export function escalationsRoutes(db: Db): Hono {
   app.get('/:id/escalations', noStore, noSniff, frameDeny, (c) => {
     const id = incidentId(c.req.param());
     if (id === undefined) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
-    return c.json(listEscalations(db, id));
+    const rows = listEscalations(db, id);
+    console.info(`incident.escalations_list incident_id=${id} count=${rows.length}`);
+    return c.json(rows, 200, { 'X-Total-Count': String(rows.length) });
   });
 
   return app;
