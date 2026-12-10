@@ -43,6 +43,26 @@ describe('POST /services', () => {
     });
   });
 
+  it('sends Location with the 201 and the path resolves', async () => {
+    const res = await send('POST', '/services', { name: 'a', owner_team: 't' });
+    expect(res.headers.get('location')).toBe('/services/1');
+    const res2 = await send('POST', '/services', { name: 'b', owner_team: 't' });
+    expect(res2.headers.get('location')).toBe('/services/2');
+    const got = await send('GET', res2.headers.get('location')!);
+    expect(got.status).toBe(200);
+    expect(await got.json()).toEqual(await res2.json());
+  });
+
+  it('sends no Location on 409 or 400', async () => {
+    await create('dup', 't');
+    const conflict = await send('POST', '/services', { name: 'DUP', owner_team: 't' });
+    expect(conflict.status).toBe(409);
+    expect(conflict.headers.get('location')).toBeNull();
+    const bad = await send('POST', '/services', { owner_team: 't' });
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('location')).toBeNull();
+  });
+
   it.each([
     ['missing name', { owner_team: 'a' }],
     ['empty name', { name: '', owner_team: 'a' }],

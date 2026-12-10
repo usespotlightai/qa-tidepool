@@ -87,7 +87,9 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       const info = db
         .prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)')
         .run(name, owner_team);
-      return c.json(find(Number(info.lastInsertRowid)), 201);
+      const row = find(Number(info.lastInsertRowid));
+      c.header('Location', `/services/${row?.id}`);
+      return c.json(row, 201);
     } catch (err) {
       if (isUniqueViolation(err)) return c.json(NAME_TAKEN, 409);
       throw err;

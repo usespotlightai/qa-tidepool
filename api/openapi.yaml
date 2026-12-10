@@ -93,6 +93,11 @@ paths:
       responses:
         "201":
           description: Created
+          headers:
+            Location:
+              schema:
+                type: string
+              description: "Path of the created service, `/services/<id>`"
           content:
             application/json:
               schema:
