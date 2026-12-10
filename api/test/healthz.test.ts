@@ -10,6 +10,34 @@ describe('GET /healthz', () => {
     expect(await res.json()).toEqual({ status: 'ok', db: 'ok' });
   });
 
+  it('sends Cache-Control: no-store on 200', async () => {
+    const app = createApp(openDb(':memory:'));
+    const res = await app.request('/healthz');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends Cache-Control: no-store on 503, GET and HEAD', async () => {
+    const db = openDb(':memory:');
+    const app = createApp(db);
+    db.close();
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (const method of ['GET', 'HEAD']) {
+      const res = await app.request('/healthz', { method });
+      expect(res.status).toBe(503);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    }
+    spy.mockRestore();
+  });
+
+  it('stays exempt from the rate limit and keeps no-store', async () => {
+    const app = createApp(openDb(':memory:'), { rateLimit: { max: 1, windowMs: 60000 } });
+    for (let i = 0; i < 3; i++) {
+      const res = await app.request('/healthz');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    }
+  });
+
   it('returns 503 with db down when the query throws', async () => {
     const db = openDb(':memory:');
     const app = createApp(db);

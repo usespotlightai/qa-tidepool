@@ -92,7 +92,7 @@ Web routes (`web/src/App.tsx`):
 API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 
 - `GET /health`: liveness check with version
-- `GET /healthz`: health check
+- `GET /healthz`: health check; 200, or 503 when the database is unusable; every response (HEAD too) carries `Cache-Control: no-store`
 - `GET /metrics`: `{uptime_seconds, services}`: `uptime_seconds` is whole seconds since the api process started; `services` is the per-service incident metrics (MTTA/MTTR) over `from`/`to` (default last 30 days), optionally for one `service_id`
 - Reports: `GET /reports/response-times`: MTTA/MTTR (median, p90) per service and team over `from`/`to`, excluding maintenance time; excludes services whose name starts with `loadtest-` by default (case-sensitive prefix); `?include_loadtest=true` brings them back (only `true`/`false` accepted, else 400)
 - `GET /reports/volume`: incident counts by severity per UTC Monday-start week, zero-filled (`from`, `to`, `days` 1-90 (window length when `from` is absent, default 30), `team`, `service_id`, `include_loadtest`; 400 on bad input or `from` after `to`); excludes `loadtest-` services by default, `?include_loadtest=true` keeps them

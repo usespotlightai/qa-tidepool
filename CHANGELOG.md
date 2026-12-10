@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 
+api: GET /healthz sends Cache-Control: no-store on every response (200, 503).
 api: PATCH /incidents/:id refuses a title longer than 200 characters with a 400.
 api: POST /incidents rejects titles longer than 200 characters with 400 invalid request.
 api: GET /services sends Referrer-Policy: no-referrer on every response (200, 400).

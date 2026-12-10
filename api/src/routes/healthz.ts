@@ -1,11 +1,12 @@
 import { Hono } from 'hono';
 import type { Db } from '../db.js';
+import { noStore } from '../http.js';
 import type { RegisterFn } from './deps.js';
 
 export function healthzRoutes(db: Db): Hono {
   const app = new Hono();
 
-  app.get('/', (c) => {
+  app.get('/', noStore, (c) => {
     try {
       db.prepare('SELECT 1').get();
       return c.json({ status: 'ok', db: 'ok' });
