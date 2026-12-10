@@ -27,6 +27,7 @@ api: POST /oncall/:team/rotation accepts at most 50 people (400 above that), as 
 api: GET /action-items accepts ?team= to list only items whose incident's service has that owner team.
 api: PATCH /postmortems/:id caps impact and root_cause at 10000 characters, like summary (400 otherwise).
 api: POST /incidents/:id/acknowledge, /resolve and /reopen answer 400 when X-Tidepool-User is longer than 100 characters (trimmed).
+api: GET /action-items/summary accepts ?service_id= to count one service's items; repeated query keys are now a 400.
 api: GET /services sends Referrer-Policy: no-referrer on every response (200, 400).
 api: GET /services/:id/slo sends X-Frame-Options: DENY on every response (200, 404).
 api: GET /services/:id/slo sends X-Content-Type-Options: nosniff on every response (200, 404).
