@@ -37,6 +37,7 @@ const listQuerySchema = z.object({
   owner: z.string().trim().min(1).optional(),
   service_id: z.coerce.number().int().positive().optional(),
   team: z.string().trim().min(1).optional(),
+  incident_id: z.coerce.number().int().positive().optional(),
   ...limitQuerySchema.shape,
   offset: offsetQuerySchema.optional(),
   since: timestamp('since').optional(),
@@ -93,6 +94,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       owner: q.owner,
       serviceId: q.service_id,
       team: q.team,
+      incidentId: q.incident_id,
       since: sinceIso,
       dueBefore: q.due_before,
       order: q.order,
@@ -108,7 +110,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     }
     console.log(
-      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} team=${q.team ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} since=${sinceIso ?? '-'} due_before=${q.due_before ?? '-'} order=${q.order ?? '-'} ms=${Math.round(performance.now() - startedAt)}`,
+      `action_items.listed count=${items.length} total=${total} overdue=${q.overdue ?? '-'} status=${q.status ?? '-'} service_id=${q.service_id ?? '-'} team=${q.team ?? '-'} incident_id=${q.incident_id ?? '-'} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} since=${sinceIso ?? '-'} due_before=${q.due_before ?? '-'} order=${q.order ?? '-'} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });

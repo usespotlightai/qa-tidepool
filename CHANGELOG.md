@@ -30,6 +30,7 @@ api: POST /incidents/:id/timeline rejects an author longer than 100 characters (
 api: POST /incidents and PATCH /incidents/:id refuse a responder (or deprecated assignee) over 100 characters after trimming (400 invalid request).
 api: POST /webhooks and PATCH /webhooks/:id refuse secrets over 256 characters (400 naming secret).
 api: POST /oncall/:team/rotation accepts at most 50 people (400 above that), as service rotations do.
+api: GET /action-items accepts ?incident_id= to list only the items of one incident.
 api: GET /action-items accepts ?team= to list only items whose incident's service has that owner team.
 api: PATCH /postmortems/:id caps impact and root_cause at 10000 characters, like summary (400 otherwise).
 api: POST /incidents/:id/acknowledge, /resolve and /reopen answer 400 when X-Tidepool-User is longer than 100 characters (trimmed).

@@ -156,6 +156,7 @@ export type ActionItemFilter = {
   owner?: string | undefined;
   serviceId?: number | undefined;
   team?: string | undefined;
+  incidentId?: number | undefined;
   includeLoadtest?: boolean | undefined;
   since?: string | undefined;
   dueBefore?: string | undefined;
@@ -186,6 +187,10 @@ export function queryActionItems(db: Db, today: string, f: ActionItemFilter): Ac
   if (f.serviceId !== undefined) {
     where.push('i.service_id = ?');
     params.push(f.serviceId);
+  }
+  if (f.incidentId !== undefined) {
+    where.push('pm.incident_id = ?');
+    params.push(f.incidentId);
   }
   if (f.team !== undefined) {
     where.push('s.owner_team = ?');
