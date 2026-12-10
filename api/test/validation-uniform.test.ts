@@ -82,6 +82,7 @@ const NO_INPUT: Record<string, string> = {
   'POST /postmortems/:id/return': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'POST /postmortems/:id/publish': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'DELETE /action-items/:id': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
+  'GET /action-items/:id': 'reads no body or query; only a malformed id (404 by design) can fail',
   'GET /slo': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /services/:id/slo': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
   'GET /services/:id/maintenance': 'reads no body or query; only a malformed id (404 by design) or a state conflict can fail',
