@@ -50,10 +50,10 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     const id = parseId(raw);
     return id === undefined ? undefined : find(team, id);
   };
-  const nameTaken = (team: string, name: string): boolean =>
+  const nameTaken = (team: string, name: string, excludeId?: number): boolean =>
     db
-      .prepare('SELECT 1 FROM notification_channels WHERE team = ? AND LOWER(TRIM(name)) = ? LIMIT 1')
-      .get(team, name.trim().toLowerCase()) !== undefined;
+      .prepare('SELECT 1 FROM notification_channels WHERE team = ? AND LOWER(TRIM(name)) = ? AND id <> ? LIMIT 1')
+      .get(team, name.trim().toLowerCase(), excludeId ?? -1) !== undefined;
   const notFound = (raw: string) => ({ error: `channel ${raw} not found` });
   const log = (event: string, row: ChannelRow) =>
     console.log(JSON.stringify({ event, id: row.id, team: row.team, kind: row.kind }));
@@ -129,6 +129,11 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     }
     if (row.kind === 'slack' && body.address !== undefined) {
       return invalidRequest(c, [{ code: 'custom', path: ['address'], message: 'only valid for email channels' }]);
+    }
+    // Checked before secrets.encrypt so a duplicate is 409, not 503.
+    if (body.name !== undefined && body.name.trim() !== '' && nameTaken(row.team, body.name, row.id)) {
+      console.log(JSON.stringify({ event: 'channel.name_conflict', team: row.team, op: 'rename' }));
+      return c.json({ error: 'channel name already in use' }, 409);
     }
     const webhookUrl = body.webhook_url !== undefined ? secrets.encrypt(body.webhook_url) : row.webhook_url;
     db.prepare(
