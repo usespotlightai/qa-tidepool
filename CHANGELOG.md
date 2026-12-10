@@ -19,6 +19,7 @@ api: POST /incidents/:id/timeline rejects an author longer than 100 characters (
 api: POST /incidents and PATCH /incidents/:id refuse a responder (or deprecated assignee) over 100 characters after trimming (400 invalid request).
 api: POST /webhooks and PATCH /webhooks/:id refuse secrets over 256 characters (400 naming secret).
 api: POST /oncall/:team/rotation accepts at most 50 people (400 above that), as service rotations do.
+api: GET /action-items accepts ?team= to list only items whose incident's service has that owner team.
 api: GET /services sends Referrer-Policy: no-referrer on every response (200, 400).
 api: GET /services/:id/slo sends X-Frame-Options: DENY on every response (200, 404).
 api: GET /services/:id/slo sends X-Content-Type-Options: nosniff on every response (200, 404).

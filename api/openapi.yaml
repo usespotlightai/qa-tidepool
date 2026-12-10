@@ -1566,6 +1566,13 @@ paths:
           in: query
           required: false
           schema: *a5
+        - name: team
+          in: query
+          required: false
+          description: Only items whose incident's service has this owner team. Exact, case-sensitive match, ANDed with the other filters. An unknown team returns 200 with `[]`. 400 when blank.
+          schema:
+            type: string
+            minLength: 1
         - name: offset
           in: query
           required: false
