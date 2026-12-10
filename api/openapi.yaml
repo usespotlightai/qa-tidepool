@@ -81,8 +81,12 @@ paths:
             schema:
               type: object
               properties:
-                name: *a1
-                owner_team: *a1
+                name:
+                  type: string
+                  maxLength: 100
+                owner_team:
+                  type: string
+                  maxLength: 64
               required:
                 - name
                 - owner_team
@@ -174,8 +178,12 @@ paths:
             schema:
               type: object
               properties:
-                name: *a1
-                owner_team: *a1
+                name:
+                  type: string
+                  maxLength: 100
+                owner_team:
+                  type: string
+                  maxLength: 64
                 priority:
                   type: integer
                   minimum: 1
