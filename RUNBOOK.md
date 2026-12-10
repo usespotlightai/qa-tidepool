@@ -16,6 +16,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 | ingest | `curl -s localhost:8080/healthz` | `{"status":"ok"}`; 503 if its SQLite file (`INGEST_DB_PATH`, `/data/ingest.sqlite` in the image) is unusable |
 | probe | `docker compose logs --tail=20 probe` | a `probe cycle probes=N up=N down=N recovered=N buffered=0` line about every `interval_seconds` (default 30), and `report ok accepted=N` |
 
+- `GET /healthz` always sends `Cache-Control: no-store`, also on the 503. Check: `curl -sI localhost:3000/healthz | grep -i cache-control` (and again with SQLite unusable for the 503). There is no log line or metric for the header; the 503 still logs the existing `console.error`.
 - `/health` and `/healthz` on the api are exempt from the rate limit. api, web and ingest have a Docker `HEALTHCHECK`; `docker compose ps` shows `healthy`.
 - **probe** has no listener, no healthcheck and no shell (distroless). Dead probe = no new `probe cycle` lines, or no fresh results on the api: `curl -s localhost:3000/probes` returns the latest result per (probe, service_id) with `checked_at` and `received_at`. Treat no results for more than 3 intervals as dead. There is no `GET /probes/results` (only `POST`).
 - Probe starts with `probe started probes=N interval_seconds=N`. Exit code 2 = bad config (see mode 4).
