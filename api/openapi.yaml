@@ -2483,6 +2483,12 @@ paths:
         - Public
       summary: Public per-service status
       operationId: getPublicStatus
+      parameters:
+        - name: service_id
+          in: query
+          required: false
+          description: Return only this service; an unknown id gives an empty `services` array
+          schema: *a5
       responses:
         "200":
           description: Status
@@ -2501,6 +2507,12 @@ paths:
                   services:
                     type: array
                     items: *a6
+        "400":
+          description: Invalid query parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429": *a2
   /public/incidents:
     get:

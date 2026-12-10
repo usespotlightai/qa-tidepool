@@ -8,6 +8,7 @@ api: GET /teams/:team/channels sends X-Total-Count, the number of matching chann
 api: DELETE /services/:id 409 now reports incident_count and archive_url, and its error message suggests archiving instead.
 api: GET /maintenance/:id sends a weak ETag and answers a matching If-None-Match with 304.
 api: GET /incidents/:id/escalations sends an X-Total-Count header with the number of escalations (absent on 404).
+api: GET /public/status takes an optional ?service_id= filter (400 on a non-positive-integer or repeated value; an unknown service returns an empty services list).
 api: GET /metrics answers 404 naming the id when service_id matches no service, instead of 200 with an empty list.
 api: PATCH /teams/:team/channels/:id trims the name and allows 1-64 characters, like create (was 80, spaces kept); a blank or longer name is a 400.
 api: GET /public/incidents sends Cache-Control: no-store on every response.
