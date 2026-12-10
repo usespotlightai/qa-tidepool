@@ -117,6 +117,6 @@ describe('PUT/GET /services/:id/rotation', () => {
     const id = await create();
     const res = await send('GET', `/services/${id}/rotation`);
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: 'no rotation for service' });
+    expect(await res.json()).toEqual({ error: `no rotation for service ${id}` });
   });
 });

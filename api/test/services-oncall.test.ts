@@ -87,7 +87,7 @@ describe('GET /services/:id/on-call', () => {
     const id = await create();
     expect(await at(id, '2025-01-09T12:00:00Z')).toEqual({
       status: 404,
-      body: { error: 'no rotation for service' },
+      body: { error: `no rotation for service ${id}` },
     });
   });
 

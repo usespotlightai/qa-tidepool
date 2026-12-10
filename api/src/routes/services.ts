@@ -270,7 +270,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const rotation = loadServiceRotation(db, existing.id);
-    if (!rotation) return c.json({ error: 'no rotation for service' }, 404);
+    if (!rotation) return c.json({ error: `no rotation for service ${existing.id}` }, 404);
     return c.json(rotationToApi(rotation));
   });
 
@@ -279,7 +279,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     const rotation = loadServiceRotation(db, existing.id);
-    if (!rotation) return c.json({ error: 'no rotation for service' }, 404);
+    if (!rotation) return c.json({ error: `no rotation for service ${existing.id}` }, 404);
     const onCall = currentServiceOnCall(rotation, now());
     if (!onCall) return c.json({ error: 'rotation has not started' }, 404);
     return c.json({ service_id: existing.id, ...onCall });

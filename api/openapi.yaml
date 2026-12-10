@@ -398,7 +398,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ServiceRotation"
         "404":
-          description: Service not found, or `no rotation for service`
+          description: Service not found, or `no rotation for service <id>`
           content:
             application/json:
               schema:
@@ -465,7 +465,7 @@ paths:
                 type: object
                 additionalProperties: true
         "404":
-          description: Service not found, `no rotation for service`, or `rotation has not started`
+          description: Service not found, `no rotation for service <id>`, or `rotation has not started`
           content:
             application/json:
               schema:
