@@ -1051,7 +1051,7 @@ paths:
     get:
       tags:
         - Incidents
-      summary: Export an incident with its timeline, postmortem and action items
+      summary: Export an incident with its tags, timeline, postmortem and action items
       operationId: exportIncident
       parameters:
         - *a3
@@ -1081,6 +1081,10 @@ paths:
                     format: date-time
                   incident:
                     $ref: "#/components/schemas/Incident"
+                  tags:
+                    type: array
+                    items:
+                      type: string
                   timeline:
                     type: array
                     items: *a6
@@ -1096,6 +1100,7 @@ paths:
                   - version
                   - exported_at
                   - incident
+                  - tags
                   - timeline
                   - postmortem
                   - action_items
