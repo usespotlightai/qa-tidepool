@@ -3078,6 +3078,11 @@ paths:
             enum:
               - "true"
               - "false"
+        - name: event_type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/WebhookEventType"
       responses:
         "200":
           description: Subscriptions (no secret)

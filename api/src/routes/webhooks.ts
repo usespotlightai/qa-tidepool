@@ -60,7 +60,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
   app.get('/', noStore, validateQuery(listQuery), (c) => {
     const q = c.req.valid('query');
     const where: string[] = [];
-    const args: number[] = [];
+    const args: (string | number)[] = [];
     if (q.service_id !== undefined) {
       where.push('service_id = ?');
       args.push(q.service_id);
@@ -68,6 +68,10 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
     if (q.paused !== undefined) {
       where.push('paused = ?');
       args.push(q.paused ? 1 : 0);
+    }
+    if (q.event_type !== undefined) {
+      where.push('EXISTS (SELECT 1 FROM json_each(event_types) WHERE value = ?)');
+      args.push(q.event_type);
     }
     const sql = `SELECT ${COLUMNS} FROM webhook_subscriptions${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id`;
     return c.json((db.prepare(sql).all(...args) as SubscriptionRow[]).map(toApi));
