@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
@@ -211,10 +211,50 @@ describe('POST /teams/:team/channels', () => {
 });
 
 describe('GET, PATCH, DELETE', () => {
-  it('PATCH still accepts a 65-80 character name', async () => {
-    await call('POST', '/teams/platform/channels', email);
-    const res = await call('PATCH', '/teams/platform/channels/1', { name: 'x'.repeat(80) });
-    expect(res.status).toBe(200);
+  describe('PATCH name', () => {
+    const stored = () => (db.prepare('SELECT name FROM notification_channels WHERE id = 1').get() as { name: string }).name;
+    beforeEach(async () => {
+      await call('POST', '/teams/platform/channels', { ...email, name: 'orig' });
+    });
+
+    it('answers 400 for 65 characters and leaves the name', async () => {
+      expect((await call('PATCH', '/teams/platform/channels/1', { name: 'x'.repeat(65) })).status).toBe(400);
+      expect(stored()).toBe('orig');
+    });
+
+    it('accepts 64 characters, and trims before storing', async () => {
+      expect((await call('PATCH', '/teams/platform/channels/1', { name: 'a'.repeat(64) })).status).toBe(200);
+      const res = await call('PATCH', '/teams/platform/channels/1', { name: ` ${'b'.repeat(64)} ` });
+      expect(res.status).toBe(200);
+      expect(stored()).toBe('b'.repeat(64));
+    });
+
+    it('returns the trimmed name', async () => {
+      const res = await call('PATCH', '/teams/platform/channels/1', { name: '  ops  ' });
+      expect(((await res.json()) as Ch).name).toBe('ops');
+    });
+
+    it.each(['', '   ', '\t\n'])('answers 400 for blank name %j and leaves the name', async (name) => {
+      expect((await call('PATCH', '/teams/platform/channels/1', { name })).status).toBe(400);
+      expect(stored()).toBe('orig');
+    });
+
+    it('logs a rejected name without the value', async () => {
+      const spy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      await call('PATCH', '/teams/platform/channels/1', { name: 'secret-'.repeat(20) });
+      const lines = spy.mock.calls.map((a) => String(a[0]));
+      spy.mockRestore();
+      expect(lines).toContain('channels.patch_rejected reason=invalid_name team="platform"');
+      expect(lines.join('\n')).not.toContain('secret-');
+    });
+
+    it('keeps a legacy long name when only the address changes', async () => {
+      const legacy = ` ${'l'.repeat(80)} `;
+      db.prepare('UPDATE notification_channels SET name = ? WHERE id = 1').run(legacy);
+      const res = await call('PATCH', '/teams/platform/channels/1', { address: 'new@example.com' });
+      expect(res.status).toBe(200);
+      expect(stored()).toBe(legacy);
+    });
   });
 
   it('lists ordered by id, empty for no channels', async () => {

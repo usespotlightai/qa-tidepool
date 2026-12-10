@@ -2836,7 +2836,9 @@ paths:
                     - slack
                 name:
                   type: string
-                  maxLength: 80
+                  maxLength: 64
+                  minLength: 1
+                  description: Trimmed; 1-64 characters after trimming. Defaults to empty when omitted.
                 address:
                   type: string
                   maxLength: 254
@@ -2999,7 +3001,9 @@ paths:
               properties:
                 name:
                   type: string
-                  maxLength: 80
+                  maxLength: 64
+                  minLength: 1
+                  description: Trimmed; 1-64 characters after trimming.
                 address:
                   type: string
                   maxLength: 254
