@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
+import { noStore } from '../http.js';
 import { rejectRepeatedQuery, validateJson, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
@@ -90,7 +91,7 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
     return c.json({ accepted: results.length }, 201);
   });
 
-  app.get('/', rejectRepeatedQuery('probes.list_rejected'), validateQuery(listQuerySchema), (c) => {
+  app.get('/', noStore, rejectRepeatedQuery('probes.list_rejected'), validateQuery(listQuerySchema), (c) => {
     const q = c.req.valid('query');
     const rows = latestProbeResults(db, q.service_id);
     console.log(`probes.listed service_id=${q.service_id ?? '-'} count=${rows.length}`);

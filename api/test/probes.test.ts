@@ -207,3 +207,30 @@ describe('GET /probes', () => {
     });
   });
 });
+
+describe('GET /probes Cache-Control', () => {
+  it('is no-store on a 200', async () => {
+    const res = await send('GET', '/probes');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is no-store on a filtered 200', async () => {
+    const res = await send('GET', '/probes?service_id=1');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it.each(['service_id=abc', 'service_id=1&service_id=2'])('is no-store on the 400 for %s', async (q) => {
+    const res = await send('GET', `/probes?${q}`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('is not sent on POST /probes/results', async () => {
+    const id = await mkService();
+    const res = await post([result(id)]);
+    expect(res.status).toBe(201);
+    expect(res.headers.get('cache-control')).toBeNull();
+  });
+});

@@ -2671,6 +2671,7 @@ paths:
         - Probes
       summary: Latest result per probe
       operationId: listProbes
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       responses:
         "200":
           description: Results
