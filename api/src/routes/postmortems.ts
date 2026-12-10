@@ -105,7 +105,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       | PostmortemRow
       | undefined;
     if (!row) return c.json({ error: `postmortem for incident ${rawId} not found` }, 404);
-    return c.json(serializePostmortem(row));
+    return c.json({ ...serializePostmortem(row), action_items: listActionItems(db, row.id) });
   });
 
   app.get('/postmortems', noStore, noSniff, corpSameOrigin, referrerPolicy, echoRequestId, varyAcceptEncoding, frameDeny, rejectRepeatedQuery('postmortems.list_rejected'), validateQuery(listQuerySchema), (c) => {

@@ -1330,7 +1330,7 @@ paths:
     get:
       tags:
         - Postmortems
-      summary: Get an incident's postmortem
+      summary: Get an incident's postmortem with its action items
       operationId: getIncidentPostmortem
       parameters:
         - *a3
@@ -1340,7 +1340,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Postmortem"
+                allOf:
+                  - $ref: "#/components/schemas/Postmortem"
+                  - type: object
+                    properties:
+                      action_items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ActionItem"
         "404":
           description: Incident or its postmortem not found
           content:
