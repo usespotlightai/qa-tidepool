@@ -180,7 +180,13 @@ describe('oncall endpoints', () => {
   it('GET /next 404s for an unknown team', async () => {
     const res = await send('GET', '/oncall/none/next');
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: 'no rotation for team' });
+    expect(await res.json()).toEqual({ error: 'no rotation for team: none' });
+  });
+
+  it('GET /next 404 names the decoded team', async () => {
+    const res = await send('GET', '/oncall/a%20b/next');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'no rotation for team: a b' });
   });
 
   it('GET /next 404s before the rotation starts', async () => {

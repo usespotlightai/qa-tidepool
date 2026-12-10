@@ -3017,7 +3017,7 @@ paths:
             application/json:
               schema: *a6
         "404":
-          description: "`no rotation for team` or `rotation has not started`"
+          description: "`no rotation for team: <team>` or `rotation has not started`"
           content:
             application/json:
               schema:
@@ -3041,7 +3041,7 @@ paths:
             application/json:
               schema: *a6
         "404":
-          description: "`no rotation for team` or `rotation has not started`"
+          description: "`no rotation for team: <team>` or `rotation has not started`"
           content:
             application/json:
               schema:
