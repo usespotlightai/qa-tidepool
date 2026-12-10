@@ -9,14 +9,14 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 
 | Component | Check | Healthy output |
 | --- | --- | --- |
-| api | `curl -s localhost:3000/healthz` | `{"status":"ok","db":"ok"}`; 503 `{"status":"error","db":"down"}` if SQLite is unusable |
+| api | `curl -s localhost:3000/healthz` | `{"status":"ok","db":"ok","version":"<x.y.z>"}`; 503 `{"status":"error","db":"down","version":"<x.y.z>"}` if SQLite is unusable |
 | api | `curl -s localhost:3000/health` | `{"ok":true,"status":"ok","version":"..."}` (the only place the version appears; there is no `/version`) |
 | web | `curl -s localhost:8081/healthz` | `ok` |
 | api | `curl -sI localhost:3000/slo` | `x-content-type-options: nosniff` and `vary: Accept-Encoding` and `x-frame-options: DENY` headers (also on a 400, e.g. `?limit=0`) |
 | ingest | `curl -s localhost:8080/healthz` | `{"status":"ok"}`; 503 if its SQLite file (`INGEST_DB_PATH`, `/data/ingest.sqlite` in the image) is unusable |
 | probe | `docker compose logs --tail=20 probe` | a `probe cycle probes=N up=N down=N recovered=N buffered=0` line about every `interval_seconds` (default 30), and `report ok accepted=N` |
 
-- `GET /healthz` always sends `Cache-Control: no-store`, also on the 503. Check: `curl -sI localhost:3000/healthz | grep -i cache-control` (and again with SQLite unusable for the 503). There is no log line or metric for the header; the 503 still logs the existing `console.error`.
+- `GET /healthz` always sends `Cache-Control: no-store`, also on the 503. Check: `curl -sI localhost:3000/healthz | grep -i cache-control` (and again with SQLite unusable for the 503). There is no log line or metric for the header; the 503 still logs the existing `console.error`. To read the build version, run `curl -s localhost:3000/healthz | jq -r .version`.
 - `GET /public/incidents` always sends `Cache-Control: no-store`, also on 400. Check: `curl -sI localhost:3000/public/incidents | grep -i cache-control` (and again with `?service_id=0` for the 400). There is no log line or metric for the header.
 - `/health`, `/healthz` and `/healthz/ping` on the api are exempt from the rate limit. api, web and ingest have a Docker `HEALTHCHECK`; `docker compose ps` shows `healthy`.
 - **probe** has no listener, no healthcheck and no shell (distroless). Dead probe = no new `probe cycle` lines, or no fresh results on the api: `curl -s localhost:3000/probes` returns the latest result per (probe, service_id) with `checked_at` and `received_at`. Treat no results for more than 3 intervals as dead. `GET /probes` always sends `Cache-Control: no-store`, also on the 400. Check: `curl -sI localhost:3000/probes | grep -i cache-control` (and again with `?service_id=abc` for the 400). There is no log line or metric for the header; the existing `probes.listed` line still logs on 200. There is no `GET /probes/results` (only `POST`).
