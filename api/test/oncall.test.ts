@@ -173,10 +173,17 @@ describe('oncall endpoints', () => {
     ['empty people', { people: [], rotation_start: '2026-01-05' }],
     ['missing people', { rotation_start: '2026-01-05' }],
     ['blank name', { people: ['a', '  '], rotation_start: '2026-01-05' }],
+    ['51 people', { people: Array.from({ length: 51 }, (_, i) => `p${i}`), rotation_start: '2026-01-05' }],
     ['bad date format', { people: ['a'], rotation_start: '01/05/2026' }],
     ['impossible date', { people: ['a'], rotation_start: '2026-02-30' }],
   ])('400s on %s', async (_n, body) => {
     expect((await send('POST', '/oncall/pay/rotation', body)).status).toBe(400);
+  });
+
+  it('accepts exactly 50 people', async () => {
+    const people = Array.from({ length: 50 }, (_, i) => `p${i}`);
+    expect((await setRotation('pay', people)).status).toBe(200);
+    expect((await send('GET', '/oncall/pay')).status).toBe(200);
   });
 
   it('400s on a non-JSON body', async () => {
