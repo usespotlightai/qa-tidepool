@@ -97,7 +97,7 @@ export function nonNegativeInt(value: string | undefined, fallback: number): num
 }
 
 export function rateLimit(opts: RateLimitOptions): MiddlewareHandler {
-  const exempt = new Set(opts.exempt ?? ['/health', '/healthz']);
+  const exempt = new Set(opts.exempt ?? ['/health', '/healthz', '/healthz/ping']);
   const entries = new Map<string, Entry>();
   let hits = 0;
 

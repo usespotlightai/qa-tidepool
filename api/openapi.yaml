@@ -3,7 +3,7 @@ openapi: 3.1.0
 info:
   title: Tidepool API
   version: 0.1.0
-  description: 'Incident management API. Every route is rate limited (429 + `Retry-After`) except `/health` and `/healthz`; unknown routes return 404 `{error: "not found"}` and unexpected failures 500 `{error: "internal error"}`. Every request body or query that fails validation returns 400 `{error: "invalid request", issues}`. Response schemas are indicative; the route-coverage test only enforces methods and paths.'
+  description: 'Incident management API. Every route is rate limited (429 + `Retry-After`) except `/health`, `/healthz` and `/healthz/ping`; unknown routes return 404 `{error: "not found"}` and unexpected failures 500 `{error: "internal error"}`. Every request body or query that fails validation returns 400 `{error: "invalid request", issues}`. Response schemas are indicative; the route-coverage test only enforces methods and paths.'
 paths:
   /health:
     get:
@@ -67,7 +67,6 @@ paths:
             text/plain:
               schema:
                 type: string
-        "429": *a2
   /services:
     post:
       tags:
@@ -3596,7 +3595,7 @@ components:
           schema:
             $ref: "#/components/schemas/ValidationError"
     RateLimited:
-      description: Rate limit exceeded (100 requests/min per client IP; `/health` and `/healthz` are exempt). Retry after the number of seconds in `Retry-After`.
+      description: Rate limit exceeded (100 requests/min per client IP; `/health`, `/healthz` and `/healthz/ping` are exempt). Retry after the number of seconds in `Retry-After`.
       headers:
         Retry-After:
           schema: *a5

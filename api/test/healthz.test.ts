@@ -35,6 +35,7 @@ describe('GET /healthz', () => {
       const res = await app.request('/healthz');
       expect(res.status).toBe(200);
       expect(res.headers.get('cache-control')).toBe('no-store');
+      expect((await app.request('/healthz/ping')).status).toBe(200);
     }
   });
 
