@@ -14,6 +14,7 @@ api: POST /incidents rejects titles longer than 200 characters with 400 invalid 
 api: POST /services and PATCH /services/:id return 400 when name is over 100 characters or owner_team over 64 (counted after trim).
 api: POST /incidents/:id/timeline rejects an author longer than 100 characters (after trimming) with 400 invalid request.
 api: POST /incidents and PATCH /incidents/:id refuse a responder (or deprecated assignee) over 100 characters after trimming (400 invalid request).
+api: POST /webhooks and PATCH /webhooks/:id refuse secrets over 256 characters (400 naming secret).
 api: GET /services sends Referrer-Policy: no-referrer on every response (200, 400).
 api: GET /services/:id/slo sends X-Frame-Options: DENY on every response (200, 404).
 api: GET /postmortems logs the request duration as ms=<n> on the postmortems.listed and postmortems.not_modified lines.
