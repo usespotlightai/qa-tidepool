@@ -34,6 +34,10 @@ export function metricsRoutes(db: Db): Hono {
         ? db.prepare('SELECT id, name FROM services ORDER BY id').all()
         : db.prepare('SELECT id, name FROM services WHERE id = ? ORDER BY id').all(q.service_id)
     ) as MetricsService[];
+    if (q.service_id !== undefined && services.length === 0) {
+      console.log(JSON.stringify({ event: 'metrics.service_not_found', service_id: q.service_id }));
+      return c.json({ error: `service ${q.service_id} not found` }, 404);
+    }
 
     const params: Array<string | number> = [from, to];
     let serviceClause = '';

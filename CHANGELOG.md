@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 
+api: GET /metrics answers 404 naming the id when service_id matches no service, instead of 200 with an empty list.
 api: GET /slo takes an optional team filter (exact owner team match); X-Total-Count counts only the filtered services.
 api: GET /healthz sends Cache-Control: no-store on every response (200, 503).
 api: GET /maintenance/overlaps takes an optional service_id filter (400 if malformed, [] if unknown).

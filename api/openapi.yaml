@@ -2509,6 +2509,12 @@ paths:
                       type: object
                       additionalProperties: true
         "400": *a4
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429": *a2
   /reports/response-times:
     get:

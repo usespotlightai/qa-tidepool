@@ -96,21 +96,35 @@ describe('GET /metrics', () => {
     expect((await metrics())[0]?.incident_count).toBe(1);
   });
 
-  it('filters by service_id and returns [] for an unknown one', async () => {
+  it('filters by service_id', async () => {
     addIncident(a, new Date().toISOString());
     const one = await metrics(`?service_id=${b}`);
     expect(one).toHaveLength(1);
     expect(one[0]?.service_name).toBe('beta');
-    expect(await metrics('?service_id=999')).toEqual([]);
   });
 
-  it('reports uptime_seconds as a non-negative integer, even with no services', async () => {
+  it('returns 404 naming the id for an unknown service_id', async () => {
+    const res = await get('?service_id=999');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'service 999 not found' });
+    expect((await get('?service_id=999&from=2026-03-01T00:00:00Z&to=2026-03-02T00:00:00Z')).status).toBe(404);
+  });
+
+  it('returns 200 with a zero count for an existing service with no incidents', async () => {
+    const one = await metrics(`?service_id=${b}`);
+    expect(one).toEqual([
+      { service_id: b, service_name: 'beta', incident_count: 0, mtta_seconds: null, mttr_seconds: null },
+    ]);
+  });
+
+  it('validates from/to before looking up the service', async () => {
+    expect((await get('?service_id=999&from=2026-03-02T00:00:00Z&to=2026-03-01T00:00:00Z')).status).toBe(400);
+  });
+
+  it('reports uptime_seconds as a non-negative integer', async () => {
     const all = await body();
     expect(Number.isInteger(all.uptime_seconds)).toBe(true);
     expect(all.uptime_seconds).toBeGreaterThanOrEqual(0);
-    const empty = await body('?service_id=999');
-    expect(empty.services).toEqual([]);
-    expect(Number.isInteger(empty.uptime_seconds)).toBe(true);
   });
 
   it.each([
