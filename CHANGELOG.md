@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 api: GET /public/uptime accepts ?days= (1-90, default 90) for a shorter window; an invalid value is a 400.
 api: GET /action-items/summary answers a 400 naming any unknown query parameter instead of ignoring it.
+api: POST /oncall/:team/rotation answers 404 `team <name> not found` when no service has that owner team.
 api: POST /services/:id/maintenance answers 409 `service <id> is archived` for an archived service (checked after the 404, before the body); existing windows can still be edited and canceled.
 api: POST /incidents/:id/reopen takes an optional `note` (1-1000 characters) that is added to the incident timeline; an invalid body is now a 400.
 api: DELETE /oncall/:team/rotation removes a team's rotation (204, or 404 when it has none).

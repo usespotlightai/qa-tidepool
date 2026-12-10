@@ -51,6 +51,10 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
   app.post('/:team/rotation', validateJson(rotationSchema), (c) => {
     const team = c.req.param('team');
     const { people, rotation_start } = c.get('body');
+    if (db.prepare('SELECT 1 FROM services WHERE owner_team = ? LIMIT 1').get(team) === undefined) {
+      console.log(JSON.stringify({ event: 'oncall.rotation_unknown_team', team }));
+      return c.json({ error: `team ${team} not found` }, 404);
+    }
     replace(team, people, rotation_start);
     return c.json({ team, people, rotation_start });
   });

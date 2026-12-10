@@ -82,10 +82,17 @@ const send = (method: string, path: string, body?: unknown, raw?: string) =>
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
   });
 
+const seedTeam = (team: string) => send('POST', '/services', { name: `svc-${team}`, owner_team: team });
+
 const setRotation = (team: string, people: string[], rotation_start = '2026-01-05') =>
   send('POST', `/oncall/${team}/rotation`, { people, rotation_start });
 
 describe('DELETE /oncall/:team/rotation', () => {
+  beforeEach(async () => {
+    await seedTeam('pay');
+    await seedTeam('web');
+  });
+
   it('removes the rotation', async () => {
     await setRotation('pay', ['a', 'b']);
     const res = await send('DELETE', '/oncall/pay/rotation');
@@ -112,6 +119,29 @@ describe('DELETE /oncall/:team/rotation', () => {
 });
 
 describe('oncall endpoints', () => {
+  beforeEach(async () => {
+    await seedTeam('pay');
+    await seedTeam('web');
+  });
+
+  it('404s for a team that owns no service and creates nothing', async () => {
+    const res = await setRotation('ghost', ['a']);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'team ghost not found' });
+    expect((await send('GET', '/oncall/ghost')).status).toBe(404);
+  });
+
+  it('400s an invalid body before checking the team', async () => {
+    const res = await send('POST', '/oncall/ghost/rotation', { people: [], rotation_start: '2026-01-05' });
+    expect(res.status).toBe(400);
+  });
+
+  it('keeps the existing rotation when a POST is 404', async () => {
+    await setRotation('pay', ['a']);
+    await setRotation('ghost', ['z']);
+    expect(((await (await send('GET', '/oncall/pay')).json()) as { person: string }).person).toBe('a');
+  });
+
   it('sets a rotation and reads the current on-call', async () => {
     const res = await setRotation('pay', ['a', ' b ']);
     expect(res.status).toBe(200);
