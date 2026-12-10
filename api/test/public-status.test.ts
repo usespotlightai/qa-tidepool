@@ -360,7 +360,7 @@ describe('GET /public/status Cache-Control', () => {
       log.mockClear();
       await app.request(`/public/status?service_id=${a}`);
       expect(log).toHaveBeenCalledWith(
-        JSON.stringify({ event: 'public.status', services: 1, outage: 0, degraded: 0, maintenance: 0, probe_down: 0, service_id: a }),
+        JSON.stringify({ event: 'public.status', services: 1, outage: 0, degraded: 0, maintenance: 0, probe_down: 0, service_id: a, archived_hidden: 0 }),
       );
     });
   });
