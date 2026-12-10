@@ -1895,6 +1895,27 @@ paths:
                 $ref: "#/components/schemas/Error"
         "429": *a2
   /action-items/{id}:
+    get:
+      tags:
+        - Action items
+      summary: Get an action item
+      operationId: getActionItem
+      parameters:
+        - *a3
+      responses:
+        "200":
+          description: The action item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionItem"
+        "404":
+          description: Action item not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
     patch:
       tags:
         - Action items

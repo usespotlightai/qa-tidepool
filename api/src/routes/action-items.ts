@@ -140,6 +140,14 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     return c.json(result);
   });
 
+  app.get('/action-items/:id', noStore, noSniff, (c) => {
+    const id = parseId(c.req.param('id'));
+    const row = id === undefined ? undefined : findItem(id);
+    if (!row) return c.json({ error: `action item ${c.req.param('id')} not found` }, 404);
+    console.log(`action_item.fetched postmortem_id=${row.postmortem_id} action_item_id=${row.id}`);
+    return c.json(row as ActionItemRow);
+  });
+
   app.post('/postmortems/:id/action-items', async (c) => {
     const id = parseId(c.req.param('id'));
     if (id === undefined || !postmortemExists(id)) {
