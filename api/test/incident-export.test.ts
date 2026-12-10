@@ -331,3 +331,23 @@ describe('export public updates', () => {
     expect(line).toMatch(/ public_updates=1 /);
   });
 });
+
+describe('GET /incidents/:id/export Content-Disposition', () => {
+  it.each([
+    ['', 'json'],
+    ['?format=json', 'json'],
+    ['?format=md', 'md'],
+  ])('sends an attachment filename for %s', async (qs, ext) => {
+    const id = await mkIncident();
+    const res = await send('GET', `/incidents/${id}/export${qs}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="incident-${id}.${ext}"`);
+  });
+
+  it('sends none on 404 or 400', async () => {
+    const id = await mkIncident();
+    for (const path of ['/incidents/9999/export', `/incidents/${id}/export?format=xml`, `/incidents/${id}/export?format=md&format=md`]) {
+      expect((await send('GET', path)).headers.get('content-disposition')).toBeNull();
+    }
+  });
+});
