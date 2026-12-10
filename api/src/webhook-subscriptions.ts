@@ -61,7 +61,7 @@ const eventTypes = z
   .transform((v) => [...new Set(v)]);
 const serviceId = z.number().int().positive().nullable();
 const description = z.string().max(200);
-const secret = z.string().min(16);
+const secret = z.string().min(16).max(256);
 
 export const createSchema = z.object({
   url,

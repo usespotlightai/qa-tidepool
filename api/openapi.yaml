@@ -3048,6 +3048,7 @@ paths:
                 secret:
                   type: string
                   minLength: 16
+                  maxLength: 256
                   description: Signing secret.
               required:
                 - url
