@@ -603,6 +603,38 @@ paths:
               schema:
                 $ref: "#/components/schemas/ValidationError"
         "429": *a2
+  /tags:
+    get:
+      tags:
+        - Incidents
+      summary: List tags in use
+      description: 'Every tag attached to at least one incident, with the number of incidents carrying it, sorted by tag. Counts include incidents of any status, including those the default `GET /incidents` list hides (resolved more than 30 days ago). `[]` when no tag is in use. Sends `Cache-Control: no-store`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Vary: Accept-Encoding` and echoes `X-Request-Id`.'
+      operationId: listTags
+      parameters:
+        - name: X-Request-Id
+          in: header
+          required: false
+          description: Echoed when 1..128 printable ASCII characters; otherwise ignored.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Tags with incident counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    tag:
+                      type: string
+                    count:
+                      type: integer
+                  required:
+                    - tag
+                    - count
+        "429": *a2
   /incidents/{id}:
     get:
       tags:
