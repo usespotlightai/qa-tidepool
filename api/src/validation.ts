@@ -44,19 +44,24 @@ export const validateQuery = <T extends z.ZodTypeAny>(schema: T) => zValidator('
 export async function parseJson<T extends z.ZodTypeAny>(
   c: Context,
   schema: T,
+  onFail?: (issues: z.ZodIssue[], c: Context) => void,
 ): Promise<{ ok: true; data: z.infer<T> } | { ok: false; response: Response }> {
   const raw: unknown = await c.req.json().catch(() => undefined);
   const parsed = schema.safeParse(raw);
-  if (!parsed.success) return { ok: false, response: invalidRequest(c, parsed.error.issues) };
+  if (!parsed.success) {
+    onFail?.(parsed.error.issues, c);
+    return { ok: false, response: invalidRequest(c, parsed.error.issues) };
+  }
   return { ok: true, data: parsed.data };
 }
 
 /** Middleware: validates the JSON body before the handler; read it with `c.get('body')`. */
 export const validateJson = <T extends z.ZodTypeAny>(
   schema: T,
+  onFail?: (issues: z.ZodIssue[], c: Context) => void,
 ): MiddlewareHandler<{ Variables: { body: z.infer<T> } }> =>
   createMiddleware<{ Variables: { body: z.infer<T> } }>(async (c, next) => {
-    const result = await parseJson(c, schema);
+    const result = await parseJson(c, schema, onFail);
     if (!result.ok) return result.response;
     c.set('body', result.data);
     await next();

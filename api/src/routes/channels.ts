@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { Db } from '../db.js';
 import {
   COLUMNS,
@@ -31,6 +31,13 @@ const validateListQuery = zValidator('query', listQuerySchema, (result, c) => {
   }
   return onInvalid?.(result, c);
 });
+
+/** Logs a rejected rename. The name value is never logged. */
+const logRejectedName = (issues: { path: PropertyKey[] }[], c: Context) => {
+  if (issues.some((i) => i.path[0] === 'name')) {
+    console.info(`channels.patch_rejected reason=invalid_name team=${JSON.stringify(c.req.param('team'))}`);
+  }
+};
 
 export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hono {
   const app = new Hono();
@@ -110,7 +117,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     return row ? c.json(toApi(row)) : c.json(notFound(c.req.param('channelId')), 404);
   });
 
-  app.patch('/:team/channels/:channelId', validateJson(patchSchema), (c) => {
+  app.patch('/:team/channels/:channelId', validateJson(patchSchema, logRejectedName), (c) => {
     const row = findParam(c.req.param('team'), c.req.param('channelId'));
     if (!row) return c.json(notFound(c.req.param('channelId')), 404);
     const body = c.get('body');

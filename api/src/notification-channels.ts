@@ -34,7 +34,6 @@ export const listQuerySchema = z.object({
   order: z.enum(['asc', 'desc'], { message: 'order must be asc or desc' }).optional(),
 }).strict();
 
-const name = z.string().max(80);
 /** On create, a supplied name is trimmed and must not be blank; an omitted one defaults to ''. */
 const createName = z.string().trim().min(1).max(64);
 const address = z.string().max(254).email();
@@ -59,7 +58,7 @@ export const createSchema = z.discriminatedUnion('kind', [
 ]);
 
 export const patchSchema = z
-  .object({ kind: z.unknown(), name, address, webhook_url: webhookUrl })
+  .object({ kind: z.unknown(), name: createName, address, webhook_url: webhookUrl })
   .partial()
   .superRefine((v, ctx) => {
     if ('kind' in v) ctx.addIssue({ code: 'custom', path: ['kind'], message: 'kind cannot be changed' });
