@@ -150,3 +150,28 @@ describe('GET /incidents/:id/escalations X-Frame-Options', () => {
     expect(res.headers.get('x-frame-options')).toBeNull();
   });
 });
+
+describe('GET /incidents/:id/escalations X-Total-Count', () => {
+  it('is 0 for an empty list', async () => {
+    const res = await send('GET', url());
+    expect(res.headers.get('x-total-count')).toBe('0');
+    expect(await res.json()).toEqual([]);
+  });
+
+  it('counts only the requested incident', async () => {
+    const t = new Date('2026-01-01T00:00:00Z');
+    for (const n of ['a', 'b', 'c']) addEscalation(db, incidentId, input(n), t);
+    addEscalation(db, otherId, input('d'), t);
+    const res = await send('GET', url());
+    expect(res.headers.get('x-total-count')).toBe('3');
+    expect(((await res.json()) as unknown[]).length).toBe(3);
+  });
+
+  it('is absent on 404', async () => {
+    for (const id of ['9999', 'abc']) {
+      const res = await send('GET', url(id));
+      expect(res.status).toBe(404);
+      expect(res.headers.get('x-total-count')).toBeNull();
+    }
+  });
+});
