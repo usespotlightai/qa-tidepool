@@ -1722,6 +1722,22 @@ paths:
         trimmed and lowercased. open counts every not-done item, so overdue (open and due before today
         in UTC) is a subset of open. Responses carry the header `Cache-Control` set to `no-store`.
       operationId: getActionItemSummary
+      parameters:
+        - name: by
+          in: query
+          required: false
+          description: Only `owner` is accepted; it returns `{summary, byOwner}` instead of the bare array.
+          schema:
+            type: string
+            enum:
+              - owner
+        - name: service_id
+          in: query
+          required: false
+          description: Count only items of postmortems on this service's incidents.
+          schema:
+            type: integer
+            minimum: 1
       responses:
         "200":
           description: Per-owner counts
@@ -1731,6 +1747,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ActionItemSummary"
+        "400":
+          description: Invalid `by` or `service_id`, a repeated parameter, or an unknown query parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
         "429": *a2
   /postmortems/{id}/action-items:
     post:
