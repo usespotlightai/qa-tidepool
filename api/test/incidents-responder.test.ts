@@ -118,5 +118,13 @@ describe('responder / deprecated assignee alias', () => {
       expect(res.status).toBe(200);
       expect(((await res.json()) as { responder: unknown }).responder).toBeNull();
     });
+
+    it('does not cap the GET list filter', async () => {
+      for (const key of ['responder', 'assignee']) {
+        const res = await send('GET', `/incidents?${key}=${over}`);
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual([]);
+      }
+    });
   });
 });

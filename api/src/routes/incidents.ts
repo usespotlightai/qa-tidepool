@@ -72,9 +72,9 @@ const listQuerySchema = z.object({
   // Repeatable (OR); a lone value arrives as a string. An invalid value is a 400.
   severity: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(severitySchema).min(1)).optional(),
   owner: z.string().trim().min(1).optional(),
-  responder: z.string().trim().min(1).max(RESPONDER_MAX).optional(),
+  responder: z.string().trim().min(1).optional(),
   // Deprecated alias for responder, accepted for one release.
-  assignee: z.string().trim().min(1).max(RESPONDER_MAX).optional(),
+  assignee: z.string().trim().min(1).optional(),
   unassigned: z.literal('true').optional(),
   // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
   created_after: timestamp('created_after').optional(),
