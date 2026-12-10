@@ -174,7 +174,7 @@ describe('e2e against the real app', () => {
     expect(await run('oncall', 'docs')).toEqual({
       code: 1,
       out: '',
-      err: 'error: Docs: no rotation for service\n',
+      err: 'error: Docs: no rotation for service 3\n',
     });
     expect(await run('oncall', 'nope')).toEqual({
       code: 2,
