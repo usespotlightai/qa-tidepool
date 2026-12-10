@@ -58,6 +58,7 @@ api: GET /incidents/:id/public-updates sends Vary: Accept-Encoding (also on 304,
 api: GET /incidents/:id/public-updates logs incident.public_updates_list incident_id=<id> count=<n> on 200 (tests: empty, non-empty, limited list; no line on 404/400/304).
 api: GET /incidents/:id/public-updates echoes X-Request-Id header (1..128 printable ASCII) on 200, 304, 400 and 404.
 api: HEAD /postmortems/:id/action-items answers with the same status and headers as GET and no body.
+api: POST /incidents sends Location: /incidents/<id> with the 201.
 
 ## Service archiving
 

@@ -504,6 +504,11 @@ paths:
       responses:
         "201":
           description: Created
+          headers:
+            Location:
+              description: Path of the created incident, `/incidents/{id}`
+              schema:
+                type: string
           content:
             application/json:
               schema:
