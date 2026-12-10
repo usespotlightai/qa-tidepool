@@ -2612,10 +2612,20 @@ paths:
     get:
       tags:
         - Public
-      summary: Daily uptime for the last 90 days
+      summary: Daily uptime for the last N days (default 90)
       description: Archived services are omitted.
       operationId: getPublicUptime
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 90
+            default: 90
       responses:
+        "400": *a4
         "200":
           description: Uptime
           content:

@@ -14,7 +14,16 @@ import { corpSameOrigin, noStore } from '../http.js';
 const DAY_MS = 86_400_000;
 const incidentsQuerySchema = z.object({ service_id: z.coerce.number().int().positive().optional() });
 
-const UPTIME_DAYS = 90;
+const MAX_UPTIME_DAYS = 90;
+const DAYS_MESSAGE = `days must be between 1 and ${MAX_UPTIME_DAYS}`;
+const uptimeQuerySchema = z.object({
+  days: z
+    .coerce.number({ message: DAYS_MESSAGE })
+    .int(DAYS_MESSAGE)
+    .min(1, DAYS_MESSAGE)
+    .max(MAX_UPTIME_DAYS, DAYS_MESSAGE)
+    .optional(),
+});
 
 // Only these fields of a window are public; never spread a row (it carries ids and canceled_at).
 const publicWindow = (w: MaintenanceRow | undefined) =>
@@ -134,11 +143,12 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
     return c.json({ incidents });
   });
 
-  // GET /uptime: daily uptime for the last 90 UTC days. Incidents and windows load once for the range.
-  app.get('/uptime', noStore, (c) => {
+  // GET /uptime: daily uptime for the last ?days= (1-90, default 90) UTC days. Incidents and windows load once for the range.
+  app.get('/uptime', noStore, validateQuery(uptimeQuerySchema), (c) => {
+    const days = c.req.valid('query').days ?? MAX_UPTIME_DAYS;
     const t0 = performance.now();
     const at = now();
-    const from = new Date(Math.floor(at.getTime() / DAY_MS) * DAY_MS - (UPTIME_DAYS - 1) * DAY_MS);
+    const from = new Date(Math.floor(at.getTime() / DAY_MS) * DAY_MS - (days - 1) * DAY_MS);
     const services = db.prepare('SELECT id, name FROM services WHERE archived_at IS NULL ORDER BY id').all() as {
       id: number;
       name: string;
@@ -165,19 +175,19 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
         incidents: incidentsBy.get(s.id) ?? [],
         windows: windowsBy.get(s.id) ?? [],
         now: at,
-        days: UPTIME_DAYS,
+        days,
       }),
     }));
     console.log(
       JSON.stringify({
         event: 'public.uptime',
         services: body.length,
-        days: UPTIME_DAYS,
+        days,
         incidents: incidents.length,
         duration_ms: Math.round(performance.now() - t0),
       }),
     );
-    return c.json({ days: UPTIME_DAYS, services: body });
+    return c.json({ days, services: body });
   });
 
   return app;
