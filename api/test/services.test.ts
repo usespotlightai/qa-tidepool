@@ -280,8 +280,26 @@ describe('DELETE /services/:id', () => {
     expect(inc.status).toBe(201);
     const res = await send('DELETE', `/services/${s.id}`);
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'service has incidents' });
+    const body = await res.json();
+    expect(body).toEqual({
+      error: `service has incidents (1); archive it instead with POST /services/${s.id}/archive`,
+      incident_count: 1,
+      archive_url: `/services/${s.id}/archive`,
+    });
+    expect(body.error.startsWith('service has incidents')).toBe(true);
     expect((await send('GET', `/services/${s.id}`)).status).toBe(200);
+  });
+
+  it('409 counts every incident and the archive hint works', async () => {
+    const s = await create();
+    for (const title of ['a', 'b', 'c']) {
+      expect((await send('POST', '/incidents', { service_id: s.id, title, severity: 'SEV3' })).status).toBe(201);
+    }
+    const res = await send('DELETE', `/services/${s.id}`);
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.incident_count).toBe(3);
+    expect((await send('POST', body.archive_url)).status).toBe(200);
   });
 
   it('still deletes a service without incidents when another has incidents', async () => {

@@ -250,11 +250,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "`service has incidents`"
+          description: "`service has incidents (N); archive it instead with POST /services/<id>/archive`"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                allOf:
+                  - $ref: "#/components/schemas/Error"
+                  - type: object
+                    properties:
+                      incident_count:
+                        type: integer
+                      archive_url:
+                        type: string
+                    required:
+                      - incident_count
+                      - archive_url
         "429": *a2
   /services/{id}/incidents:
     get:
