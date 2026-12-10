@@ -358,7 +358,10 @@ describe('GET /services?sort=', () => {
     for (const q of ['bogus', '']) {
       const res = await send('GET', `/services?sort=${q}`);
       expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({ error: "sort must be 'name'" });
+      expect(await res.json()).toEqual({
+        error: 'invalid request',
+        issues: [{ code: 'custom', path: ['sort'], message: "sort must be 'name'" }],
+      });
     }
   });
 });

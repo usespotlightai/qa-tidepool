@@ -18,6 +18,7 @@ api: GET /public/incidents sends Cache-Control: no-store on every response.
 api: GET /webhooks/:id sends Cache-Control: no-store on every response (200, 404).
 api: GET /services/:id/incidents accepts a repeatable ?severity= filter (OR-ed, AND-ed with status; 400 on unknown values).
 api: /healthz/ping is exempt from the rate limit, like /health and /healthz.
+api: GET /services answers an unknown or empty ?sort= with the standard 'invalid request' 400 body (issues names sort).
 api: GET /slo takes an optional team filter (exact owner team match); X-Total-Count counts only the filtered services.
 api: GET /healthz sends Cache-Control: no-store on every response (200, 503).
 api: GET /maintenance/overlaps takes an optional service_id filter (400 if malformed, [] if unknown).
