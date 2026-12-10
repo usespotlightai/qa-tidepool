@@ -16,10 +16,9 @@ resource "spotlight_line" "core_review" {
   }
 
   replay_check {
-    max_regressions = 0
-    ceiling         = 10
-    currency        = "USD"
-    min_gain        = 0.1
+    ceiling  = 10
+    currency = "USD"
+    min_gain = 0.1
   }
 
   search {

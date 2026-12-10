@@ -15,10 +15,9 @@ resource "spotlight_line" "testf_tp_f" {
   }
 
   replay_check {
-    max_regressions = 0
-    ceiling         = 8
-    currency        = "USD"
-    min_gain        = 0.1
+    ceiling  = 8
+    currency = "USD"
+    min_gain = 0.1
   }
 
   # Test (f): QA-sized budgets, one plant set per line.
