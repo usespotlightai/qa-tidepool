@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
@@ -140,5 +140,84 @@ describe('GET /action-items/summary Cache-Control', () => {
     const res = await send('GET', '/action-items/summary?by=bogus');
     expect(res.status).toBe(400);
     expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('GET /action-items/summary?service_id=', () => {
+  type ByOwner = { summary: ActionItemSummaryRow[]; byOwner: { owner: string; open: number; done: number }[] };
+  let svcA: number;
+  let svcB: number;
+  let pmB: number;
+
+  const mkService = async (name: string) => {
+    const svc = (await json<{ id: number }>(await send('POST', '/services', { name, owner_team: 'platform' }))).id;
+    const inc = (await json<{ id: number }>(await send('POST', '/incidents', { service_id: svc, title: 'x', severity: 'SEV1' }))).id;
+    await send('POST', `/incidents/${inc}/acknowledge`);
+    await send('POST', `/incidents/${inc}/resolve`);
+    const p = (await json<{ id: number }>(await send('POST', `/incidents/${inc}/postmortem`))).id;
+    return { svc, pm: p };
+  };
+  const addTo = (p: number, owner: string, due: string) =>
+    send('POST', `/postmortems/${p}/action-items`, { title: 'item', owner_email: owner, due_date: due });
+
+  beforeEach(async () => {
+    svcA = 1; // the outer fixture's service owns `pm`
+    const b = await mkService('billing');
+    svcB = b.svc;
+    pmB = b.pm;
+    await add('Ann@Example.io', '2026-06-01');
+    const d = await add('ann@example.io', '2026-06-01');
+    await send('PATCH', `/action-items/${d.id}`, { status: 'done' });
+    await add('ann@example.io', '2026-07-01');
+    await addTo(pmB, 'bob@example.io', '2026-06-01');
+    await addTo(pmB, 'ann@example.io', '2026-06-01');
+  });
+
+  it('counts only the filtered service, without owners that appear only elsewhere', async () => {
+    const res = await send('GET', `/action-items/summary?service_id=${svcA}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([{ owner_email: 'ann@example.io', open: 2, overdue: 1, done: 1 }]);
+    expect(await json<ActionItemSummaryRow[]>(await send('GET', `/action-items/summary?service_id=${svcB}`))).toEqual([
+      { owner_email: 'ann@example.io', open: 1, overdue: 1, done: 0 },
+      { owner_email: 'bob@example.io', open: 1, overdue: 1, done: 0 },
+    ]);
+  });
+
+  it('without the filter still covers every service', async () => {
+    expect(await summary()).toEqual([
+      { owner_email: 'ann@example.io', open: 3, overdue: 2, done: 1 },
+      { owner_email: 'bob@example.io', open: 1, overdue: 1, done: 0 },
+    ]);
+  });
+
+  it('works with by=owner', async () => {
+    const body = await json<ByOwner>(await send('GET', `/action-items/summary?by=owner&service_id=${svcA}`));
+    expect(body.summary).toEqual([{ owner_email: 'ann@example.io', open: 2, overdue: 1, done: 1 }]);
+    expect(body.byOwner).toEqual([{ owner: 'ann@example.io', open: 2, done: 1 }]);
+  });
+
+  it('returns 200 [] for an unknown service', async () => {
+    const res = await send('GET', '/action-items/summary?service_id=999');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+  });
+
+  it.each(['abc', '0', '-1', '1.5'])('rejects service_id=%s with 400', async (v) => {
+    expect((await send('GET', `/action-items/summary?service_id=${v}`)).status).toBe(400);
+  });
+
+  it('rejects a repeated query key with 400 and logs it', async () => {
+    const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const res = await send('GET', '/action-items/summary?service_id=1&service_id=2');
+    expect(res.status).toBe(400);
+    expect(spy).toHaveBeenCalledWith('action_items.summary_rejected reason=repeated_param param="service_id"');
+    spy.mockRestore();
+  });
+
+  it('logs service_id on the summary line', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await send('GET', `/action-items/summary?service_id=${svcA}`);
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining(`service_id=${svcA}`));
+    spy.mockRestore();
   });
 });

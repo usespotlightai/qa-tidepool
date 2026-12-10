@@ -219,7 +219,8 @@ export type ActionItemSummaryRow = { owner_email: string; open: number; overdue:
 
 /** Per-owner counts. `open` is every not-done item, so `overdue` is a subset of it. The overdue rule
  * (status open and due_date < today) must stay in step with `isOverdue` in domain/action-items.ts. */
-export function queryActionItemSummary(db: Db, today: string): ActionItemSummaryRow[] {
+export function queryActionItemSummary(db: Db, today: string, serviceId?: number): ActionItemSummaryRow[] {
+  const params: (string | number)[] = serviceId === undefined ? [today] : [today, serviceId];
   return db
     .prepare(
       `SELECT LOWER(TRIM(owner_email)) AS owner_email,
@@ -227,10 +228,11 @@ export function queryActionItemSummary(db: Db, today: string): ActionItemSummary
               COALESCE(SUM(status = 'open' AND due_date < ?), 0) AS overdue,
               COALESCE(SUM(status = 'done'), 0) AS done
        FROM action_items
+       ${serviceId === undefined ? '' : 'WHERE postmortem_id IN (SELECT pm.id FROM postmortems pm JOIN incidents i ON i.id = pm.incident_id WHERE i.service_id = ?)'}
        GROUP BY LOWER(TRIM(owner_email))
        ORDER BY overdue DESC, owner_email ASC`,
     )
-    .all(today) as ActionItemSummaryRow[];
+    .all(...params) as ActionItemSummaryRow[];
 }
 
 export type OwnerCountRow = { owner: string; open: number; done: number };

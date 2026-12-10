@@ -44,7 +44,7 @@ const listQuerySchema = z.object({
   order: z.enum(['asc', 'desc']).optional(),
 }).strict();
 
-const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional() });
+const summaryQuerySchema = z.object({ by: z.enum(['owner']).optional(), service_id: z.coerce.number().int().positive().optional() });
 
 // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
 const postmortemItemsQuerySchema = z
@@ -113,12 +113,12 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });
 
-  app.get('/action-items/summary', noStore, noSniff, corpSameOrigin, validateQuery(summaryQuerySchema), (c) => {
+  app.get('/action-items/summary', noStore, noSniff, corpSameOrigin, rejectRepeatedQuery('action_items.summary_rejected'), validateQuery(summaryQuerySchema), (c) => {
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
-    const result = queryActionItemSummary(db, today);
+    const result = queryActionItemSummary(db, today, q.service_id);
     console.log(
-      `action_items.summary owners=${result.length} overdue_total=${result.reduce((n, r) => n + r.overdue, 0)}${q.by ? ` by=${q.by}` : ''}`,
+      `action_items.summary owners=${result.length} overdue_total=${result.reduce((n, r) => n + r.overdue, 0)}${q.by ? ` by=${q.by}` : ''} service_id=${q.service_id ?? '-'}`,
     );
     if (q.by === 'owner') return c.json({ summary: result, byOwner: toByOwner(result) });
     return c.json(result);
