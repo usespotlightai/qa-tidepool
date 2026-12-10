@@ -4,6 +4,7 @@ import type { ActionItemRow, Db, PostmortemRow } from '../db.js';
 import { renderIncidentMarkdown, type IncidentExport } from '../domain/incident-export.js';
 import { noSniff, noStore } from '../http.js';
 import { loadTags } from '../incident-tags.js';
+import { listPublicUpdates } from '../public-updates.js';
 import { listTimeline } from '../timeline.js';
 import { invalidRequest, parseId } from '../validation.js';
 import { findIncident } from './incidents.js';
@@ -45,11 +46,12 @@ export function incidentExportRoutes(db: Db, now: () => Date): Hono {
       incident,
       tags: loadTags(db, incident.id),
       timeline: listTimeline(db, incident.id),
+      public_updates: listPublicUpdates(db, incident.id, 'asc'),
       postmortem,
       action_items: actionItems,
     };
     console.log(
-      `incident.exported incident_id=${incident.id} format=${format} tags=${data.tags.length} timeline=${data.timeline.length} has_postmortem=${postmortem !== null} action_items=${actionItems.length} ms=${Math.round(performance.now() - startedAt)}`,
+      `incident.exported incident_id=${incident.id} format=${format} tags=${data.tags.length} timeline=${data.timeline.length} public_updates=${data.public_updates.length} has_postmortem=${postmortem !== null} action_items=${actionItems.length} ms=${Math.round(performance.now() - startedAt)}`,
     );
     if (format === 'md') {
       const svc = db.prepare('SELECT name FROM services WHERE id = ?').get(incident.service_id) as

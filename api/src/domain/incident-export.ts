@@ -1,4 +1,5 @@
 import type { ActionItemRow, IncidentRow, PostmortemRow } from '../db.js';
+import type { PublicUpdateRow } from '../public-updates.js';
 import type { TimelineRow } from '../timeline.js';
 
 export type ExportedPostmortem = Omit<PostmortemRow, 'timeline'> & { timeline: unknown };
@@ -10,6 +11,7 @@ export type IncidentExport = {
   incident: IncidentRow;
   tags: string[];
   timeline: TimelineRow[];
+  public_updates: PublicUpdateRow[];
   postmortem: ExportedPostmortem | null;
   action_items: ActionItemRow[];
 };
@@ -58,6 +60,13 @@ export function renderIncidentMarkdown(data: IncidentExport, serviceName: string
   for (const e of data.timeline) {
     const author = e.author ? ` (${oneLine(e.author)})` : '';
     out.push(`- ${e.created_at} [${oneLine(e.kind)}] ${indentBlock(e.body)}${author}`);
+  }
+  out.push('');
+
+  out.push('## Public updates', '');
+  if (data.public_updates.length === 0) out.push('_No entries._');
+  for (const u of data.public_updates) {
+    out.push(`- ${u.created_at} [${oneLine(u.status)}] ${indentBlock(u.message)}`);
   }
   out.push('');
 

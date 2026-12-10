@@ -3,6 +3,7 @@ import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
 import { addTimelineEntry } from '../src/timeline.js';
+import { addPublicUpdate } from '../src/public-updates.js';
 import { indentBlock, oneLine, renderIncidentMarkdown, type IncidentExport } from '../src/domain/incident-export.js';
 
 const FIXED = new Date('2030-05-06T07:08:09.000Z');
@@ -183,6 +184,7 @@ describe('domain helpers', () => {
       tags: [],
       incident: { id: 1, service_id: 7, title: 't', severity: 'SEV3', status: 'triggered', created_at: 'c', acknowledged_at: null, resolved_at: null, responder: null, resolved_by: null, acknowledged_by: null, owner_name: null, owner_email: null },
       timeline: [],
+      public_updates: [],
       postmortem: null,
       action_items: [],
     };
@@ -282,5 +284,50 @@ describe('GET /incidents/:id/export duration log', () => {
     expect((await send('GET', '/incidents/9999/export')).status).toBe(404);
     expect((await send('GET', `/incidents/${id}/export?format=pdf`)).status).toBe(400);
     expect(exportedLines(spy)).toHaveLength(0);
+  });
+});
+
+describe('export public updates', () => {
+  const addUpd = (id: number, message: string, at: string, status = 'investigating') =>
+    addPublicUpdate(db, id, status as 'investigating', message, new Date(at));
+
+  it('lists the incident public updates oldest first, not other incidents', async () => {
+    const id = await mkIncident();
+    const other = await mkIncident('other');
+    addUpd(id, 'second', '2030-01-02T00:00:00.000Z', 'identified');
+    addUpd(id, 'first', '2030-01-01T00:00:00.000Z');
+    addUpd(id, 'third', '2030-01-03T00:00:00.000Z', 'resolved');
+    addUpd(other, 'elsewhere', '2030-01-01T00:00:00.000Z');
+    const body = await json<IncidentExport>(await send('GET', `/incidents/${id}/export`));
+    expect(body.public_updates.map((u) => u.message)).toEqual(['first', 'second', 'third']);
+    expect(body.public_updates[0]).toMatchObject({ incident_id: id, status: 'investigating' });
+  });
+
+  it('is [] without updates and the markdown says so', async () => {
+    const id = await mkIncident();
+    const body = await json<IncidentExport>(await send('GET', `/incidents/${id}/export`));
+    expect(body.public_updates).toEqual([]);
+    const md = await (await send('GET', `/incidents/${id}/export?format=md`)).text();
+    expect(md).toMatch(/## Public updates\n\n_No entries\._\n/);
+  });
+
+  it('renders markdown after the timeline and keeps messages inside their bullet', async () => {
+    const id = await mkIncident();
+    addUpd(id, 'line one\n## Pwned\n- fake', '2030-01-01T00:00:00.000Z', 'monitoring');
+    const md = await (await send('GET', `/incidents/${id}/export?format=md`)).text();
+    expect(md.indexOf('## Timeline')).toBeLessThan(md.indexOf('## Public updates'));
+    expect(md.indexOf('## Public updates')).toBeLessThan(md.indexOf('## Postmortem'));
+    expect(md).toContain('- 2030-01-01T00:00:00.000Z [monitoring] line one\n  ## Pwned\n  - fake');
+    expect(md).not.toMatch(/^## Pwned/m);
+  });
+
+  it('logs the public update count', async () => {
+    const id = await mkIncident();
+    addUpd(id, 'a', '2030-01-01T00:00:00.000Z');
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await send('GET', `/incidents/${id}/export`);
+    const line = spy.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith('incident.exported'));
+    spy.mockRestore();
+    expect(line).toMatch(/ public_updates=1 /);
   });
 });
