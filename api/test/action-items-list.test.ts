@@ -316,6 +316,60 @@ describe('GET /postmortems/:id/action-items X-Total-Count', () => {
     expect(res.headers.get('X-Total-Count')).toBe('3');
   });
 
+  describe('due_before', () => {
+    it('is strictly before, includes done items, and status=open excludes them', async () => {
+      const a = await add(0, '2026-06-21');
+      const b = await add(0, '2026-06-22');
+      await add(0, '2026-06-23');
+      await send('PATCH', `/action-items/${a.id}`, { status: 'done' });
+      expect(await ids('?due_before=2026-06-22')).toEqual([a.id]);
+      expect(await ids('?due_before=2026-06-22&status=open')).toEqual([]);
+      expect(await ids('?due_before=2026-06-23&status=open')).toEqual([b.id]);
+    });
+
+    it('combines with overdue, owner and service_id', async () => {
+      const a = await add(0, '2026-06-10');
+      const b = await add(1, '2026-06-12', { owner_email: 'bob@example.io' });
+      const c = await add(0, '2026-06-20');
+      expect(await ids('?due_before=2026-06-11&overdue=true')).toEqual([a.id]);
+      expect(await ids('?due_before=2026-06-30&overdue=true')).toEqual([a.id, b.id]);
+      expect(await ids('?due_before=2026-06-30&overdue=false')).toEqual([c.id]);
+      expect(await ids('?due_before=2026-06-30&owner=bob@example.io')).toEqual([b.id]);
+      expect(await ids(`?due_before=2026-06-30&service_id=${(await list()).find((i) => i.id === c.id)!.service_id}`)).toEqual([a.id, c.id]);
+    });
+
+    it('computes X-Total-Count, limit and offset after the filter', async () => {
+      const a = await add(0, '2026-06-01');
+      const b = await add(0, '2026-06-02');
+      await add(0, '2026-06-03');
+      const res = await send('GET', '/action-items?due_before=2026-06-03&limit=1&offset=1');
+      expect(res.headers.get('X-Total-Count')).toBe('2');
+      expect((await json<{ id: number }[]>(res)).map((i) => i.id)).toEqual([b.id]);
+      expect(a.id).toBeLessThan(b.id);
+    });
+
+    it.each(['2026-02-30', '2026-6-1', 'tomorrow', ''])('400 naming due_before for %j, no ETag', async (v) => {
+      const res = await send('GET', `/action-items?due_before=${v}`);
+      expect(res.status).toBe(400);
+      expect(await res.text()).toContain('due_before');
+      expect(res.headers.get('ETag')).toBeNull();
+    });
+
+    it('400 when repeated, no ETag', async () => {
+      const res = await send('GET', '/action-items?due_before=2026-06-01&due_before=2026-06-02');
+      expect(res.status).toBe(400);
+      expect(res.headers.get('ETag')).toBeNull();
+    });
+
+    it('still answers 304 on a matching If-None-Match', async () => {
+      await add(0, '2026-06-01');
+      const first = await send('GET', '/action-items?due_before=2026-06-03');
+      const etag = first.headers.get('ETag')!;
+      const res = await app.request('/action-items?due_before=2026-06-03', { headers: { 'if-none-match': etag } });
+      expect(res.status).toBe(304);
+    });
+  });
+
   it('is absent on 404 and 400', async () => {
     const nf = await get('/postmortems/9999/action-items');
     expect(nf.status).toBe(404);

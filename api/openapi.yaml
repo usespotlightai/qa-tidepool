@@ -1543,6 +1543,13 @@ paths:
             enum:
               - "true"
               - "false"
+        - name: due_before
+          in: query
+          required: false
+          description: Only items whose due_date is strictly before this date (UTC calendar date), done items included unless status filters them. ANDed with the other filters. 400 naming due_before when not a valid YYYY-MM-DD date or when repeated.
+          schema:
+            type: string
+            format: date
         - name: status
           in: query
           required: false
