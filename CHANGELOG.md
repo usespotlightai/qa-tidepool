@@ -16,6 +16,7 @@ api: POST /incidents/:id/timeline rejects an author longer than 100 characters (
 api: POST /incidents and PATCH /incidents/:id refuse a responder (or deprecated assignee) over 100 characters after trimming (400 invalid request).
 api: GET /services sends Referrer-Policy: no-referrer on every response (200, 400).
 api: GET /services/:id/slo sends X-Frame-Options: DENY on every response (200, 404).
+api: GET /services/:id/slo sends X-Content-Type-Options: nosniff on every response (200, 404).
 api: GET /postmortems logs the request duration as ms=<n> on the postmortems.listed and postmortems.not_modified lines.
 api: GET /postmortems sends X-Frame-Options: DENY on every response (200, 304, 400).
 docs: AGENTS.md tells agents that Read takes file paths only and to use ls/find/grep for directories (fixes EISDIR Read failures).

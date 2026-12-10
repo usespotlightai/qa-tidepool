@@ -1881,6 +1881,11 @@ paths:
         "200":
           description: Report
           headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                const: nosniff
+              description: Always `nosniff`
             X-Frame-Options:
               schema:
                 type: string
@@ -1893,6 +1898,11 @@ paths:
         "404":
           description: Service not found
           headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                const: nosniff
+              description: Always `nosniff`
             X-Frame-Options:
               schema:
                 type: string

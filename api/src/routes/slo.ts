@@ -109,7 +109,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   // A non-numeric id never matches a service, so it is a plain 404.
-  app.get('/services/:id/slo', noStore, frameDeny, (c) => {
+  app.get('/services/:id/slo', noStore, noSniff, frameDeny, (c) => {
     const id = parseId(c.req.param('id'));
     const service = id !== undefined
       ? (db.prepare('SELECT id, name, slo_target FROM services WHERE id = ?').get(id) as
