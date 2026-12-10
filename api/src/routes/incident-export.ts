@@ -32,6 +32,7 @@ export function incidentExportRoutes(db: Db, now: () => Date): Hono {
       return invalidRequest(c, parsed.error.issues);
     }
     const format = parsed.data.format;
+    const disposition = `attachment; filename="incident-${incident.id}.${format}"`;
 
     const pmRow = db.prepare('SELECT * FROM postmortems WHERE incident_id = ?').get(incident.id) as
       | PostmortemRow
@@ -59,9 +60,10 @@ export function incidentExportRoutes(db: Db, now: () => Date): Hono {
         | undefined;
       return c.body(renderIncidentMarkdown(data, svc?.name ?? null), 200, {
         'Content-Type': 'text/markdown; charset=utf-8',
+        'Content-Disposition': disposition,
       });
     }
-    return c.json(data);
+    return c.json(data, 200, { 'Content-Disposition': disposition });
   });
 
   return app;
