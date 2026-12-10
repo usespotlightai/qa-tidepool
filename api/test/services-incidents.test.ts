@@ -17,8 +17,8 @@ const send = (method: string, path: string, body?: unknown) =>
 const mkService = async (name: string): Promise<number> =>
   ((await (await send('POST', '/services', { name, owner_team: 't' })).json()) as { id: number }).id;
 
-const mk = async (service_id: number): Promise<number> =>
-  ((await (await send('POST', '/incidents', { service_id, title: 'x', severity: 'SEV3', responder: 'sam' })).json()) as { id: number }).id;
+const mk = async (service_id: number, severity = 'SEV3'): Promise<number> =>
+  ((await (await send('POST', '/incidents', { service_id, title: 'x', severity, responder: 'sam' })).json()) as { id: number }).id;
 
 type Item = { id: number; status: string; tags: string[] };
 const get = (qs = '', id: number | string = sid) => send('GET', `/services/${id}/incidents${qs}`);
@@ -70,5 +70,46 @@ describe('GET /services/:id/incidents', () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'service 42 not found' });
     expect((await get('', 'abc')).status).toBe(404);
+  });
+
+  describe('?severity=', () => {
+    const ids = async (qs: string) => ((await (await get(qs)).json()) as Item[]).map((i) => i.id);
+
+    it('filters by one severity and by repeated severities (OR), excluding others', async () => {
+      const s1 = await mk(sid, 'SEV1');
+      const s2 = await mk(sid, 'SEV2');
+      await mk(sid, 'SEV3');
+      await mk(sid, 'SEV4');
+      await mk(other, 'SEV1');
+      expect(await ids('?severity=SEV1')).toEqual([s1]);
+      expect(await ids('?severity=SEV1&severity=SEV2')).toEqual([s2, s1]);
+    });
+
+    it('does not duplicate rows for repeated values', async () => {
+      const s1 = await mk(sid, 'SEV1');
+      expect(await ids('?severity=SEV1&severity=SEV1')).toEqual([s1]);
+    });
+
+    it('ANDs with status', async () => {
+      const a = await mk(sid, 'SEV1');
+      const b = await mk(sid, 'SEV1');
+      await mk(sid, 'SEV2');
+      await send('POST', `/incidents/${b}/acknowledge`);
+      expect(await ids('?severity=SEV1&status=triggered')).toEqual([a]);
+      expect(await ids('?severity=SEV2&status=acknowledged')).toEqual([]);
+    });
+
+    it.each(['?severity=SEV9', '?severity=', '?severity=sev1', '?severity=SEV1&severity=bad'])(
+      '%s is a 400 naming severity',
+      async (qs) => {
+        const res = await get(qs);
+        expect(res.status).toBe(400);
+        expect(JSON.stringify(await res.json())).toContain('severity');
+      },
+    );
+
+    it('404 comes before severity validation', async () => {
+      expect((await get('?severity=SEV9', 42)).status).toBe(404);
+    });
   });
 });

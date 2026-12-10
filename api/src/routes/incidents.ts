@@ -66,11 +66,15 @@ const ownerSchema = z
   })
   .nullable();
 
+// Repeatable (OR); a lone value arrives as a string. An invalid value is a 400.
+export const severityQuerySchema = z
+  .preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(severitySchema).min(1))
+  .optional();
+
 const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   status: statusSchema.optional(),
-  // Repeatable (OR); a lone value arrives as a string. An invalid value is a 400.
-  severity: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(severitySchema).min(1)).optional(),
+  severity: severityQuerySchema,
   owner: z.string().trim().min(1).optional(),
   responder: z.string().trim().min(1).optional(),
   // Deprecated alias for responder, accepted for one release.
