@@ -907,10 +907,22 @@ paths:
       tags:
         - Incidents
       summary: Reopen a resolved incident
-      description: Moves a resolved incident back to triggered and clears resolved_at, resolved_by, acknowledged_at and acknowledged_by. Writes a status_change timeline entry and records an `incident.reopened` webhook event.
+      description: Moves a resolved incident back to triggered and clears resolved_at, resolved_by, acknowledged_at and acknowledged_by. Writes a status_change timeline entry and records an `incident.reopened` webhook event. An optional `note` is added to the timeline as a note entry after the status_change.
       operationId: reopenIncident
       parameters:
         - *a3
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
       responses:
         "200":
           description: Reopened
@@ -918,6 +930,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Incident"
+        "400":
+          description: Invalid request (bad note or body)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: Incident not found
           content:

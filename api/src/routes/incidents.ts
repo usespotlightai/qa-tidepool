@@ -50,8 +50,8 @@ const patchSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
-// Optional body of POST /incidents/:id/acknowledge; the note lands on the timeline.
-const ackSchema = z.strictObject({ note: z.string().trim().min(1).max(1000).optional() });
+// Optional body of POST /incidents/:id/acknowledge and /reopen; the note lands on the timeline.
+const transitionNoteSchema = z.strictObject({ note: z.string().trim().min(1).max(1000).optional() });
 
 // Default list hides incidents resolved more than this many days ago.
 export const OLD_RESOLVED_DAYS = 30;
@@ -482,9 +482,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
     const header = actorHeader(c);
     if (!header.ok) return header.response;
-    // Only acknowledge reads a body (optional); resolve ignores it. Checked before the 409 state check.
+    // Only acknowledge and reopen read a body (optional); resolve ignores it. Checked before the 409 state check.
     let note: string | undefined;
-    if (action === 'acknowledge') {
+    if (action === 'acknowledge' || action === 'reopen') {
       const text = (await c.req.text().catch(() => '')).trim();
       let raw: unknown = {};
       if (text !== '') {
@@ -494,7 +494,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
           raw = undefined;
         }
       }
-      const parsed = ackSchema.safeParse(raw);
+      const parsed = transitionNoteSchema.safeParse(raw);
       if (!parsed.success) return invalidRequest(c, parsed.error.issues);
       note = parsed.data.note;
     }
@@ -560,7 +560,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       return c.json({ error }, 409);
     }
     if (note !== undefined) {
-      console.info(`incident.acknowledged_with_note incident=${existing.id} note_len=${note.length}`);
+      console.info(
+        `incident.${action === 'reopen' ? 'reopened' : 'acknowledged'}_with_note incident=${existing.id} note_len=${note.length}`,
+      );
     }
     if (action === 'acknowledge') console.info(`incident.acknowledged incident=${existing.id} by=${actor ?? 'none'}`);
     if (action === 'reopen') console.info(`incident.reopened incident=${existing.id} by=${actor ?? 'none'}`);
