@@ -5,8 +5,13 @@ import { openDb } from '../src/db.js';
 
 let app: Hono;
 
-beforeEach(() => {
+beforeEach(async () => {
   app = createApp(openDb(':memory:'));
+  await app.request('/services', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'svc-pay', owner_team: 'pay' }),
+  });
 });
 
 describe('GET /oncall/:team Cache-Control', () => {
