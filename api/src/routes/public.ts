@@ -23,12 +23,12 @@ const publicWindow = (w: MaintenanceRow | undefined) =>
 export function publicRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
-  // GET /status: derived per-service status. Four queries regardless of the number of services.
+  // GET /status: derived per-service status. Archived services are omitted. Five queries regardless of the number of services.
   app.get('/status', noStore, corpSameOrigin, validateQuery(incidentsQuerySchema), (c) => {
     const { service_id } = c.req.valid('query');
     const at = now();
     const services = db
-      .prepare(`SELECT id, name FROM services${service_id === undefined ? '' : ' WHERE id = ?'} ORDER BY id`)
+      .prepare(`SELECT id, name FROM services WHERE archived_at IS NULL${service_id === undefined ? '' : ' AND id = ?'} ORDER BY id`)
       .all(...(service_id === undefined ? [] : [service_id])) as {
       id: number;
       name: string;
@@ -74,7 +74,19 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
         next_maintenance: publicWindow(next),
       };
     });
-    console.log(JSON.stringify({ event: 'public.status', services: body.length, ...counts, probe_down: probeDown, service_id: service_id ?? null }));
+    const { n: archivedHidden } = db.prepare('SELECT count(*) AS n FROM services WHERE archived_at IS NOT NULL').get() as {
+      n: number;
+    };
+    console.log(
+      JSON.stringify({
+        event: 'public.status',
+        services: body.length,
+        ...counts,
+        probe_down: probeDown,
+        service_id: service_id ?? null,
+        archived_hidden: archivedHidden,
+      }),
+    );
     return c.json({ generated_at: at.toISOString(), services: body });
   });
 
@@ -127,7 +139,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
     const t0 = performance.now();
     const at = now();
     const from = new Date(Math.floor(at.getTime() / DAY_MS) * DAY_MS - (UPTIME_DAYS - 1) * DAY_MS);
-    const services = db.prepare('SELECT id, name FROM services ORDER BY id').all() as {
+    const services = db.prepare('SELECT id, name FROM services WHERE archived_at IS NULL ORDER BY id').all() as {
       id: number;
       name: string;
     }[];

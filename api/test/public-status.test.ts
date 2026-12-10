@@ -134,7 +134,7 @@ describe('GET /public/status with probes', () => {
     log.mockClear();
     await app.request('/public/status');
     expect(log).toHaveBeenCalledWith(
-      JSON.stringify({ event: 'public.status', services: 1, outage: 0, degraded: 1, maintenance: 0, probe_down: 1, service_id: null }),
+      JSON.stringify({ event: 'public.status', services: 1, outage: 0, degraded: 1, maintenance: 0, probe_down: 1, service_id: null, archived_hidden: 0 }),
     );
   });
 });
@@ -273,7 +273,7 @@ describe('GET /public/status', () => {
     log.mockClear();
     await app.request('/public/status');
     expect(log).toHaveBeenCalledWith(
-      JSON.stringify({ event: 'public.status', services: 1, outage: 1, degraded: 0, maintenance: 0, probe_down: 0, service_id: null }),
+      JSON.stringify({ event: 'public.status', services: 1, outage: 1, degraded: 0, maintenance: 0, probe_down: 0, service_id: null, archived_hidden: 0 }),
     );
   });
 
