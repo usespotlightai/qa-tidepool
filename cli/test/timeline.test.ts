@@ -107,6 +107,77 @@ describe('timeline', () => {
     expect(await old.run(['12', '--since', '1h'])).toBe(0);
     expect(old.out()).toBe('');
   });
+
+  it('--limit 2 over 3 entries prints the first two and stderr notice', async () => {
+    const t = setup({
+      tl: [
+        tl(1, iso(NOW - 2 * 60_000), null, 'entry1'),
+        tl(2, iso(NOW - 1 * 60_000), null, 'entry2'),
+        tl(3, iso(NOW), null, 'entry3'),
+      ],
+    });
+    expect(await t.run(['12', '--limit', '2'])).toBe(0);
+    expect(t.out()).toBe(`${iso(NOW - 2 * 60_000)}  note  entry1\n${iso(NOW - 1 * 60_000)}  note  entry2\n`);
+    expect(t.err()).toBe('showing first 2 of 3 entries\n');
+  });
+
+  it('--limit equal to entry count prints everything with no notice', async () => {
+    const t = setup({
+      tl: [
+        tl(1, iso(NOW - 1 * 60_000), null, 'entry1'),
+        tl(2, iso(NOW), null, 'entry2'),
+      ],
+    });
+    expect(await t.run(['12', '--limit', '2'])).toBe(0);
+    expect(t.out()).toBe(`${iso(NOW - 1 * 60_000)}  note  entry1\n${iso(NOW)}  note  entry2\n`);
+    expect(t.err()).toBe('');
+  });
+
+  it('--limit greater than entry count prints everything with no notice', async () => {
+    const t = setup({
+      tl: [
+        tl(1, iso(NOW - 1 * 60_000), null, 'entry1'),
+        tl(2, iso(NOW), null, 'entry2'),
+      ],
+    });
+    expect(await t.run(['12', '--limit', '10'])).toBe(0);
+    expect(t.out()).toBe(`${iso(NOW - 1 * 60_000)}  note  entry1\n${iso(NOW)}  note  entry2\n`);
+    expect(t.err()).toBe('');
+  });
+
+  it('--since combined with --limit shows first n of filtered set', async () => {
+    const t = setup({
+      tl: [
+        tl(1, iso(NOW - 2 * 3_600_000), null, 'old'),
+        tl(2, iso(NOW - 1 * 60_000), null, 'entry1'),
+        tl(3, iso(NOW), null, 'entry2'),
+      ],
+    });
+    expect(await t.run(['12', '--since', '1h', '--limit', '1'])).toBe(0);
+    expect(t.out()).toBe(`${iso(NOW - 1 * 60_000)}  note  entry1\n`);
+    expect(t.err()).toBe('showing first 1 of 2 entries\n');
+  });
+
+  it('request path has no query string when --limit is used', async () => {
+    const t = setup({ tl: [tl(1, iso(NOW), null, 'hi')] });
+    await t.run(['12', '--limit', '1']);
+    expect(t.urls).toEqual(['/incidents/12/timeline']);
+  });
+
+  it.each(['0', 'abc', '1.5', ''])('rejects --limit %j', async (v) => {
+    const t = setup();
+    expect(await t.run(['12', '--limit', v])).toBe(2);
+    expect(t.err()).toContain('--limit must be a positive integer');
+    expect(t.urls).toEqual([]);
+  });
+
+  it('rejects --limit=-1 (negative)', async () => {
+    const t = setup();
+    expect(await t.run(['12', '--limit=-1'])).toBe(2);
+    expect(t.err()).toContain('--limit must be a positive integer');
+    expect(t.urls).toEqual([]);
+  });
+
 });
 
 describe('timeline with --tz', () => {

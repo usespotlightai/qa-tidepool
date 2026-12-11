@@ -4,7 +4,7 @@ import { createClient } from '../client.js';
 import type { Command } from '../commands.js';
 import { ApiError, UsageError } from '../errors.js';
 
-const USAGE_LINE = 'tidepool timeline <id> [--since <duration>]';
+const USAGE_LINE = 'tidepool timeline <id> [--since <duration>] [--limit <n>]';
 const UNIT_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 
 /** Parses `30m`, `2h`, `1d` or `1w` into milliseconds. */
@@ -28,6 +28,7 @@ export const timelineCommand: Command = {
         args: ctx.argv,
         options: {
           since: { type: 'string' },
+          limit: { type: 'string' },
           url: { type: 'string' },
           tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
@@ -46,6 +47,16 @@ export const timelineCommand: Command = {
     const id = Number(raw);
     const sinceMs = values.since === undefined ? undefined : parseSince(values.since);
 
+    let limit: number | undefined;
+    if (values.limit !== undefined) {
+      if (!/^\d+$/.test(values.limit) || Number(values.limit) < 1) {
+        throw new UsageError(
+          `--limit must be a positive integer: "${values.limit}"\nusage: ${USAGE_LINE}`,
+        );
+      }
+      limit = Number(values.limit);
+    }
+
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
     let entries;
     try {
@@ -62,6 +73,15 @@ export const timelineCommand: Command = {
       const cutoff = ctx.now() - sinceMs;
       entries = entries.filter((e) => Date.parse(e.created_at) >= cutoff);
     }
+
+    if (limit !== undefined) {
+      const total = entries.length;
+      entries = entries.slice(0, limit);
+      if (entries.length < total) {
+        ctx.err(`showing first ${limit} of ${total} entries\n`);
+      }
+    }
+
     if (entries.length === 0) return 0;
 
     const lines = entries.map((e) => {
