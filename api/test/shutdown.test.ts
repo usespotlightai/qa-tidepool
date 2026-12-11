@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { Db } from '../src/db.js';
 import { openDb } from '../src/db.js';
-import { createShutdown } from '../src/shutdown.js';
+import { createShutdown, type MockServer } from '../src/shutdown.js';
 import { startWebhookWorker } from '../src/webhook-worker.js';
 import { testSecrets } from './secret-key.js';
 
@@ -24,7 +24,7 @@ afterEach(() => {
 describe('createShutdown', () => {
   it('closes server, stops workers, closes db, and exits with 0 on success', async () => {
     let closeCalled = false;
-    const mockServer = {
+    const mockServer: MockServer = {
       close: (cb: () => void) => {
         closeCalled = true;
         cb();
@@ -35,7 +35,7 @@ describe('createShutdown', () => {
     const mockLog = vi.fn((data: Record<string, unknown>) => logs.push(data));
 
     const shutdown = createShutdown({
-      server: mockServer as any,
+      server: mockServer,
       db,
       workers: [],
       timeoutMs: 10000,
@@ -60,7 +60,7 @@ describe('createShutdown', () => {
       server: {
         close: (cb: () => void) => cb(),
         closeIdleConnections,
-      } as any,
+      } satisfies MockServer,
       db,
       workers: [],
       timeoutMs: 10000,
@@ -75,7 +75,7 @@ describe('createShutdown', () => {
 
   it('closes server before stopping workers', async () => {
     const callOrder: string[] = [];
-    const mockServer = {
+    const mockServer: MockServer = {
       close: (cb: () => void) => {
         callOrder.push('server.close');
         cb();
@@ -93,7 +93,7 @@ describe('createShutdown', () => {
     const mockLog = vi.fn();
 
     const shutdown = createShutdown({
-      server: mockServer as any,
+      server: mockServer,
       db,
       workers: [mockWorker],
       timeoutMs: 10000,
@@ -109,7 +109,7 @@ describe('createShutdown', () => {
   it('waits for async worker stop() to complete', async () => {
     const callOrder: string[] = [];
     let resolveWorkerStop: () => void = () => {};
-    const mockServer = {
+    const mockServer: MockServer = {
       close: (cb: () => void) => cb(),
     };
     const mockWorker = {
@@ -126,7 +126,7 @@ describe('createShutdown', () => {
     const mockLog = vi.fn();
 
     const shutdown = createShutdown({
-      server: mockServer as any,
+      server: mockServer,
       db,
       workers: [mockWorker],
       timeoutMs: 10000,
@@ -151,7 +151,7 @@ describe('createShutdown', () => {
 
   it('exits with 1 on timeout', async () => {
     vi.useFakeTimers();
-    const mockServer = {
+    const mockServer: MockServer = {
       close: () => {
         // Never call the callback - simulate a hanging close
       },
@@ -161,7 +161,7 @@ describe('createShutdown', () => {
     const mockLog = vi.fn();
 
     const shutdown = createShutdown({
-      server: mockServer as any,
+      server: mockServer,
       db,
       workers: [],
       timeoutMs: 1000,
@@ -183,7 +183,7 @@ describe('createShutdown', () => {
   it('calls closeAllConnections on timeout', async () => {
     vi.useFakeTimers();
     const closeAllConnections = vi.fn();
-    const mockServer = {
+    const mockServer: MockServer = {
       close: () => {
         // Never call the callback - simulate a hanging close
       },
@@ -193,7 +193,7 @@ describe('createShutdown', () => {
     const mockLog = vi.fn();
 
     const shutdown = createShutdown({
-      server: mockServer as any,
+      server: mockServer,
       db,
       workers: [],
       timeoutMs: 1000,
@@ -214,7 +214,7 @@ describe('createShutdown', () => {
   it('exits with 1 and does not close db on timeout', async () => {
     vi.useFakeTimers();
     const dbCloseSpy = vi.spyOn(db, 'close');
-    const mockServer = {
+    const mockServer: MockServer = {
       close: () => {
         // Never call the callback
       },
@@ -224,7 +224,7 @@ describe('createShutdown', () => {
     const mockLog = vi.fn();
 
     const shutdown = createShutdown({
-      server: mockServer as any,
+      server: mockServer,
       db,
       workers: [],
       timeoutMs: 1000,
@@ -244,7 +244,7 @@ describe('createShutdown', () => {
   });
 
   it('exits with 1 on db close error', async () => {
-    const mockServer = {
+    const mockServer: MockServer = {
       close: (cb: () => void) => cb(),
     };
     const mockExit = vi.fn();
@@ -254,7 +254,7 @@ describe('createShutdown', () => {
     });
 
     const shutdown = createShutdown({
-      server: mockServer as any,
+      server: mockServer,
       db,
       workers: [],
       timeoutMs: 10000,
@@ -277,7 +277,7 @@ describe('createShutdown', () => {
 
   it('is idempotent - second shutdown call is a no-op', async () => {
     let closeCount = 0;
-    const mockServer = {
+    const mockServer: MockServer = {
       close: (cb: () => void) => {
         closeCount++;
         cb();
@@ -287,7 +287,7 @@ describe('createShutdown', () => {
     const mockLog = vi.fn();
 
     const shutdown = createShutdown({
-      server: mockServer as any,
+      server: mockServer,
       db,
       workers: [],
       timeoutMs: 10000,
@@ -308,7 +308,7 @@ describe('createShutdown', () => {
 
   it('records duration in shutdown.complete', async () => {
     vi.useFakeTimers();
-    const mockServer = {
+    const mockServer: MockServer = {
       close: (cb: () => void) => {
         vi.advanceTimersByTimeAsync(100);
         cb();
@@ -318,7 +318,7 @@ describe('createShutdown', () => {
     const mockLog = vi.fn();
 
     const shutdown = createShutdown({
-      server: mockServer as any,
+      server: mockServer,
       db,
       workers: [],
       timeoutMs: 10000,

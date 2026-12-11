@@ -24,6 +24,12 @@ function hasCloseIdleConnections(
   return 'closeIdleConnections' in server;
 }
 
+export type MockServer = {
+  close(cb: () => void): void;
+  closeIdleConnections?: () => void;
+  closeAllConnections?: () => void;
+};
+
 export type Worker = {
   stop(): void | Promise<void>;
 };
