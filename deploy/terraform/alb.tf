@@ -16,7 +16,7 @@ resource "aws_lb_target_group" "web" {
   tags        = var.tags
 
   health_check {
-    path    = "/"
+    path    = var.web_health_check_path
     matcher = "200-399"
   }
 }

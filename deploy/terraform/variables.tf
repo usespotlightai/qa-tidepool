@@ -149,6 +149,12 @@ variable "ingest_health_check_path" {
   default     = "/healthz"
 }
 
+variable "web_health_check_path" {
+  type        = string
+  description = "ALB health check path for web."
+  default     = "/"
+}
+
 variable "service_discovery_namespace" {
   type        = string
   description = "Cloud Map private DNS namespace. Defaults to \"<name>.local\"."

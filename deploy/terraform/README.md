@@ -17,7 +17,7 @@ A root-callable module that runs the four Tidepool containers (`api`, `web`, `in
 
 ## Required inputs
 
-`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `service_discovery_namespace`, `log_retention_days`, `enable_alarms`, `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
+`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `enable_alarms`, `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
 
 ## SQLite / EFS: single writer
 
@@ -31,6 +31,7 @@ SQLite is single-writer, so `api` and `ingest` run with `desired_count = 1`. Do 
 
 - The API has no authentication. It is reachable only inside the VPC, but the web proxy exposes `/api/*` through the public ALB. Add auth or restrict ALB ingress before real use.
 - The ingest health check path is not in the shared contract. If ingest serves nothing on `ingest_health_check_path`, the ALB will mark it unhealthy forever.
+- The web health check path defaults to `/`. If web serves nothing on `web_health_check_path`, the ALB will mark it unhealthy forever.
 
 ## Cost
 

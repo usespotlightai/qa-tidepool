@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+terraform: add configurable web health check path variable (web_health_check_path, default `/`) to match ingest health check path.
 terraform: add CloudWatch alarm for web target group TargetResponseTime
 terraform: add optional secret_key_secret_arn variable to pass TIDEPOOL_SECRET_KEY to api from Secrets Manager.
 api: add unit tests for weak ETag helpers (etagMatches, weakEtag) covering format, determinism, weak vs strong tag comparison, comma-separated lists, empty entries, and round-trip verification.
