@@ -151,9 +151,9 @@ describe("GET /metrics", () => {
         {
           "service_id": 1,
           "service_name": "api",
-          "incident_count": 0,
-          "mtta_seconds": null,
-          "mttr_seconds": null
+          "incident_count": 1,
+          "mtta_seconds": 0,
+          "mttr_seconds": 0
         }
       ]
     });
