@@ -1,10 +1,11 @@
 resource "aws_lb" "this" {
-  name               = var.name
-  load_balancer_type = "application"
-  internal           = false
-  subnets            = var.public_subnet_ids
-  security_groups    = [aws_security_group.alb.id]
-  tags               = var.tags
+  name                       = var.name
+  load_balancer_type         = "application"
+  internal                   = false
+  subnets                    = var.public_subnet_ids
+  security_groups            = [aws_security_group.alb.id]
+  enable_deletion_protection = var.alb_deletion_protection
+  tags                       = var.tags
 }
 
 resource "aws_lb_target_group" "web" {

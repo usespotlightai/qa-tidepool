@@ -17,7 +17,9 @@ A root-callable module that runs the four Tidepool containers (`api`, `web`, `in
 
 ## Required inputs
 
-`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `enable_alarms`, `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
+`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `enable_alarms`, `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alb_deletion_protection` (default `true`), `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
+
+To tear down an environment with `alb_deletion_protection = true`, first set it to `false` and run `terraform apply`, then `terraform destroy`.
 
 ## SQLite / EFS: single writer
 

@@ -178,6 +178,13 @@ variable "tags" {
   default     = {}
 }
 
+variable "alb_deletion_protection" {
+  type        = bool
+  description = "Enable deletion protection on the load balancer. When true, terraform destroy and ALB replacement will fail until this is set to false and applied."
+  default     = true
+  nullable    = false
+}
+
 variable "enable_alarms" {
   type        = bool
   description = "Create the CloudWatch alarms. Set to false to create none."
