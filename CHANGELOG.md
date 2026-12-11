@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 api: document the optional X-Tidepool-User header on acknowledge, resolve and reopen in openapi.yaml.
+docs: document `tidepool postmortem` in the README (usage, example and exit codes).
 api: PUT /services/:id/rotation logs `service.rotation.saved id=<id> people=<count>` when the rotation is saved, so rotation changes can be traced.
 api: GET /metrics uses the app's injected clock for its default range, allowing tests and replays to pin the time window (like other routes already do).
 api: PATCH /incidents/:id logs `incident.updated incident=<id> fields=<field,names>` on 200 when fields change (title, severity, responder), and never logs values or no-op requests.
