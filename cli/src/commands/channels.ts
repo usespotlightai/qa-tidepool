@@ -9,6 +9,7 @@ const USAGES = {
   list: 'tidepool channels list --team <name> [--json]',
   add: 'tidepool channels add --team <name> --kind email|slack (--address <email> | --webhook-url <url>) [--name <text>] [--json]',
   remove: 'tidepool channels remove --team <name> <id> [--json]',
+  rename: 'tidepool channels rename --team <name> <id> <new name> [--json]',
 };
 type Sub = keyof typeof USAGES;
 
@@ -22,6 +23,7 @@ const OPTION_KEYS: Record<Sub, string[]> = {
   list: ['team'],
   add: ['team', 'kind', 'address', 'webhook-url', 'name'],
   remove: ['team'],
+  rename: ['team'],
 };
 const ALL_KEYS = ['team', 'kind', 'address', 'webhook-url', 'name'] as const;
 
@@ -110,15 +112,25 @@ const remove: Handler = async (ctx, client, positionals, json, values) => {
   return 0;
 };
 
+const rename: Handler = async (ctx, client, positionals, json, values) => {
+  if (positionals.length < 2) throw new UsageError(`usage: ${USAGES.rename}`);
+  const team = requireTeam(values, USAGES.rename);
+  const id = parseId(positionals[0], USAGES.rename);
+  const name = positionals.slice(1).join(' ');
+  const updated = await client.renameChannel(team, id, name);
+  ctx.out(json ? JSON.stringify(updated, null, 2) + '\n' : `renamed channel ${id} to ${name}\n`);
+  return 0;
+};
+
 /** Add a subcommand: an entry here, in USAGES and in OPTION_KEYS. */
-const handlers: Record<Sub, Handler> = { list, add, remove };
+const handlers: Record<Sub, Handler> = { list, add, remove, rename };
 
 const isSub = (s: string): s is Sub => Object.hasOwn(handlers, s);
 
 export const channelsCommand: Command = {
   name: 'channels',
-  summary: "List, add and remove a team's notification channels",
-  usage: 'tidepool channels <list|add|remove>',
+  summary: "List, add, rename and remove a team's notification channels",
+  usage: 'tidepool channels <list|add|rename|remove>',
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({

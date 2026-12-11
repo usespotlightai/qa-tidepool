@@ -115,6 +115,7 @@ export interface Client {
   listChannels(team: string): Promise<Channel[]>;
   createChannel(team: string, input: ChannelInput): Promise<Channel>;
   deleteChannel(team: string, id: number): Promise<void>;
+  renameChannel(team: string, id: number, name: string): Promise<Channel>;
   /** The incidents CSV exactly as the API sent it (a leading BOM is kept). */
   exportIncidentsCsv(filters: ReportFilters): Promise<string>;
   getWeeklyReport(filters?: WeeklyReportFilters): Promise<WeeklyReport>;
@@ -312,6 +313,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     deleteChannel: async (team, id) => {
       await send(`/teams/${encodeURIComponent(team)}/channels/${id}`, { method: 'DELETE' });
     },
+    renameChannel: (team, id, name) =>
+      request<Channel>(`/teams/${encodeURIComponent(team)}/channels/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name }),
+      }),
     pauseWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/pause`, { method: 'POST' }),
     resumeWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/resume`, { method: 'POST' }),
     listWebhookDeliveries: (id, filters = {}) => {
