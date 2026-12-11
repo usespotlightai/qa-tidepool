@@ -42,15 +42,17 @@ export function makeTransition({ name, past, summary }: TransitionSpec): Subcomm
         if (!acceptsNote || note === '') throw new UsageError(`usage: ${usage}`);
       }
 
+      const actor = name === 'reopen' ? undefined : ctx.env.TIDEPOOL_USER?.trim() || undefined;
+
       const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
       try {
         let incident: Incident;
         if (name === 'ack') {
-          incident = await client.acknowledgeIncident(id, note === undefined ? undefined : { note });
+          incident = await client.acknowledgeIncident(id, { note, actor });
         } else if (name === 'reopen') {
           incident = await client.reopenIncident(id, note === undefined ? undefined : { note });
         } else {
-          incident = await client.resolveIncident(id);
+          incident = await client.resolveIncident(id, { actor });
         }
         ctx.out(values.json === true ? JSON.stringify(incident, null, 2) + '\n' : `#${incident.id} ${past} — ${incident.title}\n`);
         return 0;

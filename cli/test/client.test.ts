@@ -36,6 +36,24 @@ describe('requests', () => {
     await client.acknowledgeIncident(4);
     expect(calls[1]?.init?.body).toBeUndefined();
   });
+
+  it('acknowledgeIncident and resolveIncident send the actor as a header when given', async () => {
+    const { client, calls } = fake();
+    await client.acknowledgeIncident(4, { actor: 'alice' });
+    expect(calls[0]?.init?.headers).toEqual({ 'x-tidepool-user': 'alice' });
+    await client.resolveIncident(4, { actor: 'bob' });
+    expect(calls[1]?.init?.headers).toEqual({ 'x-tidepool-user': 'bob' });
+  });
+
+  it('acknowledgeIncident with both note and actor sends both', async () => {
+    const { client, calls } = fake();
+    await client.acknowledgeIncident(4, { note: 'on it', actor: 'alice' });
+    expect(calls[0]?.init?.headers).toEqual({
+      'content-type': 'application/json',
+      'x-tidepool-user': 'alice',
+    });
+    expect(calls[0]?.init?.body).toBe(JSON.stringify({ note: 'on it' }));
+  });
   for (const [name, run, method, path] of cases) {
     it(`${name} uses ${method} ${path}`, async () => {
       const { client, calls } = fake();
