@@ -92,9 +92,9 @@ export interface Client {
   /** Every matching incident: follows `next_cursor` through the paged API, 200 rows a request. */
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   getIncident(id: number): Promise<Incident>;
-  acknowledgeIncident(id: number, opts?: { note?: string }): Promise<Incident>;
+  acknowledgeIncident(id: number, opts?: { note?: string; actor?: string }): Promise<Incident>;
   reopenIncident(id: number, opts?: { note?: string }): Promise<Incident>;
-  resolveIncident(id: number): Promise<Incident>;
+  resolveIncident(id: number, opts?: { actor?: string }): Promise<Incident>;
   listTimeline(id: number): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
@@ -247,17 +247,15 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       return incidents;
     },
     getIncident: (id) => request<Incident>(`/incidents/${id}`),
-    acknowledgeIncident: (id, opts) =>
-      request<Incident>(
-        `/incidents/${id}/acknowledge`,
-        opts?.note === undefined
-          ? { method: 'POST' }
-          : {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ note: opts.note }),
-            },
-      ),
+    acknowledgeIncident: (id, opts) => {
+      const headers: Record<string, string> = {};
+      if (opts?.actor !== undefined) headers['x-tidepool-user'] = opts.actor;
+      if (opts?.note !== undefined) headers['content-type'] = 'application/json';
+      const init: RequestInit = { method: 'POST' };
+      if (Object.keys(headers).length > 0) init.headers = headers;
+      if (opts?.note !== undefined) init.body = JSON.stringify({ note: opts.note });
+      return request<Incident>(`/incidents/${id}/acknowledge`, init);
+    },
     reopenIncident: (id, opts) =>
       request<Incident>(
         `/incidents/${id}/reopen`,
@@ -269,7 +267,13 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
               body: JSON.stringify({ note: opts.note }),
             },
       ),
-    resolveIncident: (id) => request<Incident>(`/incidents/${id}/resolve`, { method: 'POST' }),
+    resolveIncident: (id, opts) => {
+      const headers: Record<string, string> = {};
+      if (opts?.actor !== undefined) headers['x-tidepool-user'] = opts.actor;
+      const init: RequestInit = { method: 'POST' };
+      if (Object.keys(headers).length > 0) init.headers = headers;
+      return request<Incident>(`/incidents/${id}/resolve`, init);
+    },
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
     getIncidentPostmortem: (id) => request<Postmortem>(`/incidents/${id}/postmortem`),

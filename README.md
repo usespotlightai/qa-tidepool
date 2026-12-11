@@ -389,7 +389,7 @@ npm run build -w cli
 npx tidepool --help
 ```
 
-The API base URL comes from `--url`, else `TIDEPOOL_URL`. There is no default. `--help` and `--version` work without it. `TIDEPOOL_AUTHOR` is the default author for `incidents note`.
+The API base URL comes from `--url`, else `TIDEPOOL_URL`. There is no default. `--help` and `--version` work without it. `TIDEPOOL_AUTHOR` is the default author for `incidents note`. `TIDEPOOL_USER`, when non-blank, is sent as `X-Tidepool-User` on `incidents ack` and `incidents resolve`, so the API records that person as `acknowledged_by` / `resolved_by`.
 
 ```
 npx tidepool --url http://localhost:3000 <command>

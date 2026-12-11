@@ -20,17 +20,31 @@ const inc = (o: Partial<Incident> = {}): Incident => ({
 
 type Reply = { status: number; body: unknown } | 'throw';
 
-function setup(reply: Reply) {
-  const calls: { method: string | undefined; path: string; body: unknown }[] = [];
+function setup(reply: Reply, env: Record<string, string | undefined> = {}) {
+  const calls: { method: string | undefined; path: string; body?: unknown; headers?: Record<string, string> }[] = [];
   const outs: string[] = [];
   const errs: string[] = [];
   const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    calls.push({ method: init?.method, path: new URL(String(input)).pathname, body: init?.body });
+    const headers: Record<string, string> = {};
+    if (init?.headers instanceof Headers) {
+      for (const [key, value] of init.headers.entries()) {
+        headers[key] = value;
+      }
+    } else if (init?.headers && typeof init.headers === 'object') {
+      Object.assign(headers, init.headers);
+    }
+    const call: { method: string | undefined; path: string; body?: unknown; headers?: Record<string, string> } = {
+      method: init?.method,
+      path: new URL(String(input)).pathname,
+    };
+    if (init?.body !== undefined) call.body = init.body;
+    if (Object.keys(headers).length > 0) call.headers = headers;
+    calls.push(call);
     if (reply === 'throw') throw new Error('ECONNREFUSED');
     return new Response(JSON.stringify(reply.body), { status: reply.status });
   }) as typeof fetch;
   const run = (args: string[]) =>
-    main(['incidents', ...args], { TIDEPOOL_URL: 'http://api' }, {
+    main(['incidents', ...args], { TIDEPOOL_URL: 'http://api', ...env }, {
       fetch: fakeFetch,
       out: (s) => outs.push(s),
       err: (s) => errs.push(s),
@@ -114,7 +128,7 @@ describe('incidents ack --note', () => {
   it('sends the trimmed note as a JSON body', async () => {
     const t = setup({ status: 200, body: inc() });
     expect(await t.run(['ack', '12', '--note', '  on it ', ])).toBe(0);
-    expect(t.calls).toEqual([{ method: 'POST', path: '/incidents/12/acknowledge', body: JSON.stringify({ note: 'on it' }) }]);
+    expect(t.calls).toEqual([{ method: 'POST', path: '/incidents/12/acknowledge', body: JSON.stringify({ note: 'on it' }), headers: { 'content-type': 'application/json' } }]);
   });
 
   it('a blank note is a usage error with no request', async () => {
@@ -134,13 +148,84 @@ describe('incidents reopen --note', () => {
   it('sends the trimmed note as a JSON body', async () => {
     const t = setup({ status: 200, body: inc({ status: 'triggered' }) });
     expect(await t.run(['reopen', '12', '--note', '  investigating ', ])).toBe(0);
-    expect(t.calls).toEqual([{ method: 'POST', path: '/incidents/12/reopen', body: JSON.stringify({ note: 'investigating' }) }]);
+    expect(t.calls).toEqual([{ method: 'POST', path: '/incidents/12/reopen', body: JSON.stringify({ note: 'investigating' }), headers: { 'content-type': 'application/json' } }]);
   });
 
   it('a blank note is a usage error with no request', async () => {
     const t = setup({ status: 200, body: inc() });
     expect(await t.run(['reopen', '12', '--note', '   '])).toBe(2);
     expect(t.calls).toEqual([]);
+  });
+});
+
+describe('TIDEPOOL_USER header', () => {
+  it('ack with TIDEPOOL_USER sends x-tidepool-user header', async () => {
+    const t = setup({ status: 200, body: inc() }, { TIDEPOOL_USER: 'alice' });
+    expect(await t.run(['ack', '12'])).toBe(0);
+    expect(t.calls).toEqual([
+      { method: 'POST', path: '/incidents/12/acknowledge', body: undefined, headers: { 'x-tidepool-user': 'alice' } },
+    ]);
+  });
+
+  it('resolve with TIDEPOOL_USER sends x-tidepool-user header', async () => {
+    const t = setup({ status: 200, body: inc() }, { TIDEPOOL_USER: 'bob' });
+    expect(await t.run(['resolve', '12'])).toBe(0);
+    expect(t.calls).toEqual([
+      { method: 'POST', path: '/incidents/12/resolve', body: undefined, headers: { 'x-tidepool-user': 'bob' } },
+    ]);
+  });
+
+  it('ack trims TIDEPOOL_USER whitespace', async () => {
+    const t = setup({ status: 200, body: inc() }, { TIDEPOOL_USER: '  alice  ' });
+    expect(await t.run(['ack', '12'])).toBe(0);
+    expect(t.calls[0]?.headers).toEqual({ 'x-tidepool-user': 'alice' });
+  });
+
+  it('ack with blank TIDEPOOL_USER does not send header', async () => {
+    const t = setup({ status: 200, body: inc() }, { TIDEPOOL_USER: '   ' });
+    expect(await t.run(['ack', '12'])).toBe(0);
+    expect(t.calls).toEqual([
+      { method: 'POST', path: '/incidents/12/acknowledge', body: undefined, headers: undefined },
+    ]);
+  });
+
+  it('ack without TIDEPOOL_USER does not send header', async () => {
+    const t = setup({ status: 200, body: inc() });
+    expect(await t.run(['ack', '12'])).toBe(0);
+    expect(t.calls).toEqual([
+      { method: 'POST', path: '/incidents/12/acknowledge', body: undefined, headers: undefined },
+    ]);
+  });
+
+  it('ack with note and TIDEPOOL_USER sends both', async () => {
+    const t = setup({ status: 200, body: inc() }, { TIDEPOOL_USER: 'alice' });
+    expect(await t.run(['ack', '12', '--note', 'on it'])).toBe(0);
+    expect(t.calls).toEqual([
+      {
+        method: 'POST',
+        path: '/incidents/12/acknowledge',
+        body: JSON.stringify({ note: 'on it' }),
+        headers: { 'content-type': 'application/json', 'x-tidepool-user': 'alice' },
+      },
+    ]);
+  });
+
+  it('reopen never sends TIDEPOOL_USER header', async () => {
+    const t = setup({ status: 200, body: inc({ status: 'triggered' }) }, { TIDEPOOL_USER: 'alice' });
+    expect(await t.run(['reopen', '12'])).toBe(0);
+    expect(t.calls).toEqual([
+      { method: 'POST', path: '/incidents/12/reopen', body: undefined, headers: undefined },
+    ]);
+  });
+
+  it('resolve returns 400 for over-length actor', async () => {
+    const longActor = 'a'.repeat(101);
+    const t = setup(
+      { status: 400, body: { error: 'invalid request', issues: [{ path: ['X-Tidepool-User'], message: 'must be at most 100 characters' }] } },
+      { TIDEPOOL_USER: longActor },
+    );
+    expect(await t.run(['resolve', '12'])).toBe(1);
+    expect(t.err()).toBe('error: invalid request: X-Tidepool-User must be at most 100 characters\n');
   });
 });
 
