@@ -29,6 +29,8 @@ func TestExitCodes(t *testing.T) {
 	defer api.Close()
 	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
 	defer bad.Close()
+	client := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(400) }))
+	defer client.Close()
 	cfg := writeCfg(t, `{"api_url":"http://unused","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`"}]}`)
 	env := func(u string) func(string) string {
 		return func(k string) string {
@@ -43,6 +45,9 @@ func TestExitCodes(t *testing.T) {
 	}
 	if c := run([]string{"-once", "-config", cfg}, env(bad.URL), io.Discard); c != 1 {
 		t.Fatalf("5xx run: %d", c)
+	}
+	if c := run([]string{"-once", "-config", cfg}, env(client.URL), io.Discard); c != 0 {
+		t.Fatalf("4xx run: %d", c)
 	}
 	if c := run([]string{"-once", "-config", writeCfg(t, `{}`)}, env(""), io.Discard); c != 2 {
 		t.Fatalf("bad config: %d", c)
