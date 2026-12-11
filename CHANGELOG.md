@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 cli: add `tidepool incidents reopen` subcommand to reopen resolved incidents, optionally with a note.
+terraform: add optional api_rate_limit_max variable for configurable API rate limit (default 100 requests/min per client IP).
 terraform: add configurable web health check path variable (web_health_check_path, default `/`) to match ingest health check path.
 terraform: add CloudWatch alarm for web target group TargetResponseTime
 terraform: add optional secret_key_secret_arn variable to pass TIDEPOOL_SECRET_KEY to api from Secrets Manager.
