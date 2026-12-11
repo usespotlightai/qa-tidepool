@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 docs: add README section for CLI `tidepool webhooks` command (list, create, pause, resume, deliveries, redeliver).
 docs: document POST /oncall/:team/rotation body fields (people and rotation_start) and replace semantics in README.
+api: add unit tests for echoRequestId middleware to cover accepted and rejected request-id cases (length bounds, printable ASCII range, non-printable characters).
 api: GET /public/incidents logs duration_ms (whole ms) on its public.incidents line, like /public/uptime.
 docs: expand PATCH /incidents/:id/owner documentation in README to describe the {name, email} body schema, validation rules, and null-to-clear behavior.
 api: GET /reports/incidents.csv logs the request duration in ms as the last field on successful requests.
