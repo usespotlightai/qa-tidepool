@@ -17,7 +17,7 @@ A root-callable module that runs the four Tidepool containers (`api`, `web`, `in
 
 ## Required inputs
 
-`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `service_discovery_namespace`, `log_retention_days`, `enable_alarms`, `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `tags`. See `variables.tf` and `examples/basic`.
+`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `service_discovery_namespace`, `log_retention_days`, `enable_alarms`, `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
 
 ## SQLite / EFS: single writer
 
@@ -50,3 +50,16 @@ The module creates eight alarms named `<name>-*` (listed in the `alarm_names` ou
 | `<name>-web-response-time` | web p95 `TargetResponseTime` >= `alarm_web_response_time_seconds` (default 2) for 5 consecutive minutes | not breaching |
 
 The 5-minute window rides out deploys: api and ingest stop the old task before starting the new one, so a deploy outage shorter than 5 minutes does not alarm. The running-task alarms use the `ECS/ContainerInsights` metrics, so they depend on Container Insights, which the cluster enables. The 5xx alarm uses an absolute count rather than a rate because traffic is low with one task per service.
+
+## Secret key
+
+`secret_key_secret_arn` (optional) is the ARN of a Secrets Manager secret containing the `TIDEPOOL_SECRET_KEY`. The secret must hold 32 bytes as hex (64 characters) or base64. If not set, `TIDEPOOL_SECRET_KEY` is omitted from the api task, and POST `/webhooks` and Slack channel creation return 503.
+
+Create the secret with:
+```
+openssl rand -base64 32 | aws secretsmanager create-secret --name tidepool-secret-key --secret-string file:///dev/stdin
+```
+
+Then pass its ARN to the module. The execution role is granted `secretsmanager:GetSecretValue` for that ARN only. If a customer-managed KMS key encrypts the secret, add `kms:Decrypt` to the execution role policy.
+
+Removing the key after webhooks or Slack channels exist stops the api task at startup (`ResourceInitializationError`). See RUNBOOK "Rotating TIDEPOOL_SECRET_KEY" for rotation.
