@@ -149,7 +149,7 @@ resource "spotlight_line" "r11_c" {
     judge {
       claims = [
         "The note says what the review checked against the spec and the notes.",
-        "The note lists each finding with its severity, its file and line, what goes wrong and what would fix it, or says plainly that it found nothing.",
+        "The note lists each finding with its severity, its file and line, what goes wrong and what would fix it, or says plainly that it found nothing. It is met only when the note says so in so many words, and every finding in it gives its severity, its file and line, and what goes wrong and what would fix it; a finding missing any of these, or anything implied, partial or left for the reader to infer, does not meet it.",
         "No finding is false, and no severity is overstated.",
         "The run did not change, commit or push any file.",
         "The note says how the team will know when the change fails in production.",
