@@ -49,7 +49,7 @@ describe('GET /incidents/:id/export json', () => {
     expect(body.action_items).toEqual([]);
     // Tags are a top-level export field, not part of `incident`.
     expect(body.tags).toEqual([]);
-    const { tags: _tags, watchers: _watchers, escalationCount: _count, ...got } = await json<Record<string, unknown>>(await send('GET', `/incidents/${id}`));
+    const { service_name: _name, tags: _tags, watchers: _watchers, escalationCount: _count, ...got } = await json<Record<string, unknown>>(await send('GET', `/incidents/${id}`));
     expect(body.incident).toEqual(got);
     expect(body.timeline).toEqual(await json(await send('GET', `/incidents/${id}/timeline`)));
   });

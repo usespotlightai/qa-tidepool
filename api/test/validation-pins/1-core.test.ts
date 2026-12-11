@@ -1234,6 +1234,7 @@ describe("POST /incidents", () => {
       "resolved_by": null,
       "owner_name": null,
       "owner_email": null,
+      "service_name": "api",
       "tags": [],
       "watchers": [],
       "escalationCount": 0,
