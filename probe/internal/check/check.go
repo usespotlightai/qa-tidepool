@@ -2,6 +2,7 @@
 package check
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -21,6 +22,9 @@ const (
 	maxRedirects = 5
 	// maxBackoff caps the sleep before any one retry.
 	maxBackoff = 10 * time.Second
+	// maxBodyRead is how much of a response body is read; body_contains
+	// matches only within it.
+	maxBodyRead = 1 << 20
 )
 
 // HTTPDoer is the part of *http.Client the checker needs.
@@ -166,15 +170,26 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 	} else if resp, err := c.Client.Do(req); err != nil {
 		errText = describe(cctx, err)
 	} else {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+		var body []byte
+		var readErr error
+		if p.BodyContains != "" {
+			body, readErr = io.ReadAll(io.LimitReader(resp.Body, maxBodyRead))
+		} else {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBodyRead))
+		}
 		resp.Body.Close()
 		code := resp.StatusCode
 		res.StatusCode = &code
-		if matches(p.ExpectedStatus, code) {
-			res.OK = true
-		} else {
+		switch {
+		case !matches(p.ExpectedStatus, code):
 			errText = fmt.Sprintf("unexpected status %d %s", code, http.StatusText(code))
 			errText = strings.TrimSpace(errText)
+		case readErr != nil:
+			errText = describe(cctx, readErr)
+		case !bodyOK(p, body):
+			errText = "response body does not contain expected string"
+		default:
+			res.OK = true
 		}
 	}
 	if ms := int(c.Now().Sub(start) / time.Millisecond); ms > 0 {
@@ -187,6 +202,12 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 		res.Error = &errText
 	}
 	return res
+}
+
+// bodyOK reports whether body has the probe's body_contains string; an empty
+// one means no check. Matching is case-sensitive.
+func bodyOK(p config.Probe, body []byte) bool {
+	return p.BodyContains == "" || bytes.Contains(body, []byte(p.BodyContains))
 }
 
 func matches(expected, code int) bool {

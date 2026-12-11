@@ -151,3 +151,107 @@ func TestTimeoutMapping(t *testing.T) {
 		}
 	}
 }
+
+func bodyServer(code int, body string) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(body))
+	}))
+}
+
+func bodyProbe(url, want string) config.Probe {
+	p := probe(url)
+	p.BodyContains = want
+	return p
+}
+
+func TestBodyContainsMatch(t *testing.T) {
+	srv := bodyServer(200, `{"status":"ok"}`)
+	defer srv.Close()
+	r := checker().Check(context.Background(), bodyProbe(srv.URL, `"status":"ok"`))
+	if !r.OK || r.Error != nil || *r.StatusCode != 200 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyContainsErrorPage(t *testing.T) {
+	srv := bodyServer(200, "<html>Something went wrong</html>")
+	defer srv.Close()
+	r := checker().Check(context.Background(), bodyProbe(srv.URL, `"status":"ok"`))
+	if r.OK || r.StatusCode == nil || *r.StatusCode != 200 || r.Error == nil ||
+		*r.Error != "response body does not contain expected string" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyContainsStatusWins(t *testing.T) {
+	srv := bodyServer(500, "ok")
+	defer srv.Close()
+	r := checker().Check(context.Background(), bodyProbe(srv.URL, "ok"))
+	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error" {
+		t.Fatalf("%+v", r)
+	}
+	srv2 := bodyServer(500, "error page")
+	defer srv2.Close()
+	r = checker().Check(context.Background(), bodyProbe(srv2.URL, "ok"))
+	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyContainsCaseSensitive(t *testing.T) {
+	srv := bodyServer(200, "STATUS OK")
+	defer srv.Close()
+	r := checker().Check(context.Background(), bodyProbe(srv.URL, "status ok"))
+	if r.OK || r.Error == nil || *r.Error != "response body does not contain expected string" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyContainsEmptyMeansNoCheck(t *testing.T) {
+	srv := bodyServer(200, "anything at all")
+	defer srv.Close()
+	r := checker().Check(context.Background(), bodyProbe(srv.URL, ""))
+	if !r.OK || r.Error != nil {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyContainsOnlyFirstMiB(t *testing.T) {
+	srv := bodyServer(200, strings.Repeat("x", 1<<20)+"MARKER")
+	defer srv.Close()
+	r := checker().Check(context.Background(), bodyProbe(srv.URL, "MARKER"))
+	if r.OK || r.Error == nil || *r.Error != "response body does not contain expected string" {
+		t.Fatalf("%+v", r)
+	}
+	srv2 := bodyServer(200, strings.Repeat("x", 1<<20-6)+"MARKER")
+	defer srv2.Close()
+	r = checker().Check(context.Background(), bodyProbe(srv2.URL, "MARKER"))
+	if !r.OK {
+		t.Fatalf("match ending at 1 MiB: %+v", r)
+	}
+}
+
+type brokenBody struct{}
+
+func (brokenBody) Read([]byte) (int, error) { return 0, &simpleErr{"unexpected EOF"} }
+func (brokenBody) Close() error             { return nil }
+
+type brokenBodyClient struct{}
+
+func (brokenBodyClient) Do(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Body: brokenBody{}}, nil
+}
+
+func TestBodyReadError(t *testing.T) {
+	c := &Checker{Client: brokenBodyClient{}, Now: fakeClock()}
+	r := c.Check(context.Background(), bodyProbe("http://x", "ok"))
+	if r.OK || r.StatusCode == nil || *r.StatusCode != 200 || r.Error == nil || *r.Error != "unexpected EOF" {
+		t.Fatalf("%+v", r)
+	}
+	// Without body_contains a read error is ignored, as before.
+	r = c.Check(context.Background(), probe("http://x"))
+	if !r.OK || r.Error != nil {
+		t.Fatalf("%+v", r)
+	}
+}

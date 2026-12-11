@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -127,6 +128,44 @@ func TestCancelDuringSleep(t *testing.T) {
 	d, s := &seqDoer{codes: []int{500}}, &sleeps{cancel: cancel}
 	r := retrying(d, 2, s, maxRand).CheckWithRetry(ctx, probe("http://x"))
 	if r.Error == nil || *r.Error != "canceled" || d.calls != 1 {
+		t.Fatalf("%+v calls=%d", r, d.calls)
+	}
+}
+
+// bodyDoer answers 200 with each scripted body in turn, repeating the last.
+type bodyDoer struct {
+	bodies []string
+	calls  int
+}
+
+func (d *bodyDoer) Do(*http.Request) (*http.Response, error) {
+	i := d.calls
+	d.calls++
+	if i >= len(d.bodies) {
+		i = len(d.bodies) - 1
+	}
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(d.bodies[i]))}, nil
+}
+
+func TestRetryBodyMismatchRecovers(t *testing.T) {
+	d, s := &bodyDoer{bodies: []string{"error page", "all ok"}}, &sleeps{}
+	c := &Checker{Client: d, Now: fakeClock(), Retries: 2, RetryBase: 200 * time.Millisecond, Sleep: s.sleep, Rand: maxRand}
+	p := probe("http://x")
+	p.BodyContains = "ok"
+	r := c.CheckWithRetry(context.Background(), p)
+	if !r.OK || r.Error != nil || d.calls != 2 || r.Attempts != 2 {
+		t.Fatalf("%+v calls=%d", r, d.calls)
+	}
+}
+
+func TestRetryBodyMismatchExhausted(t *testing.T) {
+	d, s := &bodyDoer{bodies: []string{"error page"}}, &sleeps{}
+	c := &Checker{Client: d, Now: fakeClock(), Retries: 2, RetryBase: 200 * time.Millisecond, Sleep: s.sleep, Rand: maxRand}
+	p := probe("http://x")
+	p.BodyContains = "ok"
+	r := c.CheckWithRetry(context.Background(), p)
+	if r.OK || d.calls != 3 || r.StatusCode == nil || *r.StatusCode != 200 || r.Error == nil ||
+		*r.Error != "response body does not contain expected string (after 3 attempts)" {
 		t.Fatalf("%+v calls=%d", r, d.calls)
 	}
 }

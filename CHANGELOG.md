@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 probe: log a warning at startup and on reload for each probe whose interval exceeds the API's 180s freshness window.
+probe: add optional per-probe `body_contains`; a check fails when the first 1 MiB of the response body does not contain the string (case-sensitive).
 ingest: add `GET /metrics` (Prometheus text) with per-source processed, ignored and failed alert counters.
 cli: add `--include-loadtest` to `tidepool report` to include `loadtest-` services in the weekly report.
 cli: add `tidepool slo <service> --alerts` to list a service's budget alerts, newest first.
