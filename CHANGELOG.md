@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 api: GET /metrics uses the app's injected clock for its default range, allowing tests and replays to pin the time window (like other routes already do).
+api: GET /teams/:team/channels now answers 404 `team <name> not found` for an unknown team (no service has that owner team) instead of an empty list.
 api: POST /incidents/:id/resolve logs `incident.resolved incident=<id> by=<actor|none>` with the incident ID and actor (or `none`), so on-call can trace who closed it.
 api: GET /webhooks/:id/deliveries/:deliveryId includes the stored event payload as event.payload (parsed JSON, the raw string if not valid JSON); the list and redeliver are unchanged.
 api: GET /incidents/:id includes `service_name` (the incident's service name); the other single-incident routes carry it too.
