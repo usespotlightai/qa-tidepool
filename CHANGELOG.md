@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 cli: add `tidepool incidents owner` subcommand to set an incident's owner via `--name` and `--email`, or clear it via `--clear`.
 cli: add --owner option to incidents list command to filter incidents by owner email.
+cli: add `tidepool services show` subcommand to display service details and open incident statistics.
 cli: add `tidepool incidents reopen` subcommand to reopen resolved incidents, optionally with a note.
 terraform: add optional api_rate_limit_max variable for configurable API rate limit (default 100 requests/min per client IP).
 terraform: add configurable web health check path variable (web_health_check_path, default `/`) to match ingest health check path.

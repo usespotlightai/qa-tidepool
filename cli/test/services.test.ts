@@ -17,6 +17,15 @@ function setup() {
       const s = id === 1 ? active : old;
       return new Response(JSON.stringify({ ...s, archived_at: path.endsWith('/archive') ? '2026-05-06T00:00:00.000Z' : null }));
     }
+    if (path.endsWith('/stats')) {
+      const id = Number(path.split('/')[2]);
+      return new Response(JSON.stringify({
+        service_id: id,
+        open: { total: 2, by_severity: { SEV1: 1, SEV2: 1, SEV3: 0, SEV4: 0 } },
+        created: { last_7_days: 3, last_30_days: 5 },
+        last_resolved: { id: 42, resolved_at: '2026-05-01T12:00:00.000Z' },
+      }));
+    }
     // archived=true returns every service, as the real API does.
     return new Response(JSON.stringify(path.includes('archived=true') ? [active, old] : [active]));
   }) as unknown as typeof fetch;
@@ -110,5 +119,87 @@ describe('tidepool services unarchive', () => {
     const { run, calls } = setup();
     expect((await run('services', 'unarchive', '1')).out).toBe('Billing is not archived\n');
     expect(calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+});
+
+describe('tidepool services show', () => {
+  it('shows a service by id', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'show', '1');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Billing (id 1)');
+    expect(r.out).toContain('Open incidents       2  (SEV1 1, SEV2 1, SEV3 0, SEV4 0)');
+    expect(r.out).toContain('Created 7d / 30d     3 / 5');
+    expect(r.out).toContain('Last resolved        #42 2026-05-01 12:00:00Z');
+    expect(calls.at(-1)).toEqual({ method: 'GET', path: '/services/1/stats' });
+  });
+
+  it('shows a service by name, case-insensitively', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'show', 'bILLING');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Billing (id 1)');
+    expect(calls.at(-1)).toEqual({ method: 'GET', path: '/services/1/stats' });
+  });
+
+  it('shows an archived service with its archived date', async () => {
+    const { run } = setup();
+    const r = await run('services', 'show', 'legacy');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Legacy (id 2)');
+    expect(r.out).toContain('Archived             2026-03-04');
+  });
+
+  it('prints --json with service and stats', async () => {
+    const { run } = setup();
+    const r = await run('services', 'show', '1', '--json');
+    const obj = JSON.parse(r.out);
+    expect(obj.service.id).toBe(1);
+    expect(obj.stats.open.total).toBe(2);
+    expect(obj.stats.created.last_7_days).toBe(3);
+  });
+
+  it('shows last_resolved as dash when no incidents resolved', async () => {
+    const calls: { method: string; path: string }[] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      const path = url.replace('http://api', '');
+      const method = init?.method ?? 'GET';
+      calls.push({ method, path });
+      if (path.endsWith('/stats')) {
+        return new Response(JSON.stringify({
+          service_id: 1,
+          open: { total: 0, by_severity: { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 } },
+          created: { last_7_days: 0, last_30_days: 0 },
+          last_resolved: null,
+        }));
+      }
+      return new Response(JSON.stringify([active]));
+    }) as unknown as typeof fetch;
+    let out = '';
+    let err = '';
+    const code = await main(['services', 'show', '1', '--url', 'http://api', '--tz', 'UTC'], {}, {
+      commands: [servicesCommand],
+      fetch: f,
+      out: (s) => (out += s),
+      err: (s) => (err += s),
+    });
+    expect(code).toBe(0);
+    expect(out).toContain('Last resolved        -');
+  });
+
+  it('rejects a missing or extra positional, and --archived', async () => {
+    const { run } = setup();
+    expect((await run('services', 'show')).code).toBe(2);
+    expect((await run('services', 'show', '1', '2')).code).toBe(2);
+    const r = await run('services', 'show', '1', '--archived');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('unknown option --archived');
+  });
+
+  it('rejects an unknown service', async () => {
+    const { run } = setup();
+    const r = await run('services', 'show', 'nope');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('error:');
   });
 });

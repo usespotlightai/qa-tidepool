@@ -2,14 +2,15 @@ import { parseArgs } from 'node:util';
 import { createClient, type Client } from '../client.js';
 import type { Command, Context } from '../commands.js';
 import { UsageError } from '../errors.js';
-import { table } from '../format.js';
+import { formatTime, table } from '../format.js';
 import { resolveService } from '../resolve.js';
-import type { Service } from '../types.js';
+import type { Service, ServiceStats } from '../types.js';
 
 const USAGES = {
   list: 'tidepool services list [--archived] [--json]',
   archive: 'tidepool services archive <name|id> [--json]',
   unarchive: 'tidepool services unarchive <name|id> [--json]',
+  show: 'tidepool services show <name|id> [--json]',
 };
 type Sub = keyof typeof USAGES;
 
@@ -57,14 +58,44 @@ function toggle(sub: 'archive' | 'unarchive'): Handler {
   };
 }
 
-const handlers: Record<Sub, Handler> = { list, archive: toggle('archive'), unarchive: toggle('unarchive') };
+const showCmd: Handler = async (ctx, client, positionals, json) => {
+  const [ref] = positionals;
+  if (positionals.length !== 1 || ref === undefined) throw new UsageError(`usage: ${USAGES.show}`);
+  const service = await resolveService(client, ref, { includeArchived: true });
+  const stats = await client.getServiceStats(service.id);
+
+  if (json) {
+    ctx.out(JSON.stringify({ service, stats }, null, 2) + '\n');
+    return 0;
+  }
+
+  const archived = service.archived_at === null ? '-' : service.archived_at.slice(0, 10);
+  const { open, created, last_resolved } = stats;
+  const severities = ['SEV1', 'SEV2', 'SEV3', 'SEV4'] as const;
+  const severityList = severities.map((s) => `${s} ${open.by_severity[s]}`).join(', ');
+  const lastResolved = last_resolved ? `#${last_resolved.id} ${formatTime(last_resolved.resolved_at, ctx.tz)}` : '-';
+
+  ctx.out(
+    `${service.name} (id ${service.id})\n` +
+      `Owner team           ${service.owner_team}\n` +
+      `Priority             ${service.priority}\n` +
+      `Escalation timeout   ${service.escalation_timeout_minutes} minutes\n` +
+      `Archived             ${archived}\n` +
+      `Open incidents       ${open.total}  (${severityList})\n` +
+      `Created 7d / 30d     ${created.last_7_days} / ${created.last_30_days}\n` +
+      `Last resolved        ${lastResolved}\n`,
+  );
+  return 0;
+};
+
+const handlers: Record<Sub, Handler> = { list, archive: toggle('archive'), unarchive: toggle('unarchive'), show: showCmd };
 
 const isSub = (s: string): s is Sub => Object.hasOwn(handlers, s);
 
 export const servicesCommand: Command = {
   name: 'services',
-  summary: 'List services, and archive or unarchive one',
-  usage: 'tidepool services <list|archive|unarchive>',
+  summary: 'List services, show details, and archive or unarchive one',
+  usage: 'tidepool services <list|show|archive|unarchive>',
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({
