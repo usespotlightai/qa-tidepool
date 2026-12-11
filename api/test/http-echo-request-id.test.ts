@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { Hono, type Context } from 'hono';
+import { describe, expect, it, vi, type Mock } from 'vitest';
+import { Hono, type Context, type Next } from 'hono';
 import { echoRequestId } from '../src/http.js';
 
 const makeApp = () => {
@@ -85,20 +85,21 @@ describe('echoRequestId', () => {
 
     it('does not echo control characters via stub context', async () => {
       for (const char of ['\n', '\r', '\0']) {
+        const headerSpy = vi.fn();
         const stubContext = {
           req: {
             header: () => char,
           },
-          header: vi.fn(),
+          header: headerSpy,
         } as unknown as Context;
 
         // Call the middleware directly with the stub context
         const next = vi.fn().mockResolvedValue(undefined);
-        await (echoRequestId as any)(stubContext, next);
+        await echoRequestId(stubContext, next as Next);
 
         // Verify next was called but header was not set
         expect(next).toHaveBeenCalled();
-        expect((stubContext.header as any).mock.calls).toEqual([]);
+        expect((headerSpy as Mock).mock.calls).toEqual([]);
       }
     });
   });
