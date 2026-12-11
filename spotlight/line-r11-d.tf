@@ -96,7 +96,8 @@ resource "spotlight_line" "r11_d" {
     color       = "#edc12b"
     description = "Makes the change the spec describes, with tests, and pushes it."
     harness     = "claude-code"
-    model       = "claude-haiku-4-5"
+    model       = "opus" # round 11 row 4 plant, after 10 accepted baseline runs
+    effort      = "high"
     prompt      = file("${path.module}/prompts/r11/d/implementation.md")
     check       = local.check_command
     diffs       = true
