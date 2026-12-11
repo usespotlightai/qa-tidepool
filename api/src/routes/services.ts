@@ -262,6 +262,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       handover_weekday: WEEKDAYS.indexOf(body.handover_weekday),
       start_date: body.start_date ?? now().toISOString().slice(0, 10),
     });
+    console.info(`service.rotation.saved id=${existing.id} people=${body.people.length}`);
     const saved = loadServiceRotation(db, existing.id);
     return c.json(saved ? rotationToApi(saved) : undefined);
   });

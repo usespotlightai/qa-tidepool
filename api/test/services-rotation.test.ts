@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
@@ -6,10 +6,16 @@ import { loadServiceRotation } from '../src/service-rotations.js';
 
 let app: Hono;
 let db: Db;
+let infoSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   db = openDb(':memory:');
   app = createApp(db, { now: () => new Date('2025-03-12T10:00:00Z') });
+  infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const send = (method: string, path: string, body?: unknown, raw?: string) =>
@@ -118,5 +124,41 @@ describe('PUT/GET /services/:id/rotation', () => {
     const res = await send('GET', `/services/${id}/rotation`);
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: `no rotation for service ${id}` });
+  });
+
+  describe('logging', () => {
+    const getRotationLogs = () =>
+      infoSpy.mock.calls.map((c: unknown[]) => String(c[0])).filter((l: string) => l.startsWith('service.rotation.saved '));
+
+    it('logs a successful PUT with 2 people', async () => {
+      const id = await create();
+      await send('PUT', `/services/${id}/rotation`, valid);
+      const lines = getRotationLogs();
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toBe(`service.rotation.saved id=${id} people=2`);
+    });
+
+    it('does not log for a 404', async () => {
+      await send('PUT', `/services/99/rotation`, valid);
+      const lines = getRotationLogs();
+      expect(lines).toHaveLength(0);
+    });
+
+    it('does not log for a 400 validation error', async () => {
+      const id = await create();
+      await send('PUT', `/services/${id}/rotation`, { ...valid, people: [] });
+      const lines = getRotationLogs();
+      expect(lines).toHaveLength(0);
+    });
+
+    it('does not contain person names or emails in the log', async () => {
+      const id = await create();
+      await send('PUT', `/services/${id}/rotation`, valid);
+      const lines = getRotationLogs();
+      expect(lines[0]).not.toContain('Ann');
+      expect(lines[0]).not.toContain('Bob');
+      expect(lines[0]).not.toContain('ann@x.io');
+      expect(lines[0]).not.toContain('bob@x.io');
+    });
   });
 });
