@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 api: document the optional X-Tidepool-User header on acknowledge, resolve and reopen in openapi.yaml.
 api: PUT /services/:id/rotation logs `service.rotation.saved id=<id> people=<count>` when the rotation is saved, so rotation changes can be traced.
+api: unhandled errors log `unhandled_error method=<M> path=<pattern>` before the stack trace, so error logs name the failing request and aid alerting on error patterns.
 api: GET /metrics uses the app's injected clock for its default range, allowing tests and replays to pin the time window (like other routes already do).
 api: GET /teams/:team/channels now answers 404 `team <name> not found` for an unknown team (no service has that owner team) instead of an empty list.
 api: POST /incidents/:id/resolve logs `incident.resolved incident=<id> by=<actor|none>` with the incident ID and actor (or `none`), so on-call can trace who closed it.
