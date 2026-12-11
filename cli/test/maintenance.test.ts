@@ -30,6 +30,7 @@ function setup(opts: { windows?: unknown[]; reply?: () => Response } = {}) {
     });
     if (path === '/services') return new Response(JSON.stringify(services));
     if (init?.method === 'POST') return opts.reply ? opts.reply() : new Response(JSON.stringify(win));
+    if (path.startsWith('/maintenance/overlaps')) return opts.reply ? opts.reply() : new Response(JSON.stringify(opts.windows ?? [win]));
     return new Response(JSON.stringify(opts.windows ?? [win]));
   }) as unknown as typeof fetch;
   let out = '';
@@ -188,5 +189,70 @@ describe('maintenance list with --tz', () => {
     const r = await run('maintenance', 'list', '--json', '--tz', 'Europe/Berlin');
     expect(r.out).toContain('2026-01-07T02:00:00.000Z');
     expect(r.out).not.toContain('CET');
+  });
+});
+
+describe('tidepool maintenance overlaps', () => {
+  it('queries overlapping windows with ISO dates', async () => {
+    const { run, calls } = setup();
+    const r = await run('maintenance', 'overlaps', '--from', '2026-01-07T00:00:00Z', '--to', '2026-01-07T04:00:00Z');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('DB upgrade');
+    expect(calls.map((c) => c.path)).toEqual(['/maintenance/overlaps?from=2026-01-07T00%3A00%3A00.000Z&to=2026-01-07T04%3A00%3A00.000Z', '/services']);
+  });
+
+  it('accepts date-only --from and --to', async () => {
+    const { run, calls } = setup();
+    await run('maintenance', 'overlaps', '--from', '2026-01-07', '--to', '2026-01-08');
+    expect(calls[0]!.path).toEqual('/maintenance/overlaps?from=2026-01-07T00%3A00%3A00.000Z&to=2026-01-08T23%3A59%3A59.999Z');
+  });
+
+  it('accepts ISO-8601 with offset', async () => {
+    const { run, calls } = setup();
+    await run('maintenance', 'overlaps', '--from', '2026-01-07T02:00:00+02:00', '--to', '2026-01-07T04:00:00Z');
+    expect(calls[0]!.path).toEqual('/maintenance/overlaps?from=2026-01-07T00%3A00%3A00.000Z&to=2026-01-07T04%3A00%3A00.000Z');
+  });
+
+  it('filters by service', async () => {
+    const { run, calls } = setup();
+    await run('maintenance', 'overlaps', '--from', '2026-01-07', '--to', '2026-01-08', '--service', 'billing');
+    expect(calls.map((c) => c.path)).toEqual(['/services', '/maintenance/overlaps?from=2026-01-07T00%3A00%3A00.000Z&to=2026-01-08T23%3A59%3A59.999Z&service_id=1']);
+  });
+
+  it('prints empty result with a message', async () => {
+    expect((await setup({ windows: [] }).run('maintenance', 'overlaps', '--from', '2026-01-05', '--to', '2026-01-06')).out).toBe(
+      'no overlapping maintenance windows\n',
+    );
+  });
+
+  it('--json prints the array', async () => {
+    expect(JSON.parse((await setup().run('maintenance', 'overlaps', '--from', '2026-01-07', '--to', '2026-01-08', '--json')).out)).toEqual([win]);
+  });
+
+  it.each([
+    ['missing from', ['maintenance', 'overlaps', '--to', '2026-01-08']],
+    ['missing to', ['maintenance', 'overlaps', '--from', '2026-01-07']],
+    ['to before from', ['maintenance', 'overlaps', '--from', '2026-01-08', '--to', '2026-01-07']],
+    ['to equals from', ['maintenance', 'overlaps', '--from', '2026-01-07T00:00:00Z', '--to', '2026-01-07T00:00:00Z']],
+    ['bad from', ['maintenance', 'overlaps', '--from', 'tomorrow', '--to', '2026-01-08']],
+    ['bad to', ['maintenance', 'overlaps', '--from', '2026-01-07', '--to', 'nope']],
+    ['stray positional', ['maintenance', 'overlaps', '--from', '2026-01-07', '--to', '2026-01-08', 'extra']],
+    ['--state on overlaps', ['maintenance', 'overlaps', '--from', '2026-01-07', '--to', '2026-01-08', '--state', 'active']],
+  ])('%s exits 2', async (_n, argv) => {
+    const { run, calls } = setup();
+    const r = await run(...argv);
+    expect(r.code).toBe(2);
+    expect(calls).toEqual([]);
+  });
+
+  it('unknown service exits 2', async () => {
+    const r = await setup().run('maintenance', 'overlaps', '--from', '2026-01-07', '--to', '2026-01-08', '--service', 'nope');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('unknown service "nope"');
+  });
+
+  it('surfaces API 400', async () => {
+    const r = await setup({ reply: fail(400, 'bad request') }).run('maintenance', 'overlaps', '--from', '2026-01-07', '--to', '2026-01-08');
+    expect(r).toEqual({ code: 1, out: '', err: 'error: bad request\n' });
   });
 });

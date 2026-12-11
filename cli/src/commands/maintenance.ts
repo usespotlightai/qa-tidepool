@@ -3,6 +3,7 @@ import { createClient, type Client } from '../client.js';
 import type { Command, Context } from '../commands.js';
 import { ApiError, UsageError } from '../errors.js';
 import { formatTime, table } from '../format.js';
+import { parseWhen } from '../dates.js';
 import { resolveService } from '../resolve.js';
 import type { MaintenanceState, MaintenanceWindow } from '../types.js';
 
@@ -11,6 +12,7 @@ const USAGES = {
   create:
     'tidepool maintenance create <service> --title <t> --start <iso> --end <iso> [--description <d>] [--json]',
   cancel: 'tidepool maintenance cancel <id> [--json]',
+  overlaps: 'tidepool maintenance overlaps --from <date|iso> --to <date|iso> [--service <id|name>] [--json]',
 };
 const STATES: MaintenanceState[] = ['scheduled', 'active', 'completed', 'canceled'];
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -26,6 +28,31 @@ function detail(w: MaintenanceWindow, tz: string): string {
     `Start        ${formatTime(w.starts_at, tz)}\n` +
     `End          ${formatTime(w.ends_at, tz)}\n` +
     `State        ${w.state}\n`
+  );
+}
+
+async function renderWindows(ctx: Context, client: Client, windows: MaintenanceWindow[], service?: { id: number; name: string }): Promise<string> {
+  if (windows.length === 0) return 'no overlapping maintenance windows\n';
+  const names = service
+    ? new Map([[service.id, service.name]])
+    : new Map((await client.listServices()).map((s) => [s.id, s.name]));
+  return table(
+    windows.map((w) => ({
+      id: String(w.id),
+      service: names.get(w.service_id) ?? `#${w.service_id}`,
+      title: w.title,
+      start: formatTime(w.starts_at, ctx.tz),
+      end: formatTime(w.ends_at, ctx.tz),
+      state: w.state,
+    })),
+    [
+      { header: 'ID', key: 'id' },
+      { header: 'SERVICE', key: 'service' },
+      { header: 'TITLE', key: 'title' },
+      { header: 'START', key: 'start' },
+      { header: 'END', key: 'end' },
+      { header: 'STATE', key: 'state' },
+    ],
   );
 }
 
@@ -67,29 +94,7 @@ async function list(ctx: Context, client: Client, positionals: string[], json: b
   } else if (windows.length === 0) {
     ctx.out('no maintenance windows\n');
   } else {
-    const names = service
-      ? new Map([[service.id, service.name]])
-      : new Map((await client.listServices()).map((s) => [s.id, s.name]));
-    ctx.out(
-      table(
-        windows.map((w) => ({
-          id: String(w.id),
-          service: names.get(w.service_id) ?? `#${w.service_id}`,
-          title: w.title,
-          start: formatTime(w.starts_at, ctx.tz),
-          end: formatTime(w.ends_at, ctx.tz),
-          state: w.state,
-        })),
-        [
-          { header: 'ID', key: 'id' },
-          { header: 'SERVICE', key: 'service' },
-          { header: 'TITLE', key: 'title' },
-          { header: 'START', key: 'start' },
-          { header: 'END', key: 'end' },
-          { header: 'STATE', key: 'state' },
-        ],
-      ),
-    );
+    ctx.out(await renderWindows(ctx, client, windows, service));
   }
   return 0;
 }
@@ -127,10 +132,29 @@ async function cancel(ctx: Context, client: Client, positionals: string[], json:
   return 0;
 }
 
+async function overlaps(ctx: Context, client: Client, positionals: string[], json: boolean, values: { from?: string; to?: string; service?: string }) {
+  if (positionals.length > 0) throw new UsageError(`usage: ${USAGES.overlaps}`);
+  const from = parseWhen('from', values.from, 'start', USAGES.overlaps);
+  const to = parseWhen('to', values.to, 'end', USAGES.overlaps);
+  if (to <= from) throw new UsageError('--to must be after --from');
+  const service = values.service === undefined ? undefined : await resolveService(client, values.service);
+  const windows = await client.listMaintenanceOverlaps({
+    from: new Date(from).toISOString(),
+    to: new Date(to).toISOString(),
+    ...(service ? { service_id: service.id } : {}),
+  });
+  if (json) {
+    ctx.out(JSON.stringify(windows, null, 2) + '\n');
+  } else {
+    ctx.out(await renderWindows(ctx, client, windows, service));
+  }
+  return 0;
+}
+
 export const maintenanceCommand: Command = {
   name: 'maintenance',
   summary: 'List, create and cancel maintenance windows',
-  usage: 'tidepool maintenance <list|create|cancel>',
+  usage: 'tidepool maintenance <list|create|cancel|overlaps>',
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({
@@ -143,7 +167,7 @@ export const maintenanceCommand: Command = {
       ctx.out(USAGE);
       return 0;
     }
-    const name = sub === 'list' || sub === 'create' || sub === 'cancel' ? sub : undefined;
+    const name = sub === 'list' || sub === 'create' || sub === 'cancel' || sub === 'overlaps' ? sub : undefined;
     if (name === undefined) {
       ctx.err(`error: unknown subcommand "${sub ?? ''}"\n${USAGE}`);
       return 2;
@@ -163,6 +187,9 @@ export const maintenanceCommand: Command = {
           start: { type: 'string' },
           end: { type: 'string' },
           description: { type: 'string' },
+          from: { type: 'string' },
+          to: { type: 'string' },
+          service: { type: 'string' },
         },
         allowPositionals: true,
       });
@@ -173,7 +200,7 @@ export const maintenanceCommand: Command = {
     // positionals[0] is "maintenance", [1] the subcommand.
     const rest = parsed.positionals.slice(2);
     const flags = (allowed: string[]) => {
-      const extra = ['state', 'title', 'start', 'end', 'description'].filter(
+      const extra = ['state', 'title', 'start', 'end', 'description', 'from', 'to', 'service'].filter(
         (k) => !allowed.includes(k) && values[k as 'state'] !== undefined,
       );
       if (extra.length > 0) throw new UsageError(`unknown option --${extra[0]}\nusage: ${USAGES[name]}`);
@@ -188,6 +215,10 @@ export const maintenanceCommand: Command = {
       if (name === 'create') {
         flags(['title', 'start', 'end', 'description']);
         return create(ctx, client, rest, json, values);
+      }
+      if (name === 'overlaps') {
+        flags(['from', 'to', 'service']);
+        return overlaps(ctx, client, rest, json, values);
       }
       flags([]);
       return cancel(ctx, client, rest, json);
