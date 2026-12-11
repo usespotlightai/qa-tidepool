@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+cli: add `tidepool slo <service> --alerts` to list a service's budget alerts, newest first.
 cli: add `tidepool channels rename --team <name> <id> <new name>` to rename a notification channel.
 cli: add `tidepool webhooks delete` subcommand to remove a webhook subscription, with confirmation prompt unless `--yes` is passed.
 cli: send TIDEPOOL_USER as the acting user on `incidents ack` and `incidents resolve`.

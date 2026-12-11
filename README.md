@@ -5,7 +5,7 @@ A small incident and on-call tracker for engineering teams.
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
 - **deploy/terraform/**: Terraform module for ECS Fargate behind an ALB (validate only, never applied from CI; see its README)
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo`, `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|cancel`, `webhooks list|create|pause|resume|delete|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused; delete prompts unless --yes is passed) `services list [--archived]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list|add|rename|remove` (manage a team's notification channels by team name; the new name is the remaining arguments after the channel id; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>] [--limit <n>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; see the import section for what is imported and dropped) and `incidents list|show|ack|resolve|reopen|note|tag|owner`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo [service] [--alerts]` (`--alerts` lists the service's budget alerts, newest first), `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|cancel`, `webhooks list|create|pause|resume|delete|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused; delete prompts unless --yes is passed) `services list [--archived]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list|add|rename|remove` (manage a team's notification channels by team name; the new name is the remaining arguments after the channel id; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>] [--limit <n>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; see the import section for what is imported and dropped) and `incidents list|show|ack|resolve|reopen|note|tag|owner`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -424,7 +424,7 @@ Shift    2026-01-05 00:00:00Z -> 2026-01-12 00:00:00Z
 Show SLO status and error budget, for all services or one.
 
 ```
-tidepool slo [service] [--json]
+tidepool slo [service] [--json] [--alerts]
 ```
 
 ```
@@ -435,6 +435,15 @@ search   99.900%  99.500%       over by 23m 28s  20.00x   n/a      ALERT
 ```
 
 With a service name or id it prints a detail view: target, window, availability, budget used/total/remaining (or `over budget by ...`), burn rates and the open alert, if any. `n/a` means the burn rate is undefined (a 100% target). `--json` prints the API object (or array). Exit codes: `0` ok, `1` unknown or ambiguous service (the known names are listed) or API error, `2` too many arguments or an unknown option.
+
+`--alerts` with a service lists its budget alerts, open and resolved, newest first, instead of the detail view; it needs a service (exit `2` without one). Times are in `--tz`; `open` means the alert is not resolved, and an empty list prints `no budget alerts`. With `--json` it prints the API array.
+
+```
+$ tidepool slo search --alerts
+ID  TRIGGERED             RESOLVED              BURN 1H  THRESHOLD
+7   2026-01-06 00:30:00Z  open                  20.00x   14.40x
+4   2026-01-04 10:00:00Z  2026-01-04 11:15:00Z  15.50x   14.40x
+```
 
 ### tidepool status
 

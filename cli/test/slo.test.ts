@@ -27,7 +27,13 @@ const search = {
   alert: { id: 3, triggered_at: '2026-01-06T00:30:00.000Z', burn_rate_1h: 20, threshold: 14.4 },
 };
 
-function setup(opts: { all?: unknown[]; slo1?: () => Response } = {}) {
+// Newest first, as GET /services/:id/alerts returns them by default.
+const alerts1 = [
+  { id: 7, service_id: 1, triggered_at: '2026-01-06T00:30:00.000Z', resolved_at: null, burn_rate_1h: 20, threshold: 14.4 },
+  { id: 4, service_id: 1, triggered_at: '2026-01-04T10:00:00.000Z', resolved_at: '2026-01-04T11:15:00.000Z', burn_rate_1h: 15.5, threshold: 14.4 },
+];
+
+function setup(opts: { all?: unknown[]; slo1?: () => Response; alerts1?: () => Response } = {}) {
   const urls: string[] = [];
   const j = (v: unknown) => new Response(JSON.stringify(v));
   const f = (async (url: string) => {
@@ -37,6 +43,7 @@ function setup(opts: { all?: unknown[]; slo1?: () => Response } = {}) {
     if (path === '/slo') return j(opts.all ?? [billing, search]);
     if (path === '/services/1/slo') return opts.slo1 ? opts.slo1() : j(billing);
     if (path === '/services/2/slo') return j(search);
+    if (path === '/services/1/alerts') return opts.alerts1 ? opts.alerts1() : j(alerts1);
     return new Response('{}', { status: 404 });
   }) as unknown as typeof fetch;
   let out = '';
@@ -129,5 +136,61 @@ describe('tidepool slo', () => {
     const b = await setup().run('slo', '--bogus');
     expect(b.code).toBe(2);
     expect(b.err).toContain('--bogus');
+  });
+});
+
+describe('tidepool slo <service> --alerts', () => {
+  it('lists budget alerts in the order the API returns them, without fetching the SLO report', async () => {
+    const { run, urls } = setup();
+    expect(await run('slo', 'billing', '--alerts')).toEqual({
+      code: 0,
+      out:
+        'ID  TRIGGERED             RESOLVED              BURN 1H  THRESHOLD\n' +
+        '7   2026-01-06 00:30:00Z  open                  20.00x   14.40x\n' +
+        '4   2026-01-04 10:00:00Z  2026-01-04 11:15:00Z  15.50x   14.40x\n',
+      err: '',
+    });
+    expect(urls).toEqual(['/services', '/services/1/alerts']);
+  });
+
+  it('prints times in --tz', async () => {
+    const r = await setup().run('slo', '1', '--alerts', '--tz', 'Europe/Berlin');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('4   2026-01-04 11:00:00 CET  2026-01-04 12:15:00 CET');
+    expect(r.out).not.toMatch(/\d\dZ/);
+  });
+
+  it('prints no budget alerts for an empty list', async () => {
+    const r = await setup({ alerts1: () => new Response('[]') }).run('slo', 'billing', '--alerts');
+    expect(r).toEqual({ code: 0, out: 'no budget alerts\n', err: '' });
+  });
+
+  it('--json prints the API array unchanged', async () => {
+    const r = await setup().run('slo', 'billing', '--alerts', '--json');
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out)).toEqual(alerts1);
+  });
+
+  it('without a service is a usage error', async () => {
+    const { run, urls } = setup();
+    const r = await run('slo', '--alerts');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('usage: tidepool slo [service] [--json] [--alerts]');
+    expect(urls).toEqual([]);
+  });
+
+  it('unknown service exits 1 and skips the alerts call', async () => {
+    const { run, urls } = setup();
+    expect(await run('slo', 'nope', '--alerts')).toEqual({
+      code: 1,
+      out: '',
+      err: 'error: unknown service "nope"; available: Billing, search\n',
+    });
+    expect(urls).toEqual(['/services']);
+  });
+
+  it('maps a 404 from the alerts endpoint', async () => {
+    const r = await setup({ alerts1: () => new Response(JSON.stringify({ error: 'service 1 not found' }), { status: 404 }) }).run('slo', '1', '--alerts');
+    expect(r).toEqual({ code: 1, out: '', err: 'error: Billing: service 1 not found\n' });
   });
 });

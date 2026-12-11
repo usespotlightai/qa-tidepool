@@ -84,6 +84,16 @@ export interface SloAlert {
   threshold: number;
 }
 
+/** A row of GET /services/:id/alerts, open or resolved. */
+export interface BudgetAlert {
+  id: number;
+  service_id?: number;
+  triggered_at: string;
+  resolved_at: string | null;
+  burn_rate_1h: number | null;
+  threshold: number;
+}
+
 export interface SloReport {
   service_id: number;
   service_name: string;
