@@ -5,7 +5,7 @@ A small incident and on-call tracker for engineering teams.
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
 - **deploy/terraform/**: Terraform module for ECS Fargate behind an ALB (validate only, never applied from CI; see its README)
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo`, `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `services list [--archived]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list|add|rename|remove` (manage a team's notification channels by team name; the new name is the remaining arguments after the channel id; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>] [--limit <n>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; see the import section for what is imported and dropped) and `incidents list|show|ack|resolve|reopen|note|tag|owner`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo`, `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|cancel`, `webhooks list|create|pause|resume|delete|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused; delete prompts unless --yes is passed) `services list [--archived]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list|add|rename|remove` (manage a team's notification channels by team name; the new name is the remaining arguments after the channel id; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>] [--limit <n>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; see the import section for what is imported and dropped) and `incidents list|show|ack|resolve|reopen|note|tag|owner`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -538,13 +538,14 @@ ID  SERVICE  TITLE       START                 END                   STATE
 
 ### tidepool webhooks
 
-List, create, pause and resume webhook subscriptions; view and redeliver deliveries.
+List, create, pause, resume and delete webhook subscriptions; view and redeliver deliveries.
 
 ```
 tidepool webhooks list [--service <id|name>] [--paused] [--json]
 tidepool webhooks create --target <url> --events <comma list> [--service <id|name>] [--description <text>] [--secret <s>] [--json]
 tidepool webhooks pause <id> [--json]
 tidepool webhooks resume <id> [--json]
+tidepool webhooks delete <id> [--yes] [--json]
 tidepool webhooks deliveries <id> [--status pending|succeeded|failed] [--event <type>] [--limit <1-200>] [--attempts] [--json]
 tidepool webhooks redeliver <id> <delivery-id> [--json]
 ```
@@ -561,6 +562,8 @@ ID  URL                     EVENTS                         SERVICE  PAUSED
 **create** requires `--target` (an http or https URL) and `--events` (comma-separated: one or more of `incident.created`, `incident.acknowledged`, `incident.resolved`, `incident.reopened`, `incident.escalated`, `budget.alert`, `maintenance.started`). Optional `--service` limits the subscription to that service (name or id). The secret is generated by the API if omitted and printed once on stdout with `Save this secret now; it will not be shown again.` on stderr. `--secret` accepts a 16–256 character secret. `--description` is optional text. `--json` prints the created subscription with its secret.
 
 **pause** and **resume** are idempotent; `pause` prints `paused webhook <id>`, `resume` prints `resumed webhook <id>`.
+
+**delete** removes a webhook subscription; without `--yes` it prompts for confirmation (unless not on a TTY, where it exits 1 instead). It prints `deleted webhook <id>`.
 
 **deliveries** lists the delivery log newest first by default; columns are `ID`, `EVENT`, `STATUS`, `ATTEMPTS`, `CODE`, `DURATION`, `ERROR`, `TIME`. An empty result prints `no deliveries`. Filters: `--status` (`pending`, `succeeded`, `failed`), `--event` (any event type, plus `webhook.ping` for test pings), `--limit` (1–200, default 50). `--attempts` adds one indented line per attempt under each delivery, showing `#<n>`, time, status code (or `-`), duration, and outcome (`ok`, error, or `timeout`).
 

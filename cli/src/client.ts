@@ -110,6 +110,7 @@ export interface Client {
   createWebhook(input: WebhookInput): Promise<WebhookCreated>;
   pauseWebhook(id: number): Promise<WebhookSubscription>;
   resumeWebhook(id: number): Promise<WebhookSubscription>;
+  deleteWebhook(id: number): Promise<void>;
   listWebhookDeliveries(id: number, filters?: WebhookDeliveryFilters): Promise<WebhookDelivery[]>;
   redeliverWebhook(id: number, deliveryId: number): Promise<WebhookDelivery>;
   listChannels(team: string): Promise<Channel[]>;
@@ -321,6 +322,9 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       }),
     pauseWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/pause`, { method: 'POST' }),
     resumeWebhook: (id) => request<WebhookSubscription>(`/webhooks/${id}/resume`, { method: 'POST' }),
+    deleteWebhook: async (id) => {
+      await send(`/webhooks/${id}`, { method: 'DELETE' });
+    },
     listWebhookDeliveries: (id, filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {
