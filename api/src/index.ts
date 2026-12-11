@@ -11,6 +11,7 @@ import { startWebhookWorker } from './webhook-worker.js';
 import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
 import { assertKeyForExistingWebhooks, createSecretBox, migrateWebhookSecrets, parseKey, parsePreviousKey, assertPreviousKeyConfig, reencryptSecrets } from './webhook-secrets.js';
 import { nonNegativeInt, parseTrustedProxies, positiveInt, positiveNumber } from './rate-limit.js';
+import { createShutdown } from './shutdown.js';
 
 const db = openDb(process.env.DB_PATH ?? 'tidepool.sqlite');
 let secretKey: Buffer | null = null;
@@ -44,7 +45,7 @@ const rateLimit = {
 
 const burnThreshold = positiveNumber(process.env.SLO_BURN_THRESHOLD, DEFAULT_BURN_THRESHOLD);
 
-serve({ fetch: createApp(db, { secretKey: secretKey ?? undefined, previousSecretKey: previousKey ?? undefined, rateLimit, sloBurnThreshold: burnThreshold, webhookTimeoutMs: positiveInt(process.env.WEBHOOK_TIMEOUT_MS, 10000) }).fetch, port }, (info) => {
+const server = serve({ fetch: createApp(db, { secretKey: secretKey ?? undefined, previousSecretKey: previousKey ?? undefined, rateLimit, sloBurnThreshold: burnThreshold, webhookTimeoutMs: positiveInt(process.env.WEBHOOK_TIMEOUT_MS, 10000) }).fetch, port }, (info) => {
   console.log(`tidepool api listening on :${info.port}`);
 });
 
@@ -110,13 +111,20 @@ console.log(
     : 'webhook worker disabled',
 );
 
+const shutdownTimeoutMs = positiveInt(process.env.SHUTDOWN_TIMEOUT_MS, 8000);
+const workers = [worker, budgetWorker, maintenanceWorker, retentionWorker, webhookWorker].filter(
+  (w): w is { stop(): void | Promise<void> } => w !== undefined
+);
+
+const shutdown = createShutdown({
+  server,
+  db,
+  workers,
+  timeoutMs: shutdownTimeoutMs,
+  exit: process.exit,
+  log: (data) => console.log(JSON.stringify(data)),
+});
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => {
-    worker?.stop();
-    budgetWorker?.stop();
-    maintenanceWorker?.stop();
-    retentionWorker?.stop();
-    webhookWorker?.stop();
-    process.exit(0);
-  });
+  process.on(signal, () => void shutdown(signal));
 }

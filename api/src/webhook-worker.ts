@@ -37,10 +37,11 @@ export function startWebhookWorker(
     batchSize = 50,
     onError = logError,
   }: WebhookWorkerOptions,
-): { stop(): void } {
+): { stop(): Promise<void> } {
   const opts = { now, fetch: fetchFn, timeoutMs, maxAttempts, resolve, secrets };
   let running = false;
   let stopped = false;
+  let currentTick: Promise<void> = Promise.resolve();
   const tick = async (): Promise<void> => {
     if (running || stopped) return;
     running = true;
@@ -84,13 +85,14 @@ export function startWebhookWorker(
       running = false;
     }
   };
-  void tick();
-  const timer = setInterval(() => void tick(), intervalMs);
+  void (currentTick = tick());
+  const timer = setInterval(() => void (currentTick = tick()), intervalMs);
   timer.unref();
   return {
-    stop: () => {
+    stop: async () => {
       stopped = true;
       clearInterval(timer);
+      await currentTick;
     },
   };
 }
