@@ -12,6 +12,7 @@ const USAGES = {
     'tidepool webhooks create --target <url> --events <comma list> [--service <id|name>] [--description <text>] [--secret <s>] [--json]',
   pause: 'tidepool webhooks pause <id> [--json]',
   resume: 'tidepool webhooks resume <id> [--json]',
+  delete: 'tidepool webhooks delete <id> [--yes] [--json]',
   deliveries:
     'tidepool webhooks deliveries <id> [--status pending|succeeded|failed] [--event <type>] [--limit <1-200>] [--attempts] [--json]',
   redeliver: 'tidepool webhooks redeliver <id> <delivery-id> [--json]',
@@ -20,7 +21,7 @@ type Sub = keyof typeof USAGES;
 
 const USAGE = ['Usage: tidepool webhooks <subcommand> [options]', '', ...Object.values(USAGES), ''].join('\n');
 
-type Values = { service?: string; paused?: boolean; target?: string; events?: string; description?: string; secret?: string; status?: string; event?: string; limit?: string; attempts?: boolean };
+type Values = { service?: string; paused?: boolean; target?: string; events?: string; description?: string; secret?: string; yes?: boolean; status?: string; event?: string; limit?: string; attempts?: boolean };
 type Handler = (ctx: Context, client: Client, positionals: string[], json: boolean, values: Values) => Promise<number>;
 
 /** Option keys each subcommand accepts besides --json/--url (the API base, global). A new subcommand adds an entry here. */
@@ -29,10 +30,11 @@ const OPTION_KEYS: Record<Sub, string[]> = {
   create: ['target', 'events', 'service', 'description', 'secret'],
   pause: [],
   resume: [],
+  delete: ['yes'],
   deliveries: ['status', 'event', 'limit', 'attempts'],
   redeliver: [],
 };
-const ALL_KEYS = ['service', 'paused', 'target', 'events', 'description', 'secret', 'status', 'event', 'limit', 'attempts'] as const;
+const ALL_KEYS = ['service', 'paused', 'target', 'events', 'description', 'secret', 'yes', 'status', 'event', 'limit', 'attempts'] as const;
 
 /** API 400/404/409 messages are printed as given. */
 async function apiErrors(ctx: Context, fn: () => Promise<number>): Promise<number> {
@@ -231,6 +233,45 @@ const redeliver: Handler = async (ctx, client, positionals, json) => {
   }
 };
 
+async function readConfirmation(ctx: Context): Promise<boolean> {
+  const decoder = new TextDecoder();
+  let line = '';
+  for await (const chunk of ctx.stdin) {
+    const text = typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+    line += text;
+    const newlineIndex = line.indexOf('\n');
+    if (newlineIndex !== -1) {
+      line = line.substring(0, newlineIndex);
+      break;
+    }
+  }
+  const response = line.trim().toLowerCase();
+  return response === 'y' || response === 'yes';
+}
+
+const del: Handler = async (ctx, client, positionals, json, values) => {
+  if (positionals.length !== 1) throw new UsageError(`usage: ${USAGES.delete}`);
+  const id = parseId(positionals[0], USAGES.delete);
+
+  if (values.yes !== true) {
+    if (ctx.stdin.isTTY !== true) {
+      throw new UsageError(`refusing to delete without confirmation: pass --yes`);
+    }
+    ctx.err(`Delete webhook ${id}? [y/N] `);
+    const confirmed = await readConfirmation(ctx);
+    if (!confirmed) {
+      ctx.err('aborted\n');
+      return 1;
+    }
+  }
+
+  return apiErrors(ctx, async () => {
+    await client.deleteWebhook(id);
+    ctx.out(json ? JSON.stringify({ id }, null, 2) + '\n' : `deleted webhook ${id}\n`);
+    return 0;
+  });
+};
+
 function toggle(sub: 'pause' | 'resume'): Handler {
   return async (ctx, client, positionals, json) => {
     const raw = positionals[0];
@@ -244,14 +285,14 @@ function toggle(sub: 'pause' | 'resume'): Handler {
 }
 
 /** Add a subcommand: an entry here, in USAGES and in OPTION_KEYS. */
-const handlers: Record<Sub, Handler> = { list, create, pause: toggle('pause'), resume: toggle('resume'), deliveries, redeliver };
+const handlers: Record<Sub, Handler> = { list, create, pause: toggle('pause'), resume: toggle('resume'), 'delete': del, deliveries, redeliver };
 
 const isSub = (s: string): s is Sub => Object.hasOwn(handlers, s);
 
 export const webhooksCommand: Command = {
   name: 'webhooks',
-  summary: 'List, create, pause and resume webhook subscriptions; view and redeliver deliveries',
-  usage: 'tidepool webhooks <list|create|pause|resume|deliveries|redeliver>',
+  summary: 'List, create, pause, resume and delete webhook subscriptions; view and redeliver deliveries',
+  usage: 'tidepool webhooks <list|create|pause|resume|delete|deliveries|redeliver>',
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({
@@ -284,6 +325,7 @@ export const webhooksCommand: Command = {
           events: { type: 'string' },
           description: { type: 'string' },
           secret: { type: 'string' },
+          yes: { type: 'boolean', short: 'y' },
           status: { type: 'string' },
           event: { type: 'string' },
           limit: { type: 'string' },

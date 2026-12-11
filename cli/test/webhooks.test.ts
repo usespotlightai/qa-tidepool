@@ -19,18 +19,27 @@ const hook = {
 };
 const global = { ...hook, id: 4, service_id: null, paused: true };
 
-function setup(opts: { hooks?: unknown[]; reply?: () => Response; network?: boolean } = {}) {
+function setup(opts: { hooks?: unknown[]; reply?: () => Response; network?: boolean; stdin?: string; isTTY?: boolean } = {}) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
   const f = (async (url: string, init?: RequestInit) => {
     if (opts.network) throw new Error('down');
     const path = url.replace('http://api', '');
     calls.push({ method: init?.method ?? 'GET', url, path, ...(init?.body ? { body: JSON.parse(init.body as string) } : {}) } as never);
     if (path === '/services') return new Response(JSON.stringify(services));
-    if (init?.method === 'POST') return opts.reply ? opts.reply() : new Response(JSON.stringify({ ...hook, secret: 'whsec_abc' }));
+    if (opts.reply) return opts.reply();
+    if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+    if (init?.method === 'POST') return new Response(JSON.stringify({ ...hook, secret: 'whsec_abc' }));
     return new Response(JSON.stringify(opts.hooks ?? [hook, global]));
   }) as unknown as typeof fetch;
   let out = '';
   let err = '';
+  const isTTY = opts.isTTY ?? (opts.stdin !== undefined);
+  const stdin = Object.assign(
+    (async function* () {
+      if (opts.stdin !== undefined) yield Buffer.from(opts.stdin);
+    })(),
+    { isTTY },
+  );
   const run = async (...argv: string[]) => {
     out = '';
     err = '';
@@ -39,6 +48,7 @@ function setup(opts: { hooks?: unknown[]; reply?: () => Response; network?: bool
       fetch: f,
       out: (s) => (out += s),
       err: (s) => (err += s),
+      stdin: stdin as never,
     });
     return { code, out, err };
   };
@@ -190,6 +200,103 @@ describe.each(['pause', 'resume'] as const)('tidepool webhooks %s', (sub) => {
   });
 });
 
+describe('tidepool webhooks delete', () => {
+  it('--yes sends DELETE and prints deleted message', async () => {
+    const { run, calls } = setup();
+    expect(await run('webhooks', 'delete', '3', '--yes')).toEqual({ code: 0, out: 'deleted webhook 3\n', err: '' });
+    expect(calls[0]).toMatchObject({ method: 'DELETE', path: '/webhooks/3' });
+  });
+
+  it('-y works like --yes', async () => {
+    const { run, calls } = setup();
+    expect(await run('webhooks', 'delete', '3', '-y')).toEqual({ code: 0, out: 'deleted webhook 3\n', err: '' });
+    expect(calls[0]).toMatchObject({ method: 'DELETE', path: '/webhooks/3' });
+  });
+
+  it('TTY with y input deletes', async () => {
+    const { run, calls } = setup({ stdin: 'y\n', isTTY: true });
+    const r = await run('webhooks', 'delete', '3');
+    expect(r.code).toBe(0);
+    expect(r.out).toBe('deleted webhook 3\n');
+    expect(r.err).toBe('Delete webhook 3? [y/N] ');
+    expect(calls[0]).toMatchObject({ method: 'DELETE', path: '/webhooks/3' });
+  });
+
+  it('TTY with yes input deletes', async () => {
+    const { run, calls } = setup({ stdin: 'yes\n', isTTY: true });
+    const r = await run('webhooks', 'delete', '3');
+    expect(r.code).toBe(0);
+    expect(r.out).toBe('deleted webhook 3\n');
+    expect(calls[0]).toMatchObject({ method: 'DELETE', path: '/webhooks/3' });
+  });
+
+  it('TTY with n input aborts without DELETE', async () => {
+    const { run, calls } = setup({ stdin: 'n\n', isTTY: true });
+    const r = await run('webhooks', 'delete', '3');
+    expect(r.code).toBe(1);
+    expect(r.out).toBe('');
+    expect(r.err).toBe('Delete webhook 3? [y/N] aborted\n');
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
+  });
+
+  it('TTY with empty input aborts without DELETE', async () => {
+    const { run, calls } = setup({ stdin: '\n', isTTY: true });
+    const r = await run('webhooks', 'delete', '3');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('Delete webhook 3? [y/N] ');
+    expect(r.err).toContain('aborted');
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
+  });
+
+  it('TTY with EOF aborts without DELETE', async () => {
+    const { run, calls } = setup({ stdin: '', isTTY: true });
+    const r = await run('webhooks', 'delete', '3');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('Delete webhook 3? [y/N] ');
+    expect(r.err).toContain('aborted');
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
+  });
+
+  it('no TTY and no --yes exits 2 without DELETE', async () => {
+    const { run, calls } = setup({ isTTY: false });
+    const r = await run('webhooks', 'delete', '3');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('refusing to delete without confirmation');
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
+  });
+
+  it('--json output format', async () => {
+    const { run } = setup();
+    const r = await run('webhooks', 'delete', '3', '--yes', '--json');
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out)).toEqual({ id: 3 });
+  });
+
+  it('404 response exits 1 with error message', async () => {
+    const { run } = setup({ reply: fail(404, 'webhook 9 not found') });
+    const r = await run('webhooks', 'delete', '9', '--yes');
+    expect(r.code).toBe(1);
+    expect(r.err).toBe('error: webhook 9 not found\n');
+  });
+
+  it.each(['abc', '0', '-1', '1.5'])('rejects id %s', async (id) => {
+    const { run, calls } = setup();
+    expect((await run('webhooks', 'delete', id, '--yes')).code).toBe(2);
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
+  });
+
+  it('missing id is a usage error', async () => {
+    const { run, calls } = setup();
+    expect((await run('webhooks', 'delete', '--yes')).code).toBe(2);
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
+  });
+
+  it('stray --yes on another subcommand is rejected', async () => {
+    const { run } = setup();
+    expect((await run('webhooks', 'pause', '3', '--yes')).code).toBe(2);
+  });
+});
+
 describe('tidepool webhooks general', () => {
   it('no subcommand prints usage', async () => {
     const { run } = setup();
@@ -199,7 +306,7 @@ describe('tidepool webhooks general', () => {
   });
   it('unknown subcommand is a usage error', async () => {
     const { run } = setup();
-    expect((await run('webhooks', 'delete', '1')).code).toBe(2);
+    expect((await run('webhooks', 'frobnicate', '1')).code).toBe(2);
   });
   it('stray option is a usage error', async () => {
     const { run } = setup();
