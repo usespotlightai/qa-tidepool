@@ -6,7 +6,7 @@ import { UsageError } from '../errors.js';
 import { formatDuration, formatPercent, formatTime, table } from '../format.js';
 import type { WeeklyReport } from '../types.js';
 
-const USAGE = 'tidepool report [--from <date|ISO>] [--to <date|ISO>] [--team <name>] [--json]';
+const USAGE = 'tidepool report [--from <date|ISO>] [--to <date|ISO>] [--team <name>] [--include-loadtest] [--json]';
 
 /** Compact duration such as `45s`, `12m30s`, `1h5m`, `2d3h`; `-` for null. Zero smaller units are kept below the top unit only when needed (`1h`, `5m`). */
 export function compactDuration(seconds: number | null): string {
@@ -137,6 +137,7 @@ export const reportCommand: Command = {
           from: { type: 'string' },
           to: { type: 'string' },
           team: { type: 'string' },
+          'include-loadtest': { type: 'boolean' },
           json: { type: 'boolean' },
           url: { type: 'string' },
           tz: { type: 'string' },
@@ -159,6 +160,7 @@ export const reportCommand: Command = {
       ...(from !== undefined ? { from: new Date(from).toISOString() } : {}),
       ...(to !== undefined ? { to: new Date(to).toISOString() } : {}),
       ...(values.team !== undefined ? { team: values.team } : {}),
+      ...(values['include-loadtest'] === true ? { include_loadtest: true } : {}),
     });
     ctx.out(values.json === true ? JSON.stringify(report, null, 2) + '\n' : renderReport(report, ctx.tz));
     return 0;

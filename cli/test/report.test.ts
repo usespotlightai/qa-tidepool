@@ -127,6 +127,16 @@ describe('tidepool report', () => {
     ]);
   });
 
+  it('--include-loadtest asks the API for load-test services', async () => {
+    const { run, urls } = setup();
+    await run('report', '--include-loadtest');
+    await run('report', '--from', '2026-01-01', '--team', 'core', '--include-loadtest');
+    expect(urls).toEqual([
+      '/reports/weekly?include_loadtest=true',
+      '/reports/weekly?from=2026-01-01T00%3A00%3A00.000Z&team=core&include_loadtest=true',
+    ]);
+  });
+
   it('--json prints the response unchanged', async () => {
     expect((await setup().run('report', '--json')).out).toBe(JSON.stringify(report, null, 2) + '\n');
   });
@@ -136,6 +146,7 @@ describe('tidepool report', () => {
     [['--to', '2026-13-45'], '--to'],
     [['--from', '2026-02-01', '--to', '2026-01-01'], '--from must not be after --to'],
     [['--team', ' '], '--team'],
+    [['--include-loadtest=false'], 'include-loadtest'],
     [['--bogus'], 'bogus'],
     [['extra'], 'extra'],
   ])('usage error for %j', async (args, msg) => {
