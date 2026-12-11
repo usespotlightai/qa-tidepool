@@ -204,6 +204,7 @@ func (r *Runner) reload(last map[string]time.Time) int {
 	r.Reporter.Configure(cfg.APIURL, cfg.BatchSize)
 	r.Log.Info("config reloaded", "probes", len(cfg.Probes), "tick_seconds", cfg.TickSeconds(), "added", added, "removed", len(old), "changed", changed)
 	r.warnStaleIntervals()
+	config.LogDuplicates(cfg, r.Log)
 	return cfg.TickSeconds()
 }
 

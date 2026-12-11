@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"strings"
@@ -137,6 +138,61 @@ func Parse(data []byte, getenv func(string) string) (*Config, error) {
 		return nil, err
 	}
 	return &c, nil
+}
+
+// DuplicateProbes is a pair of probes that check the same URL for the same
+// service. First is the earliest such probe in the config.
+type DuplicateProbes struct{ First, Second Probe }
+
+// DuplicateURLs returns, in config order, every probe that checks the same
+// service, normalized URL and expected_status as an earlier probe, paired with
+// that earlier probe. Probes that differ only in expected_status are distinct
+// checks and are not reported.
+func (c *Config) DuplicateURLs() []DuplicateProbes {
+	type key struct {
+		serviceID int
+		url       string
+		status    int
+	}
+	first := map[key]Probe{}
+	var out []DuplicateProbes
+	for _, p := range c.Probes {
+		k := key{p.ServiceID, normalizeURL(p.URL), p.ExpectedStatus}
+		if f, ok := first[k]; ok {
+			out = append(out, DuplicateProbes{First: f, Second: p})
+			continue
+		}
+		first[k] = p
+	}
+	return out
+}
+
+// LogDuplicates logs one "duplicate probe url" warning per pair from
+// DuplicateURLs. It only warns; the config stays valid.
+func LogDuplicates(c *Config, log *slog.Logger) {
+	for _, d := range c.DuplicateURLs() {
+		log.Warn("duplicate probe url", "probe", d.First.Name, "duplicate", d.Second.Name, "service_id", d.First.ServiceID, "url", d.Second.URL)
+	}
+}
+
+// normalizeURL makes trivially different forms of a URL compare equal: scheme
+// and host are lowercased, the default port is dropped, trailing slashes are
+// stripped from the path and the fragment is dropped. The query is kept as is.
+// An unparsable URL is returned unchanged.
+func normalizeURL(s string) string {
+	u, err := url.Parse(s)
+	if err != nil {
+		return s
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	u.Host = strings.ToLower(u.Host)
+	if (u.Scheme == "http" && u.Port() == "80") || (u.Scheme == "https" && u.Port() == "443") {
+		u.Host = strings.TrimSuffix(u.Host, ":"+u.Port())
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	u.RawPath = strings.TrimRight(u.RawPath, "/")
+	u.Fragment, u.RawFragment = "", ""
+	return u.String()
 }
 
 func validHTTPURL(s string) bool {

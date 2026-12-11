@@ -1,6 +1,9 @@
 package config
 
 import (
+	"bytes"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -183,5 +186,68 @@ func TestBodyContains(t *testing.T) {
 	_, err = Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","body_contain":"ok"}]}`), env(nil))
 	if err == nil || !strings.Contains(err.Error(), "body_contain") {
 		t.Fatalf("want unknown-field error, got %v", err)
+	}
+}
+
+func TestDuplicateURLs(t *testing.T) {
+	type pair struct{ first, second string }
+	p := func(name string, svc int, u string, status int) Probe {
+		return Probe{Name: name, ServiceID: svc, URL: u, ExpectedStatus: status}
+	}
+	cases := []struct {
+		name   string
+		probes []Probe
+		want   []pair
+	}{
+		{"exact", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health", 0)}, []pair{{"a", "b"}}},
+		{"case", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "HTTP://X/health", 0)}, []pair{{"a", "b"}}},
+		{"trailing slash", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health/", 0)}, []pair{{"a", "b"}}},
+		{"root slash", []Probe{p("a", 1, "http://x", 0), p("b", 1, "http://x/", 0)}, []pair{{"a", "b"}}},
+		{"http default port", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x:80/health", 0)}, []pair{{"a", "b"}}},
+		{"https default port", []Probe{p("a", 1, "https://x:443/health", 0), p("b", 1, "https://x/health", 0)}, []pair{{"a", "b"}}},
+		{"fragment", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health#top", 0)}, []pair{{"a", "b"}}},
+		{"other port", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x:443/health", 0)}, nil},
+		{"other service", []Probe{p("a", 1, "http://x/health", 0), p("b", 2, "http://x/health", 0)}, nil},
+		{"other path", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/ready", 0)}, nil},
+		{"path case", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/Health", 0)}, nil},
+		{"other query", []Probe{p("a", 1, "http://x/health?a=1", 0), p("b", 1, "http://x/health?a=2", 0)}, nil},
+		{"other expected_status", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health", 418)}, nil},
+		{"three", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health", 0), p("c", 1, "http://x/health/", 0)}, []pair{{"a", "b"}, {"a", "c"}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &Config{Probes: tc.probes}
+			var got []pair
+			for _, d := range c.DuplicateURLs() {
+				got = append(got, pair{d.First.Name, d.Second.Name})
+			}
+			if fmt.Sprint(got) != fmt.Sprint(tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseAcceptsDuplicateURLs(t *testing.T) {
+	js := `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x/h"},{"name":"b","service_id":1,"url":"http://x/h"}]}`
+	c, err := Parse([]byte(js), env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.DuplicateURLs()) != 1 {
+		t.Fatalf("duplicates: %+v", c.DuplicateURLs())
+	}
+}
+
+func TestLogDuplicates(t *testing.T) {
+	var buf bytes.Buffer
+	c := &Config{Probes: []Probe{
+		{Name: "a", ServiceID: 3, URL: "http://x/h"},
+		{Name: "b", ServiceID: 3, URL: "http://X/h/"},
+	}}
+	LogDuplicates(c, slog.New(slog.NewTextHandler(&buf, nil)))
+	out := buf.String()
+	if strings.Count(out, "\n") != 1 || !strings.Contains(out, `level=WARN msg="duplicate probe url" probe=a duplicate=b service_id=3 url=http://X/h/`) {
+		t.Fatalf("log: %q", out)
 	}
 }
