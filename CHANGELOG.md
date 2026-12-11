@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+cli: add `tidepool incidents owner` subcommand to set an incident's owner via `--name` and `--email`, or clear it via `--clear`.
 cli: add `tidepool incidents reopen` subcommand to reopen resolved incidents, optionally with a note.
 terraform: add configurable web health check path variable (web_health_check_path, default `/`) to match ingest health check path.
 terraform: add CloudWatch alarm for web target group TargetResponseTime
