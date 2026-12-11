@@ -7,6 +7,19 @@ import { saveServiceRotation } from '../src/service-rotations.js';
 import { listTimeline } from '../src/timeline.js';
 import { createSecretBox } from '../src/webhook-secrets.js';
 
+const pending: Promise<void>[] = vi.hoisted(() => []);
+vi.mock('../src/escalation-notify.js', async (orig) => {
+  const real = await orig<typeof import('../src/escalation-notify.js')>();
+  return {
+    ...real,
+    dispatchChannelNotices: (...a: Parameters<typeof real.dispatchChannelNotices>) => {
+      const p = real.dispatchChannelNotices(...a);
+      pending.push(p);
+      return p;
+    },
+  };
+});
+
 const T0 = '2026-01-07T12:00:00.000Z';
 const at = (min: number): Date => new Date(Date.parse(T0) + min * 60_000);
 const box = createSecretBox(Buffer.alloc(32, 7));
@@ -35,9 +48,14 @@ const addEmail = (db: Db, address: string): void => {
 const notifications = (db: Db, id: number): string[] =>
   listTimeline(db, id).filter((t) => t.kind === 'notification').map((t) => t.body);
 const okFetch = (): ReturnType<typeof vi.fn> => vi.fn(() => Promise.resolve(new Response('ok', { status: 200 })));
-const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
+const flush = async (): Promise<void> => {
+  await Promise.all(pending.splice(0));
+};
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  pending.splice(0);
+  vi.restoreAllMocks();
+});
 
 describe('escalation channel notifications', () => {
   it('sends to slack and email and records each', async () => {
@@ -131,7 +149,7 @@ describe('escalation channel notifications', () => {
         }),
     );
     runEscalations(db, at(15), undefined, { box, email: { send: vi.fn() }, fetch: fetchMock as unknown as typeof fetch, timeoutMs: 10 });
-    await new Promise((r) => setTimeout(r, 80));
+    await flush();
     expect(notifications(db, id)).toEqual(['Failed to notify slack channel #a: timed out']);
   });
 
