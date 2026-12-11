@@ -81,13 +81,17 @@ Web routes (`web/src/App.tsx`):
 
 - `/`: redirects to `/incidents`
 - `/incidents`: list of incidents with filters
-- `/incidents/:id`: incident detail (status, timeline, escalations)
+- `/incidents/:id`: incident detail with status, timeline, escalations, watchers (editable), and a postmortem link
+- `/action-items`: table of action items with Title, Owner, Due date, Status (with Overdue label), Service, and Postmortem link; filters by "Overdue only" and Status (open/done); "Mark done" button for open items
+- `/incidents/:id/postmortem`: postmortem page for an incident (creates one if none exists and applicable); sections for summary, impact, root cause, and timeline; states are draft, in_review, and published (read-only); submit for review, return to draft, or publish
 - `/services`: list of services, each linked to its detail page
-- `/services/:id`: service detail (name, owner team, priority)
-- `/reports`: MTTA/MTTR per service and team, weekly incident volume by severity (SVG chart), and CSV download for a UTC date range (default last 30 days, optional team)
+- `/services/:id`: service detail with name, Archived marker and archive/unarchive button, owner team (linked to its channels page), priority, On-call section (who is on call now, rotation), and Maintenance section (list and schedule maintenance)
 - `/teams/:team/channels`: list, add and remove a team's notification channels (email or Slack); reached from the owner team on the service detail page
 - `/notifications`: manage webhook subscriptions (list, create with one-time secret, edit, pause/resume, delete); each row links to its deliveries
 - `/notifications/:id`: webhook delivery log (status filter, load more, attempts), redeliver, and send test ping
+- `/slo`: per-service SLO report for the last 30 days with Target, Availability, Error budget, Burn 1h, Burn 6h, and Alert
+- `/reports`: MTTA/MTTR per service and team (median, p90), weekly incident volume by severity (SVG chart), and CSV download for a UTC date range (default last 30 days, optional team and severity)
+- `/status`: public status page (unauthenticated, no nav bar); shows status banner, per-service status list with uptime and maintenance, public incidents section, and time-zone select; reads from `/public/status` and `/public/uptime` API endpoints
 
 API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 
