@@ -76,6 +76,17 @@ variable "api_memory" {
   default     = 512
 }
 
+variable "api_rate_limit_max" {
+  type        = number
+  description = "API rate limit: maximum requests per minute per client IP. Applies to all callers. /healthz is exempt."
+  default     = 100
+
+  validation {
+    condition     = var.api_rate_limit_max > 0 && var.api_rate_limit_max == floor(var.api_rate_limit_max)
+    error_message = "api_rate_limit_max must be a positive integer."
+  }
+}
+
 variable "web_cpu" {
   type        = number
   description = "Fargate CPU units for web."
