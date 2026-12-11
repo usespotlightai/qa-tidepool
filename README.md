@@ -571,12 +571,13 @@ Ids are positive integers. Exit codes: `0` ok, `1` API error (unknown subscripti
 ### tidepool incidents list
 
 ```
-tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--json]
+tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--json]
 ```
 
 - `--service` filters by service name (case-insensitive) or id.
 - `--status` defaults to `open`, meaning `triggered` plus `acknowledged` (two API calls, merged). `all` applies no status filter.
 - `--severity` filters by `SEV1`..`SEV4`; repeat it to match any of the values (OR). Any invalid value is a usage error.
+- `--owner` filters by incident owner email (case-insensitive, trimmed); unowned incidents never match; combinable with other filters; blank is a usage error.
 - `--tag` filters by tag; repeat it to require all of the tags (AND). A blank value is a usage error.
 - `--json` prints the merged incident array as JSON instead of a table.
 - `--since` keeps incidents created at or after a cutoff: a duration (`30m`, `2h`, `7d`, `1w`, counted back from now), a date (`2026-01-01`, the start of that UTC day) or an ISO-8601 time with an offset. Anything else is a usage error.
