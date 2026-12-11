@@ -105,6 +105,30 @@ func TestJSONFlag(t *testing.T) {
 	}
 }
 
+func TestBodyContainsConfig(t *testing.T) {
+	// The target answers 200 with an error page; only body_contains catches it.
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "<h1>Something went wrong</h1>")
+	}))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	cfg := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[
+		{"name":"a","service_id":1,"url":"`+target.URL+`","body_contains":"Welcome"}]}`)
+	var out bytes.Buffer
+	if c := run([]string{"-once", "-json", "-retries", "0", "-config", cfg}, func(string) string { return "" }, &out); c != 0 {
+		t.Fatalf("exit %d, stdout %q", c, out.String())
+	}
+	var m map[string]any
+	if err := json.Unmarshal(out.Bytes(), &m); err != nil {
+		t.Fatalf("stdout %q: %v", out.String(), err)
+	}
+	if m["ok"] != false || m["status_code"] != float64(200) ||
+		m["error"] != "response body does not contain expected string" {
+		t.Fatalf("result %v", m)
+	}
+}
+
 func TestEnvJSONConfig(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer target.Close()
