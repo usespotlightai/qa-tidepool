@@ -62,6 +62,7 @@ export interface WeeklyReportFilters {
   from?: string;
   to?: string;
   team?: string;
+  include_loadtest?: boolean;
 }
 
 export interface NoteInput {
@@ -214,6 +215,7 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       if (filters.from !== undefined) params.set('from', filters.from);
       if (filters.to !== undefined) params.set('to', filters.to);
       if (filters.team !== undefined) params.set('team', filters.team);
+      if (filters.include_loadtest === true) params.set('include_loadtest', 'true');
       const qs = params.toString();
       return request<WeeklyReport>(qs ? `/reports/weekly?${qs}` : '/reports/weekly');
     },
