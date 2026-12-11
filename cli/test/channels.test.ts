@@ -109,6 +109,11 @@ describe('tidepool channels add', () => {
     expect(r.out + r.err).not.toContain('SECRETX');
   });
 
+  it('surfaces a 404 on list as error: with exit 1', async () => {
+    const r = await setup({ reply: fail(404, 'team p not found') }).run('channels', 'list', '--team', 'p');
+    expect(r).toEqual({ code: 1, out: '', err: 'error: team p not found\n' });
+  });
+
   it('surfaces API 400 and 404 as error: with exit 1, redacting an echoed URL', async () => {
     const bad = await setup({ reply: fail(400, `webhook_url ${SECRET} must be https`) }).run('channels', 'add', '--team', 'p', '--kind', 'slack', '--webhook-url', SECRET);
     expect(bad.code).toBe(1);

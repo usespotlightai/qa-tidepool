@@ -27,7 +27,7 @@ describe('GET /teams/:team/channels Referrer-Policy', () => {
 
   it('sends no-referrer on a team with no channels', async () => {
     const res = await app.request('/teams/nope/channels?kind=email');
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(404);
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
   });
 

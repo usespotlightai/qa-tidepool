@@ -25,10 +25,10 @@ describe('GET /teams/:team/channels Content-Language', () => {
     expect(res.headers.get('content-language')).toBe('en');
   });
 
-  it('sends en on a team with no channels', async () => {
+  it('is not sent for an unknown team', async () => {
     const res = await app.request('/teams/nope/channels');
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-language')).toBe('en');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-language')).toBeNull();
   });
 
   it('sends en on a 304', async () => {
