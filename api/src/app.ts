@@ -35,7 +35,7 @@ export function createApp(
       return c.json({ error: err.message }, err.status);
     }
     if (err instanceof SecretKeyMissingError) return c.json({ error: err.message }, 503);
-    const path = routePath(c) || '-';
+    const path = (routePath(c) && routePath(c) !== '*') ? routePath(c) : '-';
     console.error(`unhandled_error method=${c.req.method} path=${path}`, err);
     return c.json({ error: 'internal error' }, 500);
   });

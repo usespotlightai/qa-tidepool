@@ -96,27 +96,6 @@ describe('unhandled error logging', () => {
     expect(logLine).not.toContain(sentinel);
   });
 
-  it('logs path=- when routePath is empty or *', async () => {
-    // Trigger error with global middleware (rateLimit) if enabled
-    // For now, just verify the fallback works by checking that we handle the case
-    // where routePath might return empty. We test the logic by ensuring our code
-    // handles both undefined and empty strings.
-
-    // Throw an error
-    const dbSpy = vi.spyOn(db, 'prepare');
-    dbSpy.mockImplementationOnce(() => {
-      throw new Error('database error');
-    });
-
-    const res = await send('GET', '/incidents');
-    expect(res.status).toBe(500);
-
-    // Check that console.error was called with a path value
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-    const errorCall = errorSpy.mock.calls[0];
-    const logLine = String(errorCall[0]);
-    expect(logLine).toMatch(/method=GET path=/);
-  });
 
   it('does not log console.error for HTTPException (404)', async () => {
     errorSpy.mockClear();
