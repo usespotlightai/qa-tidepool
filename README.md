@@ -192,7 +192,7 @@ Archiving retires a service without deleting it: history stays, and new incident
 
 **Web.** The services page has a "Show archived" checkbox and marks archived services "Archived". The service page has an "Archive service" / "Unarchive service" button.
 
-**CLI.** `tidepool services list [--archived] [--json]` (with `--archived`, only archived services), `tidepool services archive <name|id> [--json]` and `tidepool services unarchive <name|id> [--json]`. Both find archived services by name, and print "already archived" or "not archived" when there is nothing to do.
+**CLI.** `tidepool services list [--archived] [--json]` (with `--archived`, only archived services), `tidepool services show <name|id> [--json]` (shows service details and open incident statistics), `tidepool services archive <name|id> [--json]` and `tidepool services unarchive <name|id> [--json]`. List, show, archive and unarchive find archived services by name. Archive and unarchive print "already archived" or "not archived" when there is nothing to do.
 
 ## Planned maintenance and public status
 

@@ -11,6 +11,19 @@ export interface Service {
   archived_at: string | null;
 }
 
+export interface ServiceStats {
+  service_id: number;
+  open: {
+    total: number;
+    by_severity: Record<Severity, number>;
+  };
+  created: {
+    last_7_days: number;
+    last_30_days: number;
+  };
+  last_resolved: { id: number; resolved_at: string } | null;
+}
+
 export interface Incident {
   id: number;
   service_id: number;
