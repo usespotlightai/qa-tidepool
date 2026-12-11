@@ -6,11 +6,12 @@ Shipped milestones, newest first. Links are the main PRs.
 api: document the optional X-Tidepool-User header on acknowledge, resolve and reopen in openapi.yaml.
 api: PUT /services/:id/rotation logs `service.rotation.saved id=<id> people=<count>` when the rotation is saved, so rotation changes can be traced.
 api: GET /metrics uses the app's injected clock for its default range, allowing tests and replays to pin the time window (like other routes already do).
+api: PATCH /incidents/:id logs `incident.updated incident=<id> fields=<field,names>` on 200 when fields change (title, severity, responder), and never logs values or no-op requests.
 api: GET /teams/:team/channels now answers 404 `team <name> not found` for an unknown team (no service has that owner team) instead of an empty list.
+api: graceful shutdown on SIGTERM/SIGINT stops accepting new requests, drains in-flight requests, closes workers and database, then exits (SHUTDOWN_TIMEOUT_MS env var, default 8000ms).
 api: POST /incidents/:id/resolve logs `incident.resolved incident=<id> by=<actor|none>` with the incident ID and actor (or `none`), so on-call can trace who closed it.
 api: GET /webhooks/:id/deliveries/:deliveryId includes the stored event payload as event.payload (parsed JSON, the raw string if not valid JSON); the list and redeliver are unchanged.
 api: GET /incidents/:id includes `service_name` (the incident's service name); the other single-incident routes carry it too.
-api: graceful shutdown on SIGTERM/SIGINT stops accepting new requests, drains in-flight requests, closes workers and database, then exits (SHUTDOWN_TIMEOUT_MS env var, default 8000ms).
 api: GET /healthz includes the API version (from api/package.json) in the body, on 200 and 503.
 api: send RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers on every rate-limited response (including 429, 404 and 500; health paths exempt).
 api: GET /public/uptime accepts ?days= (1-90, default 90) for a shorter window; an invalid value is a 400.

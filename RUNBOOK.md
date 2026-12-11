@@ -131,6 +131,8 @@ Rollback:
 
 Resolving an incident logs `incident.resolved incident=<id> by=<actor|none>`, where `<actor|none>` follows the same pattern as acknowledge and reopen: the value from `X-Tidepool-User` header (blank counts as absent), else the incident's responder, else `none`. Resolving a non-SEV4 incident requires acknowledge first (409 otherwise). Acknowledge logs `incident.acknowledged incident=<id> by=<actor|none>` and reopen logs `incident.reopened incident=<id> by=<actor|none>`. On-call can grep `incident.resolved` and cross-check with `webhook.event recorded type=incident.resolved` to verify that every resolve was recorded.
 
+Patching an incident (PATCH /incidents/:id) logs `incident.updated incident=<id> fields=<field,names>` on 200 when fields change (title, severity, responder); no log appears for no-op requests (identical values) or errors (400, 404). The fields list never contains values, only field names—so responder edits (including deprecated assignee alias changes) are reported as `fields=responder`, never containing the actual responder name or title text.
+
 The ingest service emits a separate JSON log event named `incident.resolved` (see `ingest/src/ingest/handler.py:143`); on-call should grep by container or add `by=` to filter the api's plain-text resolve line.
 
 ## Rotating `TIDEPOOL_SECRET_KEY`
