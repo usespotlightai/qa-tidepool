@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+docs: add README section for CLI `tidepool webhooks` command (list, create, pause, resume, deliveries, redeliver).
 api: GET /public/incidents logs duration_ms (whole ms) on its public.incidents line, like /public/uptime.
 docs: expand PATCH /incidents/:id/owner documentation in README to describe the {name, email} body schema, validation rules, and null-to-clear behavior.
 api: GET /reports/incidents.csv logs the request duration in ms as the last field on successful requests.
