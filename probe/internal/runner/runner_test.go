@@ -460,13 +460,16 @@ func TestRunWarnsOnStaleIntervalsAtStartup(t *testing.T) {
 	}
 }
 
-func TestWarnStaleIntervalsUsesEffectiveInterval(t *testing.T) {
+func TestRunWarnsOnEffectiveInterval(t *testing.T) {
 	var buf bytes.Buffer
-	r, _ := build(t, "http://api", "http://x", "http://y")
+	r, _ := build(t, "http://127.0.0.1:1", "http://127.0.0.1:1", "http://127.0.0.1:1")
 	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Reporter.Log = r.Log
 	r.Cfg.IntervalSeconds = 240
 	r.Cfg.Probes[1].IntervalSeconds = 60
-	r.warnStaleIntervals()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r.Run(ctx, nil)
 	got := staleWarned(buf.String())
 	if len(got) != 1 || got[0] != "pa" || !strings.Contains(buf.String(), "interval_seconds=240") {
 		t.Fatalf("warned %v; log:\n%s", got, buf.String())
