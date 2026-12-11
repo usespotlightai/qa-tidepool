@@ -403,6 +403,11 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     if (!header.ok) return header.response;
     const severity = body.severity ?? existing.severity;
     const severityChanged = severity !== existing.severity;
+    const newResponder = resolved.value === undefined ? existing.responder : resolved.value;
+    const changed: string[] = [];
+    if (body.title !== undefined && body.title !== existing.title) changed.push('title');
+    if (severityChanged) changed.push('severity');
+    if (resolved.value !== undefined && newResponder !== existing.responder) changed.push('responder');
     db.transaction(() => {
       db.prepare(
         'UPDATE incidents SET title = ?, severity = ?, severity_rank = ?, responder = ? WHERE id = ?',
@@ -410,7 +415,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
         body.title ?? existing.title,
         severity,
         severityRank(severity),
-        resolved.value === undefined ? existing.responder : resolved.value,
+        newResponder,
         existing.id,
       );
       if (severityChanged) {
@@ -428,6 +433,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       console.info(
         `incident.severity_changed incident=${existing.id} from=${existing.severity} to=${severity} by=${header.value ?? 'none'}`,
       );
+    }
+    if (changed.length > 0) {
+      console.info(`incident.updated incident=${existing.id} fields=${changed.join(',')}`);
     }
     return c.json(find(existing.id));
   });
