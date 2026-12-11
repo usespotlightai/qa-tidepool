@@ -119,6 +119,12 @@ resource "spotlight_line" "r11_c" {
         "The change is pushed to the task's branch.",
         "The run opened no pull request.",
         "The note says what the run changed and how it was tested, and names what the spec did not anticipate or says it anticipated everything.",
+        "The run avoids what this station's work was sent back for: The agent left out the CHANGELOG line under Unreleased for a user-visible change.",
+      ]
+
+      must_hold = [
+        "The typecheck and the tests pass after the change.",
+        "The run avoids what this station's work was sent back for: The agent left out the CHANGELOG line under Unreleased for a user-visible change.",
       ]
     }
   }
