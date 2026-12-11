@@ -5,7 +5,7 @@ A small incident and on-call tracker for engineering teams.
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
 - **deploy/terraform/**: Terraform module for ECS Fargate behind an ALB (validate only, never applied from CI; see its README)
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo`, `status`, `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `services list [--archived]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list|add|remove` (manage a team's notification channels by team name; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; status, timestamps, owner, escalations, postmortem and action items are not imported) and `incidents list|show|ack|resolve|note|tag`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo`, `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `services list [--archived]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list|add|remove` (manage a team's notification channels by team name; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; status, timestamps, owner, escalations, postmortem and action items are not imported) and `incidents list|show|ack|resolve|note|tag`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -448,6 +448,33 @@ mail     maintenance  Migration (until 2026-01-06 04:00:00Z)  99.990%
 ```
 
 Status is `operational`, `degraded`, `outage` or `maintenance`. The uptime is the plain average of the daily values (today's partial day counts as one day); `n/a` means the API has no uptime days for the service. With a service name or id it prints a detail view that also shows the active and next scheduled maintenance. `--json` prints `{status, uptime}` as the API returned them (the full responses, even with a service argument). Times are UTC. Exit codes: `0` whenever the calls succeed, whatever the status (so an outage does not fail scripts), `1` unknown or ambiguous service (the known names are listed) or API error, `2` too many arguments or an unknown option.
+
+### tidepool postmortem
+
+Show the postmortem of an incident with its timeline and action items.
+
+```
+tidepool postmortem <incident id> [--json]
+```
+
+```
+$ tidepool postmortem 12
+Postmortem #5 for incident #12
+State       draft
+Summary     -
+Impact      Checkout down 20m
+Root cause  -
+
+Timeline
+  2026-01-01 00:05:00Z  detected  Alert fired
+
+Action items
+  TITLE        OWNER            DUE         STATUS
+  Add alert    ada@example.com  2026-02-01  open
+  Fix runbook  ada@example.com  2026-02-01  done
+```
+
+It calls `GET /incidents/:id/postmortem`, then `GET /postmortems/:id/action-items`. The id is a positive integer incident id. Empty fields print `-`, and an empty timeline or action items list prints `(none)`. A `Published` line appears only when the state is `published`. Times are UTC unless `--tz` is set. `--json` prints `{postmortem, action_items}`. Exit codes: `0` success, `1` the incident or its postmortem is not found (`error: <API message>` on stderr) or another API or network error, `2` the id is missing, not a positive integer, or more than one is given (no request is made).
 
 ### tidepool export incidents
 
