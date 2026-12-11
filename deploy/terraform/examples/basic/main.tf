@@ -14,6 +14,12 @@ variable "secret_key_secret_arn" {
   default     = null
 }
 
+variable "log_kms_key_id" {
+  type        = string
+  description = "KMS key ARN for encrypting CloudWatch log groups (null = use AWS-managed encryption)."
+  default     = null
+}
+
 module "tidepool" {
   source = "../.."
 
@@ -37,6 +43,10 @@ module "tidepool" {
 
   # Secret key for webhook and Slack channel creation.
   secret_key_secret_arn = var.secret_key_secret_arn
+
+  # Encrypt CloudWatch log groups with a customer-managed KMS key (key ARN, not key ID).
+  # The key policy must allow logs.<region>.amazonaws.com to use kms:Encrypt*, kms:Decrypt*, etc.
+  log_kms_key_id = var.log_kms_key_id
 
   tags = { project = "tidepool" }
 }

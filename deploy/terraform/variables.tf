@@ -172,6 +172,17 @@ variable "log_retention_days" {
   }
 }
 
+variable "log_kms_key_id" {
+  type        = string
+  description = "KMS key ARN for encrypting CloudWatch log groups. When null, the default encryption is used."
+  default     = null
+
+  validation {
+    condition     = var.log_kms_key_id == null || can(regex("^arn:aws[a-z-]*:kms:", var.log_kms_key_id))
+    error_message = "log_kms_key_id must be a KMS key ARN (e.g., arn:aws:kms:region:account:key/id)."
+  }
+}
+
 variable "tags" {
   type        = map(string)
   description = "Tags applied to all resources."
