@@ -8,7 +8,7 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
   }
 }
 
-# Execution role: pulls images from ECR and writes to this module's log groups.
+# Execution role: pulls images from ECR, writes to this module's log groups, and reads Secrets Manager secrets.
 resource "aws_iam_role" "execution" {
   name_prefix        = "${var.name}-exec-"
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
@@ -41,6 +41,15 @@ data "aws_iam_policy_document" "execution" {
       "${aws_cloudwatch_log_group.ingest.arn}:*",
       "${aws_cloudwatch_log_group.probe.arn}:*",
     ]
+  }
+
+  dynamic "statement" {
+    for_each = var.secret_key_secret_arn == null ? [] : [1]
+    content {
+      sid       = "SecretKeyRead"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = [var.secret_key_secret_arn]
+    }
   }
 }
 

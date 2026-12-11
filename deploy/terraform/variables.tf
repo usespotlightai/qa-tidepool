@@ -205,3 +205,14 @@ variable "alarm_web_response_time_seconds" {
     error_message = "alarm_web_response_time_seconds must be greater than 0."
   }
 }
+
+variable "secret_key_secret_arn" {
+  type        = string
+  description = "ARN of a Secrets Manager secret containing the TIDEPOOL_SECRET_KEY (32 bytes as hex or base64). When null, the env var is omitted and webhook/Slack channel creation returns 503. See README for setup and rotation."
+  default     = null
+
+  validation {
+    condition     = var.secret_key_secret_arn == null || can(regex("^arn:aws[a-z-]*:secretsmanager:", var.secret_key_secret_arn))
+    error_message = "secret_key_secret_arn must be a Secrets Manager ARN or null."
+  }
+}

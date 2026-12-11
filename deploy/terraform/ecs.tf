@@ -56,6 +56,7 @@ resource "aws_ecs_task_definition" "api" {
       { name = "PORT", value = tostring(local.api_port) },
       { name = "DB_PATH", value = "/data/tidepool.sqlite" },
     ]
+    secrets          = var.secret_key_secret_arn == null ? [] : [{ name = "TIDEPOOL_SECRET_KEY", valueFrom = var.secret_key_secret_arn }]
     mountPoints      = [{ sourceVolume = "data", containerPath = "/data" }]
     logConfiguration = local.log_options.api
   }])

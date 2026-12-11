@@ -8,6 +8,12 @@ variable "alarm_sns_topic_arn" {
   default     = null
 }
 
+variable "secret_key_secret_arn" {
+  type        = string
+  description = "Secrets Manager ARN for TIDEPOOL_SECRET_KEY (32 bytes as hex or base64, null = omitted)."
+  default     = null
+}
+
 module "tidepool" {
   source = "../.."
 
@@ -28,6 +34,9 @@ module "tidepool" {
   # Alarms are on by default. With no topic they exist but notify nobody.
   alarm_sns_topic_arn = var.alarm_sns_topic_arn
   # enable_alarms     = false
+
+  # Secret key for webhook and Slack channel creation.
+  secret_key_secret_arn = var.secret_key_secret_arn
 
   tags = { project = "tidepool" }
 }
