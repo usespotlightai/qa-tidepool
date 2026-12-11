@@ -12,12 +12,12 @@ A root-callable module that runs the four Tidepool containers (`api`, `web`, `in
 - Cloud Map private DNS namespace (`<name>.local` by default) with `api.<ns>`. Web gets `API_UPSTREAM`, and ingest and probe get `TIDEPOOL_API_URL`, all `http://api.<ns>:3000`.
 - Encrypted EFS with one access point each for api (`/data/tidepool.sqlite`) and ingest (`/data/ingest.sqlite`), mounted with TLS and IAM authorization.
 - IAM: an execution role (ECR pull, writes to this module's log groups) and per-service task roles. Only api and ingest have a policy (EFS mount/write on their own access point).
-- CloudWatch log groups `/ecs/<name>/<service>` with `log_retention_days`.
+- CloudWatch log groups `/ecs/<name>/<service>` with `log_retention_days`. Optional KMS encryption with `log_kms_key_id`.
 - Eight CloudWatch alarms (see Alarms), unless `enable_alarms = false`.
 
 ## Required inputs
 
-`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `enable_alarms`, `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alb_deletion_protection` (default `true`), `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
+`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `log_kms_key_id`, `enable_alarms`, `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alb_deletion_protection` (default `true`), `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
 
 To tear down an environment with `alb_deletion_protection = true`, first set it to `false` and run `terraform apply`, then `terraform destroy`.
 
@@ -66,3 +66,14 @@ openssl rand -base64 32 | aws secretsmanager create-secret --name tidepool-secre
 Then pass its ARN to the module. The execution role is granted `secretsmanager:GetSecretValue` for that ARN only. If a customer-managed KMS key encrypts the secret, add `kms:Decrypt` to the execution role policy.
 
 Removing the key after webhooks or Slack channels exist stops the api task at startup (`ResourceInitializationError`). See RUNBOOK "Rotating TIDEPOOL_SECRET_KEY" for rotation.
+
+## CloudWatch Logs encryption
+
+By default, log groups use AWS-managed encryption. To encrypt with a customer-managed KMS key, pass the key ARN as `log_kms_key_id`. The module does not create the key or its policy — both are the caller's responsibility.
+
+The KMS key policy must allow the CloudWatch Logs service principal `logs.<region>.amazonaws.com` to use:
+- `kms:Encrypt*`, `kms:Decrypt*`, `kms:ReAdjustLog*`, `kms:GenerateDataKey*`, `kms:Describe*`
+
+Optionally scope the permission with an `aws:kms:EncryptionContext:aws:logs:arn` condition on `arn:aws:logs:<region>:<account>:log-group:/ecs/<name>/*`.
+
+**Note:** The key must exist in the same AWS region as the log group. Setting a key on an existing log group encrypts only new log data; existing data remains encrypted with the previous key (or unencrypted if newly added).
