@@ -33,6 +33,7 @@ export function reportsIncidentsCsvRoutes(db: Db): Hono {
         { code: 'custom', path: ['to'], message: 'range between from and to must not exceed 366 days' },
       ]);
     }
+    const startedAt = performance.now();
     // created_at is stored as UTC toISOString() text, so compare against normalized values only.
     const fromIso = from.toISOString();
     const toIso = to.toISOString();
@@ -66,7 +67,7 @@ export function reportsIncidentsCsvRoutes(db: Db): Hono {
     );
     const csv = toCsv(INCIDENT_CSV_COLUMNS, cells, INCIDENT_CSV_TEXT_COLUMNS);
     console.log(
-      `reports.incidents_csv count=${rows.length} from=${fromIso} to=${toIso} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} severity=${q.severity?.join('|') ?? '-'}`,
+      `reports.incidents_csv count=${rows.length} from=${fromIso} to=${toIso} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} severity=${q.severity?.join('|') ?? '-'} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.body(csv, 200, {
       'Content-Type': 'text/csv; charset=utf-8',

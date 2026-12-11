@@ -124,6 +124,17 @@ describe('GET /reports/incidents.csv', () => {
     expect(console.log).toHaveBeenCalledWith(expect.stringContaining('severity=SEV1|SEV2'));
   });
 
+  it('logs one line ending in an integer ms', async () => {
+    await get(RANGE);
+    const calls = (console.log as ReturnType<typeof vi.spyOn>).mock.calls
+      .map((c: unknown[]) => String(c[0]))
+      .filter((l: string) => l.startsWith('reports.incidents_csv '));
+    expect(calls).toHaveLength(1);
+    const match = / ms=(\d+)$/.exec(calls[0] as string);
+    expect(match).not.toBeNull();
+    expect(Number.isInteger(Number(match?.[1]))).toBe(true);
+  });
+
   it('allows exactly 366 days and rejects 1 ms more', async () => {
     expect((await get('from=2026-01-01T00:00:00Z&to=2027-01-02T00:00:00Z')).status).toBe(200);
     const res = await get('from=2026-01-01T00:00:00Z&to=2027-01-02T00:00:00.001Z');
