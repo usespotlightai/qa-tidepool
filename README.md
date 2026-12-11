@@ -178,7 +178,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /action-items/:id`: one action item, as POST and PATCH return it; 404 `action item <id> not found` for an unknown or non-numeric id
 - `PATCH /action-items/:id`: edit title, owner_email, due_date or status (open or done); the body must be sent as `application/json` (a missing or other Content-Type is 415, checked after the 404 for an unknown id); a `title` that is empty or only whitespace is a 400 `invalid request` and nothing in the body is applied
 - `DELETE /action-items/:id`: delete an action item
-- `GET /oncall`: list on-call rotations; responses carry `Cache-Control: no-store`
+- `GET /oncall`: the current on-call person for each team (teams whose rotation has not started are omitted); responses carry `Cache-Control: no-store`
 - `GET /oncall/:team`: get a team's rotation; responses carry `Cache-Control: no-store`
 - `GET /oncall/:team/next`: get the next weekly shift on a team's rotation; responses carry `Cache-Control: no-store`
 - `POST /oncall/:team/rotation`: set a team's rotation (1 to 50 people; 400 over 50; 404 `team <name> not found` if no service has that owner team)
