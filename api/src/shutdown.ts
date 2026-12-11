@@ -4,6 +4,26 @@ import type { Db } from './db.js';
 
 export type ServerType = Server | Http2Server | Http2SecureServer;
 
+type ServerWithCloseAllConnections = {
+  closeAllConnections(): void;
+};
+
+type ServerWithCloseIdleConnections = {
+  closeIdleConnections(): void;
+};
+
+function hasCloseAllConnections(
+  server: ServerType,
+): server is ServerType & ServerWithCloseAllConnections {
+  return 'closeAllConnections' in server;
+}
+
+function hasCloseIdleConnections(
+  server: ServerType,
+): server is ServerType & ServerWithCloseIdleConnections {
+  return 'closeIdleConnections' in server;
+}
+
 export type Worker = {
   stop(): void | Promise<void>;
 };
@@ -43,8 +63,8 @@ export function createShutdown({
       // Start the force timer
       shutdownTimer = setTimeout(() => {
         log({ event: 'shutdown.timeout' });
-        if ('closeAllConnections' in server) {
-          (server as any).closeAllConnections();
+        if (hasCloseAllConnections(server)) {
+          server.closeAllConnections();
         }
         exit(1);
       }, timeoutMs);
@@ -59,8 +79,8 @@ export function createShutdown({
         server.close(() => resolve());
       });
       // Close idle connections immediately
-      if ('closeIdleConnections' in server) {
-        (server as any).closeIdleConnections();
+      if (hasCloseIdleConnections(server)) {
+        server.closeIdleConnections();
       }
 
       // Stop workers and wait for in-flight work
