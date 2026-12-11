@@ -17,6 +17,10 @@ const (
 	DefaultBatchSize       = 100
 	// MaxBatchSize is the API's maximum number of results per batch.
 	MaxBatchSize = 100
+	// APIFreshnessSeconds is how old a probe result can be before the API
+	// ignores it (inclusive). It mirrors PROBE_FRESH_MS in
+	// api/src/domain/public-status.ts; keep the two in step.
+	APIFreshnessSeconds = 180
 )
 
 // Probe is one HTTP endpoint to check.

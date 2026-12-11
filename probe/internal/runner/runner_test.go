@@ -420,3 +420,80 @@ func TestDueToleratesTickJitter(t *testing.T) {
 		}
 	}
 }
+
+const staleMsg = "probe interval exceeds API freshness window"
+
+// staleWarned returns the probe names named in stale-interval warnings.
+func staleWarned(log string) []string {
+	var names []string
+	for _, line := range strings.Split(log, "\n") {
+		if !strings.Contains(line, "level=WARN") || !strings.Contains(line, staleMsg) {
+			continue
+		}
+		for _, f := range strings.Fields(line) {
+			if n, ok := strings.CutPrefix(f, "probe="); ok {
+				names = append(names, n)
+			}
+		}
+	}
+	return names
+}
+
+func TestRunWarnsOnStaleIntervalsAtStartup(t *testing.T) {
+	var buf bytes.Buffer
+	r, _ := build(t, "http://127.0.0.1:1")
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Reporter.Log = r.Log
+	mk := func(name string, iv int) config.Probe {
+		return config.Probe{Name: name, ServiceID: 1, URL: "http://127.0.0.1:1", TimeoutSeconds: 1, IntervalSeconds: iv}
+	}
+	r.Cfg = probeCfg("http://127.0.0.1:1", mk("over", 181), mk("edge", 180), mk("fast", 30))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r.Run(ctx, nil)
+	got := staleWarned(buf.String())
+	if len(got) != 1 || got[0] != "over" {
+		t.Fatalf("warned %v; log:\n%s", got, buf.String())
+	}
+	if !strings.Contains(buf.String(), "interval_seconds=181 max_fresh_seconds=180") {
+		t.Fatalf("log: %s", buf.String())
+	}
+}
+
+func TestWarnStaleIntervalsUsesEffectiveInterval(t *testing.T) {
+	var buf bytes.Buffer
+	r, _ := build(t, "http://api", "http://x", "http://y")
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Cfg.IntervalSeconds = 240
+	r.Cfg.Probes[1].IntervalSeconds = 60
+	r.warnStaleIntervals()
+	got := staleWarned(buf.String())
+	if len(got) != 1 || got[0] != "pa" || !strings.Contains(buf.String(), "interval_seconds=240") {
+		t.Fatalf("warned %v; log:\n%s", got, buf.String())
+	}
+}
+
+func TestReloadWarnsOnStaleIntervals(t *testing.T) {
+	var buf bytes.Buffer
+	r, _ := build(t, "http://api", "http://x")
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Cfg.Probes[0].IntervalSeconds = 60
+	iv := 300
+	r.Load = func() (*config.Config, error) {
+		return probeCfg("http://api", config.Probe{Name: "pa", ServiceID: 1, URL: "http://x", TimeoutSeconds: 5, IntervalSeconds: iv}), nil
+	}
+	r.reload(map[string]time.Time{})
+	if got := staleWarned(buf.String()); len(got) != 1 || got[0] != "pa" {
+		t.Fatalf("warned %v; log:\n%s", got, buf.String())
+	}
+
+	buf.Reset()
+	iv = 120
+	r.reload(map[string]time.Time{})
+	if !strings.Contains(buf.String(), "config reloaded") {
+		t.Fatalf("log: %s", buf.String())
+	}
+	if got := staleWarned(buf.String()); len(got) != 0 {
+		t.Fatalf("warned %v after valid reload; log:\n%s", got, buf.String())
+	}
+}

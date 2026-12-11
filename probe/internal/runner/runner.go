@@ -154,6 +154,17 @@ func (r *Runner) due(last map[string]time.Time) []config.Probe {
 	return out
 }
 
+// warnStaleIntervals logs one warning per probe whose effective interval is
+// longer than the API's freshness window: the API ignores its results by the
+// time the next one arrives, so the probe never marks its service degraded.
+func (r *Runner) warnStaleIntervals() {
+	for _, p := range r.Cfg.Probes {
+		if eff := r.Cfg.EffectiveInterval(p); eff > config.APIFreshnessSeconds {
+			r.Log.Warn("probe interval exceeds API freshness window; its service will never be marked degraded", "probe", p.Name, "interval_seconds", eff, "max_fresh_seconds", config.APIFreshnessSeconds)
+		}
+	}
+}
+
 // reload loads a new config and swaps it in. An invalid one is logged and the
 // old config keeps running. It returns the new tick, or 0 if nothing changed.
 func (r *Runner) reload(last map[string]time.Time) int {
@@ -192,6 +203,7 @@ func (r *Runner) reload(last map[string]time.Time) int {
 	r.Cfg = cfg
 	r.Reporter.Configure(cfg.APIURL, cfg.BatchSize)
 	r.Log.Info("config reloaded", "probes", len(cfg.Probes), "tick_seconds", cfg.TickSeconds(), "added", added, "removed", len(old), "changed", changed)
+	r.warnStaleIntervals()
 	return cfg.TickSeconds()
 }
 
@@ -199,6 +211,7 @@ func (r *Runner) reload(last map[string]time.Time) int {
 // A signal on reload swaps in the config from Load; it is applied between
 // cycles.
 func (r *Runner) Run(ctx context.Context, reload <-chan struct{}) {
+	r.warnStaleIntervals()
 	tick := r.Cfg.TickSeconds()
 	ticks, stop := r.NewTicker(time.Duration(tick) * time.Second)
 	defer func() { stop() }()
