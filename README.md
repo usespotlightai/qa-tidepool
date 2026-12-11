@@ -526,6 +526,7 @@ List, create and cancel maintenance windows.
 tidepool maintenance list [service] [--state scheduled|active|completed|canceled] [--json]
 tidepool maintenance create <service> --title <t> --start <iso> --end <iso> [--description <d>] [--json]
 tidepool maintenance cancel <id> [--json]
+tidepool maintenance overlaps --from <date|iso> --to <date|iso> [--service <id|name>] [--json]
 ```
 
 ```
@@ -534,7 +535,9 @@ ID  SERVICE  TITLE       START                 END                   STATE
 7   Billing  DB upgrade  2026-01-07 02:00:00Z  2026-01-07 03:00:00Z  scheduled
 ```
 
-`--start` and `--end` must be ISO-8601 date-times with a timezone (`2026-01-07T02:00:00Z` or `+02:00`); date-only values are rejected, as is an end that is not after the start. Rules about the past and overlapping windows are enforced by the API, and its message is printed. `--json` prints the API object (or array). Exit codes: `0` ok, `1` API error (unknown window, overlap, already canceled; `error: <message>`), `2` usage error (unknown option or service, bad `--state`, bad id or time, missing argument).
+`--start` and `--end` (in `create`) must be ISO-8601 date-times with a timezone (`2026-01-07T02:00:00Z` or `+02:00`); date-only values are rejected, as is an end that is not after the start. Rules about the past and overlapping windows are enforced by the API, and its message is printed.
+
+`overlaps` queries which non-canceled maintenance windows overlap a given time slot. `--from` and `--to` are required: each accepts a date in UTC (`YYYY-MM-DD`, expanded as the day's start or end respectively) or an ISO-8601 date-time with an offset. `--to` must be after `--from`. Optional `--service` filters to a service (name or id). `--json` prints the API object (or array). Exit codes: `0` ok, `1` API error (`error: <message>`), `2` usage error (unknown option or service, bad date or time, `--to <= --from`, missing `--from` or `--to`).
 
 ### tidepool webhooks
 

@@ -156,6 +156,12 @@ export interface MaintenanceWindow {
   state: MaintenanceState;
 }
 
+export interface MaintenanceOverlapFilters {
+  from: string;
+  to: string;
+  service_id?: number;
+}
+
 export type ServiceStatus = 'operational' | 'degraded' | 'outage' | 'maintenance';
 
 export interface PublicMaintenance {

@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 cli: add `tidepool channels rename --team <name> <id> <new name>` to rename a notification channel.
 cli: add `tidepool webhooks delete` subcommand to remove a webhook subscription, with confirmation prompt unless `--yes` is passed.
 cli: send TIDEPOOL_USER as the acting user on `incidents ack` and `incidents resolve`.
+cli: add `tidepool maintenance overlaps --from --to` subcommand to view which maintenance windows overlap a given time slot, optionally filtering by service.
 cli: add `tidepool incidents owner` subcommand to set an incident's owner via `--name` and `--email`, or clear it via `--clear`.
 cli: add --owner option to incidents list command to filter incidents by owner email.
 cli: add `tidepool services show` subcommand to display service details and open incident statistics.

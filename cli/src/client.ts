@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { ActionItem, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TeamNextOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
+import type { ActionItem, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TeamNextOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -104,6 +104,7 @@ export interface Client {
   getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
   listActionItems(postmortemId: number): Promise<ActionItem[]>;
   listMaintenance(filters?: MaintenanceFilters): Promise<MaintenanceWindow[]>;
+  listMaintenanceOverlaps(filters: MaintenanceOverlapFilters): Promise<MaintenanceWindow[]>;
   createMaintenance(serviceId: number, input: MaintenanceInput): Promise<MaintenanceWindow>;
   cancelMaintenance(id: number): Promise<MaintenanceWindow>;
   listWebhooks(filters?: WebhookFilters): Promise<WebhookSubscription[]>;
@@ -285,6 +286,13 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       }
       const qs = params.toString();
       return request<MaintenanceWindow[]>(qs ? `/maintenance?${qs}` : '/maintenance');
+    },
+    listMaintenanceOverlaps: (filters) => {
+      const params = new URLSearchParams();
+      params.set('from', filters.from);
+      params.set('to', filters.to);
+      if (filters.service_id !== undefined) params.set('service_id', String(filters.service_id));
+      return request<MaintenanceWindow[]>(`/maintenance/overlaps?${params.toString()}`);
     },
     createMaintenance: (serviceId, input) =>
       request<MaintenanceWindow>(`/services/${serviceId}/maintenance`, {
