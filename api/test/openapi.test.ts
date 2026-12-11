@@ -50,6 +50,16 @@ describe('openapi.yaml', () => {
     expect(checkCoverage(app.routes, loadDoc())).toEqual({ missing: [], extra: [] });
   });
 
+  it('documents the optional X-Tidepool-User header on acknowledge, resolve and reopen', () => {
+    const doc = loadDoc() as unknown as { paths: Record<string, Record<string, { parameters: { $ref?: string }[]; responses: Record<string, unknown> }>>; components: { parameters: Record<string, { name: string; in: string; required: boolean }> } };
+    expect(doc.components.parameters.XTidepoolUser).toMatchObject({ name: 'X-Tidepool-User', in: 'header', required: false });
+    for (const op of ['acknowledge', 'resolve', 'reopen']) {
+      const post = doc.paths[`/incidents/{id}/${op}`]!.post!;
+      expect(post.parameters.map((p) => p.$ref)).toContain('#/components/parameters/XTidepoolUser');
+      expect(post.responses['400']).toBeDefined();
+    }
+  });
+
   it('is a valid OpenAPI 3.1 document', async () => {
     const doc = loadDoc();
     expect(doc.openapi.startsWith('3.1')).toBe(true);

@@ -849,10 +849,11 @@ paths:
       tags:
         - Incidents
       summary: Acknowledge an incident
-      description: Records an `incident.acknowledged` webhook event.
+      description: Records an `incident.acknowledged` webhook event. The optional `X-Tidepool-User` header is stored as `acknowledged_by`.
       operationId: acknowledgeIncident
       parameters:
         - *a3
+        - $ref: "#/components/parameters/XTidepoolUser"
       responses:
         "200":
           description: Acknowledged
@@ -860,6 +861,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Incident"
+        "400": *a4
         "404":
           description: Incident not found
           content:
@@ -878,10 +880,11 @@ paths:
       tags:
         - Incidents
       summary: Resolve an incident
-      description: A non-SEV4 incident must be acknowledged first. Records an `incident.resolved` webhook event. An optional `note` is added to the timeline as a note entry after the status_change.
+      description: A non-SEV4 incident must be acknowledged first. Records an `incident.resolved` webhook event. An optional `note` is added to the timeline as a note entry after the status_change. The optional `X-Tidepool-User` header is stored as `resolved_by`.
       operationId: resolveIncident
       parameters:
         - *a3
+        - $ref: "#/components/parameters/XTidepoolUser"
       requestBody:
         required: false
         content:
@@ -902,7 +905,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Incident"
         "400":
-          description: Invalid request (bad note or body)
+          description: Invalid request (bad note, body or `X-Tidepool-User`)
           content:
             application/json:
               schema:
@@ -925,10 +928,11 @@ paths:
       tags:
         - Incidents
       summary: Reopen a resolved incident
-      description: Moves a resolved incident back to triggered and clears resolved_at, resolved_by, acknowledged_at and acknowledged_by. Writes a status_change timeline entry and records an `incident.reopened` webhook event. An optional `note` is added to the timeline as a note entry after the status_change.
+      description: Moves a resolved incident back to triggered and clears resolved_at, resolved_by, acknowledged_at and acknowledged_by. Writes a status_change timeline entry and records an `incident.reopened` webhook event. An optional `note` is added to the timeline as a note entry after the status_change. The optional `X-Tidepool-User` header is validated and written to the `incident.reopened` log line, but is not stored on the incident (resolved_by and acknowledged_by are cleared).
       operationId: reopenIncident
       parameters:
         - *a3
+        - $ref: "#/components/parameters/XTidepoolUser"
       requestBody:
         required: false
         content:
@@ -949,7 +953,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Incident"
         "400":
-          description: Invalid request (bad note or body)
+          description: Invalid request (bad note, body or `X-Tidepool-User`)
           content:
             application/json:
               schema:
@@ -3774,6 +3778,14 @@ components:
       schema:
         type: integer
   parameters:
+    XTidepoolUser:
+      name: X-Tidepool-User
+      in: header
+      required: false
+      description: Who is acting. Trimmed; blank counts as absent; more than 100 characters is a 400 `invalid request` (issue path `X-Tidepool-User`), checked before the 409 state check. If absent, the incident's `responder` is used, else null.
+      schema:
+        type: string
+        maxLength: 100
     id:
       name: id
       in: path
