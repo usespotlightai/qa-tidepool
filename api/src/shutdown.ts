@@ -4,38 +4,38 @@ import type { Db } from './db.js';
 
 export type ServerType = Server | Http2Server | Http2SecureServer;
 
-type ServerWithCloseAllConnections = {
+type ServerLike = {
+  close(cb: (err?: Error) => void): void;
+  closeIdleConnections?: () => void;
+  closeAllConnections?: () => void;
+};
+
+type ServerWithCloseAllConnections = ServerLike & {
   closeAllConnections(): void;
 };
 
-type ServerWithCloseIdleConnections = {
+type ServerWithCloseIdleConnections = ServerLike & {
   closeIdleConnections(): void;
 };
 
 function hasCloseAllConnections(
-  server: ServerType,
-): server is ServerType & ServerWithCloseAllConnections {
+  server: ServerLike,
+): server is ServerWithCloseAllConnections {
   return 'closeAllConnections' in server;
 }
 
 function hasCloseIdleConnections(
-  server: ServerType,
-): server is ServerType & ServerWithCloseIdleConnections {
+  server: ServerLike,
+): server is ServerWithCloseIdleConnections {
   return 'closeIdleConnections' in server;
 }
-
-export type MockServer = {
-  close(cb: () => void): void;
-  closeIdleConnections?: () => void;
-  closeAllConnections?: () => void;
-};
 
 export type Worker = {
   stop(): void | Promise<void>;
 };
 
 export type ShutdownOptions = {
-  server: ServerType;
+  server: ServerLike;
   db: Db;
   workers: Worker[];
   timeoutMs: number;
