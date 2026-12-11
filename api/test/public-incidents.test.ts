@@ -154,6 +154,20 @@ describe('GET /public/incidents', () => {
     expect(updateQueries).toHaveLength(1);
     expect(spy).toHaveBeenCalledTimes(2);
   });
+
+  it('logs duration_ms on the public.incidents line', async () => {
+    const s = mkSvc('a');
+    pub(mkInc(s, 't', 1), 'investigating', 'm');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await list();
+    const line = log.mock.calls.map((c) => String(c[0])).find((l) => l.includes('public.incidents'))!;
+    const parsed = JSON.parse(line);
+    expect(parsed).toHaveProperty('duration_ms');
+    expect(typeof parsed.duration_ms).toBe('number');
+    expect(Number.isInteger(parsed.duration_ms)).toBe(true);
+    expect(parsed.duration_ms).toBeGreaterThanOrEqual(0);
+    expect(parsed).toMatchObject({ event: 'public.incidents', count: 1, service_id: null });
+  });
 });
 
 describe('GET /public/incidents Cache-Control', () => {

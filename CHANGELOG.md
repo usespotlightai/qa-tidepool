@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /public/incidents logs duration_ms (whole ms) on its public.incidents line, like /public/uptime.
 api: document the optional X-Tidepool-User header on acknowledge, resolve and reopen in openapi.yaml.
 api: PUT /services/:id/rotation logs `service.rotation.saved id=<id> people=<count>` when the rotation is saved, so rotation changes can be traced.
 api: GET /metrics uses the app's injected clock for its default range, allowing tests and replays to pin the time window (like other routes already do).
