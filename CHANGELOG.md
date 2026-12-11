@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /metrics uses the app's injected clock for its default range, allowing tests and replays to pin the time window (like other routes already do).
 api: POST /incidents/:id/resolve logs `incident.resolved incident=<id> by=<actor|none>` with the incident ID and actor (or `none`), so on-call can trace who closed it.
 api: GET /healthz includes the API version (from api/package.json) in the body, on 200 and 503.
 api: send RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers on every rate-limited response (including 429, 404 and 500; health paths exempt).
