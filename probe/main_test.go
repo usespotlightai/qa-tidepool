@@ -163,6 +163,65 @@ func TestRetryFlags(t *testing.T) {
 	if c := run([]string{"-once", "-config", ok}, func(string) string { return "" }, io.Discard); c != 0 {
 		t.Fatalf("defaults: exit %d", c)
 	}
+	mk := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	for _, tc := range []struct {
+		name string
+		cfg  string
+		args []string
+		env  map[string]string
+		code int
+	}{
+		{"env retries negative", cfg, nil, map[string]string{"PROBE_RETRIES": "-1"}, 2},
+		{"env retries not a number", cfg, nil, map[string]string{"PROBE_RETRIES": "abc"}, 2},
+		{"env base zero", cfg, nil, map[string]string{"PROBE_RETRY_BASE": "0"}, 2},
+		{"env base negative", cfg, nil, map[string]string{"PROBE_RETRY_BASE": "-1s"}, 2},
+		{"env base not a duration", cfg, nil, map[string]string{"PROBE_RETRY_BASE": "abc"}, 2},
+		{"env valid", ok, nil, map[string]string{"PROBE_RETRIES": "0", "PROBE_RETRY_BASE": "50ms"}, 0},
+		{"env blank", ok, nil, map[string]string{"PROBE_RETRIES": " ", "PROBE_RETRY_BASE": "\t"}, 0},
+		{"flag beats bad env", ok, []string{"-retries", "1", "-retry-base", "10ms"}, map[string]string{"PROBE_RETRIES": "abc", "PROBE_RETRY_BASE": "-1s"}, 0},
+		{"bad retries flag beats env", cfg, []string{"-retries", "-1"}, map[string]string{"PROBE_RETRIES": "1"}, 2},
+		{"bad base flag beats env", cfg, []string{"-retry-base", "0"}, map[string]string{"PROBE_RETRY_BASE": "10ms"}, 2},
+	} {
+		args := append([]string{"-once", "-config", tc.cfg}, tc.args...)
+		if c := run(args, mk(tc.env), io.Discard); c != tc.code {
+			t.Fatalf("%s: exit %d, want %d", tc.name, c, tc.code)
+		}
+	}
+}
+
+func TestEnvOverride(t *testing.T) {
+	const defRetries, defBase = 2, 200 * time.Millisecond
+	mk := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	for _, tc := range []struct {
+		name     string
+		explicit map[string]bool
+		env      map[string]string
+		retries  int
+		base     time.Duration
+		err      string
+	}{
+		{"no env", nil, nil, defRetries, defBase, ""},
+		{"env applies", nil, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, 5, time.Second, ""},
+		{"env trimmed", nil, map[string]string{"PROBE_RETRIES": " 0 ", "PROBE_RETRY_BASE": " 50ms\n"}, 0, 50 * time.Millisecond, ""},
+		{"blank is unset", nil, map[string]string{"PROBE_RETRIES": "  ", "PROBE_RETRY_BASE": ""}, defRetries, defBase, ""},
+		{"flags win", map[string]bool{"retries": true, "retry-base": true}, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, defRetries, defBase, ""},
+		{"one flag, one env", map[string]bool{"retries": true}, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, defRetries, time.Second, ""},
+		{"out of range passes through", nil, map[string]string{"PROBE_RETRIES": "-1", "PROBE_RETRY_BASE": "0"}, -1, 0, ""},
+		{"bad retries", nil, map[string]string{"PROBE_RETRIES": "x"}, 0, 0, `PROBE_RETRIES: invalid value "x"`},
+		{"bad base", nil, map[string]string{"PROBE_RETRY_BASE": "5"}, 0, 0, `PROBE_RETRY_BASE: invalid value "5"`},
+		{"bad env ignored under flag", map[string]bool{"retries": true, "retry-base": true}, map[string]string{"PROBE_RETRIES": "x", "PROBE_RETRY_BASE": "y"}, defRetries, defBase, ""},
+	} {
+		r, b, err := envOverride(tc.explicit, defRetries, defBase, mk(tc.env))
+		if tc.err != "" {
+			if err == nil || err.Error() != tc.err {
+				t.Fatalf("%s: err %v, want %q", tc.name, err, tc.err)
+			}
+			continue
+		}
+		if err != nil || r != tc.retries || b != tc.base {
+			t.Fatalf("%s: got %d, %v, %v; want %d, %v", tc.name, r, b, err, tc.retries, tc.base)
+		}
+	}
 }
 
 func TestSIGHUPReloadsFile(t *testing.T) {
