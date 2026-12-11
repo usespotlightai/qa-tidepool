@@ -51,5 +51,6 @@ output "alarm_names" {
     [for a in aws_cloudwatch_metric_alarm.unhealthy_hosts : a.alarm_name],
     [for a in aws_cloudwatch_metric_alarm.running_tasks : a.alarm_name],
     aws_cloudwatch_metric_alarm.target_5xx[*].alarm_name,
+    aws_cloudwatch_metric_alarm.web_response_time[*].alarm_name,
   )
 }
