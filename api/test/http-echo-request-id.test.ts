@@ -41,7 +41,7 @@ describe('echoRequestId', () => {
     it('echoes the full printable ASCII range from space to tilde', async () => {
       // Note: Headers API trims leading/trailing whitespace, so we test a range that starts with !
       // The regex allows space (0x20), so we test that separately in another test
-      const id = Array.from({ length: 93 }, (_, i) => String.fromCharCode(0x21 + i)).join('');
+      const id = Array.from({ length: 94 }, (_, i) => String.fromCharCode(0x21 + i)).join('');
       const res = await request(makeApp(), id);
       expect(res.headers.get('x-request-id')).toBe(id);
     });
