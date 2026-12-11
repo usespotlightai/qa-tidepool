@@ -59,8 +59,8 @@ describe('GET /teams/:team/channels X-Total-Count', () => {
     expect(res.headers.get('x-total-count')).toBe('3');
   });
 
-  it('is 0 for an unknown team', async () => {
-    expect(await total('', 'nobody')).toBe('0');
+  it('is 0 when nothing matches for a known team', async () => {
+    expect(await total('?since=2030-01-01T00:00:00Z')).toBe('0');
   });
 
   it('is sent on a 304', async () => {

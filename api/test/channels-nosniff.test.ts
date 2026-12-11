@@ -25,9 +25,9 @@ describe('GET /teams/:team/channels X-Content-Type-Options', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
 
-  it('sends nosniff on a team with no channels', async () => {
+  it('sends nosniff on an unknown team 404', async () => {
     const res = await app.request('/teams/nope/channels?kind=email');
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(404);
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
 

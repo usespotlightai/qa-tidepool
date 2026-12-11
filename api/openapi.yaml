@@ -3179,7 +3179,7 @@ paths:
             type: string
       responses:
         "200":
-          description: Channels ordered by id (empty for an unknown team)
+          description: Channels ordered by id (empty for a known team with none)
           headers:
             X-Total-Count:
               description: Number of channels matching `kind` and `since` before `limit` and `offset` (also on 304)
@@ -3213,6 +3213,8 @@ paths:
                 const: no-referrer
               description: Always `no-referrer` (also sent on 400)
         "400": *a4
+        "404":
+          description: No service is owned by this team (error `team <name> not found`); checked after query validation
         "429": *a2
   /teams/{team}/channels/{channelId}:
     get:

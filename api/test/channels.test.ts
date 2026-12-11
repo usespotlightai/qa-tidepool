@@ -333,8 +333,22 @@ describe('GET, PATCH, DELETE', () => {
     const res = await call('GET', '/teams/platform/channels?kind=slack');
     expect(JSON.stringify(await res.json())).not.toContain('hooks.slack.com');
     const unknown = await call('GET', '/teams/nope/channels?kind=email');
-    expect(unknown.status).toBe(200);
-    expect(await unknown.json()).toEqual([]);
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual({ error: 'team nope not found' });
+  });
+
+  it('lists [] for a known team with no channels', async () => {
+    const res = await call('GET', '/teams/growth%20team/channels');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+  });
+
+  it('404s an unknown team on list and HEAD, but 400 validation comes first', async () => {
+    const res = await call('GET', '/teams/nope/channels');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'team nope not found' });
+    expect((await call('HEAD', '/teams/nope/channels')).status).toBe(404);
+    expect((await call('GET', '/teams/nope/channels?limit=0')).status).toBe(400);
   });
 
   it('400s on an unknown, empty, differently-cased or repeated kind', async () => {
@@ -360,8 +374,8 @@ describe('GET, PATCH, DELETE', () => {
     expect(await ids('?limit=1&kind=email')).toEqual([1]);
     expect(await ids('?limit=2&kind=email')).toEqual([1, 3]);
     const unknown = await call('GET', '/teams/nope/channels?limit=5');
-    expect(unknown.status).toBe(200);
-    expect(await unknown.json()).toEqual([]);
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual({ error: 'team nope not found' });
   });
 
   it('skips channels with offset, after the kind filter and before the limit', async () => {
@@ -384,8 +398,8 @@ describe('GET, PATCH, DELETE', () => {
       expect(body.issues[0]?.message).toContain('0 and 10000');
     }
     const unknown = await call('GET', '/teams/nope/channels?offset=1');
-    expect(unknown.status).toBe(200);
-    expect(await unknown.json()).toEqual([]);
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual({ error: 'team nope not found' });
   });
 
   describe('order', () => {
@@ -466,11 +480,11 @@ describe('GET, PATCH, DELETE', () => {
       expect(await ids('?since=2026-06-01T12:00:00Z', 'growth%20team')).toEqual([5]);
     });
 
-    it('returns [] for a future since and for an unknown team', async () => {
+    it('returns [] for a future since and 404 for an unknown team', async () => {
       expect(await ids('?since=2030-01-01T00:00:00Z')).toEqual([]);
       const res = await call('GET', '/teams/nope/channels?since=2026-06-01T00:00:00Z');
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual([]);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: 'team nope not found' });
     });
 
     it('400s naming since on a non-ISO, offset-less, empty or repeated value', async () => {

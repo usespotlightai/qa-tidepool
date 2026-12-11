@@ -54,6 +54,8 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     db
       .prepare('SELECT 1 FROM notification_channels WHERE team = ? AND LOWER(TRIM(name)) = ? AND id <> ? LIMIT 1')
       .get(team, name.trim().toLowerCase(), excludeId ?? -1) !== undefined;
+  const teamExists = (team: string): boolean =>
+    db.prepare('SELECT 1 FROM services WHERE owner_team = ? LIMIT 1').get(team) !== undefined;
   const notFound = (raw: string) => ({ error: `channel ${raw} not found` });
   const log = (event: string, row: ChannelRow) =>
     console.log(JSON.stringify({ event, id: row.id, team: row.team, kind: row.kind }));
@@ -61,7 +63,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
   app.post('/:team/channels', (c, next) => requireJson(c) ?? next(), validateJson(createSchema), (c) => {
     const team = c.req.param('team');
     const body = c.get('body');
-    if (db.prepare('SELECT 1 FROM services WHERE owner_team = ? LIMIT 1').get(team) === undefined) {
+    if (!teamExists(team)) {
       return c.json({ error: `team ${team} not found` }, 404);
     }
     // Unnamed channels are the default, so empty names are exempt. Checked before secrets.encrypt so a duplicate is 409, not 503.
@@ -85,6 +87,10 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     const startedAt = performance.now();
     const { kind, since, limit, offset, order } = c.req.valid('query');
     const team = c.req.param('team');
+    if (!teamExists(team)) {
+      console.info(`channels.list_rejected reason=unknown_team team=${JSON.stringify(team)}`);
+      return c.json({ error: `team ${team} not found` }, 404);
+    }
     const params: (string | number)[] = [team];
     if (kind !== undefined) params.push(kind);
     // created_at is stored as UTC ISO, so normalise the bound before comparing as strings.
