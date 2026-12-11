@@ -1,18 +1,20 @@
 import { parseArgs } from 'node:util';
 import { createClient } from '../client.js';
 import { ApiError, UsageError } from '../errors.js';
+import type { Incident } from '../types.js';
 import type { Subcommand } from './incidents.js';
 
 interface TransitionSpec {
-  name: 'ack' | 'resolve';
+  name: 'ack' | 'resolve' | 'reopen';
   /** Past tense shown in the confirmation line. */
   past: string;
   summary: string;
 }
 
-/** Builds `incidents ack` / `incidents resolve`: POST the transition and print the result. The API owns the rules. */
+/** Builds `incidents ack` / `incidents resolve` / `incidents reopen`: POST the transition and print the result. The API owns the rules. */
 export function makeTransition({ name, past, summary }: TransitionSpec): Subcommand {
-  const usage = `tidepool incidents ${name} <id> ${name === 'ack' ? '[--note <text>] ' : ''}[--json]`;
+  const acceptsNote = name === 'ack' || name === 'reopen';
+  const usage = `tidepool incidents ${name} <id> ${acceptsNote ? '[--note <text>] ' : ''}[--json]`;
   return {
     name,
     summary,
@@ -37,12 +39,19 @@ export function makeTransition({ name, past, summary }: TransitionSpec): Subcomm
       let note: string | undefined;
       if (values.note !== undefined) {
         note = values.note.trim();
-        if (name !== 'ack' || note === '') throw new UsageError(`usage: ${usage}`);
+        if (!acceptsNote || note === '') throw new UsageError(`usage: ${usage}`);
       }
 
       const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
       try {
-        const incident = await (name === 'ack' ? client.acknowledgeIncident(id, note === undefined ? undefined : { note }) : client.resolveIncident(id));
+        let incident: Incident;
+        if (name === 'ack') {
+          incident = await client.acknowledgeIncident(id, note === undefined ? undefined : { note });
+        } else if (name === 'reopen') {
+          incident = await client.reopenIncident(id, note === undefined ? undefined : { note });
+        } else {
+          incident = await client.resolveIncident(id);
+        }
         ctx.out(values.json === true ? JSON.stringify(incident, null, 2) + '\n' : `#${incident.id} ${past} — ${incident.title}\n`);
         return 0;
       } catch (e) {

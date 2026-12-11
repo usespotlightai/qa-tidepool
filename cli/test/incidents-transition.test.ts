@@ -57,6 +57,13 @@ const cases = [
       'incident already resolved',
     ],
   },
+  {
+    name: 'reopen',
+    path: 'reopen',
+    past: 'reopened',
+    status: 'triggered' as const,
+    refusals: ['incident is not resolved'],
+  },
 ];
 
 describe.each(cases)('incidents $name', (c) => {
@@ -92,7 +99,8 @@ describe.each(cases)('incidents $name', (c) => {
     const t = setup({ status: 200, body: inc() });
     expect(await t.run([c.name, ...args])).toBe(2);
     expect(t.calls).toEqual([]);
-    expect(t.err()).toBe(`error: usage: tidepool incidents ${c.name} <id> ${c.name === 'ack' ? '[--note <text>] ' : ''}[--json]\n`);
+    const acceptsNote = c.name === 'ack' || c.name === 'reopen';
+    expect(t.err()).toBe(`error: usage: tidepool incidents ${c.name} <id> ${acceptsNote ? '[--note <text>] ' : ''}[--json]\n`);
   });
 
   it('reports a network failure with exit 1', async () => {
@@ -122,11 +130,26 @@ describe('incidents ack --note', () => {
   });
 });
 
+describe('incidents reopen --note', () => {
+  it('sends the trimmed note as a JSON body', async () => {
+    const t = setup({ status: 200, body: inc({ status: 'triggered' }) });
+    expect(await t.run(['reopen', '12', '--note', '  investigating ', ])).toBe(0);
+    expect(t.calls).toEqual([{ method: 'POST', path: '/incidents/12/reopen', body: JSON.stringify({ note: 'investigating' }) }]);
+  });
+
+  it('a blank note is a usage error with no request', async () => {
+    const t = setup({ status: 200, body: inc() });
+    expect(await t.run(['reopen', '12', '--note', '   '])).toBe(2);
+    expect(t.calls).toEqual([]);
+  });
+});
+
 describe('incidents help', () => {
-  it('lists ack and resolve', async () => {
+  it('lists ack, resolve and reopen', async () => {
     const t = setup({ status: 200, body: {} });
     await t.run([]);
     expect(t.out()).toContain('ack');
     expect(t.out()).toContain('tidepool incidents resolve <id>');
+    expect(t.out()).toContain('reopen');
   });
 });
