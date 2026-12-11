@@ -241,3 +241,48 @@ describe('e2e against the real app', () => {
     expect((await run('incidents', 'tag', id, 'Bad')).code).toBe(1);
   });
 });
+
+describe('e2e: slo --alerts against the real app', () => {
+  it('lists budget alerts newest first with the keys the API sends', async () => {
+    const db = openDb(':memory:');
+    const app = createApp(db, { now: () => NOW, secretKey: TEST_KEY });
+    const res = await app.request('/services', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Billing', owner_team: 'payments' }),
+    });
+    const { id } = (await res.json()) as { id: number };
+    const insert = db.prepare(
+      'INSERT INTO budget_alerts (service_id, triggered_at, resolved_at, burn_rate_1h, threshold) VALUES (?, ?, ?, ?, ?)',
+    );
+    insert.run(id, '2026-01-04T10:00:00.000Z', '2026-01-04T11:15:00.000Z', 15.5, 14.4);
+    insert.run(id, '2026-01-05T20:00:00.000Z', null, 20, 14.4);
+    const run = async (...argv: string[]) => {
+      let out = '';
+      let err = '';
+      const code = await main([...argv, '--url', BASE], {}, {
+        fetch: ((input: RequestInfo | URL, init?: RequestInit) =>
+          app.fetch(new Request(input, init))) as typeof fetch,
+        out: (s) => (out += s),
+        err: (s) => (err += s),
+      });
+      return { code, out, err };
+    };
+
+    const json = await run('slo', 'billing', '--alerts', '--json');
+    expect(json.code).toBe(0);
+    const alerts = JSON.parse(json.out) as Record<string, unknown>[];
+    expect(alerts.map((a) => Object.keys(a).sort())).toEqual([
+      ['burn_rate_1h', 'id', 'resolved_at', 'service_id', 'threshold', 'triggered_at'],
+      ['burn_rate_1h', 'id', 'resolved_at', 'service_id', 'threshold', 'triggered_at'],
+    ]);
+    expect(await run('slo', 'billing', '--alerts')).toEqual({
+      code: 0,
+      out:
+        'ID  TRIGGERED             RESOLVED              BURN 1H  THRESHOLD\n' +
+        '2   2026-01-05 20:00:00Z  open                  20.00x   14.40x\n' +
+        '1   2026-01-04 10:00:00Z  2026-01-04 11:15:00Z  15.50x   14.40x\n',
+      err: '',
+    });
+  });
+});

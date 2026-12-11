@@ -4,13 +4,31 @@ import type { Command } from '../commands.js';
 import { ApiError, UsageError } from '../errors.js';
 import { formatDuration, formatPercent, formatTime, table } from '../format.js';
 import { resolveService } from '../resolve.js';
-import type { SloReport } from '../types.js';
+import type { BudgetAlert, SloReport } from '../types.js';
 
-const USAGE = 'tidepool slo [service] [--json]';
+const USAGE = 'tidepool slo [service] [--json] [--alerts]';
 
 const burn = (v: number | null): string => (v === null || !Number.isFinite(v) ? 'n/a' : `${v.toFixed(2)}x`);
 const left = (remaining: number): string =>
   remaining < 0 ? `over by ${formatDuration(remaining)}` : formatDuration(remaining);
+
+function alertsTable(alerts: BudgetAlert[], tz: string): string {
+  if (alerts.length === 0) return 'no budget alerts\n';
+  const rows = alerts.map((a) => ({
+    id: String(a.id),
+    triggered: formatTime(a.triggered_at, tz),
+    resolved: a.resolved_at === null ? 'open' : formatTime(a.resolved_at, tz),
+    b1: burn(a.burn_rate_1h),
+    threshold: burn(a.threshold),
+  }));
+  return table(rows, [
+    { header: 'ID', key: 'id' },
+    { header: 'TRIGGERED', key: 'triggered' },
+    { header: 'RESOLVED', key: 'resolved' },
+    { header: 'BURN 1H', key: 'b1' },
+    { header: 'THRESHOLD', key: 'threshold' },
+  ]);
+}
 
 function detail(r: SloReport, tz: string): string {
   const b = r.error_budget;
@@ -45,6 +63,7 @@ export const sloCommand: Command = {
         args: ctx.argv,
         options: {
           json: { type: 'boolean' },
+          alerts: { type: 'boolean' },
           url: { type: 'string' },
           tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
@@ -58,6 +77,9 @@ export const sloCommand: Command = {
     const rest = ctx.args;
     if (rest.length > 1) throw new UsageError(`usage: ${USAGE}`);
     const json = parsed.values.json === true;
+    const alerts = parsed.values.alerts === true;
+    // Budget alerts are listed per service only; the API has no cross-service alert list.
+    if (alerts && rest[0] === undefined) throw new UsageError(`--alerts needs a service\nusage: ${USAGE}`);
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
 
     if (rest[0] === undefined) {
@@ -102,9 +124,10 @@ export const sloCommand: Command = {
       }
       throw e;
     }
-    let report;
+    let body;
     try {
-      report = await client.getServiceSlo(svc.id);
+      // The API lists alerts newest first by default, so they are printed in the order received.
+      body = alerts ? await client.getServiceAlerts(svc.id) : await client.getServiceSlo(svc.id);
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) {
         ctx.err(`error: ${svc.name}: ${e.message}\n`);
@@ -112,7 +135,8 @@ export const sloCommand: Command = {
       }
       throw e;
     }
-    ctx.out(json ? JSON.stringify(report, null, 2) + '\n' : detail(report, ctx.tz));
+    if (json) ctx.out(JSON.stringify(body, null, 2) + '\n');
+    else ctx.out(Array.isArray(body) ? alertsTable(body, ctx.tz) : detail(body, ctx.tz));
     return 0;
   },
 };

@@ -20,6 +20,7 @@ describe('requests', () => {
     ['pauseWebhook', (c) => c.pauseWebhook(3), 'POST', '/webhooks/3/pause'],
     ['resumeWebhook', (c) => c.resumeWebhook(3), 'POST', '/webhooks/3/resume'],
     ['getServiceOnCall', (c) => c.getServiceOnCall(3), 'GET', '/services/3/on-call'],
+    ['getServiceAlerts', (c) => c.getServiceAlerts(3), 'GET', '/services/3/alerts'],
     ['getIncident', (c) => c.getIncident(4), 'GET', '/incidents/4'],
     ['acknowledgeIncident', (c) => c.acknowledgeIncident(4), 'POST', '/incidents/4/acknowledge'],
     ['resolveIncident', (c) => c.resolveIncident(4), 'POST', '/incidents/4/resolve'],
