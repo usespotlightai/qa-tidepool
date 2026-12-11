@@ -14,6 +14,10 @@ function setup(opts: { reply?: () => Response; list?: unknown[]; network?: boole
     if (opts.reply) return opts.reply();
     if (init?.method === 'DELETE') return new Response(null, { status: 204 });
     if (init?.method === 'POST') return new Response(JSON.stringify(JSON.parse(init.body as string).kind === 'slack' ? slack : email), { status: 201 });
+    if (init?.method === 'PATCH') {
+      const body = JSON.parse(init.body as string);
+      return new Response(JSON.stringify({ ...email, name: body.name, id: 1 }), { status: 200 });
+    }
     return new Response(JSON.stringify(opts.list ?? [email, slack]));
   }) as unknown as typeof fetch;
   const run = async (...argv: string[]) => {
@@ -139,6 +143,62 @@ describe('tidepool channels remove', () => {
   it.each([[['--team', 't']], [['--team', 't', 'x']], [['--team', 't', '0']], [['2']]])('usage error: %j', async (args) => {
     const { run, calls } = setup();
     expect((await run('channels', 'remove', ...args)).code).toBe(2);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('tidepool channels rename', () => {
+  it('prints renamed message on success', async () => {
+    const { run, calls } = setup();
+    expect(await run('channels', 'rename', '--team', 'platform', '1', 'pager')).toEqual({ code: 0, out: 'renamed channel 1 to pager\n', err: '' });
+    expect(calls).toEqual([{ method: 'PATCH', path: '/teams/platform/channels/1', body: { name: 'pager' } }]);
+  });
+
+  it('joins multiple words into the name', async () => {
+    const { run, calls } = setup();
+    expect(await run('channels', 'rename', '--team', 'platform', '1', 'a', 'b', 'c')).toEqual({ code: 0, out: 'renamed channel 1 to a b c\n', err: '' });
+    expect(calls).toEqual([{ method: 'PATCH', path: '/teams/platform/channels/1', body: { name: 'a b c' } }]);
+  });
+
+  it('--json prints the updated channel', async () => {
+    const { run, calls } = setup();
+    const r = await run('channels', 'rename', '--team', 'platform', '1', 'pager', '--json');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('"name": "pager"');
+    expect(calls).toEqual([{ method: 'PATCH', path: '/teams/platform/channels/1', body: { name: 'pager' } }]);
+  });
+
+  it('URL-encodes the team', async () => {
+    const { run, calls } = setup();
+    await run('channels', 'rename', '--team', 'platform ops/1', '1', 'pager');
+    expect(calls[0]?.path).toBe('/teams/platform%20ops%2F1/channels/1');
+  });
+
+  it('404 exits 1', async () => {
+    const r = await setup({ reply: fail(404, 'channel 9 not found') }).run('channels', 'rename', '--team', 't', '9', 'pager');
+    expect(r).toEqual({ code: 1, out: '', err: 'error: channel 9 not found\n' });
+  });
+
+  it('409 conflict exits 1', async () => {
+    const r = await setup({ reply: fail(409, 'channel name already in use') }).run('channels', 'rename', '--team', 't', '1', 'taken');
+    expect(r).toEqual({ code: 1, out: '', err: 'error: channel name already in use (HTTP 409)\n' });
+  });
+
+  it('400 bad name exits 1', async () => {
+    const r = await setup({ reply: fail(400, 'name must be 1-64 characters') }).run('channels', 'rename', '--team', 't', '1', '');
+    expect(r).toEqual({ code: 1, out: '', err: 'error: name must be 1-64 characters\n' });
+  });
+
+  it.each([
+    [['--team', 't']], // missing id and name
+    [['--team', 't', '1']], // missing name
+    [['--team', 't', '0', 'name']], // invalid id
+    [['--team', 't', 'x', 'name']], // invalid id
+    [['1', 'name']], // missing --team
+    [['--team', 't', '1', 'name', '--name', 'x']], // unknown option
+  ])('usage error: %j', async (args) => {
+    const { run, calls } = setup();
+    expect((await run('channels', 'rename', ...args)).code).toBe(2);
     expect(calls).toEqual([]);
   });
 });
