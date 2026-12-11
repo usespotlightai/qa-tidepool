@@ -55,6 +55,7 @@ resource "aws_ecs_task_definition" "api" {
     environment = [
       { name = "PORT", value = tostring(local.api_port) },
       { name = "DB_PATH", value = "/data/tidepool.sqlite" },
+      { name = "RATE_LIMIT_MAX", value = tostring(var.api_rate_limit_max) },
     ]
     secrets          = var.secret_key_secret_arn == null ? [] : [{ name = "TIDEPOOL_SECRET_KEY", valueFrom = var.secret_key_secret_arn }]
     mountPoints      = [{ sourceVolume = "data", containerPath = "/data" }]
