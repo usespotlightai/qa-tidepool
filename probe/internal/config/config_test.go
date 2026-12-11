@@ -212,6 +212,9 @@ func TestDuplicateURLs(t *testing.T) {
 		{"path case", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/Health", 0)}, nil},
 		{"other query", []Probe{p("a", 1, "http://x/health?a=1", 0), p("b", 1, "http://x/health?a=2", 0)}, nil},
 		{"other expected_status", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health", 418)}, nil},
+		{"escaped path trailing slash", []Probe{p("a", 1, "http://x/a%2Fb", 0), p("b", 1, "http://x/a%2Fb/", 0)}, []pair{{"a", "b"}}},
+		{"escaped vs unescaped slash", []Probe{p("a", 1, "http://x/a/b", 0), p("b", 1, "http://x/a%2Fb/", 0)}, nil},
+		{"unparsable compared raw", []Probe{p("a", 1, "http://x/%zz", 0), p("b", 1, "http://x/%zz", 0), p("c", 1, "http://x/%zz/", 0)}, []pair{{"a", "b"}}},
 		{"three", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health", 0), p("c", 1, "http://x/health/", 0)}, []pair{{"a", "b"}, {"a", "c"}}},
 	}
 	for _, tc := range cases {
