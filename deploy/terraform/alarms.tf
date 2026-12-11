@@ -114,3 +114,28 @@ resource "aws_cloudwatch_metric_alarm" "target_5xx" {
     LoadBalancer = aws_lb.this.arn_suffix
   }
 }
+
+# Web p95 response time alarm, 5-minute ride-out like other alarms.
+resource "aws_cloudwatch_metric_alarm" "web_response_time" {
+  count = var.enable_alarms ? 1 : 0
+
+  alarm_name          = "${var.name}-web-response-time"
+  alarm_description   = "Web p95 TargetResponseTime has exceeded ${var.alarm_web_response_time_seconds} seconds for 5 minutes."
+  namespace           = "AWS/ApplicationELB"
+  metric_name         = "TargetResponseTime"
+  extended_statistic  = "p95"
+  period              = 60
+  evaluation_periods  = 5
+  datapoints_to_alarm = 5
+  threshold           = var.alarm_web_response_time_seconds
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching" # no traffic gives no data, and the running-tasks alarm catches a dead service
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+  tags                = var.tags
+
+  dimensions = {
+    LoadBalancer = aws_lb.this.arn_suffix
+    TargetGroup  = aws_lb_target_group.web.arn_suffix
+  }
+}

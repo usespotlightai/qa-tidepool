@@ -194,3 +194,14 @@ variable "alarm_5xx_threshold" {
   description = "Number of 5xx responses from targets in 5 minutes that triggers the ALB 5xx alarm."
   default     = 5
 }
+
+variable "alarm_web_response_time_seconds" {
+  type        = number
+  description = "p95 TargetResponseTime in seconds that triggers the web response time alarm."
+  default     = 2
+
+  validation {
+    condition     = var.alarm_web_response_time_seconds > 0
+    error_message = "alarm_web_response_time_seconds must be greater than 0."
+  }
+}
