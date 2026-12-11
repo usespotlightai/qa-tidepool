@@ -5,7 +5,7 @@ A small incident and on-call tracker for engineering teams.
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
 - **deploy/terraform/**: Terraform module for ECS Fargate behind an ALB (validate only, never applied from CI; see its README)
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo`, `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `services list [--archived]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list|add|remove` (manage a team's notification channels by team name; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; status, timestamps, owner, escalations, postmortem and action items are not imported) and `incidents list|show|ack|resolve|note|tag`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo`, `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `services list [--archived]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list|add|remove` (manage a team's notification channels by team name; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; see the import section for what is imported and dropped) and `incidents list|show|ack|resolve|note|tag`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -499,6 +499,24 @@ tidepool export <id> [--format json|md] [--out|--output <file>]
 ```
 
 `--format` is `json` (default, pretty-printed) or `md` (Markdown as the API returned it). Without `--out` the document goes to stdout; with `--out` (or its long name `--output`; giving both is a usage error) it is written to the file (replacing it) and nothing is printed. The file is only written after the API answers, so an error leaves it untouched. Exit codes: `0` success, `1` API error (for example 404), unreachable API or a file write failure, `2` bad `--format`, both `--out` and `--output`, an unknown option, or an unknown subcommand (any id that is not a positive integer).
+
+### tidepool import
+
+Creates an incident from a JSON export file, replaying its notes as new timeline entries.
+
+```
+tidepool import <file|->
+```
+
+`<file>` is a JSON file from `tidepool export <id> --format json`. `-` reads from stdin; a TTY on stdin is a usage error. The export must have `version: 1`.
+
+**Imported:** incident `service_id`, `title` and `severity` (the new incident starts triggered, now, and the severity is preserved even if the service is in maintenance). Incident `responder` (deprecated `assignee` is also accepted and prints a warning on stderr; both must match if present). Timeline entries with `kind: "note"`: non-empty `body`, and `author` if present. Notes are replayed oldest first by `created_at`, then `id` as new notes on the new incident.
+
+**Not imported:** status (new incident starts triggered), timestamps (re-created now), owner (distinct from responder), escalations and status-change timeline entries, postmortem and action items, tags and public updates.
+
+**Behavior:** The incident is created first, then each note is added. A 429 on create is not retried, so re-running is safe if nothing was created. A 429 on a note is retried up to 3 times using `Retry-After`. If a note fails, the message names which note and prints the new incident id; re-running would create a second incident, so add the remaining notes by hand. Success prints `created incident <id>`.
+
+Exit codes: `0` success, `1` API error (for example 404 on create) or a note failure, `2` unreadable file, invalid export (`invalid export file: …`), or bad arguments (missing file, TTY on stdin with `-`).
 
 ### tidepool maintenance
 

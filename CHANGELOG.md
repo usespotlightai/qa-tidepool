@@ -9,6 +9,7 @@ api: GET /reports/incidents.csv logs the request duration in ms as the last fiel
 api: document the optional X-Tidepool-User header on acknowledge, resolve and reopen in openapi.yaml.
 docs: document `tidepool postmortem` in the README (usage, example and exit codes).
 docs: correct GET /oncall endpoint description in README to reflect that it returns the current on-call person per team, not a list of rotations.
+docs: document `tidepool import` in the README (usage, behavior and exit codes).
 api: PUT /services/:id/rotation logs `service.rotation.saved id=<id> people=<count>` when the rotation is saved, so rotation changes can be traced.
 api: unhandled errors log `unhandled_error method=<M> path=<pattern>` before the stack trace, so error logs name the failing request and aid alerting on error patterns.
 api: GET /metrics uses the app's injected clock for its default range, allowing tests and replays to pin the time window (like other routes already do).
