@@ -269,6 +269,43 @@ describe('incidents dispatcher', () => {
     expect(u.incidentCalls().map((x) => x.searchParams.get('unassigned'))).toEqual(['true']);
   });
 
+  it('sends --owner on every open fan-out call', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--owner', 'Ann@Example.com'])).toBe(0);
+    expect(t.incidentCalls().map((u) => u.searchParams.get('owner'))).toEqual(['Ann@Example.com', 'Ann@Example.com']);
+    expect(t.incidentCalls().map((u) => u.searchParams.get('status')).sort()).toEqual(['acknowledged', 'triggered']);
+  });
+
+  it('sends --owner with a single status', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--owner', 'ann@example.com', '--status', 'all'])).toBe(0);
+    expect(t.incidentCalls()).toHaveLength(1);
+    expect(t.incidentCalls()[0]?.searchParams.get('owner')).toBe('ann@example.com');
+  });
+
+  it('combines --owner with --responder', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--owner', 'ann@example.com', '--responder', 'bob', '--status', 'all'])).toBe(0);
+    expect(t.incidentCalls()).toHaveLength(1);
+    expect(t.incidentCalls()[0]?.searchParams.get('owner')).toBe('ann@example.com');
+    expect(t.incidentCalls()[0]?.searchParams.get('responder')).toBe('bob');
+  });
+
+  it('combines --owner with --unassigned', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--owner', 'ann@example.com', '--unassigned', '--status', 'all'])).toBe(0);
+    expect(t.incidentCalls()).toHaveLength(1);
+    expect(t.incidentCalls()[0]?.searchParams.get('owner')).toBe('ann@example.com');
+    expect(t.incidentCalls()[0]?.searchParams.get('unassigned')).toBe('true');
+  });
+
+  it('rejects a blank --owner before any request', async () => {
+    const t = setup(data);
+    expect(await t.run(['list', '--owner', ' '])).toBe(2);
+    expect(t.err()).toContain('--owner must not be blank');
+    expect(t.urls).toHaveLength(0);
+  });
+
   it('rejects --responder with --unassigned, and a blank --responder, before any request', async () => {
     const t = setup(data);
     expect(await t.run(['list', '--responder', 'ann', '--unassigned'])).not.toBe(0);

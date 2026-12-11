@@ -34,7 +34,7 @@ function compare(a: Incident, b: Incident): number {
   return severityRank(a.severity) - severityRank(b.severity) || time(b.created_at) - time(a.created_at) || b.id - a.id;
 }
 
-const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--json]';
+const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--json]';
 
 export const incidentsList: Subcommand = {
   name: 'list',
@@ -51,6 +51,7 @@ export const incidentsList: Subcommand = {
           service: { type: 'string' },
           status: { type: 'string' },
           severity: { type: 'string', multiple: true },
+          owner: { type: 'string' },
           responder: { type: 'string' },
           assignee: { type: 'string' },
           unassigned: { type: 'boolean' },
@@ -74,6 +75,9 @@ export const incidentsList: Subcommand = {
       if (!severities.includes(s)) severities.push(s);
     }
     const severity = severities.length > 0 ? severities : undefined;
+
+    let owner = values.owner?.trim();
+    if (owner === '') throw new UsageError(`--owner must not be blank\n${usage}`);
 
     let responder = values.responder?.trim();
     const assignee = values.assignee?.trim();
@@ -105,7 +109,7 @@ export const incidentsList: Subcommand = {
     const sleep = ctx.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch, retry429: { sleep, max: 3 } });
     const service_id = values.service === undefined ? undefined : (await resolveService(client, values.service)).id;
-    const base = { service_id, severity, responder, unassigned: values.unassigned === true ? true : undefined, tag, created_after: createdAfter };
+    const base = { service_id, severity, owner, responder, unassigned: values.unassigned === true ? true : undefined, tag, created_after: createdAfter };
 
     let incidents: Incident[];
     if (status === 'open') {
