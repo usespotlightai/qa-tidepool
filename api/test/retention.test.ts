@@ -115,3 +115,15 @@ describe('incident watchers', () => {
     expect(count('incident_watchers')).toBe(0);
   });
 });
+
+describe('incident tags', () => {
+  it('prunes an incident that has tags', () => {
+    const id = mk(daysAgo(100));
+    db.prepare("INSERT INTO incident_tags (incident_id, tag) VALUES (?, 'db'), (?, 'sev-review')").run(id, id);
+    const kept = mk(daysAgo(10));
+    db.prepare("INSERT INTO incident_tags (incident_id, tag) VALUES (?, 'kept')").run(kept);
+    expect(pruneResolvedIncidents(db, NOW, 30)).toEqual({ pruned: 1 });
+    expect(db.prepare('SELECT tag FROM incident_tags WHERE incident_id = ?').all(id)).toEqual([]);
+    expect(count('incident_tags')).toBe(1);
+  });
+});
