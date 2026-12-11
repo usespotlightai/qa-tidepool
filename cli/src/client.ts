@@ -92,6 +92,7 @@ export interface Client {
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number, opts?: { note?: string }): Promise<Incident>;
+  reopenIncident(id: number, opts?: { note?: string }): Promise<Incident>;
   resolveIncident(id: number): Promise<Incident>;
   listTimeline(id: number): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
@@ -244,6 +245,17 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     acknowledgeIncident: (id, opts) =>
       request<Incident>(
         `/incidents/${id}/acknowledge`,
+        opts?.note === undefined
+          ? { method: 'POST' }
+          : {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ note: opts.note }),
+            },
+      ),
+    reopenIncident: (id, opts) =>
+      request<Incident>(
+        `/incidents/${id}/reopen`,
         opts?.note === undefined
           ? { method: 'POST' }
           : {

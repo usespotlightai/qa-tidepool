@@ -5,7 +5,7 @@ A small incident and on-call tracker for engineering teams.
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
 - **deploy/terraform/**: Terraform module for ECS Fargate behind an ALB (validate only, never applied from CI; see its README)
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo`, `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `services list [--archived]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list|add|remove` (manage a team's notification channels by team name; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; see the import section for what is imported and dropped) and `incidents list|show|ack|resolve|note|tag`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo`, `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|cancel`, `webhooks list|create|pause|resume|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused) `services list [--archived]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list|add|remove` (manage a team's notification channels by team name; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--json]` (weekly report: response times, volume, SLO budget, open action items), `import <file|->` (creates an incident from an incident export JSON and replays its notes; see the import section for what is imported and dropped) and `incidents list|show|ack|resolve|reopen|note|tag`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -618,6 +618,23 @@ $ tidepool incidents resolve 1
 #1 resolved — Payments failing
 $ tidepool incidents resolve 2
 error: cannot resolve a triggered SEV1 incident (only SEV4 may skip acknowledge)
+```
+
+### tidepool incidents reopen
+
+```
+tidepool incidents reopen <id> [--note <text>] [--json]
+```
+
+Reopens a resolved incident (`POST /incidents/:id/reopen`). Prints `#<id> reopened — <title>`; `--json` prints the returned incident instead. The optional `--note` adds a note to the incident's timeline. The API validates the note (1-1000 characters) and prints its refusal as `error: <message>`. Exit codes: `0` ok, `1` refused by the API or unknown id, `2` missing or non-numeric id or blank note.
+
+```
+$ tidepool incidents reopen 1
+#1 reopened — Payments failing
+$ tidepool incidents reopen 1 --note "regressed on 10%"
+#1 reopened — Payments failing
+$ tidepool incidents reopen 2
+error: incident is not resolved
 ```
 
 ### tidepool incidents tag
