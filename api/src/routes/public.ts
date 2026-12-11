@@ -104,6 +104,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
   // the latest public status is only displayed.
   app.get('/incidents', noStore, validateQuery(incidentsQuerySchema), (c) => {
     const { service_id } = c.req.valid('query');
+    const t0 = performance.now();
     const cutoff = new Date(now().getTime() - 90 * DAY_MS).toISOString();
     const params: (string | number)[] = [cutoff];
     let filter = '';
@@ -139,7 +140,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
         updates,
       };
     });
-    console.log(JSON.stringify({ event: 'public.incidents', count: incidents.length, service_id: service_id ?? null }));
+    console.log(JSON.stringify({ event: 'public.incidents', count: incidents.length, service_id: service_id ?? null, duration_ms: Math.round(performance.now() - t0) }));
     return c.json({ incidents });
   });
 

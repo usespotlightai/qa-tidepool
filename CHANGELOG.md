@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /public/incidents logs duration_ms (whole ms) on its public.incidents line, like /public/uptime.
 api: document the optional X-Tidepool-User header on acknowledge, resolve and reopen in openapi.yaml.
 docs: document `tidepool postmortem` in the README (usage, example and exit codes).
 api: PUT /services/:id/rotation logs `service.rotation.saved id=<id> people=<count>` when the rotation is saved, so rotation changes can be traced.
