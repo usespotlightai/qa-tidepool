@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/usespotlightai/qa-tidepool/probe/internal/check"
+	"github.com/usespotlightai/qa-tidepool/probe/internal/version"
 )
 
 // DefaultMaxBuffer is the most results kept while the API is unreachable.
@@ -149,6 +150,7 @@ func (r *Reporter) post(ctx context.Context, chunk []check.Result) (int, string,
 		return 0, "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", version.UserAgent())
 	resp, err := r.Client.Do(req)
 	if err != nil {
 		return 0, "", err

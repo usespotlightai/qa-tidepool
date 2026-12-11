@@ -122,6 +122,10 @@ Every interval (and once at start) each probe is fetched with GET concurrently (
 
 There is no authentication on the API; call it over the private network.
 
+Checks (including followed redirects) and reports send `User-Agent: tidepool-probe/<version>`,
+so probe traffic can be filtered in access logs. The version is the `Version` constant in
+`internal/version`; bump it by hand with each release.
+
 ## Logs and alerting
 
 Logs go to stderr: `probe cycle`, `config reloaded`, `config reload failed`, `duplicate probe url`, `SIGHUP ignored`, `report ok accepted=N`, `report failed retry=true`,

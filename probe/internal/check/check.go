@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/usespotlightai/qa-tidepool/probe/internal/config"
+	"github.com/usespotlightai/qa-tidepool/probe/internal/version"
 )
 
 const (
@@ -165,6 +166,9 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 
 	var errText string
 	req, err := http.NewRequestWithContext(cctx, http.MethodGet, p.URL, nil)
+	if err == nil {
+		req.Header.Set("User-Agent", version.UserAgent())
+	}
 	if err != nil {
 		errText = err.Error()
 	} else if resp, err := c.Client.Do(req); err != nil {

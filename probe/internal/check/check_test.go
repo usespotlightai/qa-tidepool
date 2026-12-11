@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/usespotlightai/qa-tidepool/probe/internal/config"
+	"github.com/usespotlightai/qa-tidepool/probe/internal/version"
 )
 
 var t0 = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -115,6 +116,44 @@ func TestRedirectLimit(t *testing.T) {
 	r := checker().Check(context.Background(), probe(srv.URL))
 	if r.OK || r.Error == nil || !strings.Contains(*r.Error, "redirects") {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestUserAgent(t *testing.T) {
+	var got atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got.Store(r.Header.Get("User-Agent"))
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	if r := checker().Check(context.Background(), probe(srv.URL)); !r.OK {
+		t.Fatalf("%+v", r)
+	}
+	if ua, _ := got.Load().(string); ua != version.UserAgent() {
+		t.Fatalf("User-Agent = %q, want %q", ua, version.UserAgent())
+	}
+}
+
+func TestUserAgentFollowsRedirect(t *testing.T) {
+	var first, final atomic.Value
+	mux := http.NewServeMux()
+	mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {
+		first.Store(r.Header.Get("User-Agent"))
+		http.Redirect(w, r, "/final", http.StatusFound)
+	})
+	mux.HandleFunc("/final", func(w http.ResponseWriter, r *http.Request) {
+		final.Store(r.Header.Get("User-Agent"))
+		w.WriteHeader(200)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	if r := checker().Check(context.Background(), probe(srv.URL+"/start")); !r.OK {
+		t.Fatalf("%+v", r)
+	}
+	for name, v := range map[string]*atomic.Value{"first": &first, "final": &final} {
+		if ua, _ := v.Load().(string); ua != version.UserAgent() {
+			t.Fatalf("%s request User-Agent = %q, want %q", name, ua, version.UserAgent())
+		}
 	}
 }
 
