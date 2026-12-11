@@ -7,6 +7,7 @@ api: GET /public/incidents logs duration_ms (whole ms) on its public.incidents l
 api: document the optional X-Tidepool-User header on acknowledge, resolve and reopen in openapi.yaml.
 docs: document `tidepool postmortem` in the README (usage, example and exit codes).
 api: PUT /services/:id/rotation logs `service.rotation.saved id=<id> people=<count>` when the rotation is saved, so rotation changes can be traced.
+api: unhandled errors log `unhandled_error method=<M> path=<pattern>` before the stack trace, so error logs name the failing request and aid alerting on error patterns.
 api: GET /metrics uses the app's injected clock for its default range, allowing tests and replays to pin the time window (like other routes already do).
 api: PATCH /incidents/:id logs `incident.updated incident=<id> fields=<field,names>` on 200 when fields change (title, severity, responder), and never logs values or no-op requests.
 api: GET /teams/:team/channels now answers 404 `team <name> not found` for an unknown team (no service has that owner team) instead of an empty list.

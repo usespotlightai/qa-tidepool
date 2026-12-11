@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { routePath } from 'hono/route';
 import type { Db } from './db.js';
 import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
 import type { Resolver } from './webhook-url-guard.js';
@@ -34,7 +35,8 @@ export function createApp(
       return c.json({ error: err.message }, err.status);
     }
     if (err instanceof SecretKeyMissingError) return c.json({ error: err.message }, 503);
-    console.error(err);
+    const path = (routePath(c) && routePath(c) !== '*') ? routePath(c) : '-';
+    console.error(`unhandled_error method=${c.req.method} path=${path}`, err);
     return c.json({ error: 'internal error' }, 500);
   });
   return app;
