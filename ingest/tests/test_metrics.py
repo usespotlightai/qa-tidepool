@@ -69,6 +69,17 @@ def test_retryable_failure_counts_failed(ingest, fake):
     assert nonzero(ingest) == {("failed", "alertmanager"): 1}
 
 
+def test_failed_description_note_still_counts_processed(ingest, fake):
+    a = alert()
+    a["annotations"]["description"] = "Disk /var is 95% full"
+    fake.fail_next(None, 503)  # create ok, note fails retryably
+    assert post(ingest, "/webhooks/alertmanager", payload(a)) == (
+        200,
+        {"processed": 1, "ignored": 0},
+    )
+    assert nonzero(ingest) == {("processed", "alertmanager"): 1}
+
+
 def test_permanent_api_rejection_counts_ignored(make_ingest):
     base = make_ingest(default_service_id=99)  # unknown service: the API answers 400
     body = payload(alert(tidepool_service_id="x"))

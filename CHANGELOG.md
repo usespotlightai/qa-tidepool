@@ -11,6 +11,7 @@ probe: add optional per-probe `body_contains`; a check fails when the first 1 Mi
 probe: `expected_status` accepts a list of codes (e.g. `[200, 204]`) as well as a single code.
 ingest: add `GET /metrics` (Prometheus text) with per-source processed, ignored and failed alert counters.
 probe: warn at config load and reload (`duplicate probe url`) when two probes for one service check the same URL.
+ingest: post a new alert's `description` annotation as the first timeline note of the incident it opens.
 cli: add `--include-loadtest` to `tidepool report` to include `loadtest-` services in the weekly report.
 cli: add `tidepool slo <service> --alerts` to list a service's budget alerts, newest first.
 cli: add `tidepool channels rename --team <name> <id> <new name>` to rename a notification channel.

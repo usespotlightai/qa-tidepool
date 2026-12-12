@@ -49,6 +49,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 - **Symptom:** Alertmanager/Grafana report webhook failures; incidents are not opened.
 - **Confirm:** `docker compose logs ingest | grep '"event": *"api.error"'` (fields `op`, `status`, `retryable`). Then `curl -s localhost:3000/healthz`.
 - **Do:** restore the api. 5xx, 429 and unreachable are `retryable=true`: ingest records nothing and the sender retries, so redelivery is safe. 429 means the api rate limit (100 req/min per IP, `Retry-After` header) was hit; wait it out and find the noisy client. If ingest runs with `INGEST_SERVICES_CACHE_SECONDS=0`, every alert matched by `service` name also calls `GET /services`; set it back above 0 (default 60) to cut ingest's calls. `retryable=false` (other 4xx, e.g. bad `INGEST_DEFAULT_SERVICE_ID`) is not retried: the alert is ignored with a 200, so fix the config.
+- **Missing description note:** a new incident lacks the alert's description as its first timeline note. `docker compose logs ingest | grep incident.note_failed` (fields `incident_id`, `op`, `status`, `retryable`). The note is best-effort and not retried; the incident and alert are fine. Add it by hand with `POST /incidents/<id>/timeline` if needed.
 - **Escalate:** api down or DB 503 after one restart.
 
 ### 2. Alerts ignored (`alert.ignored`)
@@ -83,7 +84,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 
 | Service | Format | Compose |
 | --- | --- | --- |
-| ingest | one JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`, `incident.resolved`, `alert.ignored`, `api.error`, `http.request`, `shutdown` (also `alert.fingerprint_derived`, `startup.failed`) | `docker compose logs -f --tail=200 ingest` |
+| ingest | one JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`, `incident.resolved`, `alert.ignored`, `api.error`, `http.request`, `shutdown` (also `alert.fingerprint_derived`, `incident.note_failed`, `startup.failed`) | `docker compose logs -f --tail=200 ingest` |
 | probe | slog text on stderr: `probe started`, `probe cycle`, `report ok`, `report failed`, `report rejected`, `buffer overflow`, `probe stopped` | `docker compose logs -f --tail=200 probe` |
 | api | console output; JSON events `webhook_delivery`, `webhook_delivery_failed`, `webhook_worker_error`, `budget_alert_*`, `maintenance_*`, `validation.unsupported_media_type` (a non-JSON `Content-Type` was rejected with 415, e.g. on `POST /services/:id/maintenance`; logs method, path and content type, never the body), `retention_pruned`, `retention_days_invalid`, `retention_worker_error`, `webhook.secrets_migrated`, `secrets.reencrypted`, `secrets.reencrypt_failed`, `webhook.secret_key_missing`, `webhook.secret_key_invalid`; plain lines like `probe results rejected` | `docker compose logs -f --tail=200 api` |
 | web | nginx | `docker compose logs -f --tail=200 web` |

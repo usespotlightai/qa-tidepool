@@ -88,6 +88,14 @@ class TidepoolClient:
             raise Retryable("create_incident", None, "response had no incident id")
         return out["id"]
 
+    def add_note(self, incident_id: int, body: str) -> None:
+        self._request(
+            "add_note",
+            "POST",
+            f"/incidents/{incident_id}/timeline",
+            {"body": body, "author": "tidepool-ingest"},
+        )
+
     def acknowledge(self, incident_id: int) -> None:
         self._request("acknowledge", "POST", f"/incidents/{incident_id}/acknowledge", {})
 

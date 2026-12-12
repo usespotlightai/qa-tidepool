@@ -205,3 +205,67 @@ def test_prune_forgets_resolved_but_not_open_fingerprints(ingest, fake, store):
     # forgotten fingerprint opens a new incident
     assert post(ingest, AM, payload(alert("done")))[1] == {"processed": 1, "ignored": 0}
     assert len(fake.incidents) == 3
+
+
+def described(fp: str = "fp1", status: str = "firing", text: str = "Disk /var is 95% full") -> dict:
+    a = alert(fp, status)
+    a["annotations"]["description"] = text
+    return a
+
+
+NOTE = {"body": "Disk /var is 95% full", "author": "tidepool-ingest"}
+
+
+@pytest.mark.parametrize("path", [AM, GF])
+def test_description_posted_as_first_note(ingest, fake, path):
+    assert post(ingest, path, payload(described()))[1] == {"processed": 1, "ignored": 0}
+    assert fake.incidents[1]["timeline"] == [NOTE]
+    assert fake.writes() == [("POST", "/incidents"), ("POST", "/incidents/1/timeline")]
+
+
+@pytest.mark.parametrize("text", [None, "", "   "])
+def test_no_description_posts_no_note(ingest, fake, text):
+    a = alert() if text is None else described(text=text)
+    assert post(ingest, AM, payload(a))[1]["processed"] == 1
+    assert "timeline" not in fake.incidents[1]
+    assert fake.writes() == [("POST", "/incidents")]
+
+
+def test_duplicate_and_resolve_add_no_note_and_reopen_does(ingest, fake):
+    post(ingest, AM, payload(described()))
+    post(ingest, AM, payload(described()))
+    post(ingest, AM, payload(described(status="resolved")))
+    assert fake.incidents[1]["timeline"] == [NOTE]
+    assert [w for w in fake.writes() if w[1].endswith("/timeline")] == [
+        ("POST", "/incidents/1/timeline")
+    ]
+    post(ingest, AM, payload(described(text="Disk /var is full again")))
+    assert fake.incidents[2]["timeline"] == [{**NOTE, "body": "Disk /var is full again"}]
+
+
+def test_long_description_is_cut_to_the_api_limit(ingest, fake):
+    post(ingest, AM, payload(described(text="\U0001f525" * 1500)))
+    assert fake.incidents[1]["timeline"] == [{**NOTE, "body": "\U0001f525" * 1000}]
+
+
+@pytest.mark.parametrize("failure", [500, 429, "drop", 400])
+def test_note_failure_is_logged_and_alert_still_processed(ingest, fake, store, caplog, failure):
+    fake.fail_next(None, failure)  # create ok, note fails
+    with caplog.at_level("WARNING", logger="ingest"):
+        code, out = post(ingest, AM, payload(described()))
+    assert (code, out) == (200, {"processed": 1, "ignored": 0})
+    assert "timeline" not in fake.incidents[1]
+    row = store.get("fp1")
+    assert (row.incident_id, row.state) == (1, "open")
+    [rec] = [r for r in caplog.records if r.getMessage() == "incident.note_failed"]
+    assert rec.levelname == "WARNING"
+    assert rec.fields == {
+        "incident_id": 1,
+        "fingerprint": "fp1",
+        "op": "add_note",
+        "status": None if failure == "drop" else failure,
+        "retryable": failure != 400,
+    }
+    # A redelivery is a duplicate: no second incident and no retried note.
+    assert post(ingest, AM, payload(described()))[1] == {"processed": 0, "ignored": 1}
+    assert len(fake.incidents) == 1 and "timeline" not in fake.incidents[1]

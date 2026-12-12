@@ -48,6 +48,11 @@ Tests run a fake Tidepool API in-process and never use a real network.
 
 - A `firing` alert whose `fingerprint` is unknown (or was resolved) opens an incident with
   `POST /incidents`. A repeated firing for an open fingerprint does nothing, so redeliveries are safe.
+- When a firing alert opens an incident and has a non-empty `description` annotation, ingest posts it
+  (trimmed, cut to 2000 characters) as the incident's first timeline note with
+  `POST /incidents/:id/timeline`, author `tidepool-ingest`. Duplicate firings and resolves post no note.
+  The note is best-effort: if the post fails, the alert still counts as processed and
+  `incident.note_failed` is logged; the note is not retried. PagerDuty alerts get no note.
 - A `resolved` alert acknowledges the incident, then resolves it (the API refuses to resolve a
   triggered non-SEV4 incident). 409 "already acknowledged" / "already resolved" are tolerated. A
   resolved alert for an unknown fingerprint is ignored. A later firing of the same fingerprint opens a
@@ -115,7 +120,7 @@ PagerDuty: add a Webhooks V3 subscription to URL `http://ingest:8080/webhooks/pa
 ## Logs
 
 One JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`,
-`incident.resolved`, `alert.ignored` (`reason`), `webhook.rejected` (warning; `source`, `reason`), `pagerduty.secret_missing` (startup warning), `pagerduty.sync_disabled` (startup warning), `pagerduty.service_created` (`name`, `owner_team`, `teams`, `tidepool_id`), `pagerduty.service_failed` (warning), `pagerduty.sync_done` (`seen`, `created`, `existing`, `failed`, `duration_ms`), `pagerduty.sync_failed` (warning), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `config.services_cache` (`seconds`; at startup), `http.request`, `shutdown`. SIGTERM and
+`incident.resolved`, `incident.note_failed` (warning; `incident_id`, `fingerprint`, `op`, `status`, `retryable`), `alert.ignored` (`reason`), `webhook.rejected` (warning; `source`, `reason`), `pagerduty.secret_missing` (startup warning), `pagerduty.sync_disabled` (startup warning), `pagerduty.service_created` (`name`, `owner_team`, `teams`, `tidepool_id`), `pagerduty.service_failed` (warning), `pagerduty.sync_done` (`seen`, `created`, `existing`, `failed`, `duration_ms`), `pagerduty.sync_failed` (warning), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `config.services_cache` (`seconds`; at startup), `http.request`, `shutdown`. SIGTERM and
 SIGINT stop the server gracefully and exit 0. No alerts exist yet; watch for `api.error`,
 502s and `alert.ignored` with `reason=no_service`, or the counters below.
 
