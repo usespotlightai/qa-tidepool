@@ -66,6 +66,7 @@ api: POST /incidents/:id/resolve takes an optional `note` (1-1000 characters) th
 api: DELETE /oncall/:team/rotation removes a team's rotation (204, or 404 when it has none).
 api: GET /oncall/:team/next 404 names the team ("no rotation for team: <team>"), like GET /oncall/:team.
 api: GET /incidents/:id/postmortem includes action_items, as GET /postmortems/:id does.
+api: GET /services/:id/incidents sends X-Total-Count, the number of matching incidents before limit.
 api: the maintenance window overlap 409 (create and edit) also carries conflicting_window_id, conflicting_starts_at and conflicting_ends_at; the error text is unchanged.
 api: GET /incidents/:id/export sends Content-Disposition: attachment; filename="incident-<id>.json" (or .md per format) on 200s.
 api: POST /probes/results rejects a status_code outside 100-599 with 400 (null still allowed); one bad item rejects the whole batch.

@@ -145,4 +145,35 @@ describe('GET /services/:id/incidents', () => {
       expect((await get('?limit=0', 9999)).status).toBe(404);
     });
   });
+
+  describe('X-Total-Count', () => {
+    it('counts only the service incidents, 0 when empty', async () => {
+      expect((await get()).headers.get('x-total-count')).toBe('0');
+      await mk(sid);
+      await mk(sid);
+      await mk(other);
+      expect((await get()).headers.get('x-total-count')).toBe('2');
+    });
+
+    it('counts after status and severity filters', async () => {
+      const a = await mk(sid, 'SEV1');
+      await mk(sid, 'SEV2');
+      await mk(sid, 'SEV3');
+      expect((await send('POST', `/incidents/${a}/acknowledge`)).status).toBe(200);
+      expect((await get('?severity=SEV1&severity=SEV2')).headers.get('x-total-count')).toBe('2');
+      expect((await get('?status=triggered')).headers.get('x-total-count')).toBe('2');
+    });
+
+    it('counts before limit', async () => {
+      for (let i = 0; i < 5; i++) await mk(sid);
+      const res = await get('?limit=2');
+      expect(((await res.json()) as Item[]).length).toBe(2);
+      expect(res.headers.get('x-total-count')).toBe('5');
+    });
+
+    it('is absent on 404 and 400', async () => {
+      expect((await get('', 9999)).headers.get('x-total-count')).toBeNull();
+      expect((await get('?status=bogus')).headers.get('x-total-count')).toBeNull();
+    });
+  });
 });
