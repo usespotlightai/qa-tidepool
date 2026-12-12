@@ -67,7 +67,7 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   "batch_size": 100,
   "probes": [
     {"name": "api-health", "service_id": 1, "url": "http://api:3000/health",
-     "timeout_seconds": 5, "expected_status": 200}
+     "timeout_seconds": 5, "expected_status": 200, "body_contains": "\"status\":\"ok\""}
   ]
 }
 ```
@@ -78,7 +78,14 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   probe's effective interval; keep intervals at or under 180s so the API-side probe-down
   window does not go stale: at startup and on reload the probe logs
   `probe interval exceeds API freshness window ... probe=<name>` for each probe whose
-  effective interval is longer), `expected_status` (default: any 2xx).
+  effective interval is longer), `expected_status` (default: any 2xx), `body_contains`
+  (default empty: no check).
+- `body_contains`: when set, the check also fails unless the response body contains this exact,
+  case-sensitive string (not trimmed). Only the first 1 MiB of the body is read, so a string
+  that appears only after 1 MiB fails. A status mismatch is reported first (`unexpected status
+  ...`); only a response with the expected status and without the string fails with
+  `response body does not contain expected string` (`status_code` is still set). Such a failure
+  is retried like any other, so with retries it ends in `(after N attempts)`.
 - Unknown fields and invalid values fail at startup with all problems listed.
 
 ## Reload

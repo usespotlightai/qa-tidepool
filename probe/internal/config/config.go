@@ -33,6 +33,9 @@ type Probe struct {
 	IntervalSeconds int `json:"interval_seconds"`
 	// ExpectedStatus 0 means any 2xx.
 	ExpectedStatus int `json:"expected_status"`
+	// BodyContains, when non-empty, must appear (case-sensitive) in the first
+	// 1 MiB of the response body. Empty means no check.
+	BodyContains string `json:"body_contains"`
 }
 
 // Config is the probe configuration.

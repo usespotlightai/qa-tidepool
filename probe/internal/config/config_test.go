@@ -166,3 +166,22 @@ func TestPerProbeIntervalInvalid(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestBodyContains(t *testing.T) {
+	c, err := Parse([]byte(`{"api_url":"http://a","probes":[
+		{"name":"a","service_id":1,"url":"http://x","body_contains":" \"status\":\"ok\" "},
+		{"name":"b","service_id":1,"url":"http://x"}]}`), env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Probes[0].BodyContains; got != ` "status":"ok" ` {
+		t.Fatalf("body_contains = %q, want it untrimmed", got)
+	}
+	if c.Probes[1].BodyContains != "" {
+		t.Fatalf("omitted body_contains = %q, want empty", c.Probes[1].BodyContains)
+	}
+	_, err = Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","body_contain":"ok"}]}`), env(nil))
+	if err == nil || !strings.Contains(err.Error(), "body_contain") {
+		t.Fatalf("want unknown-field error, got %v", err)
+	}
+}
