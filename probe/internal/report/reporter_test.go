@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/usespotlightai/qa-tidepool/probe/internal/check"
+	"github.com/usespotlightai/qa-tidepool/probe/internal/version"
 )
 
 func results(n int) []check.Result {
@@ -28,6 +29,7 @@ type fake struct {
 	codes   []int // status per request; last repeats
 	batches [][]check.Result
 	raw     []byte
+	ua      string
 }
 
 func (f *fake) handler(w http.ResponseWriter, r *http.Request) {
@@ -35,6 +37,7 @@ func (f *fake) handler(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	body, _ := io.ReadAll(r.Body)
 	f.raw = body
+	f.ua = r.Header.Get("User-Agent")
 	var req struct{ Results []check.Result }
 	_ = json.Unmarshal(body, &req)
 	code := f.codes[min(len(f.batches), len(f.codes)-1)]
@@ -82,6 +85,21 @@ func TestBodyMatchesContract(t *testing.T) {
 	}
 	if items[1]["status_code"] != nil || items[1]["error"] != "boom" || items[1]["ok"] != false {
 		t.Fatalf("%v", items[1])
+	}
+}
+
+func TestUserAgent(t *testing.T) {
+	f, srv := setup(201)
+	defer srv.Close()
+	r := &Reporter{Client: srv.Client(), APIURL: srv.URL, BatchSize: 100}
+	r.Add(results(1))
+	if err := r.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.ua != version.UserAgent() {
+		t.Fatalf("User-Agent = %q, want %q", f.ua, version.UserAgent())
 	}
 }
 
