@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -210,11 +211,11 @@ func bodyOK(p config.Probe, body []byte) bool {
 	return p.BodyContains == "" || bytes.Contains(body, []byte(p.BodyContains))
 }
 
-func matches(expected, code int) bool {
-	if expected == 0 {
+func matches(expected config.StatusSet, code int) bool {
+	if len(expected) == 0 {
 		return code >= 200 && code < 300
 	}
-	return code == expected
+	return slices.Contains(expected, code)
 }
 
 func describe(ctx context.Context, err error) string {

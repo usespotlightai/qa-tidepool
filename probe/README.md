@@ -78,8 +78,9 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   probe's effective interval; keep intervals at or under 180s so the API-side probe-down
   window does not go stale: at startup and on reload the probe logs
   `probe interval exceeds API freshness window ... probe=<name>` for each probe whose
-  effective interval is longer), `expected_status` (default: any 2xx), `body_contains`
-  (default empty: no check).
+  effective interval is longer), `expected_status`: one code (`200`) or a list of codes
+  (`[200, 204]`) that count as up (default, or `0`: any 2xx; each code 100-599; an empty
+  list is rejected), `body_contains` (default empty: no check).
 - `body_contains`: when set, the check also fails unless the response body contains this exact,
   case-sensitive string (not trimmed). Only the first 1 MiB of the body is read, so a string
   that appears only after 1 MiB fails. A status mismatch is reported first (`unexpected status
@@ -88,9 +89,9 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   is retried like any other, so with retries it ends in `(after N attempts)`.
 - Unknown fields and invalid values fail at startup with all problems listed.
 - Two probes for the same `service_id` that check the same URL with the same
-  `expected_status` only log a warning (`duplicate probe url probe=<first> duplicate=<later>
-  service_id=N url=...`, one line per later probe, each naming the first); the config still
-  loads. URLs match after lowercasing scheme and host, dropping a default port (80/443),
+  `expected_status` (the same set of codes, in any order) only log a warning (`duplicate
+  probe url probe=<first> duplicate=<later> service_id=N url=...`, one line per later probe,
+  each naming the first); the config still loads. URLs match after lowercasing scheme and host, dropping a default port (80/443),
   trailing slashes and the fragment; the query must match exactly. Probes that differ only in
   `expected_status` are separate checks and do not warn. Checked at startup (also with
   `-once`) and on every reload.

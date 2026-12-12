@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -32,11 +33,51 @@ type Probe struct {
 	TimeoutSeconds int    `json:"timeout_seconds"`
 	// IntervalSeconds 0 means use the config-level interval_seconds.
 	IntervalSeconds int `json:"interval_seconds"`
-	// ExpectedStatus 0 means any 2xx.
-	ExpectedStatus int `json:"expected_status"`
+	// ExpectedStatus nil (absent or 0) means any 2xx.
+	ExpectedStatus StatusSet `json:"expected_status"`
 	// BodyContains, when non-empty, must appear (case-sensitive) in the first
 	// 1 MiB of the response body. Empty means no check.
 	BodyContains string `json:"body_contains"`
+}
+
+// StatusSet is the accepted HTTP status codes. In JSON it is one code or a
+// list of codes; 0 decodes to nil (any 2xx). An explicit [] stays non-nil so
+// validation can reject it.
+type StatusSet []int
+
+// UnmarshalJSON accepts an integer or an array of integers.
+func (s *StatusSet) UnmarshalJSON(data []byte) error {
+	data = bytes.TrimSpace(data)
+	if len(data) > 0 && data[0] == '[' {
+		var codes []int
+		if err := json.Unmarshal(data, &codes); err != nil {
+			return fmt.Errorf("expected_status must be an integer or a list of integers: %w", err)
+		}
+		if codes == nil {
+			codes = []int{}
+		}
+		*s = codes
+		return nil
+	}
+	var code int
+	if bytes.Equal(data, []byte("null")) || json.Unmarshal(data, &code) != nil {
+		return fmt.Errorf("expected_status must be an integer or a list of integers, got %s", data)
+	}
+	if code == 0 {
+		*s = nil
+	} else {
+		*s = StatusSet{code}
+	}
+	return nil
+}
+
+// key returns a comparable form of s: the sorted codes without duplicates, so
+// [204, 200] and [200, 204, 200] are the same set.
+func (s StatusSet) key() string {
+	codes := slices.Clone(s)
+	slices.Sort(codes)
+	codes = slices.Compact(codes)
+	return fmt.Sprint(codes)
 }
 
 // Config is the probe configuration.
@@ -152,12 +193,12 @@ func (c *Config) DuplicateURLs() []DuplicateProbes {
 	type key struct {
 		serviceID int
 		url       string
-		status    int
+		status    string
 	}
 	first := map[key]Probe{}
 	var out []DuplicateProbes
 	for _, p := range c.Probes {
-		k := key{p.ServiceID, normalizeURL(p.URL), p.ExpectedStatus}
+		k := key{p.ServiceID, normalizeURL(p.URL), p.ExpectedStatus.key()}
 		if f, ok := first[k]; ok {
 			out = append(out, DuplicateProbes{First: f, Second: p})
 			continue
@@ -253,8 +294,13 @@ func (c *Config) validate() error {
 		if eff := c.EffectiveInterval(p); p.TimeoutSeconds > eff && eff > 0 {
 			add("%s: timeout_seconds (%d) must be <= interval_seconds (%d)", label, p.TimeoutSeconds, eff)
 		}
-		if p.ExpectedStatus != 0 && (p.ExpectedStatus < 100 || p.ExpectedStatus > 599) {
-			add("%s: expected_status must be 100-599", label)
+		if p.ExpectedStatus != nil && len(p.ExpectedStatus) == 0 {
+			add("%s: expected_status must not be an empty list", label)
+		}
+		for _, code := range p.ExpectedStatus {
+			if code < 100 || code > 599 {
+				add("%s: expected_status must be 100-599, got %d", label, code)
+			}
 		}
 	}
 	if len(errs) > 0 {

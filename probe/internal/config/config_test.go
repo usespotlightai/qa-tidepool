@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -20,7 +21,7 @@ func TestDefaultsAndEnvOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.APIURL != "http://other:1" || c.IntervalSeconds != 30 || c.BatchSize != 100 ||
-		c.Probes[0].TimeoutSeconds != 5 || c.Probes[0].ExpectedStatus != 0 {
+		c.Probes[0].TimeoutSeconds != 5 || c.Probes[0].ExpectedStatus != nil {
 		t.Fatalf("unexpected config: %+v", c)
 	}
 }
@@ -40,6 +41,16 @@ func TestValidation(t *testing.T) {
 		{"negative interval", `{"api_url":"http://a","interval_seconds":-1,"probes":[{"name":"a","service_id":1,"url":"http://x"}]}`, "interval_seconds"},
 		{"negative timeout", probe(`{"name":"a","service_id":1,"url":"http://x","timeout_seconds":-2}`), "timeout_seconds"},
 		{"bad expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":700}`), "expected_status"},
+		{"empty expected list", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":[]}`), "probes[0] (a): expected_status must not be an empty list"},
+		{"bad code in expected list", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":[200,700]}`), "probes[0] (a): expected_status must be 100-599, got 700"},
+		{"zero in expected list", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":[0]}`), "probes[0] (a): expected_status must be 100-599, got 0"},
+		{"low code in expected list", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":[99]}`), "probes[0] (a): expected_status must be 100-599, got 99"},
+		{"bad single expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":700}`), "probes[0] (a): expected_status must be 100-599, got 700"},
+		{"string expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":"200"}`), "parse config"},
+		{"string in expected list", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":["200"]}`), "parse config"},
+		{"fractional expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":200.5}`), "parse config"},
+		{"null expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":null}`), "parse config"},
+		{"object expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":{}}`), "parse config"},
 		{"big batch", `{"api_url":"http://a","batch_size":101,"probes":[{"name":"a","service_id":1,"url":"http://x"}]}`, "batch_size"},
 		{"unknown field", `{"api_url":"http://a","bogus":1,"probes":[]}`, "bogus"},
 		{"bad json", `{`, "parse config"},
@@ -49,6 +60,30 @@ func TestValidation(t *testing.T) {
 			_, err := Parse([]byte(tc.json), env(nil))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestExpectedStatusForms(t *testing.T) {
+	cases := []struct {
+		name, field string
+		want        StatusSet
+	}{
+		{"absent", ``, nil},
+		{"zero", `,"expected_status":0`, nil},
+		{"single", `,"expected_status":200`, StatusSet{200}},
+		{"list", `,"expected_status":[200, 204]`, StatusSet{200, 204}},
+		{"one-item list", `,"expected_status":[204]`, StatusSet{204}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x"`+tc.field+`}]}`), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Probes[0].ExpectedStatus; !slices.Equal(got, tc.want) || (got == nil) != (tc.want == nil) {
+				t.Fatalf("got %#v, want %#v", got, tc.want)
 			}
 		})
 	}
@@ -191,7 +226,7 @@ func TestBodyContains(t *testing.T) {
 
 func TestDuplicateURLs(t *testing.T) {
 	type pair struct{ first, second string }
-	p := func(name string, svc int, u string, status int) Probe {
+	p := func(name string, svc int, u string, status StatusSet) Probe {
 		return Probe{Name: name, ServiceID: svc, URL: u, ExpectedStatus: status}
 	}
 	cases := []struct {
@@ -199,23 +234,25 @@ func TestDuplicateURLs(t *testing.T) {
 		probes []Probe
 		want   []pair
 	}{
-		{"exact", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health", 0)}, []pair{{"a", "b"}}},
-		{"case", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "HTTP://X/health", 0)}, []pair{{"a", "b"}}},
-		{"trailing slash", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health/", 0)}, []pair{{"a", "b"}}},
-		{"root slash", []Probe{p("a", 1, "http://x", 0), p("b", 1, "http://x/", 0)}, []pair{{"a", "b"}}},
-		{"http default port", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x:80/health", 0)}, []pair{{"a", "b"}}},
-		{"https default port", []Probe{p("a", 1, "https://x:443/health", 0), p("b", 1, "https://x/health", 0)}, []pair{{"a", "b"}}},
-		{"fragment", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health#top", 0)}, []pair{{"a", "b"}}},
-		{"other port", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x:443/health", 0)}, nil},
-		{"other service", []Probe{p("a", 1, "http://x/health", 0), p("b", 2, "http://x/health", 0)}, nil},
-		{"other path", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/ready", 0)}, nil},
-		{"path case", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/Health", 0)}, nil},
-		{"other query", []Probe{p("a", 1, "http://x/health?a=1", 0), p("b", 1, "http://x/health?a=2", 0)}, nil},
-		{"other expected_status", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health", 418)}, nil},
-		{"escaped path trailing slash", []Probe{p("a", 1, "http://x/a%2Fb", 0), p("b", 1, "http://x/a%2Fb/", 0)}, []pair{{"a", "b"}}},
-		{"escaped vs unescaped slash", []Probe{p("a", 1, "http://x/a/b", 0), p("b", 1, "http://x/a%2Fb/", 0)}, nil},
-		{"unparsable compared raw", []Probe{p("a", 1, "http://x/%zz", 0), p("b", 1, "http://x/%zz", 0), p("c", 1, "http://x/%zz/", 0)}, []pair{{"a", "b"}}},
-		{"three", []Probe{p("a", 1, "http://x/health", 0), p("b", 1, "http://x/health", 0), p("c", 1, "http://x/health/", 0)}, []pair{{"a", "b"}, {"a", "c"}}},
+		{"exact", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/health", nil)}, []pair{{"a", "b"}}},
+		{"case", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "HTTP://X/health", nil)}, []pair{{"a", "b"}}},
+		{"trailing slash", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/health/", nil)}, []pair{{"a", "b"}}},
+		{"root slash", []Probe{p("a", 1, "http://x", nil), p("b", 1, "http://x/", nil)}, []pair{{"a", "b"}}},
+		{"http default port", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x:80/health", nil)}, []pair{{"a", "b"}}},
+		{"https default port", []Probe{p("a", 1, "https://x:443/health", nil), p("b", 1, "https://x/health", nil)}, []pair{{"a", "b"}}},
+		{"fragment", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/health#top", nil)}, []pair{{"a", "b"}}},
+		{"other port", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x:443/health", nil)}, nil},
+		{"other service", []Probe{p("a", 1, "http://x/health", nil), p("b", 2, "http://x/health", nil)}, nil},
+		{"other path", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/ready", nil)}, nil},
+		{"path case", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/Health", nil)}, nil},
+		{"other query", []Probe{p("a", 1, "http://x/health?a=1", nil), p("b", 1, "http://x/health?a=2", nil)}, nil},
+		{"other expected_status", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/health", StatusSet{418})}, nil},
+		{"same list other order", []Probe{p("a", 1, "http://x/health", StatusSet{200, 204}), p("b", 1, "http://x/health", StatusSet{204, 200, 204})}, []pair{{"a", "b"}}},
+		{"other list", []Probe{p("a", 1, "http://x/health", StatusSet{200, 204}), p("b", 1, "http://x/health", StatusSet{200})}, nil},
+		{"escaped path trailing slash", []Probe{p("a", 1, "http://x/a%2Fb", nil), p("b", 1, "http://x/a%2Fb/", nil)}, []pair{{"a", "b"}}},
+		{"escaped vs unescaped slash", []Probe{p("a", 1, "http://x/a/b", nil), p("b", 1, "http://x/a%2Fb/", nil)}, nil},
+		{"unparsable compared raw", []Probe{p("a", 1, "http://x/%zz", nil), p("b", 1, "http://x/%zz", nil), p("c", 1, "http://x/%zz/", nil)}, []pair{{"a", "b"}}},
+		{"three", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/health", nil), p("c", 1, "http://x/health/", nil)}, []pair{{"a", "b"}, {"a", "c"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
