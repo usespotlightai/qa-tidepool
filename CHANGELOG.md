@@ -7,6 +7,7 @@ ingest: add `INGEST_SERVICES_CACHE_SECONDS` (default 60, `0` turns it off) to se
 probe: log a warning at startup and on reload for each probe whose interval exceeds the API's 180s freshness window.
 probe: add optional per-probe `body_contains`; a check fails when the first 1 MiB of the response body does not contain the string (case-sensitive).
 ingest: add `GET /metrics` (Prometheus text) with per-source processed, ignored and failed alert counters.
+probe: warn at config load and reload (`duplicate probe url`) when two probes for one service check the same URL.
 cli: add `--include-loadtest` to `tidepool report` to include `loadtest-` services in the weekly report.
 cli: add `tidepool slo <service> --alerts` to list a service's budget alerts, newest first.
 cli: add `tidepool channels rename --team <name> <id> <new name>` to rename a notification channel.

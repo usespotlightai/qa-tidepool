@@ -67,6 +67,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	if *jsonOut {
 		r.Out = stdout
 	}
+	config.LogDuplicates(cfg, log)
 	if *once {
 		if err := r.Cycle(ctx); err != nil {
 			log.Error("cycle failed", "err", err)

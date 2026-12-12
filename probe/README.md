@@ -87,6 +87,13 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   `response body does not contain expected string` (`status_code` is still set). Such a failure
   is retried like any other, so with retries it ends in `(after N attempts)`.
 - Unknown fields and invalid values fail at startup with all problems listed.
+- Two probes for the same `service_id` that check the same URL with the same
+  `expected_status` only log a warning (`duplicate probe url probe=<first> duplicate=<later>
+  service_id=N url=...`, one line per later probe, each naming the first); the config still
+  loads. URLs match after lowercasing scheme and host, dropping a default port (80/443),
+  trailing slashes and the fragment; the query must match exactly. Probes that differ only in
+  `expected_status` are separate checks and do not warn. Checked at startup (also with
+  `-once`) and on every reload.
 
 ## Reload
 
@@ -117,7 +124,7 @@ There is no authentication on the API; call it over the private network.
 
 ## Logs and alerting
 
-Logs go to stderr: `probe cycle`, `config reloaded`, `config reload failed`, `SIGHUP ignored`, `report ok accepted=N`, `report failed retry=true`,
+Logs go to stderr: `probe cycle`, `config reloaded`, `config reload failed`, `duplicate probe url`, `SIGHUP ignored`, `report ok accepted=N`, `report failed retry=true`,
 `report rejected dropped=N status=...`, `buffer overflow dropped=N`. The probe has no
 listener or metrics. To alert on a dead probe, alert API-side on no results for a
 (probe, service_id) for more than 3 intervals.

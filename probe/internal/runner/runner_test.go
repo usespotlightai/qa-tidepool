@@ -500,3 +500,29 @@ func TestReloadWarnsOnStaleIntervals(t *testing.T) {
 		t.Fatalf("warned %v after valid reload; log:\n%s", got, buf.String())
 	}
 }
+
+func TestReloadWarnsOnDuplicateURLsAndApplies(t *testing.T) {
+	var buf bytes.Buffer
+	r, _ := build(t, "http://api", "http://x")
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Load = func() (*config.Config, error) {
+		return probeCfg("http://api",
+			config.Probe{Name: "pa", ServiceID: 1, URL: "http://x", TimeoutSeconds: 5},
+			config.Probe{Name: "pb", ServiceID: 1, URL: "http://x/", TimeoutSeconds: 5}), nil
+	}
+	if r.reload(map[string]time.Time{}) == 0 || len(r.Cfg.Probes) != 2 {
+		t.Fatalf("config not applied: %+v", r.Cfg.Probes)
+	}
+	out := buf.String()
+	if strings.Count(out, "duplicate probe url") != 1 || !strings.Contains(out, "probe=pa duplicate=pb") {
+		t.Fatalf("log: %s", out)
+	}
+	buf.Reset()
+	r.Load = func() (*config.Config, error) {
+		return probeCfg("http://api", config.Probe{Name: "pa", ServiceID: 1, URL: "http://x", TimeoutSeconds: 5}), nil
+	}
+	r.reload(map[string]time.Time{})
+	if strings.Contains(buf.String(), "duplicate probe url") {
+		t.Fatalf("unexpected warning: %s", buf.String())
+	}
+}

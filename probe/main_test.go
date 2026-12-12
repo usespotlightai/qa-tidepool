@@ -244,3 +244,46 @@ func TestSIGHUPIgnoredForEnvJSON(t *testing.T) {
 		t.Fatalf("exit %d", c)
 	}
 }
+
+// captureStderr runs f with os.Stderr redirected to a file and returns what
+// was written. run builds its logger on os.Stderr, so this sees its log lines.
+func captureStderr(t *testing.T, f func()) string {
+	t.Helper()
+	tmp, err := os.CreateTemp(t.TempDir(), "stderr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tmp.Close()
+	orig := os.Stderr
+	os.Stderr = tmp
+	defer func() { os.Stderr = orig }()
+	f()
+	b, err := os.ReadFile(tmp.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestDuplicateURLWarning(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	dup := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`/h"},{"name":"b","service_id":1,"url":"`+target.URL+`/h/"}]}`)
+	ok := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`/h"},{"name":"b","service_id":2,"url":"`+target.URL+`/h"}]}`)
+	noenv := func(string) string { return "" }
+
+	var code int
+	out := captureStderr(t, func() { code = run([]string{"-once", "-config", dup}, noenv, io.Discard) })
+	if code != 0 {
+		t.Fatalf("dup config: exit %d", code)
+	}
+	if strings.Count(out, "duplicate probe url") != 1 || !strings.Contains(out, "probe=a duplicate=b service_id=1") {
+		t.Fatalf("stderr: %s", out)
+	}
+	out = captureStderr(t, func() { code = run([]string{"-once", "-config", ok}, noenv, io.Discard) })
+	if code != 0 || strings.Contains(out, "duplicate probe url") {
+		t.Fatalf("ok config: exit %d, stderr: %s", code, out)
+	}
+}
