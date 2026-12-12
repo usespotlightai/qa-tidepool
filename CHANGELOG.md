@@ -24,6 +24,7 @@ deploy: add optional log_kms_key_id variable for encrypting CloudWatch log group
 api: add unit tests for weak ETag helpers (etagMatches, weakEtag) covering format, determinism, weak vs strong tag comparison, comma-separated lists, empty entries, and round-trip verification.
 web: add unit tests for BudgetBar component covering edge cases (zero total, exhausted, over budget).
 api: test that retention prunes an incident that has tags and removes its tags via cascade.
+test: probe -once exits 0 when the API answers 4xx
 docs: add README section for CLI `tidepool webhooks` command (list, create, pause, resume, deliveries, redeliver).
 docs: document POST /oncall/:team/rotation body fields (people and rotation_start) and replace semantics in README.
 api: add unit tests for echoRequestId middleware to cover accepted and rejected request-id cases (length bounds, printable ASCII range, non-printable characters).
