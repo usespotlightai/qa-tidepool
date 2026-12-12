@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 api: channel responses include updated_at.
+api: POST /incidents/:id/timeline logs `incident.timeline_note_added` with the incident id and note length (never the text).
 api: POST /oncall/:team/rotation rejects duplicate people (case-insensitive) with a 400.
 api: GET /reports/response-times accepts `?days=` (1..90, default 30) for the window length when `from` is absent, as /reports/volume does.
 api: GET /slo leaves out archived services, and X-Total-Count no longer counts them.
