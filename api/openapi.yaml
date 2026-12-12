@@ -2815,6 +2815,15 @@ paths:
       parameters:
         - *a14
         - *a15
+        - &a18
+          name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 90
+          description: Window length in days when from is absent (default 30)
         - &a17
           name: team
           in: query
@@ -2838,6 +2847,7 @@ paths:
       parameters:
         - *a14
         - *a15
+        - *a18
         - *a17
         - *a16
       responses:
