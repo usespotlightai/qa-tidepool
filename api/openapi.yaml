@@ -817,7 +817,7 @@ paths:
       tags:
         - Incidents
       summary: Replace the watchers
-      description: "Body is `{watchers: string[]}`. Each entry is a trimmed valid email (max 254 chars). Duplicates collapse case-insensitively (first spelling wins); at most 20 remain. An empty list clears the watchers. Watchers are stored only, never notified."
+      description: "Body is `{watchers: string[]}`. Each entry is a trimmed valid email (max 254 chars). Duplicates collapse case-insensitively (first spelling wins); at most 20 remain. An empty list clears the watchers. Watchers are stored only, never notified. When addresses are added or removed, a timeline note `watchers: added a@x.io; removed b@x.io` is added; none when the list is unchanged or only the case changes."
       operationId: setIncidentWatchers
       parameters:
         - *a3

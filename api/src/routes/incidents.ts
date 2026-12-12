@@ -490,9 +490,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const id = parseId(c.req.param('id'));
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
-    const result = replaceWatchers(db, existing.id, c.get('body').watchers);
+    const result = replaceWatchers(db, existing.id, c.get('body').watchers, now());
     console.info(
-      `incident.watchers_set incident=${existing.id} count=${result.watchers.length} changed=${result.changed}`,
+      `incident.watchers_set incident=${existing.id} count=${result.watchers.length} changed=${result.changed} added=${result.added.length} removed=${result.removed.length}`,
     );
     return c.json(find(existing.id));
   });

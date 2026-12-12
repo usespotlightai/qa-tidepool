@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Db } from './db.js';
+import { addTimelineEntry } from './timeline.js';
 
 export const WATCHER_LIMIT = 20;
 
@@ -34,16 +35,28 @@ export function replaceWatchers(
   db: Db,
   incidentId: number,
   emails: string[],
-): { changed: boolean; watchers: string[] } {
+  at: Date,
+): { changed: boolean; watchers: string[]; added: string[]; removed: string[] } {
   const next = [...emails].sort(byEmail);
   return db.transaction(() => {
     const current = loadWatchers(db, incidentId);
     if (current.length === next.length && current.every((e, i) => e === next[i])) {
-      return { changed: false, watchers: current };
+      return { changed: false, watchers: current, added: [], removed: [] };
     }
     db.prepare('DELETE FROM incident_watchers WHERE incident_id = ?').run(incidentId);
     const insert = db.prepare('INSERT INTO incident_watchers (incident_id, email) VALUES (?, ?)');
     for (const e of next) insert.run(incidentId, e);
-    return { changed: true, watchers: next };
+    const currentKeys = new Set(current.map(sortKey));
+    const nextKeys = new Set(next.map(sortKey));
+    const added = next.filter((e) => !currentKeys.has(sortKey(e)));
+    const removed = current.filter((e) => !nextKeys.has(sortKey(e)));
+    // A case-only respelling adds and removes nobody, so it leaves no note.
+    if (added.length > 0 || removed.length > 0) {
+      const parts: string[] = [];
+      if (added.length > 0) parts.push(`added ${added.join(', ')}`);
+      if (removed.length > 0) parts.push(`removed ${removed.join(', ')}`);
+      addTimelineEntry(db, incidentId, 'note', `watchers: ${parts.join('; ')}`, undefined, at);
+    }
+    return { changed: true, watchers: next, added, removed };
   })();
 }
