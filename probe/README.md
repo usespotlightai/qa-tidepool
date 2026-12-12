@@ -75,8 +75,10 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
 - `interval_seconds` defaults to 30, `batch_size` to 100 (max 100, the API limit).
 - Per probe: `name` (non-empty, unique, max 100), `service_id` > 0, http/https `url`,
   `interval_seconds` (default: the global one), `timeout_seconds` (default 5; must be <= the
-  probe's effective interval; keep intervals under about 180s so the API-side probe-down
-  window does not go stale), `expected_status` (default: any 2xx).
+  probe's effective interval; keep intervals at or under 180s so the API-side probe-down
+  window does not go stale: at startup and on reload the probe logs
+  `probe interval exceeds API freshness window ... probe=<name>` for each probe whose
+  effective interval is longer), `expected_status` (default: any 2xx).
 - Unknown fields and invalid values fail at startup with all problems listed.
 
 ## Reload
