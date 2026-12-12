@@ -52,7 +52,9 @@ export function timelineRoutes(db: Db): Hono {
     if (unsupported) return unsupported;
     const parsed = await parseJson(c, noteSchema);
     if (!parsed.ok) return parsed.response;
-    return c.json(addTimelineEntry(db, id, 'note', parsed.data.body, parsed.data.author), 201);
+    const entry = addTimelineEntry(db, id, 'note', parsed.data.body, parsed.data.author);
+    console.info(`incident.timeline_note_added incident_id=${id} length=${parsed.data.body.length}`);
+    return c.json(entry, 201);
   });
 
   app.get('/:id/timeline', noStore, noSniff, echoRequestId, varyAcceptEncoding, (c) => {
