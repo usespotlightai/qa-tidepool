@@ -419,6 +419,23 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+    delete:
+      tags:
+        - Services
+      summary: Delete the service rotation
+      operationId: deleteServiceRotation
+      parameters:
+        - *a3
+      responses:
+        "204":
+          description: Rotation deleted
+        "404":
+          description: Service not found, or `no rotation for service <id>`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
   /services/{id}/archive:
     post:
       tags:

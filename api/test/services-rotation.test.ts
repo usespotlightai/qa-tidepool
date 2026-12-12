@@ -162,3 +162,59 @@ describe('PUT/GET /services/:id/rotation', () => {
     });
   });
 });
+
+describe('DELETE /services/:id/rotation', () => {
+  const deletedLogs = () =>
+    infoSpy.mock.calls.map((c: unknown[]) => String(c[0])).filter((l: string) => l.startsWith('service.rotation.deleted'));
+
+  it('removes the rotation and its people', async () => {
+    const id = await create();
+    await send('PUT', `/services/${id}/rotation`, valid);
+    const res = await send('DELETE', `/services/${id}/rotation`);
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+    expect((await send('GET', `/services/${id}/rotation`)).status).toBe(404);
+    expect(loadServiceRotation(db, id)).toBeUndefined();
+    const left = db.prepare('SELECT COUNT(*) AS n FROM service_rotation_people WHERE service_id = ?').get(id) as { n: number };
+    expect(left.n).toBe(0);
+    expect(deletedLogs()).toEqual([`service.rotation.deleted id=${id}`]);
+  });
+
+  it('404s when there is no rotation, and on a second delete, without logging', async () => {
+    const id = await create();
+    let res = await send('DELETE', `/services/${id}/rotation`);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: `no rotation for service ${id}` });
+    await send('PUT', `/services/${id}/rotation`, valid);
+    await send('DELETE', `/services/${id}/rotation`);
+    res = await send('DELETE', `/services/${id}/rotation`);
+    expect(res.status).toBe(404);
+    expect(deletedLogs()).toHaveLength(1);
+  });
+
+  it('404s for an unknown or non-numeric service', async () => {
+    expect((await send('DELETE', '/services/999/rotation')).status).toBe(404);
+    expect((await send('DELETE', '/services/abc/rotation')).status).toBe(404);
+  });
+
+  it("leaves another service's rotation intact", async () => {
+    const a = await create();
+    const r = await send('POST', '/services', { name: 'search', owner_team: 'core' });
+    const b = ((await r.json()) as { id: number }).id;
+    await send('PUT', `/services/${a}/rotation`, valid);
+    await send('PUT', `/services/${b}/rotation`, valid);
+    await send('DELETE', `/services/${a}/rotation`);
+    expect(loadServiceRotation(db, b)?.people).toHaveLength(2);
+  });
+
+  it('falls back to the team rotation for new incidents', async () => {
+    const id = await create();
+    await send('POST', '/oncall/payments/rotation', { people: ['teamA', 'teamB'], rotation_start: '2025-03-10' });
+    await send('PUT', `/services/${id}/rotation`, valid);
+    const post = async () =>
+      (await (await send('POST', '/incidents', { service_id: id, title: 'x', severity: 'SEV2' })).json()) as { responder: string | null };
+    expect((await post()).responder).toBe('Bob');
+    await send('DELETE', `/services/${id}/rotation`);
+    expect((await post()).responder).toBe('teamA');
+  });
+});
