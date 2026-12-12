@@ -2985,6 +2985,7 @@ paths:
               properties:
                 people:
                   type: array
+                  description: Names must be unique, compared case-insensitively after trimming.
                   minItems: 1
                   maxItems: 50
                   items: *a1

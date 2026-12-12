@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: POST /oncall/:team/rotation rejects duplicate people (case-insensitive) with a 400.
 api: GET /slo leaves out archived services, and X-Total-Count no longer counts them.
 api: POST /services/:id/maintenance sends `Location: /maintenance/<id>` with the 201.
 api: `PUT /incidents/:id/watchers` adds a timeline note listing the watchers added and removed when the list changes.
