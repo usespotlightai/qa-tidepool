@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+from conftest import alert, payload, post
+from test_pagerduty import PATH as PD_PATH
+from test_pagerduty import SECRET, pd
+from test_pagerduty import post as pd_post
+
+SOURCES = ("alertmanager", "grafana", "pagerduty")
+KINDS = ("processed", "ignored", "failed")
+
+
+def scrape(base: str) -> tuple[int, str, str]:
+    with urllib.request.urlopen(base + "/metrics", timeout=5) as r:
+        return r.status, r.headers["Content-Type"], r.read().decode()
+
+
+def counts(base: str) -> dict[tuple[str, str], int]:
+    out = {}
+    for m in re.finditer(
+        r'^ingest_alerts_(\w+)_total\{source="(\w+)"\} (\d+)$', scrape(base)[2], re.M
+    ):
+        out[(m[1], m[2])] = int(m[3])
+    return out
+
+
+def nonzero(base: str) -> dict[tuple[str, str], int]:
+    return {k: v for k, v in counts(base).items() if v}
+
+
+def test_fresh_server_has_all_series_at_zero(ingest):
+    status, ctype, text = scrape(ingest)
+    assert status == 200
+    assert ctype == "text/plain; version=0.0.4; charset=utf-8"
+    assert counts(ingest) == {(k, s): 0 for k in KINDS for s in SOURCES}
+    for k in KINDS:
+        assert f"# TYPE ingest_alerts_{k}_total counter" in text
+        assert f"# HELP ingest_alerts_{k}_total " in text
+
+
+def test_processed_and_duplicate_ignored_per_source(ingest):
+    assert post(ingest, "/webhooks/alertmanager", payload(alert()))[0] == 200
+    assert post(ingest, "/webhooks/alertmanager", payload(alert()))[0] == 200
+    assert post(ingest, "/webhooks/grafana", payload(alert("g1"))) == (
+        200,
+        {"processed": 1, "ignored": 0},
+    )
+    assert nonzero(ingest) == {
+        ("processed", "alertmanager"): 1,
+        ("ignored", "alertmanager"): 1,
+        ("processed", "grafana"): 1,
+    }
+
+
+def test_resolved_unknown_fingerprint_is_ignored(ingest):
+    assert post(ingest, "/webhooks/grafana", payload(alert("nope", "resolved")))[0] == 200
+    assert nonzero(ingest) == {("ignored", "grafana"): 1}
+
+
+def test_retryable_failure_counts_failed(ingest, fake):
+    fake.fail_next(503)
+    assert post(ingest, "/webhooks/alertmanager", payload(alert()))[0] == 502
+    assert nonzero(ingest) == {("failed", "alertmanager"): 1}
+
+
+def test_permanent_api_rejection_counts_ignored(make_ingest):
+    base = make_ingest(default_service_id=99)  # unknown service: the API answers 400
+    body = payload(alert(tidepool_service_id="x"))
+    assert post(base, "/webhooks/alertmanager", body) == (200, {"processed": 0, "ignored": 1})
+    assert nonzero(base) == {("ignored", "alertmanager"): 1}
+
+
+@pytest.fixture
+def pd_ingest(make_ingest):
+    return make_ingest(pagerduty_secret=SECRET)
+
+
+def test_pagerduty_unsupported_event_counts_ignored(pd_ingest):
+    assert pd_post(pd_ingest, PD_PATH, pd("incident.acknowledged"))[0] == 202
+    assert nonzero(pd_ingest) == {("ignored", "pagerduty"): 1}
+
+
+def test_rejected_requests_not_counted(pd_ingest):
+    bad = {"X-PagerDuty-Signature": "v1=00"}
+    assert pd_post(pd_ingest, PD_PATH, pd(), headers=bad)[0] == 401
+    assert post(pd_ingest, "/webhooks/alertmanager", b"{nope", raw=True)[0] == 400
+    assert nonzero(pd_ingest) == {}
+
+
+def test_post_metrics_is_405(ingest):
+    assert post(ingest, "/metrics", {})[0] == 405
+
+
+def test_server_exposes_metrics(fake, store):
+    from ingest.config import Config
+    from ingest.server import make_server
+    from ingest.tidepool import TidepoolClient
+
+    srv = make_server(Config(fake.url, 0, ":memory:", None), store, TidepoolClient(fake.url))
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+    try:
+        srv.metrics.add("grafana", 2, 1, 0)
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        assert nonzero(base) == {("processed", "grafana"): 2, ("ignored", "grafana"): 1}
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_metrics_request_is_logged(ingest, caplog):
+    caplog.set_level("INFO", logger="ingest")
+    scrape(ingest)
+
+    def logged() -> bool:
+        return any(
+            r.getMessage() == "http.request"
+            and r.fields["path"] == "/metrics"  # type: ignore[attr-defined]
+            and r.fields["status"] == 200  # type: ignore[attr-defined]
+            for r in caplog.records
+        )
+
+    deadline = time.monotonic() + 2  # the line is written after the response is sent
+    while not logged() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert logged()
+
+
+def test_get_unknown_path_still_404(ingest):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(ingest + "/metricz", timeout=5)
+    assert e.value.code == 404

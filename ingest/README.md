@@ -9,6 +9,7 @@ incidents through the existing API. Python 3.11, standard library only (no runti
 | `POST /webhooks/grafana` | Grafana unified alerting webhook payload |
 | `POST /webhooks/pagerduty` | PagerDuty Webhooks V3 event (`incident.triggered`, `incident.resolved`) |
 | `GET /healthz` | `{"status":"ok"}`, 503 if the local SQLite file is unusable |
+| `GET /metrics` | Prometheus text format (`text/plain; version=0.0.4`): alert counters per source (see Metrics). `POST` is 405 |
 
 Webhook responses: `200 {"processed": n, "ignored": n}`; `202` for an unsupported PagerDuty event type; `400` for a body that is not a JSON object
 with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty when `PAGERDUTY_WEBHOOK_SECRET` is unset; `413` above 1 MiB; `502` when the Tidepool API failed in a retryable way
@@ -114,8 +115,24 @@ PagerDuty: add a Webhooks V3 subscription to URL `http://ingest:8080/webhooks/pa
 
 One JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`,
 `incident.resolved`, `alert.ignored` (`reason`), `webhook.rejected` (warning; `source`, `reason`), `pagerduty.secret_missing` (startup warning), `pagerduty.sync_disabled` (startup warning), `pagerduty.service_created` (`name`, `owner_team`, `teams`, `tidepool_id`), `pagerduty.service_failed` (warning), `pagerduty.sync_done` (`seen`, `created`, `existing`, `failed`, `duration_ms`), `pagerduty.sync_failed` (warning), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `http.request`, `shutdown`. SIGTERM and
-SIGINT stop the server gracefully and exit 0. No metrics or alerts exist yet; watch for `api.error`,
-502s and `alert.ignored` with `reason=no_service`.
+SIGINT stop the server gracefully and exit 0. No alerts exist yet; watch for `api.error`,
+502s and `alert.ignored` with `reason=no_service`, or the counters below.
+
+## Metrics
+
+`GET /metrics` serves three counters, each with a `source` label (`alertmanager`, `grafana`, `pagerduty`;
+every series starts at 0):
+
+| Metric | Counts alerts that |
+| --- | --- |
+| `ingest_alerts_processed_total` | opened or resolved an incident |
+| `ingest_alerts_ignored_total` | were ignored: duplicate firing, unknown fingerprint, no service, no fingerprint, bad status, rejected by the API with a non-retryable 4xx, or an unsupported PagerDuty event (202). No `reason` label; the `alert.ignored` log has it |
+| `ingest_alerts_failed_total` | were not recorded because the API failed in a retryable way (the 502 case, see Retries) |
+
+Counters live in memory and reset when ingest restarts (`rate()`/`increase()` handle that). Rejected
+requests (bad signature, bad JSON, unset PagerDuty secret, oversized body) are not counted; see
+`webhook.rejected` and `http.request` in the logs. `/metrics` has no authentication, like `/healthz`;
+keep ingest on a private network.
 
 ## Caveats
 

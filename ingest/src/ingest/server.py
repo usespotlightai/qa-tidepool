@@ -11,6 +11,7 @@ from .config import Config
 from .handler import process_payload
 from .logging_ import log
 from .mapping import pagerduty_alert
+from .metrics import CONTENT_TYPE, Metrics
 from .signature import verify_pagerduty
 from .store import Store
 from .tidepool import TidepoolClient
@@ -25,6 +26,7 @@ SOURCES = {
 
 def make_server(config: Config, store: Store, client: TidepoolClient) -> ThreadingHTTPServer:
     lock = threading.Lock()
+    metrics = Metrics()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -34,6 +36,15 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             data = json.dumps(payload).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            self._status = status
+
+        def _send_text(self, status: int, text: str, content_type: str) -> None:
+            data = text.encode()
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -68,6 +79,8 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             if self.path == "/healthz":
                 ok = store.ping()
                 self._send(200 if ok else 503, {"status": "ok" if ok else "db unavailable"})
+            elif self.path == "/metrics":
+                self._send_text(200, metrics.render(), CONTENT_TYPE)
             elif self.path in SOURCES:
                 self._send(405, {"error": "method not allowed"})
             else:
@@ -76,7 +89,9 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
         def _post(self) -> None:
             source = SOURCES.get(self.path)
             if source is None:
-                self._send(405 if self.path == "/healthz" else 404, {"error": "not found"})
+                self._send(
+                    405 if self.path in ("/healthz", "/metrics") else 404, {"error": "not found"}
+                )
                 return
             try:
                 length = int(self.headers.get("Content-Length") or 0)
@@ -120,6 +135,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 if converted_alert is None:
                     log("webhook.received", source=source, alerts=1)
                     log("alert.ignored", reason="unsupported_event", event_type=event_type)
+                    metrics.add(source, 0, 1, 0)
                     self._send(202, {"processed": 0, "ignored": 1})
                     return
                 body = {"alerts": [converted_alert]}
@@ -131,6 +147,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             processed, ignored, failures = process_payload(
                 source, body, store, client, lock, config.default_service_id
             )
+            metrics.add(source, processed, ignored, failures)
             if failures:
                 self._send(
                     502,
@@ -145,4 +162,5 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
 
     server = ThreadingHTTPServer(("0.0.0.0", config.port), Handler)
     server.daemon_threads = True
+    server.metrics = metrics  # type: ignore[attr-defined]
     return server

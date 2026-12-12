@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: add `GET /metrics` (Prometheus text) with per-source processed, ignored and failed alert counters.
 cli: add `--include-loadtest` to `tidepool report` to include `loadtest-` services in the weekly report.
 cli: add `tidepool slo <service> --alerts` to list a service's budget alerts, newest first.
 cli: add `tidepool channels rename --team <name> <id> <new name>` to rename a notification channel.
