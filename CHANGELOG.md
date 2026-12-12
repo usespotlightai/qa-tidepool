@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: POST /oncall/:team/rotation rejects duplicate people (case-insensitive) with a 400.
 api: GET /slo leaves out archived services, and X-Total-Count no longer counts them.
 api: GET /incidents/:id/export includes escalations (oldest first, [] when none) in JSON and an Escalations section in Markdown.
 api: add `DELETE /services/:id/rotation` to remove a service's rotation (204; 404 when none); incidents fall back to the team rotation.

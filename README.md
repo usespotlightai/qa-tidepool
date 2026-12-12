@@ -182,7 +182,7 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /oncall`: the current on-call person for each team (teams whose rotation has not started are omitted); responses carry `Cache-Control: no-store`
 - `GET /oncall/:team`: get a team's rotation; responses carry `Cache-Control: no-store`
 - `GET /oncall/:team/next`: get the next weekly shift on a team's rotation; responses carry `Cache-Control: no-store`
-- `POST /oncall/:team/rotation`: set a team's rotation (replaces the whole rotation). JSON body: `people` (required, 1 to 50 non-blank names, trimmed; order matters: each person has a 1-week shift in order, then it rotates and wraps) and `rotation_start` (required, `YYYY-MM-DD`, a real date; the rotation starts UTC-midnight on that date; before that date, `GET /oncall/:team` returns 404 `rotation has not started`). Returns 200 with `{team, people, rotation_start}`; 400 for invalid body or over 50 people; 404 `team <name> not found` if no service has that owner team
+- `POST /oncall/:team/rotation`: set a team's rotation (replaces the whole rotation). JSON body: `people` (required, 1 to 50 non-blank names, trimmed, unique case-insensitively; order matters: each person has a 1-week shift in order, then it rotates and wraps) and `rotation_start` (required, `YYYY-MM-DD`, a real date; the rotation starts UTC-midnight on that date; before that date, `GET /oncall/:team` returns 404 `rotation has not started`). Returns 200 with `{team, people, rotation_start}`; 400 for invalid body, over 50 people or a duplicate person (`duplicate person`); 404 `team <name> not found` if no service has that owner team
 - `DELETE /oncall/:team/rotation`: remove a team's rotation (204; 404 when the team has none)
 
 ## Service archiving

@@ -242,6 +242,22 @@ describe('oncall endpoints', () => {
     expect((await send('POST', '/oncall/pay/rotation', body)).status).toBe(400);
   });
 
+  it.each([['alice', 'Alice'], ['alice', ' ALICE ']])('400s on duplicate people %j', async (a, b) => {
+    await setRotation('pay', ['old1', 'old2']);
+    const res = await setRotation('pay', [a, b]);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: { path: unknown[]; message: string }[] };
+    expect(body.error).toBe('invalid request');
+    expect(body.issues).toEqual([expect.objectContaining({ path: ['people'], message: 'duplicate person' })]);
+    const got = (await (await send('GET', '/oncall/pay')).json()) as { person: string };
+    expect(got.person).toBe('old1');
+  });
+
+  it('allows the same name on different teams', async () => {
+    expect((await setRotation('pay', ['alice', 'bob'])).status).toBe(200);
+    expect((await setRotation('web', ['alice'])).status).toBe(200);
+  });
+
   it('accepts exactly 50 people', async () => {
     const people = Array.from({ length: 50 }, (_, i) => `p${i}`);
     expect((await setRotation('pay', people)).status).toBe(200);
