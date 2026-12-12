@@ -82,7 +82,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
     const { limit, offset, order, team } = c.req.valid('query');
     const at = now();
     evaluateBudgetAlerts(db, at, threshold);
-    const where = team === undefined ? '' : ' WHERE owner_team = ?';
+    const where = team === undefined ? ' WHERE archived_at IS NULL' : ' WHERE archived_at IS NULL AND owner_team = ?';
     const bound = team === undefined ? [] : [team];
     const sql = `SELECT id, name, slo_target FROM services${where} ${ORDER_SQL[order ?? 'default']}`;
     // SQLite needs a LIMIT before OFFSET; -1 means no limit.

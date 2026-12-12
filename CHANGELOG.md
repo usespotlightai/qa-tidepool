@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /slo leaves out archived services, and X-Total-Count no longer counts them.
 api: POST /services/:id/maintenance sends `Location: /maintenance/<id>` with the 201.
 probe: read `PROBE_RETRIES` and `PROBE_RETRY_BASE` from env when `-retries`/`-retry-base` are not given.
 probe: send `User-Agent: tidepool-probe/<version>` on checks and reports instead of Go's default.
