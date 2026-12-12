@@ -65,6 +65,7 @@ describe('POST /teams/:team/channels', () => {
       name: '',
       address: 'oncall@example.com',
       created_at: '2026-06-01T12:00:00.000Z',
+      updated_at: '2026-06-01T12:00:00.000Z',
     });
   });
 
@@ -81,11 +82,29 @@ describe('POST /teams/:team/channels', () => {
       name: '#oncall',
       webhook_url_set: true,
       created_at: '2026-06-01T12:00:00.000Z',
+      updated_at: '2026-06-01T12:00:00.000Z',
     });
     const stored = (db.prepare('SELECT webhook_url FROM notification_channels').get() as { webhook_url: string }).webhook_url;
     expect(stored).toMatch(/^enc:v1:/);
     expect(stored).not.toContain('hooks.slack.com');
     expect(testSecrets.decrypt(stored)).toBe(SLACK);
+  });
+
+  it('returns updated_at on get and list, and moves it on PATCH (email and slack)', async () => {
+    const e = (await (await call('POST', '/teams/platform/channels', email)).json()) as Ch;
+    const sl = (await (await call('POST', '/teams/platform/channels', { ...slack, name: '#other' })).json()) as Ch;
+    const later = createApp(db, { now: () => new Date('2026-06-02T12:00:00.000Z'), secretKey: TEST_KEY });
+    for (const ch of [e, sl]) {
+      const got = (await (await call('GET', `/teams/platform/channels/${ch.id}`)).json()) as Ch;
+      expect(got.updated_at).toBe('2026-06-01T12:00:00.000Z');
+      const patched = await call('PATCH', `/teams/platform/channels/${ch.id}`, { name: `renamed ${ch.id}` }, later);
+      expect(patched.status).toBe(200);
+      const body = (await patched.json()) as Ch;
+      expect(body.created_at).toBe('2026-06-01T12:00:00.000Z');
+      expect(body.updated_at).toBe('2026-06-02T12:00:00.000Z');
+    }
+    const list = (await (await call('GET', '/teams/platform/channels')).json()) as Ch[];
+    expect(list.map((c) => c.updated_at)).toEqual(['2026-06-02T12:00:00.000Z', '2026-06-02T12:00:00.000Z']);
   });
 
   describe('duplicate names', () => {

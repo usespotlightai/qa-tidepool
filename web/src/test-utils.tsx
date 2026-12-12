@@ -311,11 +311,11 @@ export function makeVolume(overrides: Partial<VolumeReport> = {}): VolumeReport 
 }
 
 export function makeChannel(overrides: Partial<EmailChannel> = {}): EmailChannel {
-  return { id: 1, team: 'platform', kind: 'email', name: '', address: 'oncall@example.com', created_at: '2026-11-30T10:00:00.000Z', ...overrides };
+  return { id: 1, team: 'platform', kind: 'email', name: '', address: 'oncall@example.com', created_at: '2026-11-30T10:00:00.000Z', updated_at: '2026-11-30T10:00:00.000Z', ...overrides };
 }
 
 export function makeSlackChannel(overrides: Partial<SlackChannel> = {}): SlackChannel {
-  return { id: 2, team: 'platform', kind: 'slack', name: '#oncall', webhook_url_set: true, created_at: '2026-11-30T10:00:00.000Z', ...overrides };
+  return { id: 2, team: 'platform', kind: 'slack', name: '#oncall', webhook_url_set: true, created_at: '2026-11-30T10:00:00.000Z', updated_at: '2026-11-30T10:00:00.000Z', ...overrides };
 }
 
 export type { Channel };
