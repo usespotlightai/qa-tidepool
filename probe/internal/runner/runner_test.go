@@ -390,6 +390,28 @@ func TestReloadFailureLogsAndKeepsConfig(t *testing.T) {
 	}
 }
 
+func TestReloadExpectedStatusChangeRunsAtOnce(t *testing.T) {
+	r, _ := build(t, "http://api", "http://x")
+	r.Cfg.Probes[0].ExpectedStatus = config.StatusSet{200}
+	var buf bytes.Buffer
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	p := r.Cfg.Probes[0]
+	p.ExpectedStatus = config.StatusSet{200, 204}
+	r.Load = func() (*config.Config, error) { return probeCfg("http://api", p), nil }
+	last := map[string]time.Time{"pa": fixedNow()}
+	r.reload(last)
+	if _, ok := last["pa"]; ok || !strings.Contains(buf.String(), "changed=1") {
+		t.Fatalf("changed expected_status not picked up: last=%v log=%s", last, buf.String())
+	}
+	// The same list again is not a change.
+	buf.Reset()
+	last["pa"] = fixedNow()
+	r.reload(last)
+	if _, ok := last["pa"]; !ok || !strings.Contains(buf.String(), "changed=0") {
+		t.Fatalf("identical expected_status counted as change: last=%v log=%s", last, buf.String())
+	}
+}
+
 func TestReloadKeepsBufferAndAppliesAPIURL(t *testing.T) {
 	r, _ := build(t, "http://old", "http://x")
 	r.Reporter.Add([]check.Result{{}})

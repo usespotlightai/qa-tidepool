@@ -7,6 +7,7 @@ probe: send `User-Agent: tidepool-probe/<version>` on checks and reports instead
 ingest: add `INGEST_SERVICES_CACHE_SECONDS` (default 60, `0` turns it off) to set how long the service list used for name matching is cached.
 probe: log a warning at startup and on reload for each probe whose interval exceeds the API's 180s freshness window.
 probe: add optional per-probe `body_contains`; a check fails when the first 1 MiB of the response body does not contain the string (case-sensitive).
+probe: `expected_status` accepts a list of codes (e.g. `[200, 204]`) as well as a single code.
 ingest: add `GET /metrics` (Prometheus text) with per-source processed, ignored and failed alert counters.
 probe: warn at config load and reload (`duplicate probe url`) when two probes for one service check the same URL.
 cli: add `--include-loadtest` to `tidepool report` to include `loadtest-` services in the weekly report.

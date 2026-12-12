@@ -78,13 +78,69 @@ func TestExpectedStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
 	defer srv.Close()
 	p := probe(srv.URL)
-	p.ExpectedStatus = 204
+	p.ExpectedStatus = config.StatusSet{204}
 	if r := checker().Check(context.Background(), p); r.OK || r.Error == nil {
 		t.Fatalf("%+v", r)
 	}
-	p.ExpectedStatus = 200
+	p.ExpectedStatus = config.StatusSet{200}
 	if r := checker().Check(context.Background(), p); !r.OK {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestExpectedStatusList(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1)%2 == 1 {
+			w.WriteHeader(200)
+		} else {
+			w.WriteHeader(204)
+		}
+	}))
+	defer srv.Close()
+	p := probe(srv.URL)
+	p.ExpectedStatus = config.StatusSet{200, 204}
+	for _, want := range []int{200, 204, 200} {
+		r := checker().Check(context.Background(), p)
+		if !r.OK || r.Error != nil || r.StatusCode == nil || *r.StatusCode != want {
+			t.Fatalf("want ok with %d: %+v", want, r)
+		}
+	}
+}
+
+func TestExpectedStatusListMiss(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
+	defer srv.Close()
+	p := probe(srv.URL)
+	p.ExpectedStatus = config.StatusSet{200, 204}
+	r := checker().Check(context.Background(), p)
+	if r.OK || r.StatusCode == nil || *r.StatusCode != 503 || r.Error == nil || *r.Error != "unexpected status 503 Service Unavailable" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestExpectedStatusListFromConfig(t *testing.T) {
+	// Uses only config.Parse and the checker, so it also builds without the
+	// list form, and then fails: the parse rejects the list, or a 204 is not
+	// matched.
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1)%2 == 1 {
+			w.WriteHeader(204)
+		} else {
+			w.WriteHeader(200)
+		}
+	}))
+	defer srv.Close()
+	cfg, err := config.Parse([]byte(`{"api_url":"http://api","probes":[{"name":"multi","service_id":1,"url":"`+srv.URL+`","expected_status":[200, 204]}]}`), nil)
+	if err != nil {
+		t.Fatalf("parse config with status list: %v", err)
+	}
+	for _, want := range []int{204, 200} {
+		r := checker().Check(context.Background(), cfg.Probes[0])
+		if !r.OK || r.StatusCode == nil || *r.StatusCode != want {
+			t.Fatalf("want ok with %d: %+v", want, r)
+		}
 	}
 }
 

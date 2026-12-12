@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"reflect"
 	"sync"
 	"time"
 
@@ -187,7 +188,7 @@ func (r *Runner) reload(last map[string]time.Time) int {
 		case !ok:
 			added++
 			delete(last, p.Name)
-		case o != p || r.Cfg.EffectiveInterval(o) != cfg.EffectiveInterval(p):
+		case !reflect.DeepEqual(o, p) || r.Cfg.EffectiveInterval(o) != cfg.EffectiveInterval(p):
 			changed++
 			delete(last, p.Name)
 			if o.URL != p.URL {
