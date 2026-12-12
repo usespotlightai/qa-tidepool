@@ -1133,6 +1133,34 @@ paths:
                   timeline:
                     type: array
                     items: *a6
+                  public_updates:
+                    type: array
+                    items: *a6
+                  escalations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        incident_id:
+                          type: integer
+                        from_name:
+                          type: string
+                        to_name:
+                          type: string
+                        to_email:
+                          type: string
+                        created_at:
+                          type: string
+                          format: date-time
+                      required:
+                        - id
+                        - incident_id
+                        - from_name
+                        - to_name
+                        - to_email
+                        - created_at
                   postmortem:
                     nullable: true
                     allOf:
@@ -1147,6 +1175,8 @@ paths:
                   - incident
                   - tags
                   - timeline
+                  - public_updates
+                  - escalations
                   - postmortem
                   - action_items
             text/markdown:

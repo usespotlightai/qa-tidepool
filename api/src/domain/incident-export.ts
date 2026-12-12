@@ -1,4 +1,5 @@
 import type { ActionItemRow, IncidentRow, PostmortemRow } from '../db.js';
+import type { EscalationRow } from '../escalations.js';
 import type { PublicUpdateRow } from '../public-updates.js';
 import type { TimelineRow } from '../timeline.js';
 
@@ -12,6 +13,7 @@ export type IncidentExport = {
   tags: string[];
   timeline: TimelineRow[];
   public_updates: PublicUpdateRow[];
+  escalations: EscalationRow[];
   postmortem: ExportedPostmortem | null;
   action_items: ActionItemRow[];
 };
@@ -67,6 +69,13 @@ export function renderIncidentMarkdown(data: IncidentExport, serviceName: string
   if (data.public_updates.length === 0) out.push('_No entries._');
   for (const u of data.public_updates) {
     out.push(`- ${u.created_at} [${oneLine(u.status)}] ${indentBlock(u.message)}`);
+  }
+  out.push('');
+
+  out.push('## Escalations', '');
+  if (data.escalations.length === 0) out.push('_No entries._');
+  for (const e of data.escalations) {
+    out.push(`- ${e.created_at} ${oneLine(e.from_name)} → ${oneLine(e.to_name)} <${oneLine(e.to_email)}>`);
   }
   out.push('');
 
