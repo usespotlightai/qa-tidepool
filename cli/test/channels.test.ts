@@ -3,8 +3,8 @@ import { channelsCommand } from '../src/commands/channels.js';
 import { main } from '../src/main.js';
 
 const SECRET = 'https://hooks.slack.com/services/T0/B0/SECRETX';
-const email = { id: 1, team: 'platform', kind: 'email', name: '', address: 'oncall@example.com', created_at: '2026-01-01T00:00:00.000Z' };
-const slack = { id: 2, team: 'platform', kind: 'slack', name: '#oncall', webhook_url_set: true, created_at: '2026-01-01T00:00:00.000Z' };
+const email = { id: 1, team: 'platform', kind: 'email', name: '', address: 'oncall@example.com', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' };
+const slack = { id: 2, team: 'platform', kind: 'slack', name: '#oncall', webhook_url_set: true, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' };
 
 function setup(opts: { reply?: () => Response; list?: unknown[]; network?: boolean } = {}) {
   const calls: { method: string; path: string; body?: unknown }[] = [];

@@ -4147,12 +4147,15 @@ components:
           const: true
         created_at:
           type: string
+        updated_at:
+          type: string
       required:
         - id
         - team
         - kind
         - name
         - created_at
+        - updated_at
     Webhook:
       type: object
       properties:

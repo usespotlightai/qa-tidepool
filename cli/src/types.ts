@@ -307,5 +307,5 @@ export type ChannelKind = 'email' | 'slack';
 
 /** The Slack webhook URL is never returned by the API; `webhook_url_set` stands in for it. */
 export type Channel =
-  | { id: number; team: string; kind: 'email'; name: string; address: string; created_at: string }
-  | { id: number; team: string; kind: 'slack'; name: string; webhook_url_set: true; created_at: string };
+  | { id: number; team: string; kind: 'email'; name: string; address: string; created_at: string; updated_at: string }
+  | { id: number; team: string; kind: 'slack'; name: string; webhook_url_set: true; created_at: string; updated_at: string };

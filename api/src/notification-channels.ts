@@ -16,8 +16,8 @@ export type ChannelRow = {
 };
 
 export type Channel =
-  | { id: number; team: string; kind: 'email'; name: string; address: string; created_at: string }
-  | { id: number; team: string; kind: 'slack'; name: string; webhook_url_set: true; created_at: string };
+  | { id: number; team: string; kind: 'email'; name: string; address: string; created_at: string; updated_at: string }
+  | { id: number; team: string; kind: 'slack'; name: string; webhook_url_set: true; created_at: string; updated_at: string };
 
 /** A channel with its Slack webhook URL decrypted. For the escalation sender only; never return it from the API. */
 export type ChannelTarget =
@@ -77,9 +77,10 @@ export function toApi(row: ChannelRow): Channel {
       name: row.name,
       address: row.address ?? '',
       created_at: row.created_at,
+      updated_at: row.updated_at,
     };
   }
-  return { id: row.id, team: row.team, kind: 'slack', name: row.name, webhook_url_set: true, created_at: row.created_at };
+  return { id: row.id, team: row.team, kind: 'slack', name: row.name, webhook_url_set: true, created_at: row.created_at, updated_at: row.updated_at };
 }
 
 /** Channels of a team ordered by id, Slack URLs decrypted. Throws if a URL cannot be decrypted. */
