@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: POST /services/:id/maintenance sends `Location: /maintenance/<id>` with the 201.
 probe: read `PROBE_RETRIES` and `PROBE_RETRY_BASE` from env when `-retries`/`-retry-base` are not given.
 probe: send `User-Agent: tidepool-probe/<version>` on checks and reports instead of Go's default.
 ingest: add `INGEST_SERVICES_CACHE_SECONDS` (default 60, `0` turns it off) to set how long the service list used for name matching is cached.

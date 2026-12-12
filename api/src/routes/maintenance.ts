@@ -206,6 +206,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       .run(sid, body.title, body.description, starts_at, ends_at, ts, ts);
     const row = find(Number(info.lastInsertRowid)) as MaintenanceRow;
     log('maintenance.created', row, startOffset > 0 ? { start_offset_ms: startOffset } : {});
+    c.header('Location', `/maintenance/${row.id}`);
     return c.json(toApi(row, at), 201);
   });
 
