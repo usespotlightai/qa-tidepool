@@ -18,6 +18,7 @@
  "PUT /services/:id/rotation",
  "PUT /services/:id/rotation",
  "GET /services/:id/rotation",
+ "DELETE /services/:id/rotation",
  "GET /services/:id/on-call",
  "DELETE /services/:id",
  "POST /incidents",

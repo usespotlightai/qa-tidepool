@@ -29,3 +29,10 @@ export function saveServiceRotation(db: Db, serviceId: number, rotation: Service
     rotation.people.forEach((p, i) => insert.run(serviceId, i, p.name, p.email, p.phone ?? null));
   })();
 }
+
+export function deleteServiceRotation(db: Db, serviceId: number): boolean {
+  return db.transaction(() => {
+    db.prepare('DELETE FROM service_rotation_people WHERE service_id = ?').run(serviceId);
+    return db.prepare('DELETE FROM service_rotations WHERE service_id = ?').run(serviceId).changes > 0;
+  })();
+}

@@ -8,7 +8,7 @@ import { statusSchema } from '../domain/types.js';
 import { loadTagsFor } from '../incident-tags.js';
 import { COLUMNS as INCIDENT_COLUMNS, severityQuerySchema } from './incidents.js';
 import { limitQuerySchema } from './action-items.js';
-import { loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
+import { deleteServiceRotation, loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { referrerPolicy } from '../http.js';
 import type { RegisterFn } from './deps.js';
@@ -275,6 +275,17 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const rotation = loadServiceRotation(db, existing.id);
     if (!rotation) return c.json({ error: `no rotation for service ${existing.id}` }, 404);
     return c.json(rotationToApi(rotation));
+  });
+
+  app.delete('/:id/rotation', (c) => {
+    const id = parseId(c.req.param('id'));
+    const existing = id === undefined ? undefined : find(id);
+    if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
+    if (!deleteServiceRotation(db, existing.id)) {
+      return c.json({ error: `no rotation for service ${existing.id}` }, 404);
+    }
+    console.info(`service.rotation.deleted id=${existing.id}`);
+    return c.body(null, 204);
   });
 
   app.get('/:id/on-call', (c) => {
