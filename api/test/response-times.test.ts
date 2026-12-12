@@ -52,6 +52,33 @@ beforeEach(() => {
 });
 
 describe('GET /reports/response-times', () => {
+  it('defaults to the previous 30 days', async () => {
+    const body = await report();
+    expect(body.to).toBe('2026-03-31T00:00:00.000Z');
+    expect(body.from).toBe('2026-03-01T00:00:00.000Z');
+  });
+
+  it('days sets the window length from the injected clock', async () => {
+    expect((await report('?days=7')).from).toBe('2026-03-24T00:00:00.000Z');
+  });
+
+  it.each([
+    ['1', '2026-03-30T00:00:00.000Z'],
+    ['90', '2025-12-31T00:00:00.000Z'],
+  ])('accepts days=%s', async (d, from) => {
+    expect((await report(`?days=${d}`)).from).toBe(from);
+  });
+
+  it('an explicit from wins over days', async () => {
+    expect((await report('?days=7&from=2026-03-01T00:00:00Z')).from).toBe('2026-03-01T00:00:00.000Z');
+  });
+
+  it.each(['0', '91', '-1', '1.5', 'abc', ''])('400 on days=%s', async (d) => {
+    const res = await get(`?days=${d}`);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('invalid request');
+  });
+
   it('computes median and p90 and includes every service', async () => {
     addIncident(a, '2026-03-02T00:00:00.000Z', '2026-03-02T00:01:00.000Z', '2026-03-02T01:00:00.000Z');
     addIncident(a, '2026-03-03T00:00:00.000Z', '2026-03-03T00:03:00.000Z', null);
