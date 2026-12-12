@@ -12,6 +12,16 @@ import { DEFAULT_BURN_THRESHOLD } from './budget-alerts.js';
 import { assertKeyForExistingWebhooks, createSecretBox, migrateWebhookSecrets, parseKey, parsePreviousKey, assertPreviousKeyConfig, reencryptSecrets } from './webhook-secrets.js';
 import { nonNegativeInt, parseTrustedProxies, positiveInt, positiveNumber } from './rate-limit.js';
 import { createShutdown } from './shutdown.js';
+import { parsePort } from './port.js';
+
+let port: number;
+try {
+  port = parsePort(process.env.PORT);
+} catch (err) {
+  console.error(JSON.stringify({ event: 'config.port_invalid', level: 'fatal' }));
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+}
 
 const db = openDb(process.env.DB_PATH ?? 'tidepool.sqlite');
 let secretKey: Buffer | null = null;
@@ -32,7 +42,6 @@ if (secretKey) {
   console.log(JSON.stringify({ event: 'webhook.secrets_migrated', count: migrateWebhookSecrets(db, secrets) }));
   console.log(JSON.stringify({ event: 'secrets.reencrypted', ...reencryptSecrets(db, secrets) }));
 }
-const port = Number(process.env.PORT ?? 3000);
 
 const trustedProxies = parseTrustedProxies(process.env.TRUSTED_PROXIES);
 console.log(JSON.stringify({ event: 'rate_limit.trusted_proxies', count: trustedProxies.count }));

@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: exits at startup with status 1 and a message when `PORT` is not an integer from 1 to 65535 (an empty `PORT` is now rejected too).
 api: channel responses include updated_at.
 api: POST /oncall/:team/rotation rejects duplicate people (case-insensitive) with a 400.
 api: GET /reports/response-times accepts `?days=` (1..90, default 30) for the window length when `from` is absent, as /reports/volume does.
