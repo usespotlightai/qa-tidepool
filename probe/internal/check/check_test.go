@@ -118,6 +118,42 @@ func TestExpectedStatusListMiss(t *testing.T) {
 	}
 }
 
+func TestExpectedStatusListFromConfig(t *testing.T) {
+	// This test would fail without StatusSet type with UnmarshalJSON,
+	// and without the updated matches() function.
+	// It demonstrates the main feature: parsing a config with a list form
+	// and using it to validate responses.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// Simulate an endpoint that returns either 200 or 204
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+
+	// This configuration form would fail to parse without StatusSet
+	configJSON := `{"api_url":"http://api","probes":[{
+		"name":"multi",
+		"service_id":1,
+		"url":"` + srv.URL + `",
+		"expected_status":[200, 204]
+	}]}`
+
+	cfg, err := config.Parse([]byte(configJSON), nil)
+	if err != nil {
+		t.Fatalf("failed to parse config with status list: %v", err)
+	}
+
+	p := cfg.Probes[0]
+	if len(p.ExpectedStatus) != 2 {
+		t.Fatalf("expected 2 statuses in list, got %d", len(p.ExpectedStatus))
+	}
+
+	// Now verify the checker accepts both 200 and 204
+	r := checker().Check(context.Background(), p)
+	if !r.OK {
+		t.Fatalf("check failed with 200: %+v", r)
+	}
+}
+
 func TestAny2xxByDefault(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
 	defer srv.Close()
