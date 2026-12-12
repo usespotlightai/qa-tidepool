@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -35,20 +36,20 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	explicit := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	var err error
+	if *retries, *retryBase, err = envOverride(explicit, *retries, *retryBase, getenv); err != nil {
+		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
+		return 2
+	}
 	if *retries < 0 || *retryBase <= 0 {
-		fmt.Fprintln(os.Stderr, "probe: -retries must be >= 0 and -retry-base must be > 0")
+		fmt.Fprintln(os.Stderr, "probe: -retries/PROBE_RETRIES must be >= 0 and -retry-base/PROBE_RETRY_BASE must be > 0")
 		return 2
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
-	flagSet := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "config" {
-			flagSet = true
-		}
-	})
-
-	cfg, source, err := config.Resolve(*cfgPath, flagSet, getenv)
+	cfg, source, err := config.Resolve(*cfgPath, explicit["config"], getenv)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
 		return 2
@@ -104,8 +105,29 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 			}
 		}
 	}()
-	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds())
+	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase)
 	r.Run(ctx, reload)
 	log.Info("probe stopped")
 	return 0
+}
+
+// envOverride applies PROBE_RETRIES and PROBE_RETRY_BASE to the retry settings
+// whose flag was not given (explicit, by flag name). A blank value counts as
+// unset. Range checks are left to the caller, so flag and env share them.
+func envOverride(explicit map[string]bool, retries int, retryBase time.Duration, getenv func(string) string) (int, time.Duration, error) {
+	if v := strings.TrimSpace(getenv("PROBE_RETRIES")); v != "" && !explicit["retries"] {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return 0, 0, fmt.Errorf("PROBE_RETRIES: invalid value %q", v)
+		}
+		retries = n
+	}
+	if v := strings.TrimSpace(getenv("PROBE_RETRY_BASE")); v != "" && !explicit["retry-base"] {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return 0, 0, fmt.Errorf("PROBE_RETRY_BASE: invalid value %q", v)
+		}
+		retryBase = d
+	}
+	return retries, retryBase, nil
 }

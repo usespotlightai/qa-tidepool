@@ -29,7 +29,12 @@ attempts; `0` disables retrying. Before retry n the probe sleeps a random time i
 `<reason> (after N attempts)` (no suffix when only one attempt was made). A cycle can now take
 up to `(retries+1) * timeout` plus backoff; a startup warning is logged if that exceeds
 `interval_seconds`.
-Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`).
+When a flag is not given, `PROBE_RETRIES` and `PROBE_RETRY_BASE` (same format as the flags,
+e.g. `3` and `500ms`) set it instead: flag, then env, then the default. A blank value counts as
+unset. An unparseable value exits 2 with `probe: PROBE_RETRIES: invalid value "..."`; an
+out-of-range one fails the same check as the flag. The effective values are on the
+`probe started` log line as `retries` and `retry_base`.
+Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`.
 
 Config source, first match wins:
 1. `-config <path>` given on the command line (the file).
@@ -99,7 +104,8 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
 ## Reload
 
 `SIGHUP` re-reads the config file (`-config` or `$PROBE_CONFIG`) and replaces the whole
-config: `api_url`, `batch_size`, intervals and probes (not `-retries`/`-retry-base`). The
+config: `api_url`, `batch_size`, intervals and probes (not `-retries`/`-retry-base`, nor
+`PROBE_RETRIES`/`PROBE_RETRY_BASE`, which are read once at startup). The
 buffer is kept; new or changed probes run at once. An invalid file is logged
 (`config reload failed err=...`) and the old config keeps running. A reload waits for the
 running cycle to finish. With `$PROBE_CONFIG_JSON` there is nothing to re-read: SIGHUP logs
