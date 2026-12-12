@@ -78,6 +78,7 @@ api: GET /incidents/:id/export includes the incident's sorted tags (JSON `tags` 
 api: GET /public/uptime omits archived services, like GET /services.
 api: GET /incidents/:id/export includes public_updates (oldest first, [] when none) in JSON and a Public updates section in Markdown.
 api: GET /action-items/:id returns one action item; 404 names the id when it does not exist.
+api: GET /postmortems/:id sends a weak ETag and answers a matching If-None-Match with 304.
 api: GET /teams/:team/channels sends X-Total-Count, the number of matching channels before limit and offset (200 and 304).
 api: POST /services sends Location: /services/<id> with the 201.
 api: PATCH /incidents/:id/owner adds a note to the incident timeline when the owner is set, changed or cleared (none when unchanged).

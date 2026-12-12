@@ -164,7 +164,15 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     const id = parseId(c.req.param('id'));
     const row = id === undefined ? undefined : findPostmortem(id);
     if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
-    return c.json({ ...serializePostmortem(row), action_items: listActionItems(db, row.id) });
+    const actionItems = listActionItems(db, row.id);
+    const body = JSON.stringify({ ...serializePostmortem(row), action_items: actionItems });
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.log(`postmortem.not_modified id=${row.id}`);
+      return c.body(null, 304, { ETag: etag });
+    }
+    console.log(`postmortem.fetched id=${row.id} action_items=${actionItems.length}`);
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   app.patch('/postmortems/:id', async (c) => {
