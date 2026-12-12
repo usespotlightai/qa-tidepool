@@ -35,7 +35,7 @@ docker run -d --name api --network tidepool -v tidepool-data:/data tidepool-api
 docker run -d --network tidepool -p 8081:80 -e API_UPSTREAM=http://api:3000 tidepool-web
 ```
 
-- api: `TIDEPOOL_SECRET_KEY` (see "Secret encryption at rest"; the compose file sets a development key only), `PORT` (default 3000), `DB_PATH` (default `/data/tidepool.sqlite`; mount a volume on `/data`), `SHUTDOWN_TIMEOUT_MS` (default 8000; milliseconds to wait for in-flight requests to finish before forcing exit on SIGTERM/SIGINT). The image runs the compiled output (`node dist/index.js`) as the non-root `node` user and has a `/healthz` healthcheck.
+- api: `TIDEPOOL_SECRET_KEY` (see "Secret encryption at rest"; the compose file sets a development key only), `PORT` (default 3000; must be an integer from 1 to 65535, otherwise the api logs `config.port_invalid` and exits with status 1 at startup), `DB_PATH` (default `/data/tidepool.sqlite`; mount a volume on `/data`), `SHUTDOWN_TIMEOUT_MS` (default 8000; milliseconds to wait for in-flight requests to finish before forcing exit on SIGTERM/SIGINT). The image runs the compiled output (`node dist/index.js`) as the non-root `node` user and has a `/healthz` healthcheck.
 - web: nginx on port 80 serves the SPA and proxies `/api/*` to `API_UPSTREAM` (default `http://api:3000`) with the prefix stripped. nginx resolves that host at startup, so the api name must resolve before web starts. `GET /healthz` on web does not depend on the api.
 - The API has no authentication (a known gap): do not expose it publicly.
 
