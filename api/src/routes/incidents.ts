@@ -235,6 +235,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', noStore, noSniff, frameDeny, referrerPolicy, varyAcceptEncoding, echoRequestId, validateQuery(listQuerySchema), (c) => {
+    const startedAt = performance.now();
     const { service_id, status, severity, owner, assignee, unassigned, tag, created_after, created_before, since, paged, include_old, order, offset } = c.req.valid('query');
     const dir = order === 'asc' ? 'ASC' : 'DESC';
     const cmp = order === 'asc' ? '>' : '<';
@@ -356,7 +357,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       db,
       rows.map((r) => r.id),
     );
-    console.log(`incidents.list since=${sinceIso ?? '-'} created_after=${createdAfterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} order=${order ?? '-'} offset=${offset ?? '-'} count=${rows.length}`);
+    console.log(`incidents.list since=${sinceIso ?? '-'} created_after=${createdAfterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} order=${order ?? '-'} offset=${offset ?? '-'} count=${rows.length} ms=${Math.round(performance.now() - startedAt)}`);
     const items = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
     const respond = (payload: unknown) => {
       const body = JSON.stringify(payload);
