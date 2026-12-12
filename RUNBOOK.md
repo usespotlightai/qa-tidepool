@@ -48,7 +48,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 ### 1. Ingest answers 502 / logs `api.error`
 - **Symptom:** Alertmanager/Grafana report webhook failures; incidents are not opened.
 - **Confirm:** `docker compose logs ingest | grep '"event": *"api.error"'` (fields `op`, `status`, `retryable`). Then `curl -s localhost:3000/healthz`.
-- **Do:** restore the api. 5xx, 429 and unreachable are `retryable=true`: ingest records nothing and the sender retries, so redelivery is safe. 429 means the api rate limit (100 req/min per IP, `Retry-After` header) was hit; wait it out and find the noisy client. `retryable=false` (other 4xx, e.g. bad `INGEST_DEFAULT_SERVICE_ID`) is not retried: the alert is ignored with a 200, so fix the config.
+- **Do:** restore the api. 5xx, 429 and unreachable are `retryable=true`: ingest records nothing and the sender retries, so redelivery is safe. 429 means the api rate limit (100 req/min per IP, `Retry-After` header) was hit; wait it out and find the noisy client. If ingest runs with `INGEST_SERVICES_CACHE_SECONDS=0`, every alert matched by `service` name also calls `GET /services`; set it back above 0 (default 60) to cut ingest's calls. `retryable=false` (other 4xx, e.g. bad `INGEST_DEFAULT_SERVICE_ID`) is not retried: the alert is ignored with a 200, so fix the config.
 - **Escalate:** api down or DB 503 after one restart.
 
 ### 2. Alerts ignored (`alert.ignored`)

@@ -37,6 +37,7 @@ class Config:
     pagerduty_api_token: str | None = None
     pagerduty_sync_hour_utc: int = 2
     pagerduty_api_url: str = "https://api.pagerduty.com"
+    services_cache_s: int = 60
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -53,6 +54,8 @@ class Config:
         assert sync_hour is not None
         if sync_hour > 23:
             raise ConfigError(f"INGEST_PD_SYNC_HOUR_UTC must be 0-23, got {sync_hour}")
+        services_cache_s = _int(env, "INGEST_SERVICES_CACHE_SECONDS", 60, allow_zero=True)
+        assert services_cache_s is not None
         return cls(
             api_url=api_url,
             port=port,
@@ -65,4 +68,5 @@ class Config:
             pagerduty_sync_hour_utc=sync_hour,
             pagerduty_api_url=(env.get("PAGERDUTY_API_URL") or "").strip().rstrip("/")
             or "https://api.pagerduty.com",
+            services_cache_s=services_cache_s,
         )
