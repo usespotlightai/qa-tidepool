@@ -2016,7 +2016,8 @@ paths:
     get:
       tags:
         - SLO
-      summary: SLO report for every service
+      summary: SLO report for every non-archived service
+      description: Archived services (archived_at set) are left out and not counted in X-Total-Count.
       operationId: listSlo
       parameters:
         - name: X-Request-Id

@@ -111,7 +111,7 @@ export type SloRow = {
   budget_remaining_seconds: number;
 };
 
-// Current 30-day SLO window as of `at`, same numbers as GET /slo. Read-only: no alert evaluation.
+// Current 30-day SLO window as of `at`, same numbers per service as GET /slo (archived services included). Read-only: no alert evaluation.
 export function loadSloRows(db: Db, at: Date, team?: string, includeLoadtest = false): SloRow[] {
   const where: string[] = [];
   const params: string[] = [];

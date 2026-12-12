@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /slo leaves out archived services, and X-Total-Count no longer counts them.
 api: POST /services/:id/maintenance sends `Location: /maintenance/<id>` with the 201.
 api: `PUT /incidents/:id/watchers` adds a timeline note listing the watchers added and removed when the list changes.
 probe: read `PROBE_RETRIES` and `PROBE_RETRY_BASE` from env when `-retries`/`-retry-base` are not given.
