@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import alert, payload, post
 
 from ingest.config import Config, ConfigError
 
@@ -105,11 +106,58 @@ def test_retention_default_and_off_switch():
         {"INGEST_RETENTION_DAYS": "-1"},
         {"INGEST_RETENTION_DAYS": "abc"},
         {"INGEST_PRUNE_INTERVAL_SECONDS": "0"},
+        {"INGEST_SERVICES_CACHE_SECONDS": "-1"},
+        {"INGEST_SERVICES_CACHE_SECONDS": "abc"},
     ],
 )
 def test_bad_retention_config(extra):
     with pytest.raises(ConfigError):
         Config.from_env(_env(**extra))
+
+
+def test_services_cache_default_and_off_switch():
+    assert Config.from_env(_env()).services_cache_s == 60
+    assert Config.from_env(_env(INGEST_SERVICES_CACHE_SECONDS="")).services_cache_s == 60
+    assert Config.from_env(_env(INGEST_SERVICES_CACHE_SECONDS="0")).services_cache_s == 0
+    assert Config.from_env(_env(INGEST_SERVICES_CACHE_SECONDS="5")).services_cache_s == 5
+
+
+def test_services_cache_env_reaches_client(tmp_path, fake):
+    """INGEST_SERVICES_CACHE_SECONDS=0: a service added after startup matches by name at once."""
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    port = _free_port()
+    env = {
+        **os.environ,
+        "PYTHONPATH": src,
+        "TIDEPOOL_API_URL": fake.url,
+        "INGEST_PORT": str(port),
+        "INGEST_DB_PATH": str(tmp_path / "s.sqlite"),
+        "INGEST_SERVICES_CACHE_SECONDS": "0",
+    }
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "ingest"], env=env, stdout=subprocess.PIPE, bufsize=0
+    )
+    try:
+        assert _read_event(proc, "config.services_cache")["seconds"] == 0
+        _read_event(proc, "startup")
+        base = f"http://127.0.0.1:{port}"
+        a = alert("a", service="Billing")
+        del a["labels"]["tidepool_service_id"]
+        assert post(base, "/webhooks/alertmanager", payload(a)) == (
+            200,
+            {"processed": 0, "ignored": 1},
+        )
+        fake.services.append({"id": 3, "name": "Billing"})
+        assert post(base, "/webhooks/alertmanager", payload(a))[1]["processed"] == 1
+        assert [i["service_id"] for i in fake.incidents.values()] == [3]
+    finally:
+        proc.send_signal(signal.SIGTERM)
+        try:
+            proc.wait(timeout=10)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.stdout.close()
 
 
 @pytest.mark.parametrize(

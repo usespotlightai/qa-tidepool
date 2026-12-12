@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import urllib.request
 
+import pytest
 from conftest import alert, payload, post
+
+from ingest.tidepool import TidepoolClient
 
 AM = "/webhooks/alertmanager"
 GF = "/webhooks/grafana"
@@ -110,6 +113,41 @@ def test_api_failures_return_502_and_record_nothing(ingest, fake, store):
         assert store.count() == 0
     assert fake.incidents == {}
     assert post(ingest, AM, payload(alert()))[0] == 200
+
+
+def _service_gets(fake):
+    return fake.requests.count(("GET", "/services"))
+
+
+@pytest.mark.parametrize("ttl,gets", [(60, 1), (0, 2)])
+def test_services_cache_ttl(fake, ttl, gets):
+    client = TidepoolClient(fake.url, timeout=2, services_ttl=ttl)
+    client.list_services()
+    fake.services.append({"id": 3, "name": "Billing"})
+    names = [s["name"] for s in client.list_services()]
+    assert _service_gets(fake) == gets
+    assert ("Billing" in names) == (ttl == 0)
+
+
+def test_cache_off_matches_new_service_by_name(make_ingest, fake):
+    base = make_ingest(services_ttl=0)
+    a = alert("a", service="billing")
+    del a["labels"]["tidepool_service_id"]
+    assert post(base, AM, payload(a)) == (200, {"processed": 0, "ignored": 1})
+    fake.services.append({"id": 3, "name": "Billing"})
+    assert post(base, AM, payload(a)) == (200, {"processed": 1, "ignored": 0})
+    assert [i["service_id"] for i in fake.incidents.values()] == [3]
+
+
+def test_cache_off_429_on_list_services_is_retryable(make_ingest, fake, store):
+    base = make_ingest(services_ttl=0)
+    a = alert(service="checkout")
+    del a["labels"]["tidepool_service_id"]
+    fake.fail_next(429)
+    assert post(base, AM, payload(a))[0] == 502
+    assert fake.requests == [("GET", "/services")]
+    assert store.count() == 0 and fake.incidents == {}
+    assert post(base, AM, payload(a)) == (200, {"processed": 1, "ignored": 0})
 
 
 def test_permanent_api_error_is_ignored(make_ingest, fake, store):

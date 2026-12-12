@@ -178,11 +178,16 @@ def store(tmp_path):
 def make_ingest(fake, store):
     servers = []
 
-    def build(default_service_id: int | None = None, pagerduty_secret: str | None = None):
+    def build(
+        default_service_id: int | None = None,
+        pagerduty_secret: str | None = None,
+        services_ttl: float = 60,
+    ):
         cfg = Config(
             fake.url, 0, ":memory:", default_service_id, pagerduty_webhook_secret=pagerduty_secret
         )
-        srv = make_server(cfg, store, TidepoolClient(fake.url, timeout=2))
+        client = TidepoolClient(fake.url, timeout=2, services_ttl=services_ttl)
+        srv = make_server(cfg, store, client)
         threading.Thread(
             target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
         ).start()

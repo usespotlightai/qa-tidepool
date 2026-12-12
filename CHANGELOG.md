@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: add `INGEST_SERVICES_CACHE_SECONDS` (default 60, `0` turns it off) to set how long the service list used for name matching is cached.
 probe: log a warning at startup and on reload for each probe whose interval exceeds the API's 180s freshness window.
 ingest: add `GET /metrics` (Prometheus text) with per-source processed, ignored and failed alert counters.
 cli: add `--include-loadtest` to `tidepool report` to include `loadtest-` services in the weekly report.
