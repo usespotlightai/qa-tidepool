@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from ingest.mapping import map_severity, map_title, resolve_service
+from ingest.mapping import map_description, map_severity, map_title, resolve_service
 
 SERVICES = [{"id": 5, "name": "Payments"}]
 
@@ -37,3 +37,20 @@ def test_title_fallbacks():
     assert map_title({"alertname": " A "}, {"summary": "   "}, "f") == "A"
     assert map_title({}, {}, "f") == "Alert f"
     assert len(map_title({}, {"summary": "x" * 500}, "f")) == 200
+
+
+@pytest.mark.parametrize("annotations", [{}, {"description": 5}, {"description": "  \n "}])
+def test_description_missing_or_empty(annotations):
+    assert map_description(annotations) is None
+
+
+def test_description_trimmed_and_cut():
+    assert map_description({"description": "  Disk is full\n"}) == "Disk is full"
+    assert map_description({"description": "x" * 2500}) == "x" * 2000
+
+
+def test_description_cut_counts_utf16_units():
+    # The API counts UTF-16 code units; each emoji is two, and a pair is never split.
+    out = map_description({"description": "a" + "\U0001f525" * 1500})
+    assert out == "a" + "\U0001f525" * 999
+    assert len(out.encode("utf-16-le")) // 2 == 1999

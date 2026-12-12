@@ -270,3 +270,10 @@ def test_other_routes_need_no_signature(make_ingest, fake):
     base = make_ingest()
     assert raw_post(base, "/webhooks/alertmanager", payload(alert("a")))[0] == 200
     assert raw_post(base, "/webhooks/grafana", payload(alert("g")))[0] == 200
+
+
+def test_trigger_posts_no_description_note(ingest, fake):
+    body = pd(service={"summary": "Checkout"}, description="Checkout returns 500s")
+    assert post(ingest, PATH, body)[1]["processed"] == 1
+    assert "timeline" not in fake.incidents[1]
+    assert not [w for w in fake.writes() if w[1].endswith("/timeline")]

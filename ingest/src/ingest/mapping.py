@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from typing import Any
 
 TITLE_LIMIT = 200
+NOTE_LIMIT = 2000
 
 _SEVERITY = {
     "critical": "SEV1",
@@ -61,6 +62,18 @@ def map_title(labels: Mapping[str, Any], annotations: Mapping[str, Any], fingerp
         if isinstance(value, str) and value.strip():
             return value.strip()[:TITLE_LIMIT].strip()
     return f"Alert {fingerprint}"[:TITLE_LIMIT]
+
+
+def map_description(annotations: Mapping[str, Any]) -> str | None:
+    """The `description` annotation, trimmed and cut to the API's note limit; None if empty.
+
+    The API counts UTF-16 code units, so the cut is made in those and never splits a surrogate pair.
+    """
+    value = annotations.get("description")
+    if not isinstance(value, str) or not value.strip():
+        return None
+    units = value.strip().encode("utf-16-le")[: NOTE_LIMIT * 2]
+    return units.decode("utf-16-le", errors="ignore").strip()
 
 
 _PD_STATUS = {"incident.triggered": "firing", "incident.resolved": "resolved"}

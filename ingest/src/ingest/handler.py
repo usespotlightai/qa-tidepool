@@ -7,7 +7,13 @@ import threading
 from typing import Any
 
 from .logging_ import log
-from .mapping import map_severity, map_title, needs_services, resolve_service
+from .mapping import (
+    map_description,
+    map_severity,
+    map_title,
+    needs_services,
+    resolve_service,
+)
 from .store import Store
 from .tidepool import AlreadyDone, ApiError, Permanent, Retryable, TidepoolClient
 
@@ -117,6 +123,21 @@ def _one(
             log("api.error", logging.ERROR, op=e.op, status=e.status, retryable=False)
             return _ignore("api_rejected", fingerprint=fp, status=e.status)
         store.record_open(fp, incident_id, service_id, source)
+        description = map_description(annotations)
+        if description:
+            # Best-effort: the row is already open, so a redelivery would not retry the note.
+            try:
+                client.add_note(incident_id, description)
+            except ApiError as e:
+                log(
+                    "incident.note_failed",
+                    logging.WARNING,
+                    incident_id=incident_id,
+                    fingerprint=fp,
+                    op=e.op,
+                    status=e.status,
+                    retryable=isinstance(e, Retryable),
+                )
         log(
             "incident.opened",
             fingerprint=fp,

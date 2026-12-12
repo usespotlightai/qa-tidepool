@@ -74,6 +74,19 @@ class FakeTidepool:
                     iid = len(fake.incidents) + 1
                     fake.incidents[iid] = {"id": iid, "status": "triggered", **body}
                     self._reply(201, fake.incidents[iid])
+                elif self.command == "POST" and len(parts) == 3 and parts[2] == "timeline":
+                    inc = fake.incidents.get(int(parts[1]))
+                    if inc is None:
+                        self._reply(404, {"error": "not found"})
+                        return
+                    body = json.loads(raw)
+                    # Like the API: trimmed, 1-2000 UTF-16 code units.
+                    if not 1 <= len(body["body"].strip().encode("utf-16-le")) // 2 <= 2000:
+                        self._reply(400, {"error": "invalid body"})
+                        return
+                    note = {"body": body["body"], "author": body.get("author")}
+                    inc.setdefault("timeline", []).append(note)
+                    self._reply(201, note)
                 elif self.command == "POST" and len(parts) == 3 and parts[0] == "incidents":
                     inc = fake.incidents.get(int(parts[1]))
                     if inc is None:
