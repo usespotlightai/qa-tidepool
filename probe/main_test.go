@@ -193,16 +193,20 @@ func TestRetryFlags(t *testing.T) {
 
 // TestRetryEnvApplied checks that run uses the env values, not just accepts
 // them: a target that always fails is hit 1+retries times per -once cycle.
+// Only hits on the probe's own path count: a fresh localhost listener can get
+// a stray GET / from outside the test.
 func TestRetryEnvApplied(t *testing.T) {
 	var hits atomic.Int32
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/retry-target" {
+			hits.Add(1)
+		}
 		w.WriteHeader(503)
 	}))
 	defer target.Close()
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
 	defer api.Close()
-	cfg := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`"}]}`)
+	cfg := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`/retry-target"}]}`)
 	mk := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	for _, tc := range []struct {
 		name string
