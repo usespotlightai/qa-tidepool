@@ -29,6 +29,53 @@ beforeEach(async () => {
   id = await mkIncident();
 });
 
+const notes = (): { body: string; created_at: string }[] =>
+  db
+    .prepare("SELECT body, created_at FROM incident_timeline WHERE incident_id = ? AND body LIKE 'watchers:%' ORDER BY id")
+    .all(id) as { body: string; created_at: string }[];
+
+describe('watchers timeline note', () => {
+  it('lists added, removed and mixed changes sorted', async () => {
+    await put(['b@x.io', 'a@x.io']);
+    await put(['b@x.io', 'a@x.io', 'c@x.io']);
+    await put(['c@x.io']);
+    await put(['z@x.io', 'd@x.io', 'c@x.io']);
+    expect(notes().map((n) => n.body)).toEqual([
+      'watchers: added a@x.io, b@x.io',
+      'watchers: added c@x.io',
+      'watchers: removed a@x.io, b@x.io',
+      'watchers: added d@x.io, z@x.io',
+    ]);
+  });
+
+  it('notes a clear and stamps the injected time', async () => {
+    await put(['a@x.io']);
+    await put([]);
+    expect(notes().map((n) => n.body)).toEqual(['watchers: added a@x.io', 'watchers: removed a@x.io']);
+    expect(notes()[1]!.created_at).toContain('2026-01-01T00:00:00');
+  });
+
+  it('writes nothing for the same list, reordered or duplicated', async () => {
+    await put(['a@x.io', 'b@x.io']);
+    await put(['a@x.io', 'b@x.io']);
+    await put(['b@x.io', 'a@x.io', 'A@x.io']);
+    expect(notes()).toHaveLength(1);
+  });
+
+  it('writes nothing for a case-only respelling but stores it', async () => {
+    await put(['sam@x.io']);
+    const res = await put(['Sam@x.io']);
+    expect(((await res.json()) as Inc).watchers).toEqual(['Sam@x.io']);
+    expect(notes()).toHaveLength(1);
+  });
+
+  it('writes nothing on a 400 or 404', async () => {
+    await put(['not-an-email']);
+    await put(['a@x.io'], 999);
+    expect(notes()).toHaveLength(0);
+  });
+});
+
 describe('PUT /incidents/:id/watchers', () => {
   it('replaces, sorts, and shows on GET', async () => {
     let res = await put(['b@x.io', 'A@x.io']);
