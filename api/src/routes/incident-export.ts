@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ActionItemRow, Db, PostmortemRow } from '../db.js';
 import { renderIncidentMarkdown, type IncidentExport } from '../domain/incident-export.js';
+import { listEscalations } from '../escalations.js';
 import { noSniff, noStore } from '../http.js';
 import { loadTags } from '../incident-tags.js';
 import { listPublicUpdates } from '../public-updates.js';
@@ -48,11 +49,12 @@ export function incidentExportRoutes(db: Db, now: () => Date): Hono {
       tags: loadTags(db, incident.id),
       timeline: listTimeline(db, incident.id),
       public_updates: listPublicUpdates(db, incident.id, 'asc'),
+      escalations: listEscalations(db, incident.id),
       postmortem,
       action_items: actionItems,
     };
     console.log(
-      `incident.exported incident_id=${incident.id} format=${format} tags=${data.tags.length} timeline=${data.timeline.length} public_updates=${data.public_updates.length} has_postmortem=${postmortem !== null} action_items=${actionItems.length} ms=${Math.round(performance.now() - startedAt)}`,
+      `incident.exported incident_id=${incident.id} format=${format} tags=${data.tags.length} timeline=${data.timeline.length} public_updates=${data.public_updates.length} escalations=${data.escalations.length} has_postmortem=${postmortem !== null} action_items=${actionItems.length} ms=${Math.round(performance.now() - startedAt)}`,
     );
     if (format === 'md') {
       const svc = db.prepare('SELECT name FROM services WHERE id = ?').get(incident.service_id) as

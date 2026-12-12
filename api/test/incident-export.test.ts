@@ -3,6 +3,7 @@ import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
 import { addTimelineEntry } from '../src/timeline.js';
+import { addEscalation } from '../src/escalations.js';
 import { addPublicUpdate } from '../src/public-updates.js';
 import { indentBlock, oneLine, renderIncidentMarkdown, type IncidentExport } from '../src/domain/incident-export.js';
 
@@ -186,6 +187,7 @@ describe('domain helpers', () => {
       incident: { id: 1, service_id: 7, title: 't', severity: 'SEV3', status: 'triggered', created_at: 'c', acknowledged_at: null, resolved_at: null, responder: null, resolved_by: null, acknowledged_by: null, owner_name: null, owner_email: null },
       timeline: [],
       public_updates: [],
+      escalations: [],
       postmortem: null,
       action_items: [],
     };
@@ -350,5 +352,49 @@ describe('GET /incidents/:id/export Content-Disposition', () => {
     for (const path of ['/incidents/9999/export', `/incidents/${id}/export?format=xml`, `/incidents/${id}/export?format=md&format=md`]) {
       expect((await send('GET', path)).headers.get('content-disposition')).toBeNull();
     }
+  });
+});
+
+describe('export escalations', () => {
+  const addEsc = (id: number, from: string, to: string, at: string) =>
+    addEscalation(db, id, { from_name: from, to_name: to, to_email: `${to.toLowerCase().replace(/\W+/g, '')}@x.io` }, new Date(at));
+
+  it('is [] without escalations and the markdown says so', async () => {
+    const id = await mkIncident();
+    const body = await json<IncidentExport>(await send('GET', `/incidents/${id}/export`));
+    expect(body.escalations).toEqual([]);
+    const md = await (await send('GET', `/incidents/${id}/export?format=md`)).text();
+    expect(md).toMatch(/## Escalations\n\n_No entries\._\n/);
+  });
+
+  it('lists this incident escalations by id, including created_at ties, not other incidents', async () => {
+    const id = await mkIncident();
+    const other = await mkIncident('other');
+    addEsc(id, 'Ann', 'Bob', '2030-01-01T00:00:00.000Z');
+    addEsc(id, 'Bob', 'Cy', '2030-01-01T00:00:00.000Z');
+    addEsc(other, 'X', 'Y', '2030-01-01T00:00:00.000Z');
+    const body = await json<IncidentExport>(await send('GET', `/incidents/${id}/export`));
+    expect(body.escalations.map((e) => e.to_name)).toEqual(['Bob', 'Cy']);
+    expect(body.escalations[0]).toMatchObject({ incident_id: id, from_name: 'Ann', to_email: 'bob@x.io', created_at: '2030-01-01T00:00:00.000Z' });
+  });
+
+  it('renders markdown between public updates and postmortem, one line per escalation', async () => {
+    const id = await mkIncident();
+    addEsc(id, 'Ann\n## Pwned', 'Bob', '2030-01-01T00:00:00.000Z');
+    const md = await (await send('GET', `/incidents/${id}/export?format=md`)).text();
+    expect(md.indexOf('## Public updates')).toBeLessThan(md.indexOf('## Escalations'));
+    expect(md.indexOf('## Escalations')).toBeLessThan(md.indexOf('## Postmortem'));
+    expect(md).toContain('- 2030-01-01T00:00:00.000Z Ann ## Pwned → Bob <bob@x.io>');
+    expect(md).not.toMatch(/^## Pwned/m);
+  });
+
+  it('logs the escalation count', async () => {
+    const id = await mkIncident();
+    addEsc(id, 'Ann', 'Bob', '2030-01-01T00:00:00.000Z');
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await send('GET', `/incidents/${id}/export`);
+    const line = spy.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith('incident.exported'));
+    spy.mockRestore();
+    expect(line).toMatch(/ escalations=1 /);
   });
 });
