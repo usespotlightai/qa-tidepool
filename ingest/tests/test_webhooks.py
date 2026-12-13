@@ -188,7 +188,7 @@ def test_bad_bodies(ingest):
 
 
 def _raw_post(base: str, path: str, content_length: str) -> tuple[int, dict]:
-    """Send headers only: urllib can't forge Content-Length, and 413 is sent before the body is read."""
+    """Send headers only: urllib can't forge Content-Length; 413 is sent before the body is read."""
     u = urllib.parse.urlparse(base)
     with socket.create_connection((u.hostname, u.port), timeout=5) as s:
         s.sendall(
