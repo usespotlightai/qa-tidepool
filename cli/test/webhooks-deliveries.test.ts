@@ -183,3 +183,51 @@ describe('tidepool webhooks redeliver', () => {
     expect((await setup({ network: true }).run('webhooks', 'redeliver', '3', '2')).code).toBe(1);
   });
 });
+
+describe('tidepool webhooks ping', () => {
+  const pingBody = (a: Record<string, unknown> = {}) =>
+    JSON.stringify({ delivery: delivery(7, { event: { id: 7, type: 'webhook.ping', created_at: '2026-01-02T03:04:00.000Z' } }), attempt: attempt(1, a) });
+  const ok = () => new Response(pingBody({ duration_ms: 142 }));
+
+  it('prints status and duration, exit 0, one POST', async () => {
+    const { run, calls } = setup({ reply: ok });
+    expect(await run('webhooks', 'ping', '3')).toEqual({ code: 0, out: 'ping webhook 3: 200 in 142ms\n', err: '' });
+    expect(calls).toEqual([{ method: 'POST', path: '/webhooks/3/ping' }]);
+  });
+
+  it('exits 1 on a failed attempt with a status code', async () => {
+    const reply = () => new Response(pingBody({ status_code: 500, duration_ms: 88, succeeded: false, error: 'HTTP 500' }));
+    expect(await setup({ reply }).run('webhooks', 'ping', '3')).toEqual({ code: 1, out: 'ping webhook 3: failed (status 500, 88ms)\n', err: '' });
+  });
+
+  it('prints the error when there is no status code', async () => {
+    const reply = () => new Response(pingBody({ status_code: null, duration_ms: 5000, succeeded: false, error: 'timeout' }));
+    expect(await setup({ reply }).run('webhooks', 'ping', '3')).toEqual({ code: 1, out: 'ping webhook 3: failed (timeout, 5000ms)\n', err: '' });
+  });
+
+  it('--json prints the body; exit follows the attempt', async () => {
+    const r = await setup({ reply: ok }).run('webhooks', 'ping', '3', '--json');
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out)).toEqual(JSON.parse(pingBody({ duration_ms: 142 })));
+    const bad = () => new Response(pingBody({ succeeded: false, status_code: 500 }));
+    expect((await setup({ reply: bad }).run('webhooks', 'ping', '3', '--json')).code).toBe(1);
+  });
+
+  it('maps 404, 500 and network failure to exit 1', async () => {
+    expect(await setup({ reply: fail(404, 'webhook 9 not found') }).run('webhooks', 'ping', '9')).toEqual({ code: 1, out: '', err: 'error: webhook 9 not found\n' });
+    expect(await setup({ reply: fail(500, 'ping delivery could not be sent') }).run('webhooks', 'ping', '3')).toEqual({
+      code: 1,
+      out: '',
+      err: 'error: ping delivery could not be sent\n',
+    });
+    expect((await setup({ network: true }).run('webhooks', 'ping', '3')).code).toBe(1);
+  });
+
+  it('usage errors exit 2 and send nothing', async () => {
+    const { run, calls } = setup({ reply: ok });
+    for (const args of [[], ['x'], ['0'], ['3', '4'], ['3', '--status', 'failed']]) {
+      expect((await run('webhooks', 'ping', ...args)).code).toBe(2);
+    }
+    expect(calls).toEqual([]);
+  });
+});

@@ -5,7 +5,7 @@ A small incident and on-call tracker for engineering teams.
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
 - **deploy/terraform/**: Terraform module for ECS Fargate behind an ALB (validate only, never applied from CI; see its README)
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo [service] [--alerts]` (`--alerts` lists the service's budget alerts, newest first), `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|cancel`, `webhooks list|create|pause|resume|delete|deliveries|redeliver` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused; delete prompts unless --yes is passed) `services list [--archived] [--team <name>]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list [--kind email|slack]|add|rename|remove` (manage a team's notification channels by team name; the new name is the remaining arguments after the channel id; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>] [--limit <n>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--include-loadtest] [--json]` (weekly report: response times, volume, SLO budget, open action items; `loadtest-` services are left out unless `--include-loadtest` is passed), `import <file|->` (creates an incident from an incident export JSON and replays its notes; see the import section for what is imported and dropped) and `incidents list|show|ack|resolve|reopen|note|tag|owner`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo [service] [--alerts]` (`--alerts` lists the service's budget alerts, newest first), `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|cancel`, `webhooks list|create|pause|resume|delete|deliveries|redeliver|ping` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused; `webhooks ping <id> [--json]` sends a test ping and prints the status code and duration, exiting 1 if the delivery fails; delete prompts unless --yes is passed) `services list [--archived] [--team <name>]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list [--kind email|slack]|add|rename|remove` (manage a team's notification channels by team name; the new name is the remaining arguments after the channel id; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>] [--limit <n>]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] [--team] [--include-loadtest] [--json]` (weekly report: response times, volume, SLO budget, open action items; `loadtest-` services are left out unless `--include-loadtest` is passed), `import <file|->` (creates an incident from an incident export JSON and replays its notes; see the import section for what is imported and dropped) and `incidents list|show|ack|resolve|reopen|note|tag|owner`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -551,7 +551,7 @@ ID  SERVICE  TITLE       START                 END                   STATE
 
 ### tidepool webhooks
 
-List, create, pause, resume and delete webhook subscriptions; view and redeliver deliveries.
+List, create, pause, resume and delete webhook subscriptions; view and redeliver deliveries; send a test ping.
 
 ```
 tidepool webhooks list [--service <id|name>] [--paused] [--json]
@@ -561,6 +561,7 @@ tidepool webhooks resume <id> [--json]
 tidepool webhooks delete <id> [--yes] [--json]
 tidepool webhooks deliveries <id> [--status pending|succeeded|failed] [--event <type>] [--limit <1-200>] [--attempts] [--json]
 tidepool webhooks redeliver <id> <delivery-id> [--json]
+tidepool webhooks ping <id> [--json]
 ```
 
 ```
@@ -581,6 +582,8 @@ ID  URL                     EVENTS                         SERVICE  PAUSED
 **deliveries** lists the delivery log newest first by default; columns are `ID`, `EVENT`, `STATUS`, `ATTEMPTS`, `CODE`, `DURATION`, `ERROR`, `TIME`. An empty result prints `no deliveries`. Filters: `--status` (`pending`, `succeeded`, `failed`), `--event` (any event type, plus `webhook.ping` for test pings), `--limit` (1–200, default 50). `--attempts` adds one indented line per attempt under each delivery, showing `#<n>`, time, status code (or `-`), duration, and outcome (`ok`, error, or `timeout`).
 
 **redeliver** takes a delivery id and a webhook subscription id; it returns the new or reused delivery's id. If the subscription is paused, it exits 1 with a hint to resume it.
+
+**ping** sends one test ping now (also to paused subscriptions) and prints `ping webhook <id>: <status> in <n>ms`, or `ping webhook <id>: failed (status <code>|<error>, <n>ms)` and exit 1 when the delivery fails. `--json` prints the API's `{delivery, attempt}`; the exit code still follows the attempt.
 
 Ids are positive integers. Exit codes: `0` ok, `1` API error (unknown subscription, 404; paused on redeliver, 409; e.g. `error: <message>`), `2` usage error (unknown option, missing `--target` or `--events`, bad event or status, bad id, limit outside 1–200).
 

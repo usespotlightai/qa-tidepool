@@ -258,6 +258,11 @@ export interface WebhookDelivery {
   attempts: WebhookAttempt[];
 }
 
+export interface WebhookPingResult {
+  delivery: WebhookDelivery;
+  attempt: WebhookAttempt;
+}
+
 export interface DurationStats {
   count: number;
   median_seconds: number | null;
