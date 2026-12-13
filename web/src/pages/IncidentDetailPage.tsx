@@ -266,7 +266,9 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
       </p>
       <TagChips tags={incident.tags} />
       <p>
-        Service: {service ? `${service.name} (${service.owner_team})` : `Service #${incident.service_id}`}
+        Service:{' '}
+        <Link to={`/services/${incident.service_id}`}>{service ? service.name : `Service #${incident.service_id}`}</Link>
+        {service ? ` (${service.owner_team})` : null}
       </p>
       <p>Responder: {incident.responder ?? 'Unassigned'}</p>
       <WatchersSection key={(incident.watchers ?? []).join('\n')} id={id} incident={incident} />
