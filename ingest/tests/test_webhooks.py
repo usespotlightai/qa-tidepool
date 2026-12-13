@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import json
+import socket
+import urllib.parse
 import urllib.request
 
 import pytest
 from conftest import alert, payload, post
 
+from ingest.server import MAX_BODY
 from ingest.tidepool import TidepoolClient
 
 AM = "/webhooks/alertmanager"
 GF = "/webhooks/grafana"
+PD = "/webhooks/pagerduty"
 
 
 def test_alertmanager_opens_incident(ingest, fake, store):
@@ -180,6 +185,39 @@ def test_bad_bodies(ingest):
     assert post(ingest, AM, [])[0] == 400
     assert post(ingest, GF, {"foo": 1})[0] == 400
     assert post(ingest, GF, {"alerts": ["x"]})[0] == 400
+
+
+def _raw_post(base: str, path: str, content_length: str) -> tuple[int, dict]:
+    """Send headers only: urllib can't forge Content-Length; 413 is sent before the body is read."""
+    u = urllib.parse.urlparse(base)
+    with socket.create_connection((u.hostname, u.port), timeout=5) as s:
+        s.sendall(
+            f"POST {path} HTTP/1.1\r\nHost: x\r\nContent-Length: {content_length}\r\n"
+            "Connection: close\r\n\r\n".encode()
+        )
+        data = b""
+        while chunk := s.recv(4096):
+            data += chunk
+    head, _, body = data.partition(b"\r\n\r\n")
+    return int(head.split()[1]), json.loads(body)
+
+
+def test_oversized_body_gets_413(ingest, fake):
+    out = _raw_post(ingest, AM, str(MAX_BODY + 1))
+    assert out == (413, {"error": "body too large"})
+    assert fake.incidents == {}
+
+
+def test_body_at_limit_is_not_413(ingest):
+    code, out = post(ingest, AM, b" " * MAX_BODY, raw=True)
+    assert (code, out) == (400, {"error": "body is not valid JSON"})
+
+
+@pytest.mark.parametrize("path", [AM, GF, PD])
+@pytest.mark.parametrize("value", ["abc", "-1", "1.5"])
+def test_invalid_content_length_gets_400(ingest, path, value):
+    out = _raw_post(ingest, path, value)
+    assert out == (400, {"error": "invalid content length"})
 
 
 def test_healthz_and_unknown_routes(ingest):

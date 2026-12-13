@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 cli: unit tests for the date parser (parseWhen, parseOptionalWhen).
 cli: incidents list --limit <n> stops fetching after the n newest incidents.
 cli: `incidents create --service --severity --title [--responder]` creates an incident and prints it.
+ingest: add tests for the 413 (body over 1 MiB) and 400 (invalid Content-Length) answers.
 web: the incident page has a 'Download Markdown' link that downloads the incident's Markdown export.
 web: the Notifications page can be filtered by All, Active or Paused subscriptions, kept in the URL as `?status=`.
 cli: tidepool channels list accepts --kind email|slack to list only one kind of channel.
