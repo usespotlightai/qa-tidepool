@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type Db } from '../src/db.js';
@@ -116,5 +116,28 @@ describe('GET /reports/volume', () => {
   ])('400 on %s', async (_name, query) => {
     const res = await get(query);
     expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /reports/volume logging', () => {
+  let logSpy: MockInstance<typeof console.log>;
+  beforeEach(() => {
+    logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+  afterEach(() => logSpy.mockRestore());
+
+  const volumeLines = (): string[] =>
+    logSpy.mock.calls.map((c: unknown[]) => String(c[0])).filter((l: string) => l.startsWith('reports/volume'));
+
+  it('logs the duration in whole ms on success', async () => {
+    await ok();
+    const lines = volumeLines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^reports\/volume .* total=\d+ ms=\d+$/);
+  });
+
+  it('logs no volume line on a 400', async () => {
+    expect((await get('?days=0')).status).toBe(400);
+    expect(volumeLines()).toHaveLength(0);
   });
 });

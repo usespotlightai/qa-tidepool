@@ -21,6 +21,7 @@ export function reportsVolumeRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
   app.get('/', validateQuery(querySchema), (c) => {
+    const startedAt = performance.now();
     const q = c.req.valid('query');
     const includeLoadtest = q.include_loadtest === true;
     const range = parseRange(q, now(), q.days ?? 30);
@@ -28,7 +29,7 @@ export function reportsVolumeRoutes(db: Db, now: () => Date): Hono {
     const { from, to } = range;
     const { weeks, total } = loadVolume(db, range, { team: q.team, serviceId: q.service_id, includeLoadtest });
     console.log(
-      `reports/volume from=${from} to=${to} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} days=${q.days ?? '-'} include_loadtest=${includeLoadtest} weeks=${weeks.length} total=${total}`,
+      `reports/volume from=${from} to=${to} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} days=${q.days ?? '-'} include_loadtest=${includeLoadtest} weeks=${weeks.length} total=${total} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.json({ from, to, weeks });
   });
