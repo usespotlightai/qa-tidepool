@@ -42,6 +42,13 @@ describe('ServiceDetailPage', () => {
     expect(client.getService).toHaveBeenCalledWith(1);
   });
 
+  it('renders the SLO target and escalation timeout', async () => {
+    setup({ getService: vi.fn().mockResolvedValue(makeService({ slo_target: 99.5, escalation_timeout_minutes: 30 })) });
+    const term = await screen.findByText('SLO target');
+    expect(term.nextElementSibling).toHaveTextContent('99.5%');
+    expect(screen.getByText('Escalation timeout').nextElementSibling).toHaveTextContent('30 min');
+  });
+
   it('links the owner team to its channels page', async () => {
     setup();
     expect(await screen.findByRole('link', { name: 'Channels for platform' })).toHaveAttribute('href', '/teams/platform/channels');

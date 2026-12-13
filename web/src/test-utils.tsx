@@ -62,7 +62,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
 }
 
 export function makeService(overrides: Partial<Service> = {}): Service {
-  return { id: 1, name: 'api', owner_team: 'platform', priority: 3, escalation_timeout_minutes: 15, archived_at: null, ...overrides };
+  return { id: 1, name: 'api', owner_team: 'platform', priority: 3, slo_target: 99.9, escalation_timeout_minutes: 15, archived_at: null, ...overrides };
 }
 
 export function makeRotation(overrides: Partial<ServiceRotation> = {}): ServiceRotation {

@@ -6,6 +6,7 @@ export interface Service {
   name: string;
   owner_team: string;
   priority: number;
+  slo_target: number;
   escalation_timeout_minutes: number;
   archived_at: string | null;
 }

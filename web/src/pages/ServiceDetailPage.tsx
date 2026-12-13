@@ -77,6 +77,10 @@ export function ServiceDetailPage() {
               </dd>
               <dt>Priority</dt>
               <dd>{data.service.priority}</dd>
+              <dt>SLO target</dt>
+              <dd>{data.service.slo_target}%</dd>
+              <dt>Escalation timeout</dt>
+              <dd>{data.service.escalation_timeout_minutes} min</dd>
             </dl>
             <OnCallSection serviceId={data.service.id} />
             <MaintenanceSection serviceId={data.service.id} />

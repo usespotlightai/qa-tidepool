@@ -85,7 +85,7 @@ Web routes (`web/src/App.tsx`):
 - `/action-items`: table of action items with Title, Owner, Due date, Status (with Overdue label), Service, and Postmortem link; filters by "Overdue only" and Status (open/done); "Mark done" button for open items
 - `/incidents/:id/postmortem`: postmortem page for an incident (creates one if none exists and applicable); sections for summary, impact, root cause, and timeline; states are draft, in_review, and published (read-only); submit for review, return to draft, or publish
 - `/services`: list of services, each linked to its detail page
-- `/services/:id`: service detail with name, Archived marker and archive/unarchive button, owner team (linked to its channels page), priority, On-call section (who is on call now, rotation), and Maintenance section (list and schedule maintenance)
+- `/services/:id`: service detail with name, Archived marker and archive/unarchive button, owner team (linked to its channels page), priority, SLO target (`N%`), escalation timeout (`N min`), On-call section (who is on call now, rotation), and Maintenance section (list and schedule maintenance)
 - `/teams/:team/channels`: list, add and remove a team's notification channels (email or Slack); reached from the owner team on the service detail page
 - `/notifications`: manage webhook subscriptions (list, create with one-time secret, edit, pause/resume, delete); each row links to its deliveries
 - `/notifications/:id`: webhook delivery log (status filter, load more, attempts), redeliver, and send test ping

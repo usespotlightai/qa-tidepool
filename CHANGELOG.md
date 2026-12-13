@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: the service page shows the SLO target and escalation timeout.
 api: GET /reports/volume logs `ms=<whole ms>` (request duration) at the end of its log line.
 api: POST /incidents logs `incident.severity_cap_bypassed incident=… service=… severity=… window=…` when force_severity skips the maintenance cap.
 api: POST, PATCH and DELETE on /services log `service.created`, `service.updated` (changed field names only) and `service.deleted` with the service id.
