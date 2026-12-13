@@ -13,6 +13,8 @@ export interface IncidentFilters {
   tag?: string[];
   created_after?: string;
   created_before?: string;
+  /** Stop paging once this many incidents are fetched (not sent to the API). */
+  max?: number;
 }
 
 export interface MaintenanceFilters {
@@ -92,7 +94,7 @@ export interface Client {
   getServiceAlerts(id: number): Promise<BudgetAlert[]>;
   getPublicStatus(): Promise<PublicStatus>;
   getPublicUptime(): Promise<PublicUptime>;
-  /** Every matching incident: follows `next_cursor` through the paged API, 200 rows a request. */
+  /** Every matching incident (or the first `max`): follows `next_cursor` through the paged API, 200 rows a request. */
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number, opts?: { note?: string; actor?: string }): Promise<Incident>;
@@ -231,12 +233,13 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     getPublicStatus: () => request<PublicStatus>('/public/status'),
     getPublicUptime: () => request<PublicUptime>('/public/uptime'),
     listIncidents: async (filters = {}) => {
+      const { max } = filters;
       const incidents: Incident[] = [];
       let cursor: string | null = null;
       do {
         const params = new URLSearchParams();
         for (const [key, value] of Object.entries(filters)) {
-          if (key === 'tag' || key === 'severity') continue;
+          if (key === 'tag' || key === 'severity' || key === 'max') continue;
           if (value !== undefined && value !== '') params.set(key, String(value));
         }
         for (const t of filters.tag ?? []) params.append('tag', t);
@@ -244,13 +247,14 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
         // The API hides incidents resolved over 30 days ago by default; the CLI lists everything.
         params.set('include_old', 'true');
         params.set('paged', 'true');
-        params.set('limit', '200');
+        params.set('limit', String(max === undefined ? 200 : Math.min(200, max - incidents.length)));
         if (cursor !== null) params.set('cursor', cursor);
         const page: { items: Incident[]; next_cursor: string | null } = await request(`/incidents?${params.toString()}`);
         incidents.push(...page.items);
         cursor = page.next_cursor;
+        if (max !== undefined && incidents.length >= max) break;
       } while (cursor !== null);
-      return incidents;
+      return max === undefined ? incidents : incidents.slice(0, max);
     },
     getIncident: (id) => request<Incident>(`/incidents/${id}`),
     acknowledgeIncident: (id, opts) => {

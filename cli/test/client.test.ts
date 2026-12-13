@@ -101,6 +101,19 @@ describe('requests', () => {
     expect(new URL(calls[2]?.url ?? '').searchParams.get('status')).toBe('triggered');
   });
 
+  it('stops at max despite a cursor and sizes the page to what is left', async () => {
+    const pages = [
+      { items: [{ id: 3 }, { id: 2 }], next_cursor: 'c1' },
+      { items: [{ id: 1 }], next_cursor: 'c2' },
+    ];
+    const { client, calls } = fake(() => new Response(JSON.stringify(pages.shift())));
+    const got = await client.listIncidents({ status: 'triggered', max: 3 });
+    expect(got.map((i) => i.id)).toEqual([3, 2, 1]);
+    expect(calls).toHaveLength(2);
+    expect(calls.map((c) => new URL(c.url).searchParams.get('limit'))).toEqual(['3', '1']);
+    expect(calls.some((c) => new URL(c.url).searchParams.has('max'))).toBe(false);
+  });
+
   it('appends one tag param per tag', async () => {
     const { client, calls } = fake(emptyPage);
     await client.listIncidents({ tag: ['a', 'b'] });

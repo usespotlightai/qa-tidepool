@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+cli: incidents list --limit <n> stops fetching after the n newest incidents.
 web: the incident page has a 'Download Markdown' link that downloads the incident's Markdown export.
 web: the Notifications page can be filtered by All, Active or Paused subscriptions, kept in the URL as `?status=`.
 web: the incidents list has an 'Unassigned only' checkbox, kept in the URL.
