@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: the webhook delivery log can be filtered by event type (including webhook.ping), combined with the status filter.
 web: the service page shows the SLO target and escalation timeout.
 api: GET /reports/volume logs `ms=<whole ms>` (request duration) at the end of its log line.
 web: the service name on the incident detail page links to its service page.

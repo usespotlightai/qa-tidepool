@@ -35,7 +35,7 @@ describe('WebhookDeliveriesPage', () => {
   it('renders the subscription header and empty state', async () => {
     setup({ getWebhook: vi.fn().mockResolvedValue(makeWebhook({ description: 'prod hook', paused: true })) });
     expect(await screen.findByRole('heading', { name: 'https://example.com/hook' })).toBeInTheDocument();
-    expect(screen.getByText('incident.created')).toBeInTheDocument();
+    expect(screen.getByText('incident.created', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.getByText('prod hook')).toBeInTheDocument();
     expect(screen.getByText('paused')).toBeInTheDocument();
     expect(await screen.findByText('No deliveries yet.')).toBeInTheDocument();
@@ -105,6 +105,39 @@ describe('WebhookDeliveriesPage', () => {
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(1, { status: 'failed' }));
     expect(await screen.findByText('failed')).toBeInTheDocument();
     expect(screen.queryByText('succeeded')).not.toBeInTheDocument();
+  });
+
+  it('filters by event type, combined with status, and resets the list', async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce([makeDelivery({ id: 3 })])
+      .mockResolvedValueOnce([makeDelivery({ id: 2, status: 'pending', event: { id: 2, type: 'incident.escalated', created_at: '' } })])
+      .mockResolvedValueOnce([]);
+    setup({ listWebhookDeliveries: list });
+    await screen.findByText('succeeded');
+    await userEvent.selectOptions(screen.getByLabelText('Event type'), 'incident.escalated');
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(1, { event_type: 'incident.escalated' }));
+    expect(await screen.findByText('pending')).toBeInTheDocument();
+    expect(screen.queryByText('succeeded')).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'failed');
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(1, { status: 'failed', event_type: 'incident.escalated' }));
+    expect(await screen.findByText('No deliveries match these filters.')).toBeInTheDocument();
+  });
+
+  it('offers webhook.ping as an event type', async () => {
+    setup({ listWebhookDeliveries: vi.fn().mockResolvedValue([]) });
+    expect(await screen.findByRole('option', { name: 'webhook.ping' })).toBeInTheDocument();
+  });
+
+  it('does not prepend a redelivery of another event type to a filtered list', async () => {
+    const escalated = makeDelivery({ id: 3, event: { id: 1, type: 'incident.escalated', created_at: '' } });
+    const redeliver = vi.fn().mockResolvedValue(makeDelivery({ id: 8, event: { id: 5, type: 'budget.alert', created_at: '' } }));
+    setup({ listWebhookDeliveries: vi.fn().mockResolvedValue([escalated]), redeliverWebhook: redeliver });
+    await screen.findByText('incident.escalated', { selector: 'strong' });
+    await userEvent.selectOptions(screen.getByLabelText('Event type'), 'incident.escalated');
+    await userEvent.click(await screen.findByRole('button', { name: 'Redeliver delivery 3' }));
+    await waitFor(() => expect(redeliver).toHaveBeenCalled());
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 
   it('loads more with the last id as cursor and hides the button on a short page', async () => {
