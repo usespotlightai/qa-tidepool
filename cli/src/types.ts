@@ -39,6 +39,7 @@ export interface Incident {
   owner_name: string | null;
   owner_email: string | null;
   tags: string[];
+  severity_capped_from?: Severity | null;
 }
 
 export interface TimelineEntry {
