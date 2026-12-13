@@ -358,11 +358,15 @@ describe('api client', () => {
     const client = createApiClient({ fetch: f });
     await client.listWebhookDeliveries(4);
     await client.listWebhookDeliveries(4, { status: 'failed', before: 9 });
+    await client.listWebhookDeliveries(4, { event_type: 'incident.escalated' });
+    await client.listWebhookDeliveries(4, { before: 9, event_type: 'webhook.ping', status: 'failed' });
     await client.redeliverWebhook(4, 7);
     await client.pingWebhook(4);
     expect(f.mock.calls).toEqual([
       ['/api/webhooks/4/deliveries', undefined],
       ['/api/webhooks/4/deliveries?status=failed&before=9', undefined],
+      ['/api/webhooks/4/deliveries?event_type=incident.escalated', undefined],
+      ['/api/webhooks/4/deliveries?status=failed&event_type=webhook.ping&before=9', undefined],
       ['/api/webhooks/4/deliveries/7/redeliver', { method: 'POST' }],
       ['/api/webhooks/4/ping', { method: 'POST' }],
     ]);

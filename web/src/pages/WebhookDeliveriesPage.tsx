@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
-import type { DeliveryStatus, WebhookDelivery, WebhookPingResult, WebhookSubscription } from '../api/types';
+import { WEBHOOK_EVENT_TYPES } from '../api/types';
+import type { DeliveryStatus, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from '../api/types';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { DeliveryStatusBadge } from '../components/Badges';
 import { formatTime } from '../format';
@@ -12,6 +13,8 @@ import { queryKeys } from '../api/queryKeys';
 
 // The API's default page size; a shorter page means the log is exhausted (the API reports no total).
 const PAGE_SIZE = 50;
+
+type DeliveryEventType = WebhookEventType | 'webhook.ping';
 
 type Loaded = { kind: 'not-found' } | { kind: 'ok'; sub: WebhookSubscription };
 
@@ -128,6 +131,7 @@ function DeliveryLog({ sub, onStale }: { sub: WebhookSubscription; onStale: () =
   const { tz } = useTimeZone();
   const api = useApi();
   const [filter, setFilter] = useState<DeliveryStatus | ''>('');
+  const [eventType, setEventType] = useState<DeliveryEventType | ''>('');
   const [items, setItems] = useState<WebhookDelivery[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -145,6 +149,7 @@ function DeliveryLog({ sub, onStale }: { sub: WebhookSubscription; onStale: () =
       try {
         const page = await api.listWebhookDeliveries(sub.id, {
           ...(filter !== '' && { status: filter }),
+          ...(eventType !== '' && { event_type: eventType }),
           ...(before !== undefined && { before }),
         });
         if (request !== requestRef.current) return;
@@ -157,7 +162,7 @@ function DeliveryLog({ sub, onStale }: { sub: WebhookSubscription; onStale: () =
         if (request === requestRef.current) setLoading(false);
       }
     },
-    [api, sub.id, filter],
+    [api, sub.id, filter, eventType],
   );
 
   useEffect(() => {
@@ -175,10 +180,11 @@ function DeliveryLog({ sub, onStale }: { sub: WebhookSubscription; onStale: () =
     try {
       const created = await api.redeliverWebhook(sub.id, delivery.id);
       // A taken-over pending delivery (200) is already listed: replace it in place. A new delivery is
-      // the newest and only belongs in the list if the filter admits pending.
+      // the newest and only belongs in the list if the filters admit it.
       setItems((prev) => {
         if (prev.some((i) => i.id === created.id)) return prev.map((i) => (i.id === created.id ? created : i));
-        return filter === '' || filter === created.status ? [created, ...prev] : prev;
+        const admitted = (filter === '' || filter === created.status) && (eventType === '' || eventType === created.event.type);
+        return admitted ? [created, ...prev] : prev;
       });
     } catch (err) {
       setActionError(message(err));
@@ -210,10 +216,21 @@ function DeliveryLog({ sub, onStale }: { sub: WebhookSubscription; onStale: () =
           <option value="failed">Failed</option>
         </select>
       </label>
+      <label>
+        Event type
+        <select value={eventType} onChange={(e) => setEventType(e.target.value as DeliveryEventType | '')}>
+          <option value="">All</option>
+          {[...WEBHOOK_EVENT_TYPES, 'webhook.ping' as const].map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </label>
       {actionError !== null && <p role="alert">{actionError}</p>}
       {loadError !== null && <p role="alert">{loadError}</p>}
       {loading && items.length === 0 && <p role="status">Loading…</p>}
-      {!loading && loadError === null && items.length === 0 && <p>No deliveries yet.</p>}
+      {!loading && loadError === null && items.length === 0 && <p>{filter !== '' || eventType !== '' ? 'No deliveries match these filters.' : 'No deliveries yet.'}</p>}
       {items.length > 0 && (
         <ul>
           {items.map((d) => (

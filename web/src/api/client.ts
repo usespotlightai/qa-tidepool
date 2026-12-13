@@ -80,6 +80,7 @@ export type WebhookPatch = Partial<WebhookInput> & { paused?: boolean };
 
 export interface DeliveryFilters {
   status?: DeliveryStatus;
+  event_type?: WebhookEventType | 'webhook.ping';
   before?: number;
 }
 
@@ -318,6 +319,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     listWebhookDeliveries: (id, filters = {}) => {
       const params = new URLSearchParams();
       if (filters.status !== undefined) params.set('status', filters.status);
+      if (filters.event_type !== undefined) params.set('event_type', filters.event_type);
       if (filters.before !== undefined) params.set('before', String(filters.before));
       const qs = params.toString();
       return request<WebhookDelivery[]>(qs ? `/webhooks/${id}/deliveries?${qs}` : `/webhooks/${id}/deliveries`);
