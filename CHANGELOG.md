@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 web: the service page shows the SLO target and escalation timeout.
+web: done action items show a Reopen button that sets them back to open.
 api: GET /reports/volume logs `ms=<whole ms>` (request duration) at the end of its log line.
 web: the service name on the incident detail page links to its service page.
 api: POST /incidents logs `incident.severity_cap_bypassed incident=… service=… severity=… window=…` when force_severity skips the maintenance cap.
