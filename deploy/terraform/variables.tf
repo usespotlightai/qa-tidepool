@@ -87,6 +87,17 @@ variable "api_rate_limit_max" {
   }
 }
 
+variable "api_retention_days" {
+  type        = number
+  description = "Incident retention in days, passed to the api as TIDEPOOL_RETENTION_DAYS. WARNING: lowering it makes the api prune resolved incidents older than this on its first tick at startup (up to 100 per tick, oldest first). That is irreversible except from a file-copy backup of the EFS sqlite db, so back up first (RUNBOOK 'Incident retention'). No value disables retention."
+  default     = 365
+
+  validation {
+    condition     = var.api_retention_days > 0 && var.api_retention_days == floor(var.api_retention_days)
+    error_message = "api_retention_days must be a positive integer."
+  }
+}
+
 variable "web_cpu" {
   type        = number
   description = "Fargate CPU units for web."
