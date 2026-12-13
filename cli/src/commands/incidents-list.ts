@@ -9,7 +9,7 @@ import type { Subcommand } from './incidents.js';
 import { parsePositiveInt, parseSince } from './timeline.js';
 
 const STATUSES = ['triggered', 'acknowledged', 'resolved', 'open', 'all'] as const;
-const SEVERITIES: Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
+export const SEVERITIES: Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
 
 type StatusFilter = (typeof STATUSES)[number];
 
