@@ -109,6 +109,10 @@ export function incidentsCsvUrl(from: string, to: string, team?: string, baseUrl
   return `${baseUrl}/reports/incidents.csv${reportQuery({ from, to, team })}`;
 }
 
+export function incidentExportMarkdownUrl(id: number, baseUrl = '/api'): string {
+  return `${baseUrl}/incidents/${id}/export?format=md`;
+}
+
 export interface ApiClient {
   listServices(options?: { archived?: boolean }): Promise<Service[]>;
   getService(id: number): Promise<Service>;

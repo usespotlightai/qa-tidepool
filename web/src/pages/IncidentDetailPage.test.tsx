@@ -346,6 +346,14 @@ describe('IncidentDetailPage', () => {
     else expect(link).not.toBeInTheDocument();
   });
 
+  it.each(['triggered', 'resolved'] as const)('links to the Markdown export for a %s incident', async (status) => {
+    setup({ getIncident: vi.fn().mockResolvedValue(makeIncident({ status })) });
+    await screen.findByRole('heading', { name: 'Something broke' });
+    const link = screen.getByRole('link', { name: 'Download Markdown' });
+    expect(link).toHaveAttribute('href', '/api/incidents/1/export?format=md');
+    expect(link).toHaveAttribute('download');
+  });
+
   it('re-renders timestamps when the time zone is changed', async () => {
     const client = makeFakeClient({
       getIncident: vi.fn().mockResolvedValue(makeIncident({ created_at: '2026-07-01T10:00:00.000Z' })),

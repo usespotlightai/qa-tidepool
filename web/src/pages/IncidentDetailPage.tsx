@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
-import { ApiError, type NoteInput } from '../api/client';
+import { ApiError, incidentExportMarkdownUrl, type NoteInput } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
 import type { Escalation, Incident, Service, TimelineEntry } from '../api/types';
 import { AsyncView, toAsyncState, type AsyncState } from '../components/AsyncView';
@@ -310,6 +310,9 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
         ))}
         {actionError && <p role="alert">{actionError}</p>}
         {postmortemApplies(incident.status, incident.severity) && <Link to={`/incidents/${id}/postmortem`}>Postmortem</Link>}
+        <a href={incidentExportMarkdownUrl(incident.id)} download>
+          Download Markdown
+        </a>
       </div>
 
       <h2>Timeline</h2>
