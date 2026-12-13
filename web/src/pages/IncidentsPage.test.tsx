@@ -111,6 +111,41 @@ describe('IncidentsPage', () => {
     );
   });
 
+  it('the Unassigned only toggle sets and clears unassigned in the URL', async () => {
+    const { listIncidentsPage } = setup();
+    await screen.findByRole('link');
+    const user = userEvent.setup();
+    const box = screen.getByRole('checkbox', { name: 'Unassigned only' });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ unassigned: true }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/incidents?unassigned=true');
+    await user.click(screen.getByRole('checkbox', { name: 'Unassigned only' }));
+    await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({}));
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/incidents$/);
+  });
+
+  it('reads unassigned from the URL, combines it with status and keeps it when loading more', async () => {
+    const listIncidentsPage = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [makeIncident({ id: 1 })], next_cursor: 'c1' })
+      .mockResolvedValue({ items: [makeIncident({ id: 2, title: 'Second' })], next_cursor: null });
+    const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidentsPage });
+    renderWithProviders(<IncidentsPage />, { route: '/incidents?status=triggered&unassigned=true', client });
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Load more' }));
+    expect(screen.getByRole('checkbox', { name: 'Unassigned only' })).toBeChecked();
+    await waitFor(() =>
+      expect(listIncidentsPage).toHaveBeenLastCalledWith({ status: 'triggered', unassigned: true, cursor: 'c1' }),
+    );
+  });
+
+  it.each(['false', '1'])('treats unassigned=%s in the URL as off', async (v) => {
+    const { listIncidentsPage } = setup(`/incidents?unassigned=${v}`);
+    await screen.findByRole('link');
+    expect(listIncidentsPage).toHaveBeenLastCalledWith({});
+    expect(screen.getByRole('checkbox', { name: 'Unassigned only' })).not.toBeChecked();
+  });
+
   describe('owner filter', () => {
     const ada = { owner_name: 'Ada Lovelace', owner_email: 'ada@example.com' };
     const bob = { owner_name: 'Bob Ray', owner_email: 'bob@example.com' };

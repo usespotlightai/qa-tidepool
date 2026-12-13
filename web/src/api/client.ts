@@ -25,6 +25,8 @@ export interface IncidentFilters {
   tag?: string[];
   /** Also list incidents resolved more than 30 days ago; the API hides them by default. */
   include_old?: boolean;
+  /** Only incidents with no responder. */
+  unassigned?: boolean;
 }
 
 export interface Page<T> {
@@ -209,22 +211,24 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     listIncidents: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {
-        if (key === 'tag' || key === 'include_old') continue;
+        if (key === 'tag' || key === 'include_old' || key === 'unassigned') continue;
         if (value !== undefined && value !== '') params.set(key, String(value));
       }
       for (const t of filters.tag ?? []) params.append('tag', t);
       if (filters.include_old) params.set('include_old', 'true');
+      if (filters.unassigned) params.set('unassigned', 'true');
       const qs = params.toString();
       return request<Incident[]>(qs ? `/incidents?${qs}` : '/incidents');
     },
     listIncidentsPage: (options = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(options)) {
-        if (key === 'tag' || key === 'include_old') continue;
+        if (key === 'tag' || key === 'include_old' || key === 'unassigned') continue;
         if (value !== undefined && value !== '') params.set(key, String(value));
       }
       for (const t of options.tag ?? []) params.append('tag', t);
       if (options.include_old) params.set('include_old', 'true');
+      if (options.unassigned) params.set('unassigned', 'true');
       params.set('paged', 'true');
       return request<Page<Incident>>(`/incidents?${params.toString()}`);
     },
