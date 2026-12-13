@@ -12,6 +12,11 @@ resource "spotlight_line" "r11_d" {
     setup = local.setup_command
   }
 
+  # Raised from the default 150 so Spotlight can search its cost pattern 4c5c9f57 (plans $104; refused needing 152.22).
+  search {
+    monthly_ceiling = 160
+  }
+
   source {
     repository = local.repository
     path       = "spotlight/line-r11-d.tf"
