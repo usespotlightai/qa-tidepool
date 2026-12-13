@@ -231,6 +231,23 @@ variable "alarm_sns_topic_arn" {
   }
 }
 
+variable "alb_access_logs_bucket" {
+  type        = string
+  description = "Name of an existing S3 bucket that receives ALB access logs. When null access logs are off. The module does not create the bucket or its policy."
+  default     = null
+
+  validation {
+    condition     = var.alb_access_logs_bucket == null || can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.alb_access_logs_bucket))
+    error_message = "alb_access_logs_bucket must be an S3 bucket name, not an ARN."
+  }
+}
+
+variable "alb_access_logs_prefix" {
+  type        = string
+  description = "Key prefix for ALB access logs. Only used when alb_access_logs_bucket is set."
+  default     = null
+}
+
 variable "alarm_5xx_threshold" {
   type        = number
   description = "Number of 5xx responses from targets in 5 minutes that triggers the ALB 5xx alarm."

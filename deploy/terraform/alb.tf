@@ -6,6 +6,15 @@ resource "aws_lb" "this" {
   security_groups            = [aws_security_group.alb.id]
   enable_deletion_protection = var.alb_deletion_protection
   tags                       = var.tags
+
+  dynamic "access_logs" {
+    for_each = var.alb_access_logs_bucket == null ? [] : [1]
+    content {
+      bucket  = var.alb_access_logs_bucket
+      prefix  = var.alb_access_logs_prefix
+      enabled = true
+    }
+  }
 }
 
 resource "aws_lb_target_group" "web" {
