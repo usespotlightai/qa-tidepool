@@ -17,9 +17,15 @@ A root-callable module that runs the four Tidepool containers (`api`, `web`, `in
 
 ## Required inputs
 
-`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `api_rate_limit_max` (default `100`), `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `log_kms_key_id`, `enable_alarms`, `enable_execute_command` (default `false`), `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alb_deletion_protection` (default `true`), `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
+`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `api_rate_limit_max` (default `100`), `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `log_kms_key_id`, `enable_alarms`, `enable_execute_command` (default `false`), `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alb_deletion_protection` (default `true`), `alb_access_logs_bucket`, `alb_access_logs_prefix`, `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
 
 To tear down an environment with `alb_deletion_protection = true`, first set it to `false` and run `terraform apply`, then `terraform destroy`.
+
+## ALB access logs
+
+Set `alb_access_logs_bucket` to the name of an existing S3 bucket to record requests that reach the ALB (off by default). `/api/*` requests are included, since they go through web; each entry has the client IP, URI and status. `alb_access_logs_prefix` is optional.
+
+The module does not create the bucket or its policy. The bucket must be in the ALB's region, use SSE-S3 (KMS is not supported), and allow `s3:PutObject` on `arn:aws:s3:::BUCKET/[prefix/]AWSLogs/<account-id>/*` to the regional ELB account (or `logdelivery.elasticloadbalancing.amazonaws.com` in newer regions). Without that policy `terraform apply` fails with "Access Denied for bucket". Retention is the bucket owner's, through a lifecycle rule. Objects appear within about 5 minutes. Delivery failures have no CloudWatch metric.
 
 ## SQLite / EFS: single writer
 

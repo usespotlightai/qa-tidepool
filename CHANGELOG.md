@@ -8,6 +8,7 @@ terraform: new `enable_execute_command` variable (default false) turns on ECS Ex
 cli: incidents list --limit <n> stops fetching after the n newest incidents.
 cli: `incidents create --service --severity --title [--responder]` creates an incident and prints it.
 ingest: add tests for the 413 (body over 1 MiB) and 400 (invalid Content-Length) answers.
+terraform: optional `alb_access_logs_bucket` (and `alb_access_logs_prefix`) variable turns on ALB access logs to an existing S3 bucket; off by default.
 web: the incident page has a 'Download Markdown' link that downloads the incident's Markdown export.
 web: the Notifications page can be filtered by All, Active or Paused subscriptions, kept in the URL as `?status=`.
 cli: tidepool channels list accepts --kind email|slack to list only one kind of channel.
