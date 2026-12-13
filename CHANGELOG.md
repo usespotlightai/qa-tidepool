@@ -8,6 +8,7 @@ cli: incidents list --limit <n> stops fetching after the n newest incidents.
 cli: `incidents create --service --severity --title [--responder]` creates an incident and prints it.
 web: the incident page has a 'Download Markdown' link that downloads the incident's Markdown export.
 web: the Notifications page can be filtered by All, Active or Paused subscriptions, kept in the URL as `?status=`.
+cli: tidepool channels list accepts --kind email|slack to list only one kind of channel.
 web: the incidents list has an 'Unassigned only' checkbox, kept in the URL.
 web: the webhook delivery log can be filtered by event type (including webhook.ping), combined with the status filter.
 web: each page sets its own browser tab title, such as "Incident #42 · Tidepool".

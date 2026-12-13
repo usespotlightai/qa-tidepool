@@ -69,11 +69,71 @@ describe('tidepool channels list', () => {
     expect(calls).toEqual([]);
   });
 
-  it('rejects an unknown option and reports a network failure', async () => {
-    expect((await setup().run('channels', 'list', '--team', 't', '--kind', 'email')).code).toBe(2);
+  it('reports a network failure', async () => {
     const r = await setup({ network: true }).run('channels', 'list', '--team', 't');
     expect(r.code).toBe(1);
     expect(r.err).toContain('cannot reach');
+  });
+
+  it('--kind slack calls GET with query string', async () => {
+    const { run, calls } = setup({ list: [slack] });
+    expect(await run('channels', 'list', '--team', 'platform', '--kind', 'slack')).toEqual({
+      code: 0,
+      out:
+        'ID  KIND   NAME     TARGET\n' +
+        '2   slack  #oncall  (webhook set)\n',
+      err: '',
+    });
+    expect(calls).toEqual([{ method: 'GET', path: '/teams/platform/channels?kind=slack' }]);
+  });
+
+  it('--kind email calls GET with query string', async () => {
+    const { run, calls } = setup({ list: [email] });
+    expect(await run('channels', 'list', '--team', 'platform', '--kind', 'email')).toEqual({
+      code: 0,
+      out:
+        'ID  KIND   NAME  TARGET\n' +
+        '1   email        oncall@example.com\n',
+      err: '',
+    });
+    expect(calls).toEqual([{ method: 'GET', path: '/teams/platform/channels?kind=email' }]);
+  });
+
+  it('no --kind leaves the path without query string', async () => {
+    const { run, calls } = setup();
+    await run('channels', 'list', '--team', 'platform');
+    expect(calls).toEqual([{ method: 'GET', path: '/teams/platform/channels' }]);
+  });
+
+  it('rejects --kind sms (exit 2, no request)', async () => {
+    const { run, calls } = setup();
+    const r = await run('channels', 'list', '--team', 't', '--kind', 'sms');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('kind');
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects --kind with empty string (exit 2, no request)', async () => {
+    const { run, calls } = setup();
+    const r = await run('channels', 'list', '--team', 't', '--kind', '');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('kind');
+    expect(calls).toEqual([]);
+  });
+
+  it('--kind with empty result gives kind-specific message', async () => {
+    const { run } = setup({ list: [] });
+    const r = await run('channels', 'list', '--team', 't', '--kind', 'email');
+    expect(r.out).toBe('no email channels for team t; add one with tidepool channels add\n');
+    expect((await setup({ list: [] }).run('channels', 'list', '--team', 't', '--kind', 'slack')).out).toBe('no slack channels for team t; add one with tidepool channels add\n');
+  });
+
+  it('--kind works with --json', async () => {
+    const { run, calls } = setup();
+    const r = await run('channels', 'list', '--team', 'platform', '--kind', 'slack', '--json');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('"id": 2');
+    expect(calls).toEqual([{ method: 'GET', path: '/teams/platform/channels?kind=slack' }]);
   });
 });
 
