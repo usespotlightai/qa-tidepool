@@ -6,7 +6,7 @@ import { table } from '../format.js';
 import type { Channel } from '../types.js';
 
 const USAGES = {
-  list: 'tidepool channels list --team <name> [--json]',
+  list: 'tidepool channels list --team <name> [--kind email|slack] [--json]',
   add: 'tidepool channels add --team <name> --kind email|slack (--address <email> | --webhook-url <url>) [--name <text>] [--json]',
   remove: 'tidepool channels remove --team <name> <id> [--json]',
   rename: 'tidepool channels rename --team <name> <id> <new name> [--json]',
@@ -20,7 +20,7 @@ type Handler = (ctx: Context, client: Client, positionals: string[], json: boole
 
 /** Option keys each subcommand accepts besides --json/--url (the API base, global). A new subcommand adds an entry here. */
 const OPTION_KEYS: Record<Sub, string[]> = {
-  list: ['team'],
+  list: ['team', 'kind'],
   add: ['team', 'kind', 'address', 'webhook-url', 'name'],
   remove: ['team'],
   rename: ['team'],
@@ -67,31 +67,40 @@ function channelTable(channels: Channel[]): string {
   );
 }
 
+function validateKind(kind: string | undefined): kind is 'email' | 'slack' | undefined {
+  if (kind === undefined || kind === 'email' || kind === 'slack') return true;
+  return false;
+}
+
 const list: Handler = async (ctx, client, positionals, json, values) => {
   if (positionals.length !== 0) throw new UsageError(`usage: ${USAGES.list}`);
   const team = requireTeam(values, USAGES.list);
-  const channels = await client.listChannels(team);
+  if (!validateKind(values.kind)) throw new UsageError(`--kind must be email or slack\nusage: ${USAGES.list}`);
+  const kind = values.kind as 'email' | 'slack' | undefined;
+  const channels = await client.listChannels(team, kind !== undefined ? { kind } : undefined);
   if (json) ctx.out(JSON.stringify(channels, null, 2) + '\n');
-  else if (channels.length === 0) ctx.out(`no channels for team ${team}; add one with tidepool channels add\n`);
-  else ctx.out(channelTable(channels));
+  else if (channels.length === 0) {
+    if (kind !== undefined) ctx.out(`no ${kind} channels for team ${team}; add one with tidepool channels add\n`);
+    else ctx.out(`no channels for team ${team}; add one with tidepool channels add\n`);
+  } else ctx.out(channelTable(channels));
   return 0;
 };
 
 function addInput(values: Values): ChannelInput {
   const usage = USAGES.add;
   const name = values.name !== undefined ? { name: values.name } : {};
+  if (!validateKind(values.kind)) throw new UsageError(`--kind must be email or slack\nusage: ${usage}`);
+  const kind = values.kind as 'email' | 'slack' | undefined;
+  if (kind === undefined) throw new UsageError(`--kind must be email or slack\nusage: ${usage}`);
   // Never interpolate the --webhook-url value into a message: it is a secret.
-  if (values.kind === 'email') {
+  if (kind === 'email') {
     if (values['webhook-url'] !== undefined) throw new UsageError(`--webhook-url is only valid with --kind slack\nusage: ${usage}`);
     if (values.address === undefined) throw new UsageError(`--kind email needs --address\nusage: ${usage}`);
     return { kind: 'email', address: values.address, ...name };
   }
-  if (values.kind === 'slack') {
-    if (values.address !== undefined) throw new UsageError(`--address is only valid with --kind email\nusage: ${usage}`);
-    if (values['webhook-url'] === undefined) throw new UsageError(`--kind slack needs --webhook-url\nusage: ${usage}`);
-    return { kind: 'slack', webhook_url: values['webhook-url'], ...name };
-  }
-  throw new UsageError(`--kind must be email or slack\nusage: ${usage}`);
+  if (values.address !== undefined) throw new UsageError(`--address is only valid with --kind email\nusage: ${usage}`);
+  if (values['webhook-url'] === undefined) throw new UsageError(`--kind slack needs --webhook-url\nusage: ${usage}`);
+  return { kind: 'slack', webhook_url: values['webhook-url'], ...name };
 }
 
 const add: Handler = async (ctx, client, positionals, json, values) => {

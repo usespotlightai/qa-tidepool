@@ -119,7 +119,7 @@ export interface Client {
   deleteWebhook(id: number): Promise<void>;
   listWebhookDeliveries(id: number, filters?: WebhookDeliveryFilters): Promise<WebhookDelivery[]>;
   redeliverWebhook(id: number, deliveryId: number): Promise<WebhookDelivery>;
-  listChannels(team: string): Promise<Channel[]>;
+  listChannels(team: string, filters?: { kind?: 'email' | 'slack' }): Promise<Channel[]>;
   createChannel(team: string, input: ChannelInput): Promise<Channel>;
   deleteChannel(team: string, id: number): Promise<void>;
   renameChannel(team: string, id: number, name: string): Promise<Channel>;
@@ -324,7 +324,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
       }),
-    listChannels: (team) => request<Channel[]>(`/teams/${encodeURIComponent(team)}/channels`),
+    listChannels: (team, filters = {}) => {
+      const params = new URLSearchParams();
+      if (filters.kind !== undefined) params.set('kind', filters.kind);
+      const qs = params.toString();
+      return request<Channel[]>(qs ? `/teams/${encodeURIComponent(team)}/channels?${qs}` : `/teams/${encodeURIComponent(team)}/channels`);
+    },
     createChannel: (team, input) =>
       request<Channel>(`/teams/${encodeURIComponent(team)}/channels`, {
         method: 'POST',
