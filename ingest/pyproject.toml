@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tidepool-ingest"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Receives Alertmanager and Grafana alert webhooks and opens/resolves Tidepool incidents"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -18,6 +18,9 @@ tidepool-ingest = "ingest.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.dynamic]
+version = {attr = "ingest.__version__"}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

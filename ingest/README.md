@@ -68,6 +68,9 @@ Tests run a fake Tidepool API in-process and never use a real network.
   never pruned. After that, a firing alert with the same fingerprint opens a new incident, and a late
   duplicate `resolved` is ignored as unknown. The SQLite file does not shrink (no `VACUUM`); freed
   space is reused, so it stops growing.
+- Requests to the Tidepool API and to PagerDuty send `User-Agent: tidepool-ingest/<version>`, so
+  ingest traffic can be told apart in access logs. The version is `__version__` in
+  `src/ingest/__init__.py`, which is also the package version.
 
 ### PagerDuty
 

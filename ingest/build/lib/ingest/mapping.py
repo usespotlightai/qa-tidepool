@@ -1,0 +1,128 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+TITLE_LIMIT = 200
+NOTE_LIMIT = 2000
+
+_SEVERITY = {
+    "critical": "SEV1",
+    "error": "SEV2",
+    "high": "SEV2",
+    "warning": "SEV3",
+    "info": "SEV4",
+    "low": "SEV4",
+}
+
+
+def resolve_service(
+    labels: Mapping[str, Any], services: list[dict[str, Any]] | None, default_id: int | None
+) -> int | None:
+    """Return the service id; `services` may be a callable-free list or None if not needed."""
+    raw = labels.get("tidepool_service_id")
+    if raw is not None:
+        try:
+            value = int(str(raw).strip())
+            if value > 0:
+                return value
+        except ValueError:
+            pass
+    name = labels.get("service")
+    if isinstance(name, str) and name.strip() and services:
+        wanted = name.strip().lower()
+        for s in services:
+            if str(s.get("name", "")).strip().lower() == wanted and isinstance(s.get("id"), int):
+                return s["id"]
+    return default_id
+
+
+def needs_services(labels: Mapping[str, Any]) -> bool:
+    raw = labels.get("tidepool_service_id")
+    if raw is not None:
+        try:
+            if int(str(raw).strip()) > 0:
+                return False
+        except ValueError:
+            pass
+    name = labels.get("service")
+    return isinstance(name, str) and bool(name.strip())
+
+
+def map_severity(labels: Mapping[str, Any]) -> str:
+    raw = labels.get("severity")
+    if isinstance(raw, str):
+        return _SEVERITY.get(raw.strip().lower(), "SEV3")
+    return "SEV3"
+
+
+def map_title(labels: Mapping[str, Any], annotations: Mapping[str, Any], fingerprint: str) -> str:
+    for source, key in ((annotations, "summary"), (labels, "alertname")):
+        value = source.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()[:TITLE_LIMIT].strip()
+    return f"Alert {fingerprint}"[:TITLE_LIMIT]
+
+
+def map_description(annotations: Mapping[str, Any]) -> str | None:
+    """The `description` annotation, trimmed and cut to the API's note limit; None if empty.
+
+    The API counts UTF-16 code units, so the cut is made in those and never splits a surrogate pair.
+    """
+    value = annotations.get("description")
+    if not isinstance(value, str) or not value.strip():
+        return None
+    units = value.strip().encode("utf-16-le")[: NOTE_LIMIT * 2]
+    return units.decode("utf-16-le", errors="ignore").strip()
+
+
+_PD_STATUS = {"incident.triggered": "firing", "incident.resolved": "resolved"}
+_PD_PRIORITY = {"p1": "critical", "p2": "error", "p3": "warning", "p4": "info", "p5": "info"}
+_PD_URGENCY = {"high": "error", "low": "warning"}
+
+
+def _text(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def pagerduty_alert(body: Any) -> tuple[str, dict[str, Any] | None] | None:
+    """Convert a PagerDuty v3 webhook body into an alert dict for `process_payload`.
+
+    Returns None for a body that is not a v3 event, else (event_type, alert); the alert is None
+    for an event type that is not handled.
+    """
+    event = body.get("event") if isinstance(body, dict) else None
+    event_type = event.get("event_type") if isinstance(event, dict) else None
+    data = event.get("data") if isinstance(event, dict) else None
+    if not isinstance(event_type, str) or not isinstance(data, dict):
+        return None
+    status = _PD_STATUS.get(event_type)
+    if status is None:
+        return event_type, None
+    raw_id = data.get("id")
+    incident_id = (
+        str(raw_id) if isinstance(raw_id, int) and not isinstance(raw_id, bool) else _text(raw_id)
+    )
+    incident_id = incident_id.strip()
+    if not incident_id:
+        return event_type, {"status": status, "fingerprint": "", "labels": {}, "annotations": {}}
+    priority = data.get("priority")
+    severity = _PD_PRIORITY.get(
+        _text(priority.get("summary") if isinstance(priority, dict) else None).lower()
+    )
+    if severity is None:
+        severity = _PD_URGENCY.get(_text(data.get("urgency")).lower())
+    labels: dict[str, Any] = {}
+    if severity:
+        labels["severity"] = severity
+    service = data.get("service")
+    service_name = _text(service.get("summary") if isinstance(service, dict) else None)
+    if service_name:
+        labels["service"] = service_name
+    title = _text(data.get("title")) or f"PagerDuty incident {incident_id}"
+    return event_type, {
+        "status": status,
+        "fingerprint": f"pagerduty:{incident_id}",
+        "labels": labels,
+        "annotations": {"summary": title},
+    }
