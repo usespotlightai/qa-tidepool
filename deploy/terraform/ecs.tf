@@ -64,11 +64,12 @@ resource "aws_ecs_task_definition" "api" {
 }
 
 resource "aws_ecs_service" "api" {
-  name            = "api"
-  cluster         = aws_ecs_cluster.this.id
-  task_definition = aws_ecs_task_definition.api.arn
-  launch_type     = "FARGATE"
-  tags            = var.tags
+  name                   = "api"
+  enable_execute_command = var.enable_execute_command
+  cluster                = aws_ecs_cluster.this.id
+  task_definition        = aws_ecs_task_definition.api.arn
+  launch_type            = "FARGATE"
+  tags                   = var.tags
 
   # SQLite is single-writer: exactly one task, and never two during a deploy
   # (stop the old task before starting the new one). Costs brief downtime.
@@ -113,12 +114,13 @@ resource "aws_ecs_task_definition" "web" {
 }
 
 resource "aws_ecs_service" "web" {
-  name            = "web"
-  cluster         = aws_ecs_cluster.this.id
-  task_definition = aws_ecs_task_definition.web.arn
-  launch_type     = "FARGATE"
-  desired_count   = 1
-  tags            = var.tags
+  name                   = "web"
+  enable_execute_command = var.enable_execute_command
+  cluster                = aws_ecs_cluster.this.id
+  task_definition        = aws_ecs_task_definition.web.arn
+  launch_type            = "FARGATE"
+  desired_count          = 1
+  tags                   = var.tags
 
   network_configuration {
     subnets          = var.private_subnet_ids
@@ -179,11 +181,12 @@ resource "aws_ecs_task_definition" "ingest" {
 }
 
 resource "aws_ecs_service" "ingest" {
-  name            = "ingest"
-  cluster         = aws_ecs_cluster.this.id
-  task_definition = aws_ecs_task_definition.ingest.arn
-  launch_type     = "FARGATE"
-  tags            = var.tags
+  name                   = "ingest"
+  enable_execute_command = var.enable_execute_command
+  cluster                = aws_ecs_cluster.this.id
+  task_definition        = aws_ecs_task_definition.ingest.arn
+  launch_type            = "FARGATE"
+  tags                   = var.tags
 
   # SQLite is single-writer: see the api service.
   desired_count                      = 1
@@ -233,12 +236,13 @@ resource "aws_ecs_task_definition" "probe" {
 }
 
 resource "aws_ecs_service" "probe" {
-  name            = "probe"
-  cluster         = aws_ecs_cluster.this.id
-  task_definition = aws_ecs_task_definition.probe.arn
-  launch_type     = "FARGATE"
-  desired_count   = 1
-  tags            = var.tags
+  name                   = "probe"
+  enable_execute_command = var.enable_execute_command
+  cluster                = aws_ecs_cluster.this.id
+  task_definition        = aws_ecs_task_definition.probe.arn
+  launch_type            = "FARGATE"
+  desired_count          = 1
+  tags                   = var.tags
 
   network_configuration {
     subnets          = var.private_subnet_ids

@@ -17,7 +17,7 @@ A root-callable module that runs the four Tidepool containers (`api`, `web`, `in
 
 ## Required inputs
 
-`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `api_rate_limit_max` (default `100`), `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `log_kms_key_id`, `enable_alarms`, `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alb_deletion_protection` (default `true`), `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
+`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `api_rate_limit_max` (default `100`), `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `log_kms_key_id`, `enable_alarms`, `enable_execute_command` (default `false`), `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alb_deletion_protection` (default `true`), `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
 
 To tear down an environment with `alb_deletion_protection = true`, first set it to `false` and run `terraform apply`, then `terraform destroy`.
 
@@ -53,6 +53,15 @@ The module creates eight alarms named `<name>-*` (listed in the `alarm_names` ou
 | `<name>-web-response-time` | web p95 `TargetResponseTime` >= `alarm_web_response_time_seconds` (default 2) for 5 consecutive minutes | not breaching |
 
 The 5-minute window rides out deploys: api and ingest stop the old task before starting the new one, so a deploy outage shorter than 5 minutes does not alarm. The running-task alarms use the `ECS/ContainerInsights` metrics, so they depend on Container Insights, which the cluster enables. The 5xx alarm uses an absolute count rather than a rate because traffic is low with one task per service.
+
+## ECS Exec (shell access)
+
+Set `enable_execute_command = true` to enable ECS Exec on all four services and attach `ssmmessages:*Channel` permissions to the four task roles. Default is `false`; leave it off unless debugging. A shell on api or ingest can modify the SQLite database, since those task roles can write to EFS.
+
+- Operators also need `ecs:ExecuteCommand` on their own IAM identity (not managed here).
+- The private subnets need a route to `ssmmessages` (NAT or a VPC endpoint).
+- The setting applies only to new tasks. After changing it, run `aws ecs update-service --force-new-deployment` per service; api and ingest see brief downtime (0%/100% deployment settings).
+- No cluster-level session logging is configured; `ExecuteCommand` calls appear in CloudTrail.
 
 ## Secret key
 
