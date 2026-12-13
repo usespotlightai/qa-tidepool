@@ -62,7 +62,7 @@ describe('ActionItemsPage', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/action-items?status=done');
   });
 
-  it('marks an open item done and refetches; done rows have no button', async () => {
+  it('marks an open item done and refetches; done rows show Reopen instead', async () => {
     const updateActionItem = vi.fn().mockResolvedValue(makeActionItem({ status: 'done' }));
     const { listActionItems } = setup(
       '/action-items',
@@ -70,10 +70,43 @@ describe('ActionItemsPage', () => {
       { updateActionItem },
     );
     await screen.findByText('Add alert');
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Mark done: Old' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reopen: Add alert' })).toBeNull();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Mark done: Add alert' }));
     expect(updateActionItem).toHaveBeenCalledWith(1, { status: 'done' });
     await waitFor(() => expect(listActionItems).toHaveBeenCalledTimes(2));
+  });
+
+  it('reopens a done item and refetches', async () => {
+    const updateActionItem = vi.fn().mockResolvedValue(makeActionItem({ status: 'open' }));
+    const { listActionItems } = setup('/action-items', [makeActionItem({ id: 2, title: 'Old', status: 'done' })], {
+      updateActionItem,
+    });
+    await screen.findByText('Old');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reopen: Old' }));
+    expect(updateActionItem).toHaveBeenCalledWith(2, { status: 'open' });
+    await waitFor(() => expect(listActionItems).toHaveBeenCalledTimes(2));
+  });
+
+  it('disables Reopen while pending', async () => {
+    const updateActionItem = vi.fn().mockReturnValue(new Promise(() => {}));
+    setup('/action-items', [makeActionItem({ id: 2, title: 'Old', status: 'done' })], { updateActionItem });
+    await screen.findByText('Old');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reopen: Old' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reopen: Old' })).toBeDisabled());
+  });
+
+  it('shows an alert when reopen fails and keeps the list', async () => {
+    const updateActionItem = vi.fn().mockRejectedValue(new Error('nope'));
+    const { listActionItems } = setup('/action-items', [makeActionItem({ title: 'Old', status: 'done' })], {
+      updateActionItem,
+    });
+    await screen.findByText('Old');
+    await userEvent.setup().click(screen.getByRole('button', { name: /Reopen/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('nope');
+    expect(screen.getByText('Old')).toBeInTheDocument();
+    expect(listActionItems).toHaveBeenCalledTimes(1);
   });
 
   it('shows an alert when mark done fails and keeps the list', async () => {

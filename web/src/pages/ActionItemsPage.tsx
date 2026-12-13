@@ -29,8 +29,8 @@ export function ActionItemsPage() {
   const items = toAsyncState(
     useQuery({ queryKey: queryKeys.actionItems.list(filters), queryFn: () => api.listActionItems(filters) }),
   );
-  const markDoneMutation = useMutation({
-    mutationFn: (id: number) => api.updateActionItem(id, { status: 'done' }),
+  const setStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: ActionItemStatus }) => api.updateActionItem(id, { status }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.actionItems.all }),
   });
 
@@ -41,11 +41,11 @@ export function ActionItemsPage() {
     setParams(next);
   }
 
-  async function markDone(id: number) {
+  async function setStatus(id: number, status: ActionItemStatus) {
     setPendingId(id);
     setMarkError(null);
     try {
-      await markDoneMutation.mutateAsync(id);
+      await setStatusMutation.mutateAsync({ id, status });
     } catch (err) {
       setMarkError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -119,9 +119,19 @@ export function ActionItemsPage() {
                         type="button"
                         aria-label={`Mark done: ${i.title}`}
                         disabled={pendingId === i.id}
-                        onClick={() => void markDone(i.id)}
+                        onClick={() => void setStatus(i.id, 'done')}
                       >
                         Mark done
+                      </button>
+                    )}
+                    {i.status === 'done' && (
+                      <button
+                        type="button"
+                        aria-label={`Reopen: ${i.title}`}
+                        disabled={pendingId === i.id}
+                        onClick={() => void setStatus(i.id, 'open')}
+                      >
+                        Reopen
                       </button>
                     )}
                   </td>
