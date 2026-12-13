@@ -82,6 +82,21 @@ describe('IncidentDetailPage', () => {
     expect(screen.queryByText('Resolved')).not.toBeInTheDocument();
   });
 
+  it('shows the owner name and a mailto link to their email', async () => {
+    setup({
+      getIncident: vi
+        .fn()
+        .mockResolvedValue(makeIncident({ owner_name: 'Ada Lovelace', owner_email: 'ada@example.com' })),
+    });
+    expect(await screen.findByText(/Ada Lovelace/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'ada@example.com' })).toHaveAttribute('href', 'mailto:ada@example.com');
+  });
+
+  it('shows Unowned when the incident has no owner', async () => {
+    setup();
+    expect(await screen.findByText('Owner: Unowned')).toBeInTheDocument();
+  });
+
   it('shows responder and all timestamps when present', async () => {
     setup({
       getIncident: vi.fn().mockResolvedValue(
