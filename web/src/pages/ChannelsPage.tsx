@@ -6,6 +6,7 @@ import { ApiError, type ChannelInput } from '../api/client';
 import type { Channel, ChannelKind } from '../api/types';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { queryKeys } from '../api/queryKeys';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 const SLACK_URL_MESSAGE = 'must be an https://hooks.slack.com/services/ URL';
 const FIELDS = ['address', 'webhook_url', 'name'] as const;
@@ -147,6 +148,7 @@ function AddChannelForm({ team, onCreated }: { team: string; onCreated: () => vo
 export function ChannelsPage() {
   const api = useApi();
   const { team = '' } = useParams();
+  useDocumentTitle(team ? `Channels · ${team}` : 'Channels');
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);

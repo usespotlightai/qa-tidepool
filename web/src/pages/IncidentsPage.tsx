@@ -9,6 +9,7 @@ import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 const STATUSES: readonly IncidentStatus[] = ['triggered', 'acknowledged', 'resolved'];
 const SEVERITIES: readonly Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
@@ -42,6 +43,7 @@ interface OwnerOption {
 }
 
 export function IncidentsPage() {
+  useDocumentTitle('Incidents');
   const { tz } = useTimeZone();
   const api = useApi();
   const [params, setParams] = useSearchParams();

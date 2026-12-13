@@ -7,6 +7,7 @@ import type { ActionItemFilters } from '../api/client';
 import type { ActionItemStatus } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 const STATUSES: readonly ActionItemStatus[] = ['open', 'done'];
 
@@ -15,6 +16,7 @@ function parseStatus(value: string | null): ActionItemStatus | undefined {
 }
 
 export function ActionItemsPage() {
+  useDocumentTitle('Action items');
   const api = useApi();
   const [params, setParams] = useSearchParams();
   const overdue = params.get('overdue') === 'true';

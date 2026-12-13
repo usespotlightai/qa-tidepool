@@ -7,6 +7,7 @@ import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { VolumeChart } from '../components/VolumeChart';
 import { formatOptionalDuration } from '../format';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 const DAY_MS = 86_400_000;
 const MAX_DAYS = 366;
@@ -117,6 +118,7 @@ function ReportsData({ fromIso, toIso, team }: { fromIso: string; toIso: string;
 }
 
 export function ReportsPage() {
+  useDocumentTitle('Reports');
   const api = useApi();
   const [defaults] = useState(() => {
     const today = Date.parse(`${isoDate(Date.now())}T00:00:00.000Z`);

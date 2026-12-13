@@ -35,6 +35,26 @@ function renderApp(route: string) {
 }
 
 describe('App', () => {
+  it.each([
+    ['/incidents', 'Incidents · Tidepool'],
+    ['/incidents/7', 'Incident #7 · Tidepool'],
+    ['/incidents/abc', 'Incident · Tidepool'],
+    ['/incidents/7/postmortem', 'Postmortem · Incident #7 · Tidepool'],
+    ['/services', 'Services · Tidepool'],
+    ['/services/1', 'Service · Tidepool'],
+    ['/action-items', 'Action items · Tidepool'],
+    ['/slo', 'SLO · Tidepool'],
+    ['/reports', 'Reports · Tidepool'],
+    ['/notifications', 'Notifications · Tidepool'],
+    ['/notifications/3', 'Notification #3 · Tidepool'],
+    ['/teams/platform/channels', 'Channels · platform · Tidepool'],
+    ['/status', 'Status · Tidepool'],
+  ])('sets the tab title on %s', (route, title) => {
+    document.title = 'stale';
+    renderApp(route);
+    expect(document.title).toBe(title);
+  });
+
   it('renders /status without the internal nav', async () => {
     renderApp('/status');
     expect(await screen.findByRole('heading', { name: 'Tidepool status' })).toBeInTheDocument();

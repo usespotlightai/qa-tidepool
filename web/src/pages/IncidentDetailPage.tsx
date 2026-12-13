@@ -10,6 +10,7 @@ import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { availableActions, postmortemApplies, type TransitionAction } from '../transitions';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 type Loaded =
   | { kind: 'not-found' }
@@ -64,6 +65,7 @@ export function IncidentDetailPage() {
   const api = useApi();
   const { id: rawId } = useParams();
   const id = parseId(rawId);
+  useDocumentTitle(id === undefined ? 'Incident' : `Incident #${id}`);
   const backTo = backTarget(useLocation().state);
 
   const incident = useQuery({

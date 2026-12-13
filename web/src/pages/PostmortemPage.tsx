@@ -9,6 +9,7 @@ import { AsyncView, type AsyncState } from '../components/AsyncView';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { postmortemApplies } from '../transitions';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 type Loaded =
   | { kind: 'not-found' }
@@ -57,6 +58,7 @@ export function PostmortemPage() {
   const api = useApi();
   const { id: rawId } = useParams();
   const id = parseId(rawId);
+  useDocumentTitle(id === undefined ? 'Postmortem' : `Postmortem · Incident #${id}`);
 
   const incident = useQuery({
     queryKey: queryKeys.incidents.detail(id ?? 0),
