@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 cli: unit tests for the date parser (parseWhen, parseOptionalWhen).
 terraform: new `enable_execute_command` variable (default false) turns on ECS Exec for all services and adds ssmmessages permissions to the task roles.
+cli: services list --team <name> shows only that team's services (exact, case-sensitive match).
 cli: incidents list --limit <n> stops fetching after the n newest incidents.
 cli: `incidents create --service --severity --title [--responder]` creates an incident and prints it.
 ingest: add tests for the 413 (body over 1 MiB) and 400 (invalid Content-Length) answers.
