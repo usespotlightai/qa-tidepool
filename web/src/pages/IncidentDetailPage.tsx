@@ -273,6 +273,16 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
         {service ? ` (${service.owner_team})` : null}
       </p>
       <p>Responder: {incident.responder ?? 'Unassigned'}</p>
+      <p>
+        Owner:{' '}
+        {incident.owner_name != null && incident.owner_email != null ? (
+          <>
+            {incident.owner_name} (<a href={`mailto:${incident.owner_email}`}>{incident.owner_email}</a>)
+          </>
+        ) : (
+          'Unowned'
+        )}
+      </p>
       <WatchersSection key={(incident.watchers ?? []).join('\n')} id={id} incident={incident} />
       <h2>Escalations</h2>
       {escalations.length === 0 ? (
