@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, createApiClient, incidentsCsvUrl } from './client';
+import { ApiError, createApiClient, incidentExportMarkdownUrl, incidentsCsvUrl } from './client';
 
 function stub(status: number, body: unknown) {
   return vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
@@ -401,5 +401,10 @@ describe('api client', () => {
   it('builds the incidents CSV url', () => {
     expect(incidentsCsvUrl('a', 'b')).toBe('/api/reports/incidents.csv?from=a&to=b');
     expect(incidentsCsvUrl('a', 'b', 'x y', '/base')).toBe('/base/reports/incidents.csv?from=a&to=b&team=x+y');
+  });
+
+  it('builds the incident Markdown export url', () => {
+    expect(incidentExportMarkdownUrl(7)).toBe('/api/incidents/7/export?format=md');
+    expect(incidentExportMarkdownUrl(7, '/base')).toBe('/base/incidents/7/export?format=md');
   });
 });
