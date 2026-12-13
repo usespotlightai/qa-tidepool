@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError, type WebhookInput } from '../api/client';
 import { WEBHOOK_EVENT_TYPES, type Service, type WebhookEventType, type WebhookSubscription } from '../api/types';
@@ -197,9 +197,18 @@ function SubscriptionRow({ sub, serviceName, services, busy, onTogglePause, onDe
   );
 }
 
+const FILTERS = ['active', 'paused'] as const;
+type SubscriptionFilter = (typeof FILTERS)[number];
+
+function parseFilter(value: string | null): SubscriptionFilter | undefined {
+  return FILTERS.find((f) => f === value);
+}
+
 export function NotificationsPage() {
   useDocumentTitle('Notifications');
   const api = useApi();
+  const [params, setParams] = useSearchParams();
+  const statusFilter = parseFilter(params.get('status'));
   const queryClient = useQueryClient();
   const [secret, setSecret] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -209,6 +218,13 @@ export function NotificationsPage() {
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const serviceList = services.status === 'success' ? services.data : [];
   const serviceNames = new Map(serviceList.map((s) => [s.id, s.name]));
+
+  function setFilter(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value === '') next.delete(key);
+    else next.set(key, value);
+    setParams(next);
+  }
 
   const reload = () => void queryClient.invalidateQueries({ queryKey: queryKeys.webhooks.all });
 
@@ -242,38 +258,55 @@ export function NotificationsPage() {
     <section aria-labelledby="notifications-heading">
       <h1 id="notifications-heading">Notifications</h1>
       {secret !== null && <SecretCallout secret={secret} onDismiss={() => setSecret(null)} />}
+      <div className="filters">
+        <label>
+          Status
+          <select value={statusFilter ?? ''} onChange={(e) => setFilter('status', e.target.value)}>
+            <option value="">All</option>
+            {FILTERS.map((f) => (
+              <option key={f} value={f}>
+                {f.charAt(0).toUpperCase() + f.slice(1)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <AsyncView state={subs} isEmpty={(list) => list.length === 0} emptyText="No subscriptions yet.">
-        {(list) => (
-          <table>
-            <thead>
-              <tr>
-                <th>URL</th>
-                <th>Events</th>
-                <th>Service</th>
-                <th>Status</th>
-                <th>Description</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((sub) => (
-                <SubscriptionRow
-                  key={sub.id}
-                  sub={sub}
-                  serviceName={sub.service_id === null ? 'All services' : (serviceNames.get(sub.service_id) ?? `Service #${sub.service_id}`)}
-                  services={serviceList}
-                  busy={pendingId === sub.id}
-                  onTogglePause={() => void act(sub.id, () => (sub.paused ? api.resumeWebhook(sub.id) : api.pauseWebhook(sub.id)))}
-                  onDelete={() => remove(sub)}
-                  onUpdate={async (input) => {
-                    await api.updateWebhook(sub.id, input);
-                    reload();
-                  }}
-                />
-              ))}
-            </tbody>
-          </table>
-        )}
+        {(all) => {
+          const list = all.filter((sub) => statusFilter === undefined || sub.paused === (statusFilter === 'paused'));
+          if (list.length === 0) return <p>No {statusFilter} subscriptions.</p>;
+          return (
+            <table>
+              <thead>
+                <tr>
+                  <th>URL</th>
+                  <th>Events</th>
+                  <th>Service</th>
+                  <th>Status</th>
+                  <th>Description</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((sub) => (
+                  <SubscriptionRow
+                    key={sub.id}
+                    sub={sub}
+                    serviceName={sub.service_id === null ? 'All services' : (serviceNames.get(sub.service_id) ?? `Service #${sub.service_id}`)}
+                    services={serviceList}
+                    busy={pendingId === sub.id}
+                    onTogglePause={() => void act(sub.id, () => (sub.paused ? api.resumeWebhook(sub.id) : api.pauseWebhook(sub.id)))}
+                    onDelete={() => remove(sub)}
+                    onUpdate={async (input) => {
+                      await api.updateWebhook(sub.id, input);
+                      reload();
+                    }}
+                  />
+                ))}
+              </tbody>
+            </table>
+          );
+        }}
       </AsyncView>
       {actionError !== null && <p role="alert">{actionError}</p>}
       {services.status === 'error' && <p>Services could not be loaded; only "All services" is available.</p>}

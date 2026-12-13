@@ -7,13 +7,13 @@ import { NotificationsPage } from './NotificationsPage';
 
 afterEach(() => vi.restoreAllMocks());
 
-function setup(overrides = {}) {
+function setup(overrides = {}, route?: string) {
   const client = makeFakeClient({
     listServices: vi.fn().mockResolvedValue([makeService({ id: 2, name: 'db' })]),
     listWebhooks: vi.fn().mockResolvedValue([]),
     ...overrides,
   });
-  renderWithProviders(<NotificationsPage />, { client });
+  renderWithProviders(<NotificationsPage />, { client, route });
   return client;
 }
 
@@ -33,6 +33,53 @@ describe('NotificationsPage', () => {
     const row = screen.getByText('https://b.test/h').closest('tr')!;
     expect(within(row).getByText('db')).toBeInTheDocument();
     expect(within(row).getByText('paused')).toBeInTheDocument();
+  });
+
+  describe('status filter', () => {
+    const both = () => ({
+      listWebhooks: vi.fn().mockResolvedValue([
+        makeWebhook({ id: 1, url: 'https://active.test/h' }),
+        makeWebhook({ id: 2, url: 'https://paused.test/h', paused: true }),
+      ]),
+    });
+
+    it('shows all subscriptions by default', async () => {
+      setup(both());
+      expect(await screen.findByText('https://active.test/h')).toBeInTheDocument();
+      expect(screen.getByText('https://paused.test/h')).toBeInTheDocument();
+      expect(screen.getByLabelText('Status')).toHaveValue('');
+    });
+
+    it('filters to paused and to active', async () => {
+      const user = userEvent.setup();
+      setup(both());
+      await screen.findByText('https://active.test/h');
+      await user.selectOptions(screen.getByLabelText('Status'), 'paused');
+      expect(screen.queryByText('https://active.test/h')).not.toBeInTheDocument();
+      expect(screen.getByText('https://paused.test/h')).toBeInTheDocument();
+      await user.selectOptions(screen.getByLabelText('Status'), 'active');
+      expect(screen.getByText('https://active.test/h')).toBeInTheDocument();
+      expect(screen.queryByText('https://paused.test/h')).not.toBeInTheDocument();
+    });
+
+    it('reads the filter from the URL', async () => {
+      setup(both(), '/?status=paused');
+      expect(await screen.findByText('https://paused.test/h')).toBeInTheDocument();
+      expect(screen.queryByText('https://active.test/h')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Status')).toHaveValue('paused');
+    });
+
+    it('treats an unknown status as All', async () => {
+      setup(both(), '/?status=bogus');
+      expect(await screen.findByText('https://active.test/h')).toBeInTheDocument();
+      expect(screen.getByText('https://paused.test/h')).toBeInTheDocument();
+    });
+
+    it('says so when the filter matches nothing, keeping the select', async () => {
+      setup({ listWebhooks: vi.fn().mockResolvedValue([makeWebhook()]) }, '/?status=paused');
+      expect(await screen.findByText('No paused subscriptions.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Status')).toBeInTheDocument();
+    });
   });
 
   it('links each row to its delivery log', async () => {
