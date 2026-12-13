@@ -89,6 +89,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
         .prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)')
         .run(name, owner_team);
       const row = find(Number(info.lastInsertRowid));
+      console.info(`service.created id=${row?.id}`);
       c.header('Location', `/services/${row?.id}`);
       return c.json(row, 201);
     } catch (err) {
@@ -250,6 +251,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       if (isUniqueViolation(err)) return c.json(NAME_TAKEN, 409);
       throw err;
     }
+    console.info(`service.updated id=${existing.id} fields=${Object.keys(body).join(',')}`);
     return c.json(find(existing.id));
   });
 
@@ -317,6 +319,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       );
     }
     db.prepare('DELETE FROM services WHERE id = ?').run(existing.id);
+    console.info(`service.deleted id=${existing.id}`);
     return c.body(null, 204);
   });
 

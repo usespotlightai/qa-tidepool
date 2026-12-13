@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: POST, PATCH and DELETE on /services log `service.created`, `service.updated` (changed field names only) and `service.deleted` with the service id.
 api: exits at startup with status 1 and a message when `PORT` is not an integer from 1 to 65535 (an empty `PORT` is now rejected too).
 api: channel responses include updated_at.
 api: POST /incidents/:id/timeline logs `incident.timeline_note_added` with the incident id and note length (never the text).
