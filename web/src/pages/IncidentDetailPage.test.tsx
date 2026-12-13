@@ -68,7 +68,9 @@ describe('IncidentDetailPage', () => {
     expect(await screen.findByRole('heading', { name: 'Something broke' })).toBeInTheDocument();
     expect(screen.getByText('SEV2')).toBeInTheDocument();
     expect(screen.getByText('triggered')).toBeInTheDocument();
-    expect(screen.getByText('Service: api (platform)')).toBeInTheDocument();
+    const serviceLink = screen.getByRole('link', { name: 'api' });
+    expect(serviceLink).toHaveAttribute('href', '/services/1');
+    expect(serviceLink.parentElement).toHaveTextContent('Service: api (platform)');
     expect(screen.getByText('Responder: Unassigned')).toBeInTheDocument();
     expect(screen.getByText('Created')).toBeInTheDocument();
     expect(screen.queryByText('Acknowledged')).not.toBeInTheDocument();
@@ -93,7 +95,9 @@ describe('IncidentDetailPage', () => {
 
   it('falls back when the service is unknown', async () => {
     setup({ listServices: vi.fn().mockResolvedValue([]) });
-    expect(await screen.findByText('Service: Service #1')).toBeInTheDocument();
+    const link = await screen.findByRole('link', { name: 'Service #1' });
+    expect(link).toHaveAttribute('href', '/services/1');
+    expect(link.parentElement).toHaveTextContent(/^Service: Service #1$/);
   });
 
   it('shows tag chips, and none when untagged', async () => {
