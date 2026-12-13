@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: the incidents list has an 'Unassigned only' checkbox, kept in the URL.
 web: the webhook delivery log can be filtered by event type (including webhook.ping), combined with the status filter.
 web: the service page shows the SLO target and escalation timeout.
 web: done action items show a Reopen button that sets them back to open.

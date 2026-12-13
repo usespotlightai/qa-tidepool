@@ -60,6 +60,8 @@ export function IncidentsPage() {
   if (tag) filters.tag = [tag];
   const includeOld = params.get('include_old') === 'true';
   if (includeOld) filters.include_old = true;
+  const unassigned = params.get('unassigned') === 'true';
+  if (unassigned) filters.unassigned = true;
 
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const incidents = toAsyncState(
@@ -189,6 +191,14 @@ export function IncidentsPage() {
             onChange={(e) => setFilter('include_old', e.target.checked ? 'true' : '')}
           />
           Show older
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={unassigned}
+            onChange={(e) => setFilter('unassigned', e.target.checked ? 'true' : '')}
+          />
+          Unassigned only
         </label>
       </div>
       <AsyncView state={incidents} isEmpty={(p) => p.items.length === 0} emptyText="No incidents found.">
