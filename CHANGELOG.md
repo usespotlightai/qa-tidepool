@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+cli: unit tests for the date parser (parseWhen, parseOptionalWhen).
 cli: incidents list --limit <n> stops fetching after the n newest incidents.
 cli: `incidents create --service --severity --title [--responder]` creates an incident and prints it.
 web: the incident page has a 'Download Markdown' link that downloads the incident's Markdown export.
