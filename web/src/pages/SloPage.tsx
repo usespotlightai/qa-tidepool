@@ -6,8 +6,10 @@ import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { BudgetBar } from '../components/BudgetBar';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 export function SloPage() {
+  useDocumentTitle('SLO');
   const { tz } = useTimeZone();
   const api = useApi();
   const state = toAsyncState(useQuery({ queryKey: queryKeys.slo.all, queryFn: () => api.getSlo() }));

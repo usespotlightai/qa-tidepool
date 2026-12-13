@@ -10,6 +10,7 @@ import { DeliveryStatusBadge } from '../components/Badges';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { queryKeys } from '../api/queryKeys';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 // The API's default page size; a shorter page means the log is exhausted (the API reports no total).
 const PAGE_SIZE = 50;
@@ -31,6 +32,7 @@ export function WebhookDeliveriesPage() {
   const api = useApi();
   const { id: rawId } = useParams();
   const id = parseId(rawId);
+  useDocumentTitle(id === undefined ? 'Notification' : `Notification #${id}`);
   const queryClient = useQueryClient();
 
   const loaded = toAsyncState(

@@ -7,8 +7,10 @@ import { ServiceStatusList } from '../components/status/ServiceStatusList';
 import { UptimeNotice } from '../components/status/UptimeSection';
 import { StatusBanner } from '../components/status/StatusBanner';
 import { TimeZoneSelect } from '../TimeZoneContext';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 export function StatusPage() {
+  useDocumentTitle('Status');
   const api = useApi();
   const state = toAsyncState(useQuery({ queryKey: queryKeys.public.status(), queryFn: () => api.getPublicStatus() }));
   const uptime = toAsyncState(useQuery({ queryKey: queryKeys.public.uptime(), queryFn: () => api.getPublicUptime() }));

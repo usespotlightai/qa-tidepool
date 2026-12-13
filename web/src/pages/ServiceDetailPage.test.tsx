@@ -34,6 +34,13 @@ describe('ServiceDetailPage', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading');
   });
 
+  it('titles the tab Service while loading, then the service name', async () => {
+    setup();
+    expect(document.title).toBe('Service · Tidepool');
+    await screen.findByRole('heading', { name: 'api' });
+    expect(document.title).toBe('api · Tidepool');
+  });
+
   it('renders name, owner team and priority', async () => {
     const client = setup();
     expect(await screen.findByRole('heading', { name: 'api' })).toBeInTheDocument();

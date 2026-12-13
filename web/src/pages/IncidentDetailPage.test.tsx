@@ -58,6 +58,11 @@ function setup(overrides: Partial<ApiClient> = {}, route: string | { pathname: s
 }
 
 describe('IncidentDetailPage', () => {
+  it('titles the tab with the incident id before the data loads', () => {
+    setup({ getIncident: vi.fn().mockReturnValue(new Promise(() => {})) }, '/incidents/42');
+    expect(document.title).toBe('Incident #42 · Tidepool');
+  });
+
   it('shows loading first', () => {
     setup({ getIncident: vi.fn().mockReturnValue(new Promise(() => {})) });
     expect(screen.getByRole('status')).toHaveTextContent('Loading');

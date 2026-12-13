@@ -7,6 +7,7 @@ import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { MaintenanceSection } from '../components/MaintenanceSection';
 import { OnCallSection } from '../components/OnCallSection';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 type Loaded = { kind: 'not-found' } | { kind: 'ok'; service: Service };
 
@@ -45,6 +46,8 @@ export function ServiceDetailPage() {
       },
     }),
   );
+
+  useDocumentTitle(loaded.status === 'success' && loaded.data.kind === 'ok' ? loaded.data.service.name : 'Service');
 
   return (
     <AsyncView state={loaded} isEmpty={() => false} emptyText="">

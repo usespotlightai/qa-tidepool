@@ -4,8 +4,10 @@ import { Link } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 export function ServicesPage() {
+  useDocumentTitle('Services');
   const api = useApi();
   const [archived, setArchived] = useState(false);
   const state = toAsyncState(

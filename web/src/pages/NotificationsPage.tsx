@@ -6,6 +6,7 @@ import { ApiError, type WebhookInput } from '../api/client';
 import { WEBHOOK_EVENT_TYPES, type Service, type WebhookEventType, type WebhookSubscription } from '../api/types';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { queryKeys } from '../api/queryKeys';
+import { useDocumentTitle } from '../useDocumentTitle';
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -197,6 +198,7 @@ function SubscriptionRow({ sub, serviceName, services, busy, onTogglePause, onDe
 }
 
 export function NotificationsPage() {
+  useDocumentTitle('Notifications');
   const api = useApi();
   const queryClient = useQueryClient();
   const [secret, setSecret] = useState<string | null>(null);
