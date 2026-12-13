@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb, type IncidentRow } from '../src/db.js';
@@ -145,5 +145,45 @@ describe('POST /incidents severity cap', () => {
     const { body } = await post();
     expect(body.severity).toBe('SEV3');
     expect(body.responder).toBe('a');
+  });
+});
+
+describe('POST /incidents force_severity bypass log', () => {
+  const bypassLines = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls.map((c) => String(c[0])).filter((l: string) => l.includes('incident.severity_cap_bypassed'));
+
+  it('logs one line when force_severity skips an active cap', async () => {
+    const wid = await window(svc, 10, 60);
+    advance(20);
+    const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { body } = await post({ force_severity: true });
+    expect(body.severity).toBe('SEV1');
+    expect(bypassLines(spy)).toEqual([
+      `incident.severity_cap_bypassed incident=${body.id} service=${svc} severity=SEV1 window=${wid}`,
+    ]);
+    spy.mockRestore();
+  });
+
+  it.each([
+    ['no window', async () => {}, {}],
+    ['a scheduled window', async () => { await window(svc, 10, 60); advance(5); }, {}],
+    ['an ended window', async () => { await window(svc, 10, 60); advance(90); }, {}],
+    ['SEV3', async () => { await window(svc, 10, 60); advance(20); }, { severity: 'SEV3' }],
+    ["another service's window", async () => { await window(other, 10, 60); advance(20); }, {}],
+  ])('logs no bypass with %s', async (_n, setup, extra) => {
+    await setup();
+    const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    await post({ force_severity: true, ...extra });
+    expect(bypassLines(spy)).toEqual([]);
+    spy.mockRestore();
+  });
+
+  it('logs no bypass when the cap applies', async () => {
+    await window(svc, 10, 60);
+    advance(20);
+    const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    await post();
+    expect(bypassLines(spy)).toEqual([]);
+    spy.mockRestore();
   });
 });
