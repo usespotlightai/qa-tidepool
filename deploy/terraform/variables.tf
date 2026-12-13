@@ -25,7 +25,7 @@ variable "public_subnet_ids" {
 
 variable "private_subnet_ids" {
   type        = list(string)
-  description = "Private subnets for the tasks and EFS mount targets (at least 2). They need a route to ECR and CloudWatch Logs (NAT or VPC endpoints)."
+  description = "Private subnets for the tasks and EFS mount targets (at least 2). They need a route to ECR and CloudWatch Logs (NAT or VPC endpoints), and to ssmmessages when enable_execute_command is true."
 
   validation {
     condition     = length(var.private_subnet_ids) >= 2
@@ -211,6 +211,13 @@ variable "enable_alarms" {
   type        = bool
   description = "Create the CloudWatch alarms. Set to false to create none."
   default     = true
+}
+
+variable "enable_execute_command" {
+  type        = bool
+  description = "Enable ECS Exec (shell access) on all services. Grants the task roles ssmmessages permissions. Operators also need ecs:ExecuteCommand. Leave false unless debugging."
+  default     = false
+  nullable    = false
 }
 
 variable "alarm_sns_topic_arn" {

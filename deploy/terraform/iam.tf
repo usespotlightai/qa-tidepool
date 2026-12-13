@@ -120,3 +120,45 @@ resource "aws_iam_role_policy" "ingest_efs" {
   role   = aws_iam_role.ingest.id
   policy = data.aws_iam_policy_document.ingest_efs.json
 }
+
+# ECS Exec uses the task role, so the SSM messages channel permissions go on
+# the task roles (not the execution role), and only when the toggle is on.
+data "aws_iam_policy_document" "exec" {
+  statement {
+    actions = [
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel",
+    ]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "api_exec" {
+  count  = var.enable_execute_command ? 1 : 0
+  name   = "exec"
+  role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.exec.json
+}
+
+resource "aws_iam_role_policy" "ingest_exec" {
+  count  = var.enable_execute_command ? 1 : 0
+  name   = "exec"
+  role   = aws_iam_role.ingest.id
+  policy = data.aws_iam_policy_document.exec.json
+}
+
+resource "aws_iam_role_policy" "web_exec" {
+  count  = var.enable_execute_command ? 1 : 0
+  name   = "exec"
+  role   = aws_iam_role.web.id
+  policy = data.aws_iam_policy_document.exec.json
+}
+
+resource "aws_iam_role_policy" "probe_exec" {
+  count  = var.enable_execute_command ? 1 : 0
+  name   = "exec"
+  role   = aws_iam_role.probe.id
+  policy = data.aws_iam_policy_document.exec.json
+}

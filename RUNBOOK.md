@@ -211,6 +211,16 @@ Reading the logs (`docker compose logs api | grep retention_`):
 
 Deletes are not reversible. Only the `incident_archive` row (id, service, title, severity, created and resolved times) survives; the timeline, updates, escalations, tags and postmortem are gone. Recovering them needs the file-copy backup from step 1. There is no restore tool. To undo a mistaken lengthening or shortening, change the variable and restart; it only affects future ticks.
 
+## Shell in a task (ECS Exec)
+
+Requires `enable_execute_command = true` (see `deploy/terraform/README.md`). Unverified, not run here:
+
+```
+aws ecs execute-command --cluster <name> --task <id> --container api --interactive --command /bin/sh
+```
+
+api (`node:22-slim`) and ingest (`python:3.11-slim`) have shells; probe is distroless and has none. No `sqlite3` CLI is known to ship, so use `node` on api or `python3 -c 'import sqlite3...'` on ingest.
+
 ## 5. Known gaps
 
 - No API authentication; the web proxy exposes `/api/*` through the ALB. Keep it on a private network.
