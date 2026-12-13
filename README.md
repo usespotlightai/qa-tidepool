@@ -587,7 +587,7 @@ Ids are positive integers. Exit codes: `0` ok, `1` API error (unknown subscripti
 ### tidepool incidents list
 
 ```
-tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--json]
+tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--limit <n>] [--json]
 ```
 
 - `--service` filters by service name (case-insensitive) or id.
@@ -597,6 +597,7 @@ tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|
 - `--tag` filters by tag; repeat it to require all of the tags (AND). A blank value is a usage error.
 - `--json` prints the merged incident array as JSON instead of a table.
 - `--since` keeps incidents created at or after a cutoff: a duration (`30m`, `2h`, `7d`, `1w`, counted back from now), a date (`2026-01-01`, the start of that UTC day) or an ISO-8601 time with an offset. Anything else is a usage error.
+- `--limit` keeps only the `n` newest matching incidents and stops fetching once it has them, instead of paging through every incident; they are then shown in the usual order below, so this is not the top `n` by severity. When more incidents match, `showing newest <n> incidents; more match` goes to stderr (stdout and `--json` are unchanged). `n` must be a positive integer, else a usage error (exit 2).
 
 Rows are sorted by severity (SEV1 first), then newest first. `AGE/CREATED` shows a short relative age (`42s`, `7m`, `3h`, `2d`); `--json` keeps the full `created_at` timestamp. Prints `no incidents` when nothing matches. An invalid `--status` or `--severity` is a usage error (exit 2) naming the allowed values.
 

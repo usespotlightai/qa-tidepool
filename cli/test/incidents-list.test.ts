@@ -379,3 +379,64 @@ describe('incidents dispatcher', () => {
     });
   });
 });
+
+describe('incidents list --limit', () => {
+  // Array order stands in for the API's newest-first order.
+  const newestFirst = Array.from({ length: 5 }, (_, n) =>
+    inc(5 - n, { severity: n === 4 ? 'SEV1' : 'SEV3', created_at: `2026-01-0${5 - n}T00:00:00Z` }),
+  );
+
+  it('stops paging after n and notes on stderr that more match', async () => {
+    const t = setup(newestFirst, { pageSize: 1 });
+    expect(await t.run(['list', '--status', 'triggered', '--limit', '2', '--json'])).toBe(0);
+    expect(t.incidentCalls()).toHaveLength(3);
+    expect((JSON.parse(t.out()) as Incident[]).map((i) => i.id)).toEqual([5, 4]);
+    expect(t.err()).toBe('showing newest 2 incidents; more match\n');
+  });
+
+  it('shows the newest n in severity order', async () => {
+    const t = setup(newestFirst);
+    expect(await t.run(['list', '--status', 'triggered', '--limit', '4'])).toBe(0);
+    const ids = t.out().trim().split('\n').slice(1).map((l) => l.split(/\s+/)[0]);
+    expect(ids).toEqual(['5', '4', '3', '2']);
+  });
+
+  it('prints no notice when n equals or exceeds the match count', async () => {
+    for (const n of ['5', '9']) {
+      const t = setup(newestFirst);
+      expect(await t.run(['list', '--status', 'triggered', '--limit', n, '--json'])).toBe(0);
+      expect(JSON.parse(t.out())).toHaveLength(5);
+      expect(t.err()).toBe('');
+    }
+  });
+
+  it('sizes the page to n + 1, capped at 200', async () => {
+    const a = setup(newestFirst);
+    await a.run(['list', '--status', 'all', '--limit', '3']);
+    expect(a.incidentCalls()[0]!.searchParams.get('limit')).toBe('4');
+    expect(a.incidentCalls()[0]!.searchParams.has('max')).toBe(false);
+    const b = setup(newestFirst);
+    await b.run(['list', '--status', 'all', '--limit', '500']);
+    expect(b.incidentCalls()[0]!.searchParams.get('limit')).toBe('200');
+  });
+
+  it('keeps the newest n across the triggered and acknowledged lists', async () => {
+    const mixed = [
+      inc(6, { status: 'triggered', created_at: '2026-01-06T00:00:00Z' }),
+      inc(5, { status: 'acknowledged', created_at: '2026-01-05T00:00:00Z' }),
+      inc(4, { status: 'acknowledged', created_at: '2026-01-04T00:00:00Z' }),
+      inc(3, { status: 'triggered', created_at: '2026-01-03T00:00:00Z' }),
+    ];
+    const t = setup(mixed);
+    expect(await t.run(['list', '--limit', '2', '--json'])).toBe(0);
+    expect((JSON.parse(t.out()) as Incident[]).map((i) => i.id)).toEqual([6, 5]);
+    expect(t.err()).toContain('more match');
+  });
+
+  it.each(['0', '-1', '1.5', 'abc', ''])('rejects --limit %j with exit 2 and no fetch', async (v) => {
+    const t = setup(data);
+    expect(await t.run(['list', `--limit=${v}`])).toBe(2);
+    expect(t.err()).toContain('--limit must be a positive integer');
+    expect(t.urls).toHaveLength(0);
+  });
+});

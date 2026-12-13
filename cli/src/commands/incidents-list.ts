@@ -6,7 +6,7 @@ import { formatAge, table } from '../format.js';
 import { resolveService } from '../resolve.js';
 import type { Incident, IncidentStatus, Severity } from '../types.js';
 import type { Subcommand } from './incidents.js';
-import { parseSince } from './timeline.js';
+import { parsePositiveInt, parseSince } from './timeline.js';
 
 const STATUSES = ['triggered', 'acknowledged', 'resolved', 'open', 'all'] as const;
 const SEVERITIES: Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
@@ -34,7 +34,7 @@ function compare(a: Incident, b: Incident): number {
   return severityRank(a.severity) - severityRank(b.severity) || time(b.created_at) - time(a.created_at) || b.id - a.id;
 }
 
-const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--json]';
+const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--limit <n>] [--json]';
 
 export const incidentsList: Subcommand = {
   name: 'list',
@@ -57,6 +57,7 @@ export const incidentsList: Subcommand = {
           unassigned: { type: 'boolean' },
           tag: { type: 'string', multiple: true },
           since: { type: 'string' },
+          limit: { type: 'string' },
           json: { type: 'boolean' },
         },
         allowPositionals: false,
@@ -106,10 +107,12 @@ export const incidentsList: Subcommand = {
       createdAfter = new Date(cutoff!).toISOString();
     }
 
+    const limit = values.limit === undefined ? undefined : parsePositiveInt('--limit', values.limit, usage);
+
     const sleep = ctx.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch, retry429: { sleep, max: 3 } });
     const service_id = values.service === undefined ? undefined : (await resolveService(client, values.service)).id;
-    const base = { service_id, severity, owner, responder, unassigned: values.unassigned === true ? true : undefined, tag, created_after: createdAfter };
+    const base = { service_id, severity, owner, responder, unassigned: values.unassigned === true ? true : undefined, tag, created_after: createdAfter, max: limit === undefined ? undefined : limit + 1 };
 
     let incidents: Incident[];
     if (status === 'open') {
@@ -121,10 +124,21 @@ export const incidentsList: Subcommand = {
     } else {
       incidents = await client.listIncidents({ ...base, status: status === 'all' ? '' : status });
     }
+    // The API lists newest first, so early stopping yields the newest `limit` (fetched one extra to see if more exist).
+    let truncated = false;
+    if (limit !== undefined) {
+      incidents.sort((a, b) => time(b.created_at) - time(a.created_at) || b.id - a.id);
+      truncated = incidents.length > limit;
+      incidents = incidents.slice(0, limit);
+    }
     incidents.sort(compare);
+    const notice = () => {
+      if (truncated) ctx.err(`showing newest ${limit} incidents; more match\n`);
+    };
 
     if (values.json === true) {
       ctx.out(JSON.stringify(incidents, null, 2) + '\n');
+      notice();
       return 0;
     }
     if (incidents.length === 0) {
@@ -153,6 +167,7 @@ export const incidentsList: Subcommand = {
         { header: 'TITLE', key: 'title' },
       ]),
     );
+    notice();
     return 0;
   },
 };

@@ -8,6 +8,14 @@ const USAGE_LINE = 'tidepool timeline <id> [--since <duration>] [--limit <n>]';
 const UNIT_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 
 /** Parses `30m`, `2h`, `1d` or `1w` into milliseconds. */
+/** Parses a positive integer option value, else a usage error that ends with `usageText`. */
+export function parsePositiveInt(name: string, v: string, usageText: string): number {
+  if (!/^\d+$/.test(v) || Number(v) < 1) {
+    throw new UsageError(`${name} must be a positive integer: "${v}"\n${usageText}`);
+  }
+  return Number(v);
+}
+
 export function parseSince(value: string): number {
   if (!/^[1-9]\d*[mhdw]$/.test(value)) {
     throw new UsageError(
@@ -47,15 +55,7 @@ export const timelineCommand: Command = {
     const id = Number(raw);
     const sinceMs = values.since === undefined ? undefined : parseSince(values.since);
 
-    let limit: number | undefined;
-    if (values.limit !== undefined) {
-      if (!/^\d+$/.test(values.limit) || Number(values.limit) < 1) {
-        throw new UsageError(
-          `--limit must be a positive integer: "${values.limit}"\nusage: ${USAGE_LINE}`,
-        );
-      }
-      limit = Number(values.limit);
-    }
+    const limit = values.limit === undefined ? undefined : parsePositiveInt('--limit', values.limit, `usage: ${USAGE_LINE}`);
 
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
     let entries;
