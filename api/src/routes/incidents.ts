@@ -193,10 +193,11 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     }
     // New SEV1/SEV2 incidents on a service in planned maintenance are stored as SEV3
     // unless force_severity is set. PATCH is never capped.
-    const window =
-      (severity === 'SEV1' || severity === 'SEV2') && !force_severity
+    const active =
+      severity === 'SEV1' || severity === 'SEV2'
         ? activeWindowAt(loadMaintenanceWindows(db, { serviceId: service_id }), at)
         : undefined;
+    const window = force_severity ? undefined : active;
     const stored = window ? 'SEV3' : severity;
     const { id, recorded } = db.transaction(() => {
       const info = db
@@ -228,6 +229,11 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     if (window) {
       console.info(
         `severity cap applied incident=${id} service=${service_id} from=${severity} window=${window.id}`,
+      );
+    }
+    if (force_severity && active) {
+      console.info(
+        `incident.severity_cap_bypassed incident=${id} service=${service_id} severity=${severity} window=${active.id}`,
       );
     }
     c.header('Location', `/incidents/${id}`);
