@@ -199,6 +199,18 @@ export interface PublicStatus {
 
 export type PublicIncidentStatus = 'investigating' | 'identified' | 'monitoring' | 'resolved';
 
+/** Must match PUBLIC_UPDATE_STATUSES in api/src/public-updates.ts. */
+export const PUBLIC_UPDATE_STATUSES: PublicIncidentStatus[] = ['investigating', 'identified', 'monitoring', 'resolved'];
+
+/** A public update as listed by GET /incidents/:id/public-updates. */
+export interface PublicUpdate {
+  id: number;
+  incident_id: number;
+  status: PublicIncidentStatus;
+  message: string;
+  created_at: string;
+}
+
 export interface PublicIncidentUpdate {
   status: PublicIncidentStatus;
   message: string;

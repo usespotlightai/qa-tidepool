@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
-import { ApiError, incidentExportMarkdownUrl, type NoteInput } from '../api/client';
+import { ApiError, incidentExportMarkdownUrl, type NoteInput, type PublicUpdateInput } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
-import type { Escalation, Incident, Service, TimelineEntry } from '../api/types';
+import { PUBLIC_UPDATE_STATUSES, type Escalation, type Incident, type PublicIncidentStatus, type PublicUpdate, type Service, type TimelineEntry } from '../api/types';
 import { AsyncView, toAsyncState, type AsyncState } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
 import { formatTime } from '../format';
@@ -251,6 +251,85 @@ function TagsSection({ id, incident }: { id: number; incident: Incident }) {
   );
 }
 
+const MAX_PUBLIC_UPDATE_LENGTH = 280;
+
+function PublicUpdatesSection({ id }: { id: number }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const { tz } = useTimeZone();
+  const updates = useQuery({ queryKey: queryKeys.incidents.publicUpdates(id), queryFn: () => api.listPublicUpdates(id) });
+  const [chosen, setChosen] = useState<PublicIncidentStatus | null>(null);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  // Until the person picks one, follow the latest update's status (the list is newest first).
+  const status = chosen ?? updates.data?.[0]?.status ?? 'investigating';
+  const post = useMutation({
+    mutationFn: (input: PublicUpdateInput) => api.addPublicUpdate(id, input),
+    onSuccess: (row) => {
+      queryClient.setQueryData<PublicUpdate[]>(queryKeys.incidents.publicUpdates(id), (prev) => (prev ? [row, ...prev] : [row]));
+      // The public status page reads these updates.
+      return queryClient.invalidateQueries({ queryKey: queryKeys.public.all });
+    },
+  });
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = message.trim();
+    if (trimmed === '') {
+      setError('Message cannot be empty');
+      return;
+    }
+    setError(null);
+    try {
+      await post.mutateAsync({ status, message: trimmed });
+      setMessage('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <>
+      <h2>Public updates</h2>
+      {updates.isError ? (
+        <p role="alert">Could not load public updates</p>
+      ) : updates.isPending ? (
+        <p>Loading public updates…</p>
+      ) : updates.data.length === 0 ? (
+        <p>No public updates yet.</p>
+      ) : (
+        <ol data-testid="public-updates">
+          {updates.data.map((u) => (
+            <li key={u.id}>
+              {formatTime(u.created_at, tz)} · <strong>{u.status}</strong> · {u.message}
+            </li>
+          ))}
+        </ol>
+      )}
+      <form noValidate onSubmit={onSubmit}>
+        <label>
+          Public update status
+          <select value={status} onChange={(e) => setChosen(e.target.value as PublicIncidentStatus)}>
+            {PUBLIC_UPDATE_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                Mark {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Public update message
+          <textarea maxLength={MAX_PUBLIC_UPDATE_LENGTH} value={message} onChange={(e) => setMessage(e.target.value)} />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" disabled={post.isPending}>
+          Post public update
+        </button>
+      </form>
+    </>
+  );
+}
+
 interface DetailProps {
   id: number;
   incident: Incident;
@@ -429,6 +508,8 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
           ))}
         </ol>
       )}
+
+      <PublicUpdatesSection id={id} />
 
       <form className="note-form" noValidate onSubmit={onSubmit}>
         <label>
