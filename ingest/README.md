@@ -19,7 +19,7 @@ with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty
 
 | Env | Default | Meaning |
 | --- | --- | --- |
-| `TIDEPOOL_API_URL` | required | Base URL of the Tidepool API, e.g. `http://localhost:3000` |
+| `TIDEPOOL_API_URL` | required; must start with `http://` or `https://` | Base URL of the Tidepool API, e.g. `http://localhost:3000` |
 | `INGEST_PORT` | `8080` | Listen port |
 | `INGEST_DB_PATH` | `ingest.sqlite` | SQLite file holding fingerprint -> incident |
 | `INGEST_DEFAULT_SERVICE_ID` | unset | Service used when no label maps to one |
@@ -165,6 +165,6 @@ docker build -t tidepool-ingest ingest/   # from the repo root
 docker run -d -v ingest-data:/data -e TIDEPOOL_API_URL=http://api:3000 tidepool-ingest
 ```
 
-`TIDEPOOL_API_URL` is required; the container exits at startup without it. Defaults in the image:
+`TIDEPOOL_API_URL` is required; the container exits at startup if it is missing or does not start with `http://` or `https://`. Defaults in the image:
 `INGEST_PORT=8080`, `INGEST_DB_PATH=/data/ingest.sqlite`. It runs as a non-root user and the
 `HEALTHCHECK` calls `/healthz`.

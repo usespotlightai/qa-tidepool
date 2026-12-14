@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 
 class ConfigError(ValueError):
@@ -45,6 +46,11 @@ class Config:
         api_url = (env.get("TIDEPOOL_API_URL") or "").strip().rstrip("/")
         if not api_url:
             raise ConfigError("TIDEPOOL_API_URL is required")
+        parts = urlsplit(api_url)
+        if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+            raise ConfigError(
+                f"TIDEPOOL_API_URL must start with http:// or https://, got {api_url!r}"
+            )
         port = _int(env, "INGEST_PORT", 8080)
         assert port is not None
         retention_days = _int(env, "INGEST_RETENTION_DAYS", 30, allow_zero=True)
