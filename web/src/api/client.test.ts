@@ -220,6 +220,15 @@ describe('api client', () => {
     expect(f.mock.calls[1]).toEqual(['/api/incidents/5/resolve', { method: 'POST' }]);
   });
 
+  it('acknowledges with a note in a JSON body', async () => {
+    const f = stub(200, { id: 5 });
+    await createApiClient({ fetch: f }).acknowledgeIncident(5, { note: 'on it' });
+    expect(f.mock.calls[0]).toEqual([
+      '/api/incidents/5/acknowledge',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"note":"on it"}' },
+    ]);
+  });
+
   it('lists the timeline', async () => {
     const f = stub(200, []);
     await createApiClient({ fetch: f }).listTimeline(5);

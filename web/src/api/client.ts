@@ -131,7 +131,7 @@ export interface ApiClient {
   /** One page, newest first unless `order: 'asc'`; pass the previous page's `next_cursor` (and the same filters) for the next. */
   listIncidentsPage(options?: IncidentPageOptions): Promise<Page<Incident>>;
   getIncident(id: number): Promise<Incident>;
-  acknowledgeIncident(id: number): Promise<Incident>;
+  acknowledgeIncident(id: number, input?: { note?: string }): Promise<Incident>;
   resolveIncident(id: number): Promise<Incident>;
   listTimeline(id: number): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
@@ -245,7 +245,13 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
       return request<Page<Incident>>(`/incidents?${params.toString()}`);
     },
     getIncident: (id) => request<Incident>(`/incidents/${id}`),
-    acknowledgeIncident: (id) => request<Incident>(`/incidents/${id}/acknowledge`, { method: 'POST' }),
+    acknowledgeIncident: (id, input) =>
+      request<Incident>(
+        `/incidents/${id}/acknowledge`,
+        input?.note === undefined
+          ? { method: 'POST' }
+          : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: input.note }) },
+      ),
     resolveIncident: (id) => request<Incident>(`/incidents/${id}/resolve`, { method: 'POST' }),
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),

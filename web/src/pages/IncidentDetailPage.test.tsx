@@ -328,6 +328,35 @@ describe('IncidentDetailPage', () => {
       expect(client.listEscalations).toHaveBeenCalledTimes(2);
     });
 
+    it('sends a typed note with acknowledge and clears the field', async () => {
+      const acknowledgeIncident = vi.fn().mockResolvedValue(makeIncident({ status: 'acknowledged' }));
+      setup({ acknowledgeIncident });
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText('Note (optional)'), '  on it  ');
+      await user.click(screen.getByRole('button', { name: 'Acknowledge' }));
+      expect(acknowledgeIncident).toHaveBeenCalledWith(1, { note: 'on it' });
+      await waitFor(() => expect(screen.queryByLabelText('Note (optional)')).not.toBeInTheDocument());
+    });
+
+    it('sends no note when the field is only whitespace', async () => {
+      const acknowledgeIncident = vi.fn().mockResolvedValue(makeIncident({ status: 'acknowledged' }));
+      setup({ acknowledgeIncident });
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText('Note (optional)'), '   ');
+      await user.click(screen.getByRole('button', { name: 'Acknowledge' }));
+      expect(acknowledgeIncident).toHaveBeenCalledWith(1);
+    });
+
+    it('keeps the typed note when acknowledge fails', async () => {
+      const acknowledgeIncident = vi.fn().mockRejectedValue(new ApiError(400, 'invalid request'));
+      setup({ acknowledgeIncident });
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText('Note (optional)'), 'keep me');
+      await user.click(screen.getByRole('button', { name: 'Acknowledge' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('invalid request');
+      expect(screen.getByLabelText('Note (optional)')).toHaveValue('keep me');
+    });
+
     it('on 409 shows the message, refetches and reflects the true status', async () => {
       const getIncident = vi
         .fn()

@@ -8,6 +8,7 @@ ingest: invalid JSON webhook bodies are logged as `webhook.rejected` (warning; `
 ingest: `GET /healthz` body includes `open_fingerprints`, the number of fingerprints in state open.
 ingest: log `alert.ignored reason=service_archived` with `service_id` when an alert's service is archived, instead of the generic `api_rejected`.
 web: the postmortem edit form caps summary, impact and root cause at 10000 characters (the API limit) and shows a characters-remaining counter under each.
+web: the incident page's Acknowledge has an optional 'Note (optional)' field; the note is sent with the acknowledge request and added to the timeline after the status change.
 ingest: reject INGEST_PORT outside 1-65535 at startup with a clear error instead of failing later with a socket error.
 web: responders can edit an incident's tags on its detail page (add and remove, then Save tags); the API's validation message is shown on error.
 ingest: alert status is matched case-insensitively (`Firing`, `RESOLVED`, `Acknowledged`), so those alerts are no longer dropped as `bad_status`; the `webhook.received` counts follow.

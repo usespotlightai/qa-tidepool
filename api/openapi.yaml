@@ -871,11 +871,23 @@ paths:
       tags:
         - Incidents
       summary: Acknowledge an incident
-      description: Records an `incident.acknowledged` webhook event. The optional `X-Tidepool-User` header is stored as `acknowledged_by`.
+      description: Records an `incident.acknowledged` webhook event. An optional `note` is added to the timeline as a note entry after the status_change. The optional `X-Tidepool-User` header is stored as `acknowledged_by`.
       operationId: acknowledgeIncident
       parameters:
         - *a3
         - $ref: "#/components/parameters/XTidepoolUser"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
       responses:
         "200":
           description: Acknowledged
@@ -883,7 +895,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Incident"
-        "400": *a4
+        "400":
+          description: Invalid request (bad note, body or `X-Tidepool-User`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: Incident not found
           content:
