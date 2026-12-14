@@ -1,12 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { makeActionItem, makeFakeClient, renderWithProviders } from '../test-utils';
+import { makeActionItem, makeFakeClient, makeService, renderWithProviders } from '../test-utils';
 import { ActionItemsPage } from './ActionItemsPage';
+
+const services = [makeService(), makeService({ id: 2, name: 'db', owner_team: 'data' })];
 
 function setup(route = '/action-items', items = [makeActionItem()], extra = {}) {
   const listActionItems = vi.fn().mockResolvedValue(items);
-  const client = makeFakeClient({ listActionItems, ...extra });
+  const client = makeFakeClient({ listActionItems, listServices: vi.fn().mockResolvedValue(services), ...extra });
   renderWithProviders(<ActionItemsPage />, { route, client });
   return { listActionItems };
 }
@@ -129,5 +131,44 @@ describe('ActionItemsPage', () => {
     const client = makeFakeClient({ listActionItems: vi.fn().mockRejectedValue(new Error('boom')) });
     renderWithProviders(<ActionItemsPage />, { route: '/action-items', client });
     expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+  });
+
+  it('service filter sets the query and the URL', async () => {
+    const { listActionItems } = setup();
+    await screen.findByText('Add alert');
+    await userEvent.setup().selectOptions(await screen.findByRole('combobox', { name: 'Service' }), 'db');
+    await waitFor(() => expect(listActionItems).toHaveBeenLastCalledWith({ service_id: 2 }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/action-items?service_id=2');
+  });
+
+  it('reads service_id with the other filters from the URL', async () => {
+    const { listActionItems } = setup('/action-items?service_id=2&status=open&overdue=true');
+    await screen.findByText('Add alert');
+    expect(listActionItems).toHaveBeenCalledTimes(1);
+    expect(listActionItems).toHaveBeenCalledWith({ overdue: true, status: 'open', service_id: 2 });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Service' })).toHaveDisplayValue('db'));
+  });
+
+  it.each(['abc', '0'])('ignores an invalid service_id %s', async (bad) => {
+    const { listActionItems } = setup(`/action-items?service_id=${bad}`);
+    await screen.findByText('Add alert');
+    expect(listActionItems).toHaveBeenCalledWith({});
+    expect(screen.getByRole('combobox', { name: 'Service' })).toHaveValue('');
+  });
+
+  it('choosing All removes service_id and keeps other params', async () => {
+    const { listActionItems } = setup('/action-items?service_id=2&status=open');
+    await screen.findByText('Add alert');
+    await screen.findByRole('option', { name: 'db' });
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Service' }), 'All');
+    await waitFor(() => expect(listActionItems).toHaveBeenLastCalledWith({ status: 'open' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/action-items?status=open');
+  });
+
+  it('sends an unknown service id and shows a Service # option', async () => {
+    const { listActionItems } = setup('/action-items?service_id=99');
+    await screen.findByText('Add alert');
+    expect(listActionItems).toHaveBeenCalledWith({ service_id: 99 });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Service' })).toHaveDisplayValue('Service #99'));
   });
 });

@@ -15,12 +15,18 @@ function parseStatus(value: string | null): ActionItemStatus | undefined {
   return STATUSES.find((s) => s === value);
 }
 
+function parseServiceId(value: string | null): number | undefined {
+  if (value === null || !/^[1-9]\d*$/.test(value)) return undefined;
+  return Number(value);
+}
+
 export function ActionItemsPage() {
   useDocumentTitle('Action items');
   const api = useApi();
   const [params, setParams] = useSearchParams();
   const overdue = params.get('overdue') === 'true';
   const status = parseStatus(params.get('status'));
+  const serviceId = parseServiceId(params.get('service_id'));
   const queryClient = useQueryClient();
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [markError, setMarkError] = useState<string | null>(null);
@@ -28,9 +34,14 @@ export function ActionItemsPage() {
   const filters: ActionItemFilters = {};
   if (overdue) filters.overdue = true;
   if (status) filters.status = status;
+  if (serviceId !== undefined) filters.service_id = serviceId;
   const items = toAsyncState(
     useQuery({ queryKey: queryKeys.actionItems.list(filters), queryFn: () => api.listActionItems(filters) }),
   );
+  const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
+  const serviceList = services.status === 'success' ? services.data : [];
+  const serviceMissing =
+    serviceId !== undefined && services.status === 'success' && !serviceList.some((s) => s.id === serviceId);
   const setStatusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: ActionItemStatus }) => api.updateActionItem(id, { status }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.actionItems.all }),
@@ -76,6 +87,18 @@ export function ActionItemsPage() {
                 {s}
               </option>
             ))}
+          </select>
+        </label>
+        <label>
+          Service
+          <select value={serviceId ?? ''} onChange={(e) => setFilter('service_id', e.target.value)}>
+            <option value="">All</option>
+            {serviceList.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+            {serviceMissing && <option value={serviceId}>{`Service #${serviceId}`}</option>}
           </select>
         </label>
       </div>
