@@ -96,7 +96,7 @@ resource "spotlight_line" "r11_c" {
     color       = "#edc12b"
     description = "Makes the change the spec describes, with tests, and pushes it."
     harness     = "claude-code"
-    prompt      = file("${path.module}/prompts/r11/c/implementation.md")
+    prompt      = file("${path.module}/prompts/core/r11-c/implementation.md")
     check       = local.check_command
     diffs       = true
     decisions   = true
