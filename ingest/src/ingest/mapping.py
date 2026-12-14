@@ -85,12 +85,17 @@ def unmapped_severity(labels: Mapping[str, Any]) -> str | None:
     return None
 
 
+def _one_line(value: str) -> str:
+    """Collapse runs of whitespace to single spaces."""
+    return " ".join(value.split())
+
+
 def map_title(labels: Mapping[str, Any], annotations: Mapping[str, Any], fingerprint: str) -> str:
     for source, key in ((annotations, "summary"), (labels, "alertname")):
         value = source.get(key)
         if isinstance(value, str) and value.strip():
-            return value.strip()[:TITLE_LIMIT].strip()
-    return f"Alert {fingerprint}"[:TITLE_LIMIT]
+            return _one_line(value)[:TITLE_LIMIT].strip()
+    return _one_line(f"Alert {fingerprint}")[:TITLE_LIMIT].strip()
 
 
 def map_description(annotations: Mapping[str, Any]) -> str | None:

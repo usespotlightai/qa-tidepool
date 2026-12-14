@@ -492,3 +492,10 @@ def test_webhook_with_query_string_bare_question_mark(ingest, fake):
     code, out = post(ingest, AM + "?", body)
     assert (code, out) == (200, {"processed": 1, "ignored": 0})
     assert len(fake.incidents) == 1
+
+
+def test_multiline_summary_collapsed_in_title(ingest, fake):
+    a = alert()
+    a["annotations"]["summary"] = "Disk\nfull\t on  db1"
+    assert post(ingest, AM, payload(a))[1]["processed"] == 1
+    assert fake.incidents[1]["title"] == "Disk full on db1"
