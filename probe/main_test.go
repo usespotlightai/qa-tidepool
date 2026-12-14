@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/usespotlightai/qa-tidepool/probe/internal/version"
 )
 
 func writeCfg(t *testing.T, s string) string {
@@ -407,6 +409,72 @@ func captureStderr(t *testing.T, f func()) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+func TestVersionFlag(t *testing.T) {
+	var out bytes.Buffer
+	if c := run([]string{"-version"}, func(string) string { return "" }, &out); c != 0 {
+		t.Fatalf("exit %d, want 0", c)
+	}
+	want := "tidepool-probe " + version.Version + "\n"
+	if out.String() != want {
+		t.Fatalf("stdout %q, want %q", out.String(), want)
+	}
+}
+
+func TestVersionFlagWithOtherFlags(t *testing.T) {
+	var out bytes.Buffer
+	if c := run([]string{"-version", "-once", "-retries", "-1"}, func(string) string { return "" }, &out); c != 0 {
+		t.Fatalf("exit %d, want 0", c)
+	}
+	want := "tidepool-probe " + version.Version + "\n"
+	if out.String() != want {
+		t.Fatalf("stdout %q, want %q", out.String(), want)
+	}
+}
+
+func TestVersionLogged(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	cfg := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`"}]}`)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stderr
+	os.Stderr = w
+	defer func() { os.Stderr = orig }()
+	started := make(chan string, 1)
+	go func() {
+		sc := bufio.NewScanner(r)
+		for sc.Scan() {
+			if strings.Contains(sc.Text(), "probe started") {
+				started <- sc.Text()
+				break
+			}
+		}
+		io.Copy(io.Discard, r)
+	}()
+	done := make(chan int)
+	go func() { done <- run([]string{"-config", cfg}, func(string) string { return "" }, io.Discard) }()
+	var line string
+	select {
+	case line = <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no probe started line")
+	}
+	p, _ := os.FindProcess(os.Getpid())
+	p.Signal(syscall.SIGTERM)
+	if c := <-done; c != 0 {
+		t.Fatalf("exit %d", c)
+	}
+	w.Close()
+	want := "version=" + version.Version
+	if !strings.Contains(line, want) {
+		t.Fatalf("probe started line %q lacks %q", line, want)
+	}
 }
 
 func TestDuplicateURLWarning(t *testing.T) {

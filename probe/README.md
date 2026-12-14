@@ -20,7 +20,9 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config`, `-once`, `-json`, `-retries`, `-retry-base`.
+Flags: `-config`, `-once`, `-json`, `-retries`, `-retry-base`, `-version`.
+
+`-version` prints `tidepool-probe <version>` and exits 0.
 
 `-retries N` (default 2) retries a failed check N times after the first try, so up to N+1
 attempts; `0` disables retrying. Before retry n the probe sleeps a random time in
@@ -33,7 +35,7 @@ When a flag is not given, `PROBE_RETRIES` and `PROBE_RETRY_BASE` (same format as
 e.g. `3` and `500ms`) set it instead: flag, then env, then the default. A blank value counts as
 unset. An unparseable value exits 2 with `probe: PROBE_RETRIES: invalid value "..."`; an
 out-of-range one fails the same check as the flag. The effective values are on the
-`probe started` log line as `retries` and `retry_base`.
+`probe started` log line as `retries`, `retry_base` and `version`.
 Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`.
 
 Config source, first match wins:
