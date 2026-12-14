@@ -1,4 +1,4 @@
-import type { Channel, ChannelKind, DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, ServiceStats, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
+import type { Channel, ChannelKind, DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicIncidentStatus, PublicStatus, PublicUpdate, PublicUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, ServiceStats, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -55,6 +55,11 @@ export interface ActionItemPatch {
 export interface NoteInput {
   body: string;
   author?: string;
+}
+
+export interface PublicUpdateInput {
+  status: PublicIncidentStatus;
+  message: string;
 }
 
 export interface PostmortemEdit {
@@ -137,6 +142,8 @@ export interface ApiClient {
   listTimeline(id: number): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
+  listPublicUpdates(id: number): Promise<PublicUpdate[]>;
+  addPublicUpdate(id: number, input: PublicUpdateInput): Promise<PublicUpdate>;
   setIncidentWatchers(id: number, watchers: string[]): Promise<Incident>;
   setIncidentTags(id: number, tags: string[]): Promise<Incident>;
   listActionItems(filters?: ActionItemFilters): Promise<ActionItem[]>;
@@ -265,6 +272,13 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     getPublicUptime: () => request<PublicUptime>('/public/uptime'),
     addNote: (id, input) =>
       request<TimelineEntry>(`/incidents/${id}/timeline`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
+    listPublicUpdates: (id) => request<PublicUpdate[]>(`/incidents/${id}/public-updates`),
+    addPublicUpdate: (id, input) =>
+      request<PublicUpdate>(`/incidents/${id}/public-updates`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),

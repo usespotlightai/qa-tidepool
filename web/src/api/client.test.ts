@@ -257,6 +257,24 @@ describe('api client', () => {
     expect(JSON.parse(String(init?.body))).toEqual({ body: 'hi', author: 'sam' });
   });
 
+  it('lists public updates with a GET', async () => {
+    const f = stub(200, []);
+    await createApiClient({ fetch: f }).listPublicUpdates(5);
+    const [url, init] = f.mock.calls[0] ?? [];
+    expect(url).toBe('/api/incidents/5/public-updates');
+    expect(init?.method ?? 'GET').toBe('GET');
+  });
+
+  it('posts a public update with a JSON body', async () => {
+    const f = stub(201, { id: 1 });
+    await createApiClient({ fetch: f }).addPublicUpdate(5, { status: 'identified', message: 'found it' });
+    const [url, init] = f.mock.calls[0] ?? [];
+    expect(url).toBe('/api/incidents/5/public-updates');
+    expect(init?.method).toBe('POST');
+    expect(init?.headers).toEqual({ 'content-type': 'application/json' });
+    expect(JSON.parse(String(init?.body))).toEqual({ status: 'identified', message: 'found it' });
+  });
+
   it('replaces watchers with a PUT and JSON body', async () => {
     const f = stub(200, { id: 5 });
     await createApiClient({ fetch: f }).setIncidentWatchers(5, ['a@example.com']);

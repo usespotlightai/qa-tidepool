@@ -26,6 +26,8 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     listTimeline: notImplemented(),
     listEscalations: notImplemented(),
     addNote: notImplemented(),
+    listPublicUpdates: vi.fn().mockResolvedValue([]),
+    addPublicUpdate: notImplemented(),
     setIncidentWatchers: notImplemented(),
     setIncidentTags: notImplemented(),
     listActionItems: notImplemented(),
