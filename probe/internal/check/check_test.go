@@ -2,7 +2,11 @@ package check
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -538,5 +542,51 @@ func TestMaxRedirects(t *testing.T) {
 				t.Fatalf("status_code should be nil: %+v", r)
 			}
 		})
+	}
+}
+
+func TestTLSAndDNSMapping(t *testing.T) {
+	wrap := func(err error) error { return &url.Error{Op: "Get", URL: "https://x", Err: err} }
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"dns not found", &net.DNSError{Err: "no such host", Name: "x", IsNotFound: true}, "dns: no such host"},
+		{"dns timeout", &net.DNSError{Err: "i/o timeout", Name: "x", IsTimeout: true}, "dns: timeout"},
+		{"dns other", &net.DNSError{Err: "server misbehaving", Name: "x"}, "dns: lookup failed"},
+		{"expired", x509.CertificateInvalidError{Reason: x509.Expired}, "tls: certificate expired"},
+		{"invalid", x509.CertificateInvalidError{Reason: x509.NotAuthorizedToSign}, "tls: certificate invalid"},
+		{"unknown ca", x509.UnknownAuthorityError{}, "tls: unknown certificate authority"},
+		{"hostname", x509.HostnameError{Host: "x", Certificate: &x509.Certificate{}}, "tls: hostname mismatch"},
+		{"verification wrapper", &tls.CertificateVerificationError{Err: x509.CertificateInvalidError{Reason: x509.Expired}}, "tls: certificate expired"},
+		{"record header", tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}, "tls: not a TLS server"},
+	}
+	for _, tc := range cases {
+		c := &Checker{Client: errClient{wrap(tc.err)}, Now: fakeClock()}
+		r := c.Check(context.Background(), probe("https://x"))
+		if r.Error == nil || *r.Error != tc.want {
+			t.Fatalf("%s: %+v", tc.name, r.Error)
+		}
+		if tc.want != tc.err.Error() && r.ErrorDetail != wrap(tc.err).Error() {
+			t.Fatalf("%s: detail %q", tc.name, r.ErrorDetail)
+		}
+	}
+}
+
+func TestTLSUnknownAuthorityEndToEnd(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	c := &Checker{Client: NewClient(), Now: fakeClock()}
+	r := c.Check(context.Background(), probe(srv.URL))
+	if r.Error == nil || *r.Error != "tls: unknown certificate authority" {
+		t.Fatalf("%+v", r.Error)
+	}
+	if !strings.Contains(r.ErrorDetail, "x509:") {
+		t.Fatalf("detail: %q", r.ErrorDetail)
+	}
+	b, _ := json.Marshal(r)
+	if strings.Contains(string(b), "x509") || strings.Contains(strings.ToLower(string(b)), "detail") {
+		t.Fatalf("detail leaked into JSON: %s", b)
 	}
 }

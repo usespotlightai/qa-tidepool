@@ -4,6 +4,8 @@ package check
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -59,6 +61,9 @@ type Result struct {
 
 	// Attempts is how many checks ran for this result; not sent to the API.
 	Attempts int `json:"-"`
+	// ErrorDetail is the original error string when Error is a shortened TLS
+	// or DNS text; it is logged by the runner and not sent to the API.
+	ErrorDetail string `json:"-"`
 }
 
 // Checker runs probes. Client, Now, Sleep and Rand are injectable.
@@ -195,7 +200,7 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 	cctx, cancel := context.WithTimeout(ctx, time.Duration(p.TimeoutSeconds)*time.Second)
 	defer cancel()
 
-	var errText string
+	var errText, errDetail string
 	if len(p.Headers) > 0 {
 		var names []string
 		for n := range p.Headers {
@@ -217,7 +222,7 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 	if err != nil {
 		errText = err.Error()
 	} else if resp, err := c.Client.Do(req); err != nil {
-		errText = describe(cctx, err)
+		errText, errDetail = describe(cctx, err)
 	} else {
 		var body []byte
 		var readErr error
@@ -234,7 +239,7 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 			errText = fmt.Sprintf("unexpected status %d %s", code, http.StatusText(code))
 			errText = strings.TrimSpace(errText)
 		case readErr != nil:
-			errText = describe(cctx, readErr)
+			errText, errDetail = describe(cctx, readErr)
 		case !bodyOK(p, body):
 			errText = "response body does not contain expected string"
 		default:
@@ -249,6 +254,7 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 			errText = string(r[:maxErrorLen])
 		}
 		res.Error = &errText
+		res.ErrorDetail = errDetail
 	}
 	return res
 }
@@ -266,16 +272,48 @@ func matches(expected config.StatusSet, code int) bool {
 	return slices.Contains(expected, code)
 }
 
-func describe(ctx context.Context, err error) string {
+// describe turns a request error into a short text. detail is the original
+// error string when the text was shortened for a TLS or DNS failure, else "".
+func describe(ctx context.Context, err error) (short, detail string) {
 	var ne net.Error
+	var dnsErr *net.DNSError
+	var invalid x509.CertificateInvalidError
+	var unknownCA x509.UnknownAuthorityError
+	var hostErr x509.HostnameError
+	var recHdr tls.RecordHeaderError
+	var alert *tls.AlertError
 	switch {
-	case errors.Is(err, context.DeadlineExceeded) || ctx.Err() == context.DeadlineExceeded ||
-		(errors.As(err, &ne) && ne.Timeout()):
-		return "timeout"
+	case errors.Is(err, context.DeadlineExceeded) || ctx.Err() == context.DeadlineExceeded:
+		return "timeout", ""
 	case errors.Is(err, context.Canceled):
-		return "canceled"
+		return "canceled", ""
+	case errors.As(err, &dnsErr):
+		switch {
+		case dnsErr.IsNotFound:
+			short = "dns: no such host"
+		case dnsErr.IsTimeout:
+			short = "dns: timeout"
+		default:
+			short = "dns: lookup failed"
+		}
+		return short, err.Error()
+	case errors.As(err, &invalid):
+		if invalid.Reason == x509.Expired {
+			return "tls: certificate expired", err.Error()
+		}
+		return "tls: certificate invalid", err.Error()
+	case errors.As(err, &unknownCA):
+		return "tls: unknown certificate authority", err.Error()
+	case errors.As(err, &hostErr):
+		return "tls: hostname mismatch", err.Error()
+	case errors.As(err, &recHdr):
+		return "tls: not a TLS server", err.Error()
+	case errors.As(err, &alert):
+		return "tls: handshake failed", err.Error()
+	case errors.As(err, &ne) && ne.Timeout():
+		return "timeout", ""
 	case errors.Is(err, syscall.ECONNREFUSED):
-		return "connection refused"
+		return "connection refused", ""
 	}
-	return err.Error()
+	return err.Error(), ""
 }
