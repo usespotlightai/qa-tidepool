@@ -8,6 +8,7 @@ export const queryKeys = {
     list: (opts?: { archived?: boolean }) =>
       opts?.archived ? (['services', 'list', { archived: true }] as const) : (['services', 'list'] as const),
     detail: (id: number) => ['services', 'detail', id] as const,
+    stats: (id: number) => ['services', 'stats', id] as const,
   },
   incidents: {
     all: ['incidents'] as const,
