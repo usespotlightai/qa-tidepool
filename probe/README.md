@@ -20,7 +20,7 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config`, `-once`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-version`.
+Flags: `-config`, `-once`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-log-level`, `-version`.
 
 `-version` prints `tidepool-probe <version>` and exits 0.
 
@@ -149,6 +149,12 @@ so probe traffic can be filtered in access logs. The version is the `Version` co
 `internal/version`; bump it by hand with each release.
 
 ## Logs and alerting
+
+`-log-level debug|info|warn|error` (default `info`, case-insensitive; anything else exits 2) sets the
+minimum level logged. Nothing logs at debug yet, so `debug` behaves like `info`. At `warn`, `probe cycle`,
+`probe.up`, `report ok`, `config reloaded` and the startup lines are hidden, so alerting on `probe.up`
+stops working; `probe.down` stays. At `error` `probe.down` is hidden too. There is no env var for the level.
+The `probe started` line shows the effective `log_level`.
 
 Logs go to stderr: `probe cycle`, `config reloaded`, `config reload failed`, `duplicate probe url`, `SIGHUP ignored`, `probe.down`, `probe.up`, `report ok accepted=N`, `report failed retry=true`,
 `report rejected dropped=N status=...`, `buffer overflow dropped=N`. The probe has no

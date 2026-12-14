@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+probe: add `-log-level` (debug, info, warn, error; default info).
 cli: report --week <YYYY-Www> runs the weekly report for an ISO week; it cannot be combined with --from/--to.
 probe: each probe can set `headers`, a map of request headers (including `Host`) for endpoints behind a virtual host or token check; values are never logged.
 ingest: acknowledge the matching Tidepool incident on PagerDuty `incident.acknowledged` events (add the event to the PagerDuty webhook subscription).
