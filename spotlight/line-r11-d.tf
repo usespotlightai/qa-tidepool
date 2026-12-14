@@ -17,6 +17,12 @@ resource "spotlight_line" "r11_d" {
     monthly_ceiling = 160
   }
 
+  # Round 11: a calibration on opus/high needs about $80 for all 60 replays; the sized $35 stopped at 26 (R11-P3-55).
+  replay_check {
+    ceiling  = 90
+    currency = "USD"
+  }
+
   source {
     repository = local.repository
     path       = "spotlight/line-r11-d.tf"
