@@ -141,12 +141,28 @@ func withAttempts(text string, n int) *string {
 	return &out
 }
 
-// NewClient returns an HTTP client that follows at most 5 redirects.
+// customHeaders rides on the request context so CheckRedirect knows which
+// headers the probe added.
+type customHeaders struct{ names []string }
+
+type customHeadersKey struct{}
+
+// NewClient returns an HTTP client that follows at most 5 redirects. On a
+// redirect to another host it drops the probe's custom headers, which Go
+// would otherwise forward (it only strips Authorization and Cookie).
 func NewClient() *http.Client {
 	return &http.Client{
-		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) > maxRedirects {
 				return fmt.Errorf("stopped after %d redirects", maxRedirects)
+			}
+			if ch, ok := via[0].Context().Value(customHeadersKey{}).(customHeaders); ok && req.URL.Host != via[0].URL.Host {
+				for _, n := range ch.names {
+					req.Header.Del(n)
+				}
+				if len(ch.names) > 0 {
+					req.Host = ""
+				}
 			}
 			return nil
 		},
@@ -166,8 +182,22 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 	defer cancel()
 
 	var errText string
+	if len(p.Headers) > 0 {
+		var names []string
+		for n := range p.Headers {
+			names = append(names, n)
+		}
+		cctx = context.WithValue(cctx, customHeadersKey{}, customHeaders{names})
+	}
 	req, err := http.NewRequestWithContext(cctx, p.EffectiveMethod(), p.URL, nil)
 	if err == nil {
+		for n, v := range p.Headers {
+			if strings.EqualFold(n, "Host") {
+				req.Host = v
+			} else {
+				req.Header.Set(n, v)
+			}
+		}
 		req.Header.Set("User-Agent", version.UserAgent())
 	}
 	if err != nil {

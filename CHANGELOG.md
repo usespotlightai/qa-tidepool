@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 cli: report --week <YYYY-Www> runs the weekly report for an ISO week; it cannot be combined with --from/--to.
+probe: each probe can set `headers`, a map of request headers (including `Host`) for endpoints behind a virtual host or token check; values are never logged.
 ingest: acknowledge the matching Tidepool incident on PagerDuty `incident.acknowledged` events (add the event to the PagerDuty webhook subscription).
 ingest: `incident.opened` and `incident.resolved` log lines carry `source` (alertmanager, grafana or pagerduty); on resolve it is the source of the resolving webhook.
 ingest: when an alert auto-resolves an incident, the timeline gets a note naming the source and fingerprint, such as 'Resolved by Alertmanager alert <fingerprint>'.

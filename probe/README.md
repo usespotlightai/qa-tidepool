@@ -91,13 +91,22 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   `probe interval exceeds API freshness window ... probe=<name>` for each probe whose
   effective interval is longer), `expected_status`: one code (`200`) or a list of codes
   (`[200, 204]`) that count as up (default, or `0`: any 2xx; each code 100-599; an empty
-  list is rejected), `method` (case-sensitive `GET` or `HEAD`, default GET), `body_contains` (default empty: no check).
+  list is rejected), `method` (case-sensitive `GET` or `HEAD`, default GET), `body_contains` (default empty: no check), `headers` (default none: a map of request header names to string values).
 - `body_contains`: when set, the check also fails unless the response body contains this exact,
   case-sensitive string (not trimmed). Only the first 1 MiB of the body is read, so a string
   that appears only after 1 MiB fails. A status mismatch is reported first (`unexpected status
   ...`); only a response with the expected status and without the string fails with
   `response body does not contain expected string` (`status_code` is still set). Such a failure
   is retried like any other, so with retries it ends in `(after N attempts)`. `body_contains` cannot be used with `method` HEAD (a HEAD response has no body).
+- `headers`: extra request headers, for endpoints behind a virtual host or token check, e.g.
+  `{"Host": "app.example.com", "X-Api-Key": "..."}`. `Host` sets the request's virtual host. Names must be valid
+  header names and unique ignoring case; values must be non-empty without control characters.
+  `User-Agent`, `Content-Length`, `Transfer-Encoding` and `Connection` are rejected (`User-Agent` stays
+  `tidepool-probe/<version>`). On a redirect to a different host the custom headers (and the `Host` override) are
+  dropped, so a token is not sent to another host; same-host redirects keep them. Values are never logged, put in
+  errors or reported; the startup `probe` log line lists header names only. They are stored in the config in
+  plaintext, so anyone who can read `PROBE_CONFIG_JSON` or the config file can read them. Probes that differ only in
+  `headers` are separate checks and do not trigger the duplicate warning.
 - Unknown fields and invalid values fail at startup with all problems listed.
 - Two probes for the same `service_id` that check the same URL with the same
   `expected_status` (the same set of codes, in any order) and `method` only log a warning (`duplicate

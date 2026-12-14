@@ -388,3 +388,54 @@ func TestLogDuplicates(t *testing.T) {
 		t.Fatalf("log: %q", out)
 	}
 }
+
+func TestHeaders(t *testing.T) {
+	cfg := func(h string) string {
+		return `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","headers":` + h + `}]}`
+	}
+	c, err := Parse([]byte(cfg(`{"Host":"vhost.example","X-Token":"s3cr3t"}`)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Probes[0].HeaderNames(); !slices.Equal(got, []string{"host", "x-token"}) {
+		t.Fatalf("names %v", got)
+	}
+	const secret = "TOPSECRET"
+	for name, tc := range map[string]struct{ h, want string }{
+		"bad name":    {`{"Bad Name":"` + secret + `"}`, `invalid name "Bad Name"`},
+		"empty value": {`{"X-A":""}`, "empty value"},
+		"newline":     {`{"X-A":"` + secret + `\r\nX-B: 1"}`, "control characters"},
+		"nul":         {`{"X-A":"` + secret + `\u0000"}`, "control characters"},
+		"user-agent":  {`{"user-agent":"` + secret + `"}`, "cannot be set"},
+		"content-len": {`{"Content-Length":"` + secret + `"}`, "cannot be set"},
+		"duplicate":   {`{"Host":"` + secret + `","host":"` + secret + `"}`, "duplicate name"},
+		"non-string":  {`{"X-A":` + secret[:0] + `12345}`, "cannot unmarshal"},
+	} {
+		_, err := Parse([]byte(cfg(tc.h)), nil)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err %v, want %q", name, err, tc.want)
+			continue
+		}
+		if strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), "12345") {
+			t.Errorf("%s: error leaks value: %v", name, err)
+		}
+	}
+}
+
+func TestDuplicateURLsHeaders(t *testing.T) {
+	parse := func(a, b string) *Config {
+		c, err := Parse([]byte(`{"api_url":"http://a","probes":[
+{"name":"a","service_id":1,"url":"http://x","headers":`+a+`},
+{"name":"b","service_id":1,"url":"http://x","headers":`+b+`}]}`), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if d := parse(`{"Host":"one"}`, `{"Host":"two"}`).DuplicateURLs(); len(d) != 0 {
+		t.Fatalf("different headers reported: %v", d)
+	}
+	if d := parse(`{"X-A":"1","host":"h"}`, `{"Host":"h","x-a":"1"}`).DuplicateURLs(); len(d) != 1 {
+		t.Fatalf("same headers not reported: %v", d)
+	}
+}
