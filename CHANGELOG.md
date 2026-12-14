@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 probe: the `config reloaded` log line lists the names of added, removed and changed probes (`added_names`, `removed_names`, `changed_names`) beside the counts.
 probe: add `-max-buffer` (default 1000, must be >= 1) to size the in-memory result buffer kept while the API is unreachable.
+deploy: add `alb_idle_timeout` terraform variable (default 60, seconds) to set the ALB idle timeout.
 web: the service page's Maintenance section has an Edit button on scheduled windows to change their title, description and times in place instead of cancelling and recreating them.
 web: the Reports page has a Service filter (single select, combined with Team) that applies to response times, weekly volume and the CSV download.
 probe: add `-log-level` (debug, info, warn, error; default info).

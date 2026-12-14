@@ -5,6 +5,7 @@ resource "aws_lb" "this" {
   subnets                    = var.public_subnet_ids
   security_groups            = [aws_security_group.alb.id]
   enable_deletion_protection = var.alb_deletion_protection
+  idle_timeout               = var.alb_idle_timeout
   tags                       = var.tags
 
   dynamic "access_logs" {

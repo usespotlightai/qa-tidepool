@@ -218,6 +218,18 @@ variable "alb_deletion_protection" {
   nullable    = false
 }
 
+variable "alb_idle_timeout" {
+  type        = number
+  description = "ALB idle timeout in seconds (1-4000). Raise it for long-running requests such as large CSV exports."
+  default     = 60
+  nullable    = false
+
+  validation {
+    condition     = var.alb_idle_timeout >= 1 && var.alb_idle_timeout <= 4000 && floor(var.alb_idle_timeout) == var.alb_idle_timeout
+    error_message = "alb_idle_timeout must be a whole number of seconds between 1 and 4000."
+  }
+}
+
 variable "enable_alarms" {
   type        = bool
   description = "Create the CloudWatch alarms. Set to false to create none."
