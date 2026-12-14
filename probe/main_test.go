@@ -736,3 +736,81 @@ func TestLogLevel(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateFlag(t *testing.T) {
+	var targetHits, apiHits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { targetHits.Add(1) }))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { apiHits.Add(1); w.WriteHeader(201) }))
+	defer api.Close()
+	noenv := func(string) string { return "" }
+	good := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`/a"},{"name":"b","service_id":2,"url":"`+target.URL+`/b"}]}`)
+	dup := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`/h"},{"name":"b","service_id":1,"url":"`+target.URL+`/h/"}]}`)
+	bad := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"","service_id":1,"url":"`+target.URL+`"},{"name":"b","service_id":0,"url":"nope"}]}`)
+
+	cases := []struct {
+		name       string
+		args       []string
+		env        func(string) string
+		code       int
+		stdout     string // substring; "" means stdout must be empty
+		stderr     string
+		stderrMany []string
+	}{
+		{name: "valid", args: []string{"-validate", "-config", good}, env: noenv, code: 0, stdout: "config ok: source=file:" + good + " probes=2"},
+		{name: "valid with -once and -json", args: []string{"-validate", "-once", "-json", "-config", good}, env: noenv, code: 0, stdout: "config ok"},
+		{name: "empty config", args: []string{"-validate", "-config", writeCfg(t, `{}`)}, env: noenv, code: 2, stderr: "invalid config"},
+		{name: "every problem", args: []string{"-validate", "-config", bad}, env: noenv, code: 2, stderrMany: []string{"invalid config", "probes[0]", "probes[1]"}},
+		{name: "no source", args: []string{"-validate"}, env: noenv, code: 2},
+		{name: "env json valid", args: []string{"-validate"}, env: func(k string) string {
+			if k == "PROBE_CONFIG_JSON" {
+				return `{"api_url":"` + api.URL + `","probes":[{"name":"a","service_id":1,"url":"` + target.URL + `"}]}`
+			}
+			return ""
+		}, code: 0, stdout: "source=env:PROBE_CONFIG_JSON probes=1"},
+		{name: "env json invalid does not fall back", args: []string{"-validate"}, env: func(k string) string {
+			switch k {
+			case "PROBE_CONFIG_JSON":
+				return `{bad`
+			case "PROBE_CONFIG":
+				return good
+			}
+			return ""
+		}, code: 2, stderr: "PROBE_CONFIG_JSON"},
+		{name: "bad env retries", args: []string{"-validate", "-config", good}, env: func(k string) string {
+			if k == "PROBE_RETRIES" {
+				return "abc"
+			}
+			return ""
+		}, code: 2, stderr: "PROBE_RETRIES"},
+		{name: "bad flag retries", args: []string{"-validate", "-retries", "-1", "-config", good}, env: noenv, code: 2, stderr: "must be >= 0"},
+		{name: "duplicates warn only", args: []string{"-validate", "-config", dup}, env: noenv, code: 0, stdout: "config ok", stderr: "duplicate probe url"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var out bytes.Buffer
+			var code int
+			errOut := captureStderr(t, func() { code = run(c.args, c.env, &out) })
+			if code != c.code {
+				t.Fatalf("exit %d, want %d; stderr: %s", code, c.code, errOut)
+			}
+			if c.stdout == "" && out.Len() != 0 {
+				t.Fatalf("stdout should be empty: %q", out.String())
+			}
+			if c.stdout != "" && (!strings.Contains(out.String(), c.stdout) || strings.Count(out.String(), "\n") != 1) {
+				t.Fatalf("stdout: %q, want one line with %q", out.String(), c.stdout)
+			}
+			if !strings.Contains(errOut, c.stderr) {
+				t.Fatalf("stderr: %s, want %q", errOut, c.stderr)
+			}
+			for _, s := range c.stderrMany {
+				if !strings.Contains(errOut, s) {
+					t.Fatalf("stderr: %s, want %q", errOut, s)
+				}
+			}
+		})
+	}
+	if targetHits.Load() != 0 || apiHits.Load() != 0 {
+		t.Fatalf("-validate made requests: target=%d api=%d", targetHits.Load(), apiHits.Load())
+	}
+}
