@@ -274,8 +274,11 @@ def test_altered_body_is_401(ingest, fake):
     assert fake.requests == []
 
 
-def test_bad_signature_beats_invalid_json(ingest):
-    assert sig_post(ingest, None, "v1=00", raw=b"{nope")[0] == 401
+def test_bad_signature_beats_invalid_json(ingest, caplog):
+    with caplog.at_level("INFO", logger="ingest"):
+        assert sig_post(ingest, None, "v1=00", raw=b"{nope")[0] == 401
+    recs = [r for r in caplog.records if r.getMessage() == "webhook.rejected"]
+    assert [r.fields["reason"] for r in recs] == ["bad_signature"]
 
 
 def test_valid_signature_malformed_event_is_400(ingest):
