@@ -10,6 +10,7 @@ import { exportCommand } from './commands/export.js';
 import { reportCommand } from './commands/report.js';
 import { postmortemCommand } from './commands/postmortem.js';
 import { timelineCommand } from './commands/timeline.js';
+import { actionItemsCommand } from './commands/action-items.js';
 import { importCommand } from './commands/import.js';
 
 export type IO = {
@@ -49,4 +50,4 @@ export type Command = {
 };
 
 /** Commands the dispatcher knows about. Later tasks register theirs here. */
-export const commands: Command[] = [incidentsCommand, oncallCommand, sloCommand, postmortemCommand, maintenanceCommand, statusCommand, webhooksCommand, channelsCommand, exportCommand, reportCommand, timelineCommand, importCommand, servicesCommand];
+export const commands: Command[] = [incidentsCommand, oncallCommand, sloCommand, postmortemCommand, maintenanceCommand, statusCommand, webhooksCommand, channelsCommand, exportCommand, reportCommand, timelineCommand, importCommand, servicesCommand, actionItemsCommand];

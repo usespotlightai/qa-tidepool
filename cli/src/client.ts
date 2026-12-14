@@ -1,5 +1,5 @@
 import { ApiError, TimeoutError } from './errors.js';
-import type { ActionItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TeamNextOnCall, TeamOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
+import type { ActionItem, ActionItemListItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TeamNextOnCall, TeamOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -85,6 +85,8 @@ export interface IncidentInput {
 export interface Client {
   /** Active services; with `archived: true` the API returns active and archived services together. */
   listServices(filters?: { archived?: boolean; ownerTeam?: string; q?: string }): Promise<Service[]>;
+  /** Action items across all postmortems, ordered by due date then id; the API returns every match when no limit is set. */
+  listAllActionItems(filters?: { overdue?: boolean; owner?: string; status?: 'open' | 'done' }): Promise<ActionItemListItem[]>;
   archiveService(id: number): Promise<Service>;
   unarchiveService(id: number): Promise<Service>;
   getServiceStats(id: number): Promise<ServiceStats>;
@@ -236,6 +238,14 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       if (filters.q !== undefined) params.set('q', filters.q);
       const qs = params.toString();
       return request<Service[]>(qs ? `/services?${qs}` : '/services');
+    },
+    listAllActionItems: (filters = {}) => {
+      const params = new URLSearchParams();
+      if (filters.status !== undefined) params.set('status', filters.status);
+      if (filters.overdue) params.set('overdue', 'true');
+      if (filters.owner !== undefined) params.set('owner', filters.owner);
+      const qs = params.toString();
+      return request<ActionItemListItem[]>(qs ? `/action-items?${qs}` : '/action-items');
     },
     archiveService: (id) => request<Service>(`/services/${id}/archive`, { method: 'POST' }),
     unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),

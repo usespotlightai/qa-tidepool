@@ -199,6 +199,7 @@ api: PATCH /incidents/:id appends a timeline note "Severity changed from X to Y"
 api: PATCH /teams/:team/channels/:id answers 409 "channel name already in use" when the new name is taken by another channel in the team (same case-insensitive, trimmed rule as create).
 api: PATCH /postmortems/:id logs postmortem.edited postmortem_id=<id> fields=<field,names|-> on 200 when fields change.
 docs: list every web route in the README (action items, postmortems, SLO, status page, enhanced service page and incident detail descriptions).
+cli: `action-items [--overdue] [--owner <email>] [--json]` lists open action items across all postmortems, ordered by due date; `--owner` is an exact, case-insensitive email match.
 
 ## Service archiving
 
