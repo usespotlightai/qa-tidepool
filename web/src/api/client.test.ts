@@ -263,6 +263,22 @@ describe('api client', () => {
     ]);
   });
 
+  it('reopens an incident with POST', async () => {
+    const f = stub(200, { id: 5 });
+    const client = createApiClient({ fetch: f });
+    await client.reopenIncident(5);
+    expect(f.mock.calls[0]).toEqual(['/api/incidents/5/reopen', { method: 'POST' }]);
+  });
+
+  it('reopens with a note in a JSON body', async () => {
+    const f = stub(200, { id: 5 });
+    await createApiClient({ fetch: f }).reopenIncident(5, { note: 'investigating again' });
+    expect(f.mock.calls[0]).toEqual([
+      '/api/incidents/5/reopen',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"note":"investigating again"}' },
+    ]);
+  });
+
   it('lists the timeline', async () => {
     const f = stub(200, []);
     await createApiClient({ fetch: f }).listTimeline(5);

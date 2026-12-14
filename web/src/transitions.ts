@@ -1,10 +1,10 @@
 import type { IncidentStatus, Severity } from './api/types';
 
-export type TransitionAction = 'acknowledge' | 'resolve';
+export type TransitionAction = 'acknowledge' | 'resolve' | 'reopen';
 
 // Mirrors api/src/domain/transitions.ts: which actions the API will accept.
 export function availableActions(status: IncidentStatus, severity: Severity): TransitionAction[] {
-  if (status === 'resolved') return [];
+  if (status === 'resolved') return ['reopen'];
   if (status === 'acknowledged') return ['resolve'];
   return severity === 'SEV4' ? ['acknowledge', 'resolve'] : ['acknowledge'];
 }

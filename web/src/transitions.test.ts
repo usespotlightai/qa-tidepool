@@ -11,7 +11,7 @@ describe('availableActions', () => {
   it.each(severities)('acknowledged %s can only resolve', (sev) => {
     expect(availableActions('acknowledged', sev)).toEqual(['resolve']);
   });
-  it.each(severities)('resolved %s has none', (sev) => {
-    expect(availableActions('resolved', sev)).toEqual([]);
+  it.each(severities)('resolved %s can reopen', (sev) => {
+    expect(availableActions('resolved', sev)).toEqual(['reopen']);
   });
 });

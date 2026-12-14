@@ -352,8 +352,11 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
   // The API does not yet write a status_change entry on transitions (follow-up API task);
   // we invalidate the timeline anyway so the entry shows up once it does.
   const transition = useMutation({
-    mutationFn: ({ action, note }: { action: TransitionAction; note?: string }) =>
-      action === 'acknowledge' ? (note ? api.acknowledgeIncident(id, { note }) : api.acknowledgeIncident(id)) : api.resolveIncident(id),
+    mutationFn: ({ action, note }: { action: TransitionAction; note?: string }) => {
+      if (action === 'acknowledge') return note ? api.acknowledgeIncident(id, { note }) : api.acknowledgeIncident(id);
+      if (action === 'reopen') return note ? api.reopenIncident(id, { note }) : api.reopenIncident(id);
+      return api.resolveIncident(id);
+    },
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.incidents.detail(id), updated);
       await Promise.all([
@@ -478,11 +481,14 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
             <textarea value={ackNote} maxLength={1000} onChange={(e) => setAckNote(e.target.value)} disabled={pending} />
           </label>
         )}
-        {availableActions(incident.status, incident.severity).map((action) => (
-          <button key={action} type="button" disabled={pending} onClick={() => void run(action)}>
-            {action === 'acknowledge' ? 'Acknowledge' : 'Resolve'}
-          </button>
-        ))}
+        {availableActions(incident.status, incident.severity).map((action) => {
+          const labels: Record<TransitionAction, string> = { acknowledge: 'Acknowledge', resolve: 'Resolve', reopen: 'Reopen' };
+          return (
+            <button key={action} type="button" disabled={pending} onClick={() => void run(action)}>
+              {labels[action]}
+            </button>
+          );
+        })}
         {actionError && <p role="alert">{actionError}</p>}
         {postmortemApplies(incident.status, incident.severity) && <Link to={`/incidents/${id}/postmortem`}>Postmortem</Link>}
         <a href={incidentExportMarkdownUrl(incident.id)} download>

@@ -283,15 +283,16 @@ describe('IncidentDetailPage', () => {
     const btn = (n: string) => screen.queryByRole('button', { name: n });
 
     it.each([
-      ['triggered SEV1', { status: 'triggered', severity: 'SEV1' }, true, false],
-      ['triggered SEV4', { status: 'triggered', severity: 'SEV4' }, true, true],
-      ['acknowledged', { status: 'acknowledged' }, false, true],
-      ['resolved', { status: 'resolved' }, false, false],
-    ] as const)('visibility: %s', async (_n, inc, ack, res) => {
+      ['triggered SEV1', { status: 'triggered', severity: 'SEV1' }, true, false, false],
+      ['triggered SEV4', { status: 'triggered', severity: 'SEV4' }, true, true, false],
+      ['acknowledged', { status: 'acknowledged' }, false, true, false],
+      ['resolved', { status: 'resolved' }, false, false, true],
+    ] as const)('visibility: %s', async (_n, inc, ack, res, reopen) => {
       setup({ getIncident: vi.fn().mockResolvedValue(makeIncident(inc)) });
       await screen.findByRole('heading', { name: 'Something broke' });
       expect(Boolean(btn('Acknowledge'))).toBe(ack);
       expect(Boolean(btn('Resolve'))).toBe(res);
+      expect(Boolean(btn('Reopen'))).toBe(reopen);
     });
 
     it('acknowledges: disables while pending, updates status, refetches timeline', async () => {
@@ -372,6 +373,25 @@ describe('IncidentDetailPage', () => {
       expect(client.listTimeline).toHaveBeenCalledTimes(2);
       expect(client.listEscalations).toHaveBeenCalledTimes(2);
       expect(screen.getByRole('button', { name: 'Resolve' })).toBeEnabled();
+    });
+
+    it('reopens a resolved incident', async () => {
+      let done: (i: ReturnType<typeof makeIncident>) => void = () => {};
+      const reopenIncident = vi.fn().mockReturnValue(new Promise((r) => (done = r)));
+      const client = setup({
+        getIncident: vi.fn().mockResolvedValue(makeIncident({ status: 'resolved', resolved_at: '2026-01-01T11:00:00.000Z' })),
+        reopenIncident,
+      });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Reopen' }));
+      expect(reopenIncident).toHaveBeenCalledWith(1);
+      expect(screen.getByRole('button', { name: 'Reopen' })).toBeDisabled();
+      done(makeIncident({ status: 'triggered', resolved_at: null }));
+      expect(await screen.findByText('triggered')).toBeInTheDocument();
+      expect(btn('Reopen')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeEnabled();
+      expect(client.listTimeline).toHaveBeenCalledTimes(2);
+      expect(client.listEscalations).toHaveBeenCalledTimes(2);
     });
   });
 
