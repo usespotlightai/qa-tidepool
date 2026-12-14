@@ -58,11 +58,13 @@ line (NDJSON), in config probe order, once per cycle, before reporting, so a fai
 report does not suppress it:
 
 ```
-{"probe":"api-health","service_id":1,"url":"http://api:3000/health","ok":true,"status_code":200,"latency_ms":12,"error":null,"checked_at":"2026-01-02T03:04:05Z"}
+{"probe":"api-health","service_id":1,"url":"http://api:3000/health","ok":true,"status_code":200,"latency_ms":12,"error":null,"checked_at":"2026-01-02T03:04:05Z","attempts":1}
 ```
 
-Each line is the same object sent to `POST /probes/results` (`probe`, `service_id`, `url`, `ok`,
-`status_code`, `latency_ms`, `error`, `checked_at`, and `p95_ms`; see `internal/check`).
+Each line contains the probe result fields sent to `POST /probes/results` (`probe`, `service_id`, `url`, `ok`,
+`status_code`, `latency_ms`, `error`, `checked_at`, and `p95_ms`; see `internal/check`), plus an `attempts` field
+that is NOT sent to the API. The `attempts` field shows how many checks ran for this result: 1 means no retry,
+higher numbers indicate retries after initial failure.
 `p95_ms` is the nearest-rank 95th percentile of that probe's latencies over the last hour,
 kept in memory (failed and timed-out checks count; "canceled" ones do not). It is omitted
 when the probe has no samples in the window, and history is lost on restart. stdout carries

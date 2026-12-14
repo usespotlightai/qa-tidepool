@@ -88,6 +88,28 @@ func TestBodyMatchesContract(t *testing.T) {
 	}
 }
 
+func TestBodyDoesNotContainAttempts(t *testing.T) {
+	f, srv := setup(201)
+	defer srv.Close()
+	r := &Reporter{Client: srv.Client(), APIURL: srv.URL, BatchSize: 100}
+	res := check.Result{Probe: "a", ServiceID: 2, URL: "http://x", OK: true, CheckedAt: "2026-01-01T00:00:00.000Z", Attempts: 3}
+	r.Add([]check.Result{res})
+	if err := r.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var body map[string][]map[string]any
+	if err := json.Unmarshal(f.raw, &body); err != nil {
+		t.Fatal(err)
+	}
+	items := body["results"]
+	if len(items) != 1 {
+		t.Fatalf("%s", f.raw)
+	}
+	if _, ok := items[0]["attempts"]; ok {
+		t.Fatalf("attempts should not be in POST body: %v", items[0])
+	}
+}
+
 func TestUserAgent(t *testing.T) {
 	f, srv := setup(201)
 	defer srv.Close()

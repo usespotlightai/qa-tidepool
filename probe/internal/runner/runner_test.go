@@ -225,6 +225,22 @@ func readLines(t *testing.T, out string) []check.Result {
 	return got
 }
 
+func readLinesAsMap(t *testing.T, out string) []map[string]any {
+	t.Helper()
+	if out == "" || !strings.HasSuffix(out, "\n") {
+		t.Fatalf("output %q must end with newline", out)
+	}
+	var got []map[string]any
+	for _, l := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+		var res map[string]any
+		if err := json.Unmarshal([]byte(l), &res); err != nil {
+			t.Fatalf("line %q: %v", l, err)
+		}
+		got = append(got, res)
+	}
+	return got
+}
+
 func TestEmitOrderedLines(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
 	defer api.Close()
@@ -301,6 +317,94 @@ func TestShutdownDuringRetryIsDropped(t *testing.T) {
 	_ = r.Cycle(ctx)
 	if out.Len() != 0 {
 		t.Fatalf("canceled retry printed: %q", out.String())
+	}
+}
+
+func TestEmitIncludesAttemptsInJSON(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	r, _ := build(t, api.URL, jsonTargets(t)...)
+	var out bytes.Buffer
+	r.Out = &out
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := readLinesAsMap(t, out.String())
+	if len(got) != 3 {
+		t.Fatalf("lines %d, want 3", len(got))
+	}
+	for i, line := range got {
+		attempts, ok := line["attempts"]
+		if !ok {
+			t.Fatalf("line %d missing attempts field", i)
+		}
+		if attempts != float64(1) {
+			t.Fatalf("line %d attempts %v, want 1", i, attempts)
+		}
+	}
+}
+
+func TestEmitAttemptsWithRetries(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	var attempt atomic.Int32
+	flaky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempt.Add(1)
+		if attempt.Load() > 1 {
+			w.WriteHeader(200)
+		} else {
+			w.WriteHeader(500)
+		}
+	}))
+	defer flaky.Close()
+	r, _ := build(t, api.URL, flaky.URL)
+	r.Checker.Retries = 2
+	r.Checker.RetryBase = 1 * time.Millisecond
+	var out bytes.Buffer
+	r.Out = &out
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := readLinesAsMap(t, out.String())
+	if len(got) != 1 {
+		t.Fatalf("lines %d, want 1", len(got))
+	}
+	attempts, ok := got[0]["attempts"]
+	if !ok {
+		t.Fatal("missing attempts field")
+	}
+	if attempts != float64(2) {
+		t.Fatalf("attempts %v, want 2 (failed once, then succeeded)", attempts)
+	}
+}
+
+func TestEmitAttemptsAfterExhaustingRetries(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer bad.Close()
+	r, _ := build(t, api.URL, bad.URL)
+	r.Checker.Retries = 2
+	r.Checker.RetryBase = 1 * time.Millisecond
+	var out bytes.Buffer
+	r.Out = &out
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := readLinesAsMap(t, out.String())
+	if len(got) != 1 {
+		t.Fatalf("lines %d, want 1", len(got))
+	}
+	attempts, ok := got[0]["attempts"]
+	if !ok {
+		t.Fatal("missing attempts field")
+	}
+	if attempts != float64(3) {
+		t.Fatalf("attempts %v, want 3 (exhausted retries)", attempts)
+	}
+	errStr, ok := got[0]["error"]
+	if !ok || !strings.Contains(errStr.(string), "(after 3 attempts)") {
+		t.Fatalf("error should end with (after 3 attempts), got %v", errStr)
 	}
 }
 
