@@ -14,7 +14,7 @@ resource "spotlight_line" "r11_d" {
 
   # Raised from the default 150 so Spotlight can search its cost pattern 4c5c9f57 (plans $104; refused needing 152.22).
   search {
-    monthly_ceiling = 160
+    monthly_ceiling = 180 # Round 11: room to prove judge proposal on the full r11-d reading (R11-P3-57)
   }
 
   # Round 11: a calibration on opus/high needs about $80 for all 60 replays; the sized $35 stopped at 26 (R11-P3-55).
