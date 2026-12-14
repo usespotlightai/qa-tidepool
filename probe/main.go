@@ -42,6 +42,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
 	reportTimeout := fs.Duration("report-timeout", report.DefaultFlushTimeout, "time limit for reporting a batch to the API")
 	logLevel := fs.String("log-level", "info", "log level: debug, info, warn or error")
+	logFormat := fs.String("log-format", "text", "log format: text or json")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -65,7 +66,17 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		fmt.Fprintf(os.Stderr, "probe: -log-level: %v\n", err)
 		return 2
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lvl}))
+	format, err := parseLogFormat(*logFormat)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "probe: -log-format: %v\n", err)
+		return 2
+	}
+	opts := &slog.HandlerOptions{Level: lvl}
+	var h slog.Handler = slog.NewTextHandler(os.Stderr, opts)
+	if format == "json" {
+		h = slog.NewJSONHandler(os.Stderr, opts)
+	}
+	log := slog.New(h)
 
 	cfg, source, err := config.Resolve(*cfgPath, explicit["config"], getenv)
 	if err != nil {
@@ -136,7 +147,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 			}
 		}
 	}()
-	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "concurrency", *concurrency, "max_buffer", *maxBuffer, "log_level", lvl, "dry_run", *dryRun, "version", version.Version)
+	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "concurrency", *concurrency, "max_buffer", *maxBuffer, "log_level", lvl, "log_format", format, "dry_run", *dryRun, "version", version.Version)
 	for _, p := range cfg.Probes {
 		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod(), "max_redirects", p.EffectiveMaxRedirects(), "headers", p.HeaderNames())
 	}
@@ -169,6 +180,16 @@ func warnRetryOverrun(cfg *config.Config, retries int, log *slog.Logger) {
 			log.Warn("retries may overrun the interval", "probe", p.Name, "retries", retries, "timeout_seconds", p.TimeoutSeconds, "interval_seconds", eff)
 		}
 	}
+}
+
+// parseLogFormat maps text or json (any case, surrounding space ignored) to the
+// canonical format name.
+func parseLogFormat(s string) (string, error) {
+	switch f := strings.ToLower(strings.TrimSpace(s)); f {
+	case "text", "json":
+		return f, nil
+	}
+	return "", fmt.Errorf("invalid value %q (want text or json)", s)
 }
 
 // envOverride applies PROBE_RETRIES, PROBE_RETRY_BASE, PROBE_REPORT_TIMEOUT and PROBE_CONCURRENCY

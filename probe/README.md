@@ -20,7 +20,7 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-max-buffer`, `-validate`, `-log-level`, `-dry-run`, `-version`.
+Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-max-buffer`, `-validate`, `-log-level`, `-log-format`, `-dry-run`, `-version`.
 
 `-dry-run` runs the checks and logs each result as `probe.result ... reported=false`, but never
 reports to the API (the results `POST /probes/results` is the probe's only API call), so a config can be
@@ -178,6 +178,12 @@ minimum level logged. Nothing logs at debug yet, so `debug` behaves like `info`.
 `probe.up`, `report ok`, `config reloaded` and the startup lines are hidden, so alerting on `probe.up`
 stops working; `probe.down` stays. At `error` `probe.down` is hidden too. There is no env var for the level.
 The `probe started` line shows the effective `log_level`.
+
+`-log-format text|json` (default `text`, case-insensitive; anything else exits 2) picks slog text or JSON
+lines on stderr. There is no env var for the format. The JSON uses the standard slog keys `time`, `level` and
+`msg`, so the event name (`probe.down`) is in `msg`, not in an `event` key as in the API's logs; a shared query on
+`event` will not match probe lines. Alerts matching the text form of `probe.down` or `probe.up` need rewriting
+for deployments that switch to JSON. The `probe started` line shows the effective `log_format`.
 
 Logs go to stderr: `probe cycle`, `config reloaded` (counts `added`, `removed`, `changed` plus `added_names`, `removed_names`, `changed_names` lists), `config reload failed`, `duplicate probe url`, `SIGHUP ignored`, `probe.down`, `probe.up`, `report ok accepted=N`, `report failed retry=true`,
 `report rejected dropped=N status=...`, `buffer overflow dropped=N`. The probe has no
