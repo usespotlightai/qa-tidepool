@@ -2,6 +2,10 @@ output "alb_dns_name" {
   value = module.tidepool.alb_dns_name
 }
 
+output "alb_zone_id" {
+  value = module.tidepool.alb_zone_id
+}
+
 output "service_names" {
   value = module.tidepool.service_names
 }
