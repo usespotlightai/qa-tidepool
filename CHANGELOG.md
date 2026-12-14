@@ -7,6 +7,7 @@ ingest: when an alert auto-resolves an incident, the timeline gets a note naming
 ingest: severity labels sev1-sev4 and p1-p4 map to SEV1-SEV4 (previously SEV3); unrecognised labels log `alert.severity_unmapped`.
 ingest: send User-Agent: tidepool-ingest/<version> on Tidepool API and PagerDuty requests.
 probe: log `probe.down` and `probe.up` on probe state changes so the start time of a failing endpoint can be found in the log without diffing cycle counts.
+ingest: `alert.ignored` with `reason=no_service` now logs the alert's `service` and `tidepool_service_id` label values.
 probe: add `-version` flag to print the probe version and exit, and log version on startup.
 probe: add `-report-timeout` flag (default 10s) and `PROBE_REPORT_TIMEOUT` env to change the time limit for reporting a batch to the API.
 ingest: 405 responses carry an `Allow` header (`POST` on webhook paths, `GET` on `/healthz` and `/metrics`, empty on unknown paths).

@@ -135,7 +135,12 @@ def _one(
         services = client.list_services() if needs_services(labels) else None
         service_id = resolve_service(labels, services, default_service_id)
         if service_id is None:
-            return _ignore("no_service", fingerprint=fp)
+            return _ignore(
+                "no_service",
+                fingerprint=fp,
+                service=labels.get("service"),
+                tidepool_service_id=labels.get("tidepool_service_id"),
+            )
         severity = map_severity(labels)
         label = unmapped_severity(labels)
         if label is not None:
