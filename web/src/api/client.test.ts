@@ -115,6 +115,23 @@ describe('api client', () => {
     expect(f.mock.calls[1]?.[0]).toBe('/api/incidents?paged=true');
   });
 
+  describe('listIncidentsPage total', () => {
+    const withHeader = (value: string | null) => {
+      const headers = new Headers({ 'content-type': 'application/json' });
+      if (value !== null) headers.set('X-Total-Count', value);
+      const f = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers }));
+      return createApiClient({ fetch: f });
+    };
+
+    it('reads X-Total-Count', async () => {
+      expect((await withHeader('42').listIncidentsPage()).total).toBe(42);
+    });
+
+    it.each([null, 'abc', '-1', '', '1.5'])('gives null for header %s', async (value) => {
+      expect((await withHeader(value).listIncidentsPage()).total).toBeNull();
+    });
+  });
+
   it('sends include_old=true only when truthy', async () => {
     const f = stub(200, []);
     const client = createApiClient({ fetch: f });

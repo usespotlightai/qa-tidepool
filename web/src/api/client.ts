@@ -34,6 +34,8 @@ export interface IncidentFilters {
 export interface Page<T> {
   items: T[];
   next_cursor: string | null;
+  /** Incidents matching the filters before paging, from `X-Total-Count`; null when absent or malformed. */
+  total: number | null;
 }
 
 export interface IncidentPageOptions extends IncidentFilters {
@@ -211,14 +213,18 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
   const baseUrl = options.baseUrl ?? '/api';
   const doFetch = options.fetch ?? ((...args) => globalThis.fetch(...args));
 
-  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  async function requestWithResponse<T>(path: string, init?: RequestInit): Promise<{ body: T; res: Response }> {
     const res = await doFetch(`${baseUrl}${path}`, init);
     if (!res.ok) {
       const { message, issues } = await errorDetails(res);
       throw new ApiError(res.status, message, issues);
     }
-    if (res.status === 204) return undefined as T;
-    return (await res.json()) as T;
+    if (res.status === 204) return { body: undefined as T, res };
+    return { body: (await res.json()) as T, res };
+  }
+
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    return (await requestWithResponse<T>(path, init)).body;
   }
 
   return {
@@ -241,7 +247,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
       const qs = params.toString();
       return request<Incident[]>(qs ? `/incidents?${qs}` : '/incidents');
     },
-    listIncidentsPage: (options = {}) => {
+    listIncidentsPage: async (options = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(options)) {
         if (key === 'tag' || key === 'include_old' || key === 'unassigned') continue;
@@ -251,7 +257,9 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
       if (options.include_old) params.set('include_old', 'true');
       if (options.unassigned) params.set('unassigned', 'true');
       params.set('paged', 'true');
-      return request<Page<Incident>>(`/incidents?${params.toString()}`);
+      const { body, res } = await requestWithResponse<Omit<Page<Incident>, 'total'>>(`/incidents?${params.toString()}`);
+      const header = res.headers.get('X-Total-Count');
+      return { ...body, total: header !== null && /^\d+$/.test(header) ? Number(header) : null };
     },
     getIncident: (id) => request<Incident>(`/incidents/${id}`),
     acknowledgeIncident: (id, input) =>

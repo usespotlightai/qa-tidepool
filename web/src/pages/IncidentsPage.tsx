@@ -219,6 +219,11 @@ export function IncidentsPage() {
       <AsyncView state={incidents} isEmpty={(p) => p.items.length === 0} emptyText="No incidents found.">
         {() => (
           <>
+          {firstPage?.total != null && (
+            <p>
+              {firstPage.total} {firstPage.total === 1 ? 'incident' : 'incidents'}
+            </p>
+          )}
           <table>
             <thead>
               <tr>
