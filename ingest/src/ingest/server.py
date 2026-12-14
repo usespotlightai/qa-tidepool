@@ -24,6 +24,14 @@ SOURCES = {
 }
 
 
+def _allow_for(path: str) -> str:
+    if path in SOURCES:
+        return "POST"
+    if path in ("/healthz", "/metrics"):
+        return "GET"
+    return ""
+
+
 def make_server(config: Config, store: Store, client: TidepoolClient) -> ThreadingHTTPServer:
     lock = threading.Lock()
     metrics = Metrics()
@@ -32,14 +40,21 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             pass
 
-        def _send(self, status: int, payload: dict[str, Any]) -> None:
+        def _send(
+            self, status: int, payload: dict[str, Any], headers: dict[str, str] | None = None
+        ) -> None:
             data = json.dumps(payload).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(data)
             self._status = status
+
+        def _send_405(self, payload: dict[str, Any]) -> None:
+            self._send(405, payload, {"Allow": _allow_for(self.path)})
 
         def _send_text(self, status: int, text: str, content_type: str) -> None:
             data = text.encode()
@@ -71,7 +86,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             self._timed(self._post)
 
         def do_PUT(self) -> None:
-            self._timed(lambda: self._send(405, {"error": "method not allowed"}))
+            self._timed(lambda: self._send_405({"error": "method not allowed"}))
 
         do_DELETE = do_PATCH = do_PUT
 
@@ -82,16 +97,17 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             elif self.path == "/metrics":
                 self._send_text(200, metrics.render(), CONTENT_TYPE)
             elif self.path in SOURCES:
-                self._send(405, {"error": "method not allowed"})
+                self._send_405({"error": "method not allowed"})
             else:
                 self._send(404, {"error": "not found"})
 
         def _post(self) -> None:
             source = SOURCES.get(self.path)
             if source is None:
-                self._send(
-                    405 if self.path in ("/healthz", "/metrics") else 404, {"error": "not found"}
-                )
+                if self.path in ("/healthz", "/metrics"):
+                    self._send_405({"error": "not found"})
+                else:
+                    self._send(404, {"error": "not found"})
                 return
             try:
                 length = int(self.headers.get("Content-Length") or 0)
