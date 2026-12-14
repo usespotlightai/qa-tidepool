@@ -17,6 +17,7 @@ probe: reject probe URLs containing credentials (userinfo) at config load.
 ingest: severity labels sev1-sev4 and p1-p4 map to SEV1-SEV4 (previously SEV3); unrecognised labels log `alert.severity_unmapped`.
 cli: global `--timeout <dur>` (default 30s, also `TIDEPOOL_TIMEOUT`; `0` disables) limits each API request and fails with a clear error on timeout.
 ingest: send User-Agent: tidepool-ingest/<version> on Tidepool API and PagerDuty requests.
+probe: each result in `-json` output includes an `attempts` field (not sent to the API) showing how many checks ran: 1 for no retry, higher after retries.
 probe: log `probe.down` and `probe.up` on probe state changes so the start time of a failing endpoint can be found in the log without diffing cycle counts.
 ingest: `alert.ignored` with `reason=no_service` now logs the alert's `service` and `tidepool_service_id` label values.
 probe: add `-version` flag to print the probe version and exit, and log version on startup.

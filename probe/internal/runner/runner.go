@@ -44,6 +44,12 @@ type Runner struct {
 	state map[string]bool
 }
 
+// emitLine wraps a Result with the attempts count for JSON output.
+type emitLine struct {
+	check.Result
+	Attempts int `json:"attempts"`
+}
+
 // emit writes results to Out, one compact JSON line each, in order. A write
 // failure is logged and never affects reporting.
 func (r *Runner) emit(results []check.Result) {
@@ -53,7 +59,7 @@ func (r *Runner) emit(results []check.Result) {
 	r.outMu.Lock()
 	defer r.outMu.Unlock()
 	for _, res := range results {
-		b, err := json.Marshal(res)
+		b, err := json.Marshal(emitLine{res, res.Attempts})
 		if err == nil {
 			_, err = r.Out.Write(append(b, '\n'))
 		}
