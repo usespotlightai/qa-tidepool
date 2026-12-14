@@ -548,3 +548,212 @@ func TestReloadWarnsOnDuplicateURLsAndApplies(t *testing.T) {
 		t.Fatalf("unexpected warning: %s", buf.String())
 	}
 }
+
+func countLogLines(log string, msg string) int {
+	count := 0
+	for _, line := range strings.Split(log, "\n") {
+		if strings.Contains(line, msg) {
+			count++
+		}
+	}
+	return count
+}
+
+func TestProbeStateUpOnFirstSuccess(t *testing.T) {
+	var buf bytes.Buffer
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	r, _ := build(t, api.URL, "http://127.0.0.1:1")
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "probe.up") {
+		t.Fatalf("first success should not log probe.up: %s", buf.String())
+	}
+}
+
+func TestProbeStateDownOnFirstFailureLogsOnce(t *testing.T) {
+	var buf bytes.Buffer
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer bad.Close()
+	r, _ := build(t, api.URL, bad.URL)
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Checker.Retries = 0
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if countLogLines(buf.String(), "probe.down") != 1 {
+		t.Fatalf("expected 1 probe.down, got: %s", buf.String())
+	}
+	if !strings.Contains(buf.String(), "msg=probe.down") {
+		t.Fatalf("probe.down message should be present: %s", buf.String())
+	}
+}
+
+func TestProbeStateTransitions(t *testing.T) {
+	var buf bytes.Buffer
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer bad.Close()
+	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
+	defer good.Close()
+
+	r, _ := build(t, api.URL, bad.URL)
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Checker.Retries = 0
+
+	// Cycle 1: bad fails, logs probe.down
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if countLogLines(buf.String(), "probe.down") != 1 {
+		t.Fatalf("cycle 1: expected 1 probe.down: %s", buf.String())
+	}
+
+	// Cycle 2: bad still fails, no additional log
+	buf.Reset()
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "probe.down") {
+		t.Fatalf("cycle 2: should not log probe.down when already down: %s", buf.String())
+	}
+
+	// Update config to make the bad probe point to good URL
+	r.Cfg.Probes[0].URL = good.URL
+
+	// Cycle 3: now good, logs probe.up
+	buf.Reset()
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if countLogLines(buf.String(), "probe.up") != 1 {
+		t.Fatalf("cycle 3: expected 1 probe.up: %s", buf.String())
+	}
+}
+
+func TestProbeStateRecoveryOnRetry(t *testing.T) {
+	var buf bytes.Buffer
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	var attempt atomic.Int32
+	flaky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempt.Add(1)
+		if attempt.Load() > 1 {
+			w.WriteHeader(200)
+		} else {
+			w.WriteHeader(500)
+		}
+	}))
+	defer flaky.Close()
+
+	r, _ := build(t, api.URL, flaky.URL)
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Checker.Retries = 1
+	r.Checker.RetryBase = 1 * time.Millisecond
+
+	// Cycle with retry: first fails, retries and succeeds, no probe.down logged
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "probe.down") {
+		t.Fatalf("recovered on retry should not log probe.down: %s", buf.String())
+	}
+}
+
+func TestProbeStateCancelledDoesNotFlip(t *testing.T) {
+	var buf bytes.Buffer
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	r, _ := build(t, api.URL, "http://t/slow", "http://t/fast")
+	d := &fakeDoer{fastDone: make(chan string, 1), release: make(chan struct{})}
+	r.Checker = &check.Checker{Client: d, Now: fixedNow}
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cycleDone := make(chan error, 1)
+	go func() { cycleDone <- r.Cycle(ctx) }()
+	recv(t, d.fastDone)
+	cancel()
+	if err := recv(t, cycleDone); !errors.Is(err, context.Canceled) {
+		t.Fatalf("want context.Canceled, got %v", err)
+	}
+	// No probe.down or probe.up logged for canceled probe
+	if strings.Contains(buf.String(), "probe.down") || strings.Contains(buf.String(), "probe.up") {
+		t.Fatalf("canceled result should not log state changes: %s", buf.String())
+	}
+}
+
+func TestProbeStateReloadUnchangedDoesNotRelog(t *testing.T) {
+	var buf bytes.Buffer
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer bad.Close()
+
+	r, _ := build(t, api.URL, bad.URL)
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Checker.Retries = 0
+
+	// First cycle: logs probe.down
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if countLogLines(buf.String(), "probe.down") != 1 {
+		t.Fatalf("cycle 1: expected 1 probe.down: %s", buf.String())
+	}
+
+	// Reload with same probe config
+	buf.Reset()
+	r.Load = func() (*config.Config, error) {
+		return probeCfg(api.URL, r.Cfg.Probes[0]), nil
+	}
+	r.reload(map[string]time.Time{})
+	if strings.Contains(buf.String(), "probe.down") {
+		t.Fatalf("reload unchanged probe should not re-log probe.down: %s", buf.String())
+	}
+}
+
+func TestProbeStateReloadURLChangeResetsState(t *testing.T) {
+	var buf bytes.Buffer
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer bad.Close()
+	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
+	defer good.Close()
+
+	r, _ := build(t, api.URL, bad.URL)
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Checker.Retries = 0
+
+	// First cycle: logs probe.down
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if countLogLines(buf.String(), "probe.down") != 1 {
+		t.Fatalf("cycle 1: expected 1 probe.down: %s", buf.String())
+	}
+
+	// Reload with changed URL (now good)
+	buf.Reset()
+	newProbe := r.Cfg.Probes[0]
+	newProbe.URL = good.URL
+	r.Load = func() (*config.Config, error) {
+		return probeCfg(api.URL, newProbe), nil
+	}
+	r.reload(map[string]time.Time{})
+
+	// Now cycle with the new URL: should not log probe.down since it's now working (first-time good = no log)
+	buf.Reset()
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "probe.down") {
+		t.Fatalf("URL changed probe that now works should not log probe.down: %s", buf.String())
+	}
+}
