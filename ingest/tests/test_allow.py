@@ -41,3 +41,24 @@ def test_other_responses_have_no_allow(ingest):
     for method, path in [("GET", "/healthz"), ("GET", "/metrics"), ("GET", "/nope")]:
         _, headers = call(ingest, method, path)
         assert "Allow" not in headers
+
+
+@pytest.mark.parametrize("path", WEBHOOKS)
+@pytest.mark.parametrize("method", ["GET", "PUT", "DELETE", "PATCH"])
+def test_webhook_with_query_405_allows_post(ingest, method, path):
+    code, headers = call(ingest, method, path + "?team=pay")
+    assert (code, headers["Allow"]) == (405, "POST")
+
+
+@pytest.mark.parametrize("path", ["/healthz", "/metrics"])
+@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "PATCH"])
+def test_get_only_paths_with_query_allow_get(ingest, method, path):
+    code, headers = call(ingest, method, path + "?x=1")
+    assert (code, headers["Allow"]) == (405, "GET")
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE", "PATCH"])
+def test_unknown_path_with_query_405_has_empty_allow(ingest, method):
+    code, headers = call(ingest, method, "/nope?x=1")
+    assert code == 405
+    assert headers["Allow"] == ""

@@ -440,3 +440,33 @@ def test_bad_status_is_ignored_with_raw_value(ingest, fake, caplog, status):
     assert out == (200, {"processed": 0, "ignored": 1})
     [f] = [r.fields for r in caplog.records if r.getMessage() == "alert.ignored"]
     assert (f["reason"], f["status"]) == ("bad_status", status)
+
+
+def test_alertmanager_with_query_string_opens_incident(ingest, fake, store):
+    code, out = post(ingest, AM + "?team=pay", payload(alert()))
+    assert (code, out) == (200, {"processed": 1, "ignored": 0})
+    inc = fake.incidents[1]
+    assert (inc["service_id"], inc["title"], inc["severity"]) == (1, "Latency is high", "SEV1")
+    row = store.get("fp1")
+    assert (row.incident_id, row.state, row.source) == (1, "open", "alertmanager")
+
+
+def test_grafana_with_query_string_opens_incident(ingest, fake, store):
+    code, out = post(ingest, GF + "?team=pay&x=1&y=2", payload(alert("g1", severity="warning")))
+    assert (code, out) == (200, {"processed": 1, "ignored": 0})
+    assert fake.incidents[1]["severity"] == "SEV3"
+    assert store.get("g1").source == "grafana"
+
+
+def test_webhook_with_multiple_query_params(ingest, fake):
+    body = payload(alert())
+    code, out = post(ingest, AM + "?a=1&b=2&c=3", body)
+    assert (code, out) == (200, {"processed": 1, "ignored": 0})
+    assert len(fake.incidents) == 1
+
+
+def test_webhook_with_query_string_bare_question_mark(ingest, fake):
+    body = payload(alert())
+    code, out = post(ingest, AM + "?", body)
+    assert (code, out) == (200, {"processed": 1, "ignored": 0})
+    assert len(fake.incidents) == 1

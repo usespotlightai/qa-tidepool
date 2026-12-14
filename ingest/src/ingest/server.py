@@ -4,6 +4,7 @@ import json
 import logging
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -24,6 +25,10 @@ SOURCES = {
 }
 
 
+def _route(target: str) -> str:
+    return urllib.parse.urlsplit(target).path
+
+
 def _allow_for(path: str) -> str:
     if path in SOURCES:
         return "POST"
@@ -40,6 +45,10 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             pass
 
+        @property
+        def route(self) -> str:
+            return _route(self.path)
+
         def _send(
             self, status: int, payload: dict[str, Any], headers: dict[str, str] | None = None
         ) -> None:
@@ -54,7 +63,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             self._status = status
 
         def _send_405(self, payload: dict[str, Any]) -> None:
-            self._send(405, payload, {"Allow": _allow_for(self.path)})
+            self._send(405, payload, {"Allow": _allow_for(self.route)})
 
         def _send_text(self, status: int, text: str, content_type: str) -> None:
             data = text.encode()
@@ -74,7 +83,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 log(
                     "http.request",
                     method=self.command,
-                    path=self.path,
+                    path=self.route,
                     status=self._status,
                     duration_ms=round((time.monotonic() - start) * 1000, 1),
                 )
@@ -91,20 +100,20 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
         do_DELETE = do_PATCH = do_PUT
 
         def _get(self) -> None:
-            if self.path == "/healthz":
+            if self.route == "/healthz":
                 ok = store.ping()
                 self._send(200 if ok else 503, {"status": "ok" if ok else "db unavailable"})
-            elif self.path == "/metrics":
+            elif self.route == "/metrics":
                 self._send_text(200, metrics.render(), CONTENT_TYPE)
-            elif self.path in SOURCES:
+            elif self.route in SOURCES:
                 self._send_405({"error": "method not allowed"})
             else:
                 self._send(404, {"error": "not found"})
 
         def _post(self) -> None:
-            source = SOURCES.get(self.path)
+            source = SOURCES.get(self.route)
             if source is None:
-                if self.path in ("/healthz", "/metrics"):
+                if self.route in ("/healthz", "/metrics"):
                     self._send_405({"error": "not found"})
                 else:
                     self._send(404, {"error": "not found"})

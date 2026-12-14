@@ -11,6 +11,8 @@ incidents through the existing API. Python 3.11, standard library only (no runti
 | `GET /healthz` | `{"status":"ok"}`, 503 if the local SQLite file is unusable |
 | `GET /metrics` | Prometheus text format (`text/plain; version=0.0.4`): alert counters per source (see Metrics). `POST` is 405 |
 
+Query strings in URLs are ignored when routing (e.g., `/webhooks/alertmanager?team=pay` matches `/webhooks/alertmanager`).
+
 Webhook responses: `200 {"processed": n, "ignored": n}`; `202` for an unsupported PagerDuty event type; `400` for a body that is not a JSON object
 with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty when `PAGERDUTY_WEBHOOK_SECRET` is unset; `413` above 1 MiB; `405` for any other method, with `Allow: POST` (`Allow: GET` on `/healthz` and `/metrics`, empty `Allow` on unknown paths); `502` when the Tidepool API failed in a retryable way
 (see Retries).
