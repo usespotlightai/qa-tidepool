@@ -427,3 +427,68 @@ func TestHeadFollowsRedirect(t *testing.T) {
 		t.Fatalf("methods = %v, want [HEAD HEAD]", methods)
 	}
 }
+
+func TestHeaders(t *testing.T) {
+	var gotHost, gotUA, gotTok string
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n.Add(1)
+		gotHost, gotUA, gotTok = r.Host, r.Header.Get("User-Agent"), r.Header.Get("X-Token")
+		if gotTok != "s3" {
+			w.WriteHeader(401)
+		}
+	}))
+	defer srv.Close()
+	p := probe(srv.URL)
+	if r := checker().Check(context.Background(), p); r.OK || *r.StatusCode != 401 {
+		t.Fatalf("no token: %+v", r)
+	}
+	p.Headers = map[string]string{"X-Token": "s3", "host": "vhost.example"}
+	if r := checker().Check(context.Background(), p); !r.OK {
+		t.Fatalf("%+v", r)
+	}
+	if gotHost != "vhost.example" || gotUA != version.UserAgent() {
+		t.Fatalf("host %q ua %q", gotHost, gotUA)
+	}
+	// retries resend the headers
+	n.Store(0)
+	p.Headers["X-Token"] = "wrong"
+	c := &Checker{Client: NewClient(), Now: fakeClock(), Retries: 2, Sleep: func(context.Context, time.Duration) error { return nil }}
+	c.CheckWithRetry(context.Background(), p)
+	if n.Load() != 3 || gotTok != "wrong" {
+		t.Fatalf("attempts %d tok %q", n.Load(), gotTok)
+	}
+}
+
+func TestHeadersRedirect(t *testing.T) {
+	var other atomic.Value
+	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		other.Store(r.Header.Get("X-Token") + "|" + r.Host)
+	}))
+	defer target.Close()
+	var same string
+	var origin *httptest.Server
+	origin = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cross":
+			http.Redirect(w, r, target.URL, 302)
+		case "/same":
+			http.Redirect(w, r, "/final", 302)
+		default:
+			same = r.Header.Get("X-Token")
+		}
+	}))
+	defer origin.Close()
+	p := probe(origin.URL + "/cross")
+	p.Headers = map[string]string{"X-Token": "s3", "Host": "vhost.example"}
+	if r := checker().Check(context.Background(), p); !r.OK {
+		t.Fatalf("%+v", r)
+	}
+	if got := other.Load(); got != "|"+strings.TrimPrefix(target.URL, "http://") {
+		t.Fatalf("cross-host redirect got %q", got)
+	}
+	p.URL = origin.URL + "/same"
+	if r := checker().Check(context.Background(), p); !r.OK || same != "s3" {
+		t.Fatalf("same-host: %+v token %q", r, same)
+	}
+}

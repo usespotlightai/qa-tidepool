@@ -42,6 +42,9 @@ type Probe struct {
 	BodyContains string `json:"body_contains"`
 	// Method is GET (default) or HEAD; empty means GET.
 	Method string `json:"method"`
+	// Headers are extra request headers, by name. Values may be secrets: they
+	// are never logged or put in errors. Host sets the request's virtual host.
+	Headers map[string]string `json:"headers"`
 }
 
 // StatusSet is the accepted HTTP status codes. In JSON it is one code or a
@@ -82,6 +85,46 @@ func (s StatusSet) key() string {
 	slices.Sort(codes)
 	codes = slices.Compact(codes)
 	return fmt.Sprint(codes)
+}
+
+// rejectedHeaders are names the probe sets itself or that would break the
+// request framing; lowercase.
+var rejectedHeaders = []string{"user-agent", "content-length", "transfer-encoding", "connection"}
+
+// validHeaderName reports whether s is an RFC 7230 token.
+func validHeaderName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("!#$%&'*+-.^_`|~", r)) {
+			return false
+		}
+	}
+	return true
+}
+
+// HeaderNames returns the probe's header names, lowercased and sorted.
+func (p Probe) HeaderNames() []string {
+	names := make([]string, 0, len(p.Headers))
+	for n := range p.Headers {
+		names = append(names, strings.ToLower(n))
+	}
+	slices.Sort(names)
+	return names
+}
+
+// headersKey is a comparable form of the headers: names lowercased, sorted.
+func (p Probe) headersKey() string {
+	var b strings.Builder
+	for _, n := range p.HeaderNames() {
+		for k, v := range p.Headers {
+			if strings.ToLower(k) == n {
+				fmt.Fprintf(&b, "%q=%q;", n, v)
+			}
+		}
+	}
+	return b.String()
 }
 
 // Config is the probe configuration.
@@ -198,8 +241,8 @@ func Parse(data []byte, getenv func(string) string) (*Config, error) {
 type DuplicateProbes struct{ First, Second Probe }
 
 // DuplicateURLs returns, in config order, every probe that checks the same
-// service, normalized URL, expected_status and method as an earlier probe, paired with
-// that earlier probe. Probes that differ only in expected_status or method are distinct
+// service, normalized URL, expected_status, method and headers as an earlier probe, paired with
+// that earlier probe. Probes that differ only in expected_status, method or headers are distinct
 // checks and are not reported.
 func (c *Config) DuplicateURLs() []DuplicateProbes {
 	type key struct {
@@ -207,11 +250,12 @@ func (c *Config) DuplicateURLs() []DuplicateProbes {
 		url       string
 		status    string
 		method    string
+		headers   string
 	}
 	first := map[key]Probe{}
 	var out []DuplicateProbes
 	for _, p := range c.Probes {
-		k := key{p.ServiceID, normalizeURL(p.URL), p.ExpectedStatus.key(), p.EffectiveMethod()}
+		k := key{p.ServiceID, normalizeURL(p.URL), p.ExpectedStatus.key(), p.EffectiveMethod(), p.headersKey()}
 		if f, ok := first[k]; ok {
 			out = append(out, DuplicateProbes{First: f, Second: p})
 			continue
@@ -345,6 +389,30 @@ func (c *Config) validate() error {
 		}
 		if p.EffectiveMethod() == MethodHEAD && p.BodyContains != "" {
 			add("%s: body_contains cannot be used with method HEAD (a HEAD response has no body)", label)
+		}
+		lower := map[string]bool{}
+		names := make([]string, 0, len(p.Headers))
+		for n := range p.Headers {
+			names = append(names, n)
+		}
+		slices.Sort(names)
+		for _, n := range names {
+			v := p.Headers[n]
+			switch {
+			case !validHeaderName(n):
+				add("%s: headers: invalid name %q", label, n)
+				continue
+			case slices.Contains(rejectedHeaders, strings.ToLower(n)):
+				add("%s: headers: %q cannot be set", label, n)
+			case lower[strings.ToLower(n)]:
+				add("%s: headers: duplicate name %q", label, n)
+			}
+			lower[strings.ToLower(n)] = true
+			if v == "" {
+				add("%s: headers: %q has an empty value", label, n)
+			} else if strings.ContainsFunc(v, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+				add("%s: headers: %q value contains control characters", label, n)
+			}
 		}
 	}
 	if len(errs) > 0 {

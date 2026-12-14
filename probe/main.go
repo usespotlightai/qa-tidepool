@@ -114,7 +114,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	}()
 	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "version", version.Version)
 	for _, p := range cfg.Probes {
-		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod())
+		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod(), "headers", p.HeaderNames())
 	}
 	r.Run(ctx, reload)
 	log.Info("probe stopped")

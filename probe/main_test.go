@@ -576,3 +576,24 @@ func TestDuplicateURLWarning(t *testing.T) {
 		t.Fatalf("ok config: exit %d, stderr: %s", code, out)
 	}
 }
+
+func TestHeadersLoggedByName(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer target.Close()
+	cfg := writeCfg(t, `{"api_url":"http://unused","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`","headers":{"X-Token":"TOPSECRET"}}]}`)
+	old := os.Stderr
+	r, w, _ := os.Pipe()
+	os.Stderr = w
+	done := make(chan int)
+	go func() { done <- run([]string{"-config", cfg}, func(string) string { return "" }, io.Discard) }()
+	time.Sleep(500 * time.Millisecond)
+	p, _ := os.FindProcess(os.Getpid())
+	p.Signal(syscall.SIGTERM)
+	<-done
+	w.Close()
+	os.Stderr = old
+	b, _ := io.ReadAll(r)
+	if !strings.Contains(string(b), "x-token") || strings.Contains(string(b), "TOPSECRET") {
+		t.Fatalf("stderr: %s", b)
+	}
+}
