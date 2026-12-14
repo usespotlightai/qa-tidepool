@@ -95,7 +95,7 @@ def map_title(labels: Mapping[str, Any], annotations: Mapping[str, Any], fingerp
         value = source.get(key)
         if isinstance(value, str) and value.strip():
             return _one_line(value)[:TITLE_LIMIT].strip()
-    return _one_line(f"Alert {fingerprint}")[:TITLE_LIMIT]
+    return _one_line(f"Alert {fingerprint}")[:TITLE_LIMIT].strip()
 
 
 def map_description(annotations: Mapping[str, Any]) -> str | None:
