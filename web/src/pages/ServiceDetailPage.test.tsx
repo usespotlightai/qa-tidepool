@@ -267,5 +267,113 @@ describe('ServiceDetailPage', () => {
       expect(await region().findByRole('alert')).toHaveTextContent('already canceled');
       confirm.mockRestore();
     });
+
+    describe('editing a window', () => {
+      const scheduled = makeMaintenance({ id: 5, title: 'DB upgrade', description: 'big one', starts_at: '2026-12-05T01:00:00.000Z', ends_at: '2026-12-05T03:00:00.000Z' });
+      const editForm = () => within(region().getByRole('form', { name: 'Edit DB upgrade' }));
+
+      it('offers Edit only for scheduled windows', async () => {
+        setup({
+          listMaintenance: vi.fn().mockResolvedValue([
+            makeMaintenance({ id: 1, title: 'Later' }),
+            makeMaintenance({ id: 2, title: 'Now', state: 'active' }),
+            makeMaintenance({ id: 3, title: 'Old', state: 'completed' }),
+            makeMaintenance({ id: 4, title: 'Nope', state: 'canceled' }),
+          ]),
+        });
+        expect(await screen.findByRole('button', { name: 'Edit Later' })).toBeInTheDocument();
+        expect(region().queryByRole('button', { name: 'Edit Now' })).not.toBeInTheDocument();
+        expect(region().queryByRole('button', { name: 'Edit Old' })).not.toBeInTheDocument();
+        expect(region().queryByRole('button', { name: 'Edit Nope' })).not.toBeInTheDocument();
+      });
+
+      it('opens a form prefilled with the title, description and UTC times', async () => {
+        const user = userEvent.setup();
+        setup({ listMaintenance: vi.fn().mockResolvedValue([scheduled]) });
+        await user.click(await screen.findByRole('button', { name: 'Edit DB upgrade' }));
+        expect(editForm().getByLabelText('Title')).toHaveValue('DB upgrade');
+        expect(editForm().getByLabelText('Description')).toHaveValue('big one');
+        expect(editForm().getByLabelText('Start (UTC)')).toHaveValue('2026-12-05T01:00');
+        expect(editForm().getByLabelText('End (UTC)')).toHaveValue('2026-12-05T03:00');
+        expect(region().queryByRole('button', { name: 'Edit DB upgrade' })).not.toBeInTheDocument();
+      });
+
+      it('sends only the changed fields, refetches and closes the form', async () => {
+        const user = userEvent.setup();
+        const updated = { ...scheduled, title: 'DB upgrade v2', ends_at: '2026-12-05T04:30:00.000Z' };
+        const listMaintenance = vi.fn().mockResolvedValueOnce([scheduled]).mockResolvedValue([updated]);
+        const client = setup({ listMaintenance, updateMaintenance: vi.fn().mockResolvedValue(updated) });
+        await user.click(await screen.findByRole('button', { name: 'Edit DB upgrade' }));
+        await user.type(editForm().getByLabelText('Title'), ' v2 ');
+        const end = editForm().getByLabelText('End (UTC)');
+        await user.clear(end);
+        await user.type(end, '2026-12-05T04:30');
+        await user.click(editForm().getByRole('button', { name: 'Save' }));
+        expect(client.updateMaintenance).toHaveBeenCalledWith(5, { title: 'DB upgrade v2', ends_at: '2026-12-05T04:30:00.000Z' });
+        await waitFor(() => expect(listMaintenance).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(region().queryByRole('form')).not.toBeInTheDocument());
+        expect(await region().findByText('DB upgrade v2')).toBeInTheDocument();
+      });
+
+      it('does not call the API when nothing changed', async () => {
+        const user = userEvent.setup();
+        const client = setup({ listMaintenance: vi.fn().mockResolvedValue([scheduled]), updateMaintenance: vi.fn() });
+        await user.click(await screen.findByRole('button', { name: 'Edit DB upgrade' }));
+        await user.click(editForm().getByRole('button', { name: 'Save' }));
+        expect(client.updateMaintenance).not.toHaveBeenCalled();
+        expect(region().queryByRole('form')).not.toBeInTheDocument();
+      });
+
+      it('does not send a time whose seconds the form cannot show', async () => {
+        const user = userEvent.setup();
+        const withSeconds = { ...scheduled, starts_at: '2026-12-05T01:00:30.000Z' };
+        const client = setup({ listMaintenance: vi.fn().mockResolvedValue([withSeconds]), updateMaintenance: vi.fn().mockResolvedValue(withSeconds) });
+        await user.click(await screen.findByRole('button', { name: 'Edit DB upgrade' }));
+        await user.type(editForm().getByLabelText('Description'), '!');
+        await user.click(editForm().getByRole('button', { name: 'Save' }));
+        expect(client.updateMaintenance).toHaveBeenCalledWith(5, { description: 'big one!' });
+      });
+
+      it('shows a 409 overlap inline, keeps the input and refetches', async () => {
+        const user = userEvent.setup();
+        const listMaintenance = vi.fn().mockResolvedValue([scheduled]);
+        setup({ listMaintenance, updateMaintenance: vi.fn().mockRejectedValue(new ApiError(409, 'maintenance window overlaps window 3')) });
+        await user.click(await screen.findByRole('button', { name: 'Edit DB upgrade' }));
+        await user.type(editForm().getByLabelText('Title'), ' v2');
+        await user.click(editForm().getByRole('button', { name: 'Save' }));
+        expect(await editForm().findByRole('alert')).toHaveTextContent('maintenance window overlaps window 3');
+        expect(editForm().getByLabelText('Title')).toHaveValue('DB upgrade v2');
+        await waitFor(() => expect(listMaintenance).toHaveBeenCalledTimes(2));
+        expect(editForm().getByRole('button', { name: 'Save' })).toBeEnabled();
+      });
+
+      it('shows a 400 inline and keeps the form open', async () => {
+        const user = userEvent.setup();
+        const listMaintenance = vi.fn().mockResolvedValue([scheduled]);
+        setup({ listMaintenance, updateMaintenance: vi.fn().mockRejectedValue(new ApiError(400, 'invalid request: starts_at must not be in the past')) });
+        await user.click(await screen.findByRole('button', { name: 'Edit DB upgrade' }));
+        const start = editForm().getByLabelText('Start (UTC)');
+        await user.clear(start);
+        await user.type(start, '2020-01-01T00:00');
+        await user.click(editForm().getByRole('button', { name: 'Save' }));
+        expect(await editForm().findByRole('alert')).toHaveTextContent('starts_at must not be in the past');
+        expect(editForm().getByLabelText('Start (UTC)')).toHaveValue('2020-01-01T00:00');
+        expect(listMaintenance).toHaveBeenCalledTimes(1);
+      });
+
+      it('closes on Cancel without calling the API', async () => {
+        const user = userEvent.setup();
+        const confirm = vi.spyOn(window, 'confirm');
+        const client = setup({ listMaintenance: vi.fn().mockResolvedValue([scheduled]), updateMaintenance: vi.fn(), cancelMaintenance: vi.fn() });
+        await user.click(await screen.findByRole('button', { name: 'Edit DB upgrade' }));
+        await user.click(editForm().getByRole('button', { name: 'Cancel' }));
+        expect(region().queryByRole('form')).not.toBeInTheDocument();
+        expect(client.updateMaintenance).not.toHaveBeenCalled();
+        expect(client.cancelMaintenance).not.toHaveBeenCalled();
+        expect(confirm).not.toHaveBeenCalled();
+        expect(region().getByRole('button', { name: 'Edit DB upgrade' })).toBeInTheDocument();
+        confirm.mockRestore();
+      });
+    });
   });
 });

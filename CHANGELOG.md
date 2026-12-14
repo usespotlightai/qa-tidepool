@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: the service page's Maintenance section has an Edit button on scheduled windows to change their title, description and times in place instead of cancelling and recreating them.
 probe: add `-log-level` (debug, info, warn, error; default info).
 probe: add `-concurrency` (default 10, also `PROBE_CONCURRENCY`) to cap how many checks run in parallel per cycle; large configs no longer open every connection at once.
 cli: report --week <YYYY-Www> runs the weekly report for an ISO week; it cannot be combined with --from/--to.

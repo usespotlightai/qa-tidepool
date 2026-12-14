@@ -110,6 +110,17 @@ const PAGES: PageCase[] = [
   { name: 'ActionItems', route: '/action-items', path: '/action-items', element: <ActionItemsPage />, ready: () => screen.findByText('Late') },
   { name: 'Services', route: '/services', path: '/services', element: <ServicesPage />, ready: () => screen.findByText('api') },
   { name: 'ServiceDetail', route: '/services/1', path: '/services/:id', element: <ServiceDetailPage />, ready: () => screen.findByText('DB upgrade') },
+  {
+    name: 'ServiceDetail (editing maintenance)',
+    route: '/services/1',
+    path: '/services/:id',
+    element: <ServiceDetailPage />,
+    ready: () => screen.findByText('DB upgrade'),
+    after: async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Edit DB upgrade' }));
+      await screen.findByRole('form', { name: 'Edit DB upgrade' });
+    },
+  },
   { name: 'Notifications', route: '/notifications', path: '/notifications', element: <NotificationsPage />, ready: () => screen.findByText('https://example.com/two') },
   { name: 'Channels', route: '/teams/platform/channels', path: '/teams/:team/channels', element: <ChannelsPage />, ready: () => screen.findByText('oncall@example.com') },
   { name: 'Slo', route: '/slo', path: '/slo', element: <SloPage />, ready: () => screen.findByRole('heading', { level: 1 }) },
