@@ -12,6 +12,7 @@ probe: add `-log-level` (debug, info, warn, error; default info).
 probe: add `-concurrency` (default 10, also `PROBE_CONCURRENCY`) to cap how many checks run in parallel per cycle; large configs no longer open every connection at once.
 probe: TLS and DNS failures report short error texts such as `tls: certificate expired` and `dns: no such host`; the `probe.down` log line carries the original Go error as `err_detail`.
 probe: add `-validate` flag to check the config and exit 0 (valid) or 2 (invalid) without probing.
+probe: add `-log-format` (text, json; default text) so probe logs can be emitted as JSON like the API and ingest.
 cli: report --week <YYYY-Www> runs the weekly report for an ISO week; it cannot be combined with --from/--to.
 probe: each probe can set `headers`, a map of request headers (including `Host`) for endpoints behind a virtual host or token check; values are never logged.
 probe: optional per-probe `max_redirects` (default 5, range 0-20); `0` makes any redirect a failure.

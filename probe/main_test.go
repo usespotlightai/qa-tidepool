@@ -826,6 +826,7 @@ func TestValidateFlag(t *testing.T) {
 	}
 	if targetHits.Load() != 0 || apiHits.Load() != 0 {
 		t.Fatalf("-validate made requests: target=%d api=%d", targetHits.Load(), apiHits.Load())
+	}
 }
 
 func TestLogFormat(t *testing.T) {
