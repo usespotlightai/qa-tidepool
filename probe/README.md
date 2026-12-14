@@ -20,7 +20,13 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-max-buffer`, `-validate`, `-log-level`, `-version`.
+Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-max-buffer`, `-validate`, `-log-level`, `-dry-run`, `-version`.
+
+`-dry-run` runs the checks and logs each result as `probe.result ... reported=false`, but never
+reports to the API (the results `POST /probes/results` is the probe's only API call), so a config can be
+tried against production endpoints. It works with `-once` and the loop; `-json` still prints to stdout.
+`probe started` shows `dry_run=true`. Nothing is flushed, so `-once -dry-run` exits 0 even if the API
+is down. `TIDEPOOL_API_URL`/`api_url` is still required.
 
 `-version` prints `tidepool-probe <version>` and exits 0.
 

@@ -828,3 +828,41 @@ func TestValidateFlag(t *testing.T) {
 		t.Fatalf("-validate made requests: target=%d api=%d", targetHits.Load(), apiHits.Load())
 	}
 }
+
+func TestDryRunFlag(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer target.Close()
+	var posts atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { posts.Add(1); w.WriteHeader(201) }))
+	defer api.Close()
+	cfg := writeCfg(t, `{"api_url":"http://unused","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`"}]}`)
+	env := func(u string) func(string) string {
+		return func(k string) string {
+			if k == "TIDEPOOL_API_URL" {
+				return u
+			}
+			return ""
+		}
+	}
+	// Without the flag an unreachable API fails the run; with it nothing is sent.
+	if c := run([]string{"-once", "-config", cfg}, env("http://127.0.0.1:1"), io.Discard); c != 1 {
+		t.Fatalf("no dry-run: exit %d, want 1", c)
+	}
+	var out bytes.Buffer
+	var code int
+	logs := captureStderr(t, func() {
+		code = run([]string{"-once", "-dry-run", "-json", "-config", cfg}, env("http://127.0.0.1:1"), &out)
+	})
+	if code != 0 {
+		t.Fatalf("dry-run: exit %d, want 0", code)
+	}
+	if !strings.Contains(logs, "reported=false") || strings.Contains(logs, "report failed") {
+		t.Fatalf("logs: %s", logs)
+	}
+	if !strings.Contains(out.String(), `"probe":"a"`) {
+		t.Fatalf("stdout %q", out.String())
+	}
+	if c := run([]string{"-once", "-dry-run", "-config", cfg}, env(api.URL), io.Discard); c != 0 || posts.Load() != 0 {
+		t.Fatalf("exit %d, posts %d", c, posts.Load())
+	}
+}

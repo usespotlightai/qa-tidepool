@@ -38,6 +38,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	concurrency := fs.Int("concurrency", 10, "max checks running in parallel per cycle")
 	maxBuffer := fs.Int("max-buffer", report.DefaultMaxBuffer, "max results buffered while the API is unreachable; oldest dropped beyond it")
 	validate := fs.Bool("validate", false, "load and check the config, print any problems and exit (0 valid, 2 invalid); does not probe or report")
+	dryRun := fs.Bool("dry-run", false, "run checks and log results, but never report them to the API")
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
 	reportTimeout := fs.Duration("report-timeout", report.DefaultFlushTimeout, "time limit for reporting a batch to the API")
 	logLevel := fs.String("log-level", "info", "log level: debug, info, warn or error")
@@ -90,12 +91,16 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		NewTicker:   runner.RealTicker,
 		Concurrency: *concurrency,
 		Log:         log,
+		DryRun:      *dryRun,
 	}
 	if *jsonOut {
 		r.Out = stdout
 	}
 	config.LogDuplicates(cfg, log)
 	if *once {
+		if *dryRun {
+			log.Info("dry run: results are not reported")
+		}
 		if err := r.Cycle(ctx); err != nil {
 			log.Error("cycle failed", "err", err)
 			return 1
@@ -131,7 +136,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 			}
 		}
 	}()
-	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "concurrency", *concurrency, "max_buffer", *maxBuffer, "log_level", lvl, "version", version.Version)
+	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "concurrency", *concurrency, "max_buffer", *maxBuffer, "log_level", lvl, "dry_run", *dryRun, "version", version.Version)
 	for _, p := range cfg.Probes {
 		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod(), "max_redirects", p.EffectiveMaxRedirects(), "headers", p.HeaderNames())
 	}
