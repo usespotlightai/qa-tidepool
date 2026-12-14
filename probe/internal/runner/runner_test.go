@@ -1012,3 +1012,32 @@ func TestReloadLogsProbeNames(t *testing.T) {
 		}
 	}
 }
+
+func TestDryRunNeverReports(t *testing.T) {
+	var posts atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { posts.Add(1); w.WriteHeader(500) }))
+	defer api.Close()
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer target.Close()
+	var buf bytes.Buffer
+	r, _ := build(t, api.URL, target.URL, "http://127.0.0.1:1")
+	r.DryRun = true
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := r.Cycle(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("shutdown: %v", err)
+	}
+	if posts.Load() != 0 || r.Reporter.Buffered() != 0 {
+		t.Fatalf("posts %d buffered %d", posts.Load(), r.Reporter.Buffered())
+	}
+	log := buf.String()
+	for _, want := range []string{"probe.result", "reported=false", "probe.down", "dry_run=true"} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("log missing %q:\n%s", want, log)
+		}
+	}
+}

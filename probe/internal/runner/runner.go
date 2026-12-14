@@ -39,6 +39,8 @@ type Runner struct {
 	Concurrency int
 	// LastDown is the number of probes down in the most recent cycle; set by cycleProbes.
 	LastDown int
+	// DryRun logs results instead of buffering and reporting them to the API.
+	DryRun bool
 
 	outMu sync.Mutex
 	// lat is the last hour of latencies per probe; touched only by the run loop.
@@ -159,6 +161,10 @@ func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 		// it only report "canceled", which says nothing about the endpoint)
 		// and make one best-effort flush on a fresh deadline.
 		r.emit(results)
+		if r.DryRun {
+			r.logDryRun(results)
+			return ctx.Err()
+		}
 		r.Reporter.Add(results)
 		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownFlushTimeout)
 		defer cancel()
@@ -179,9 +185,28 @@ func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 	}
 	r.LastDown = len(results) - up
 	r.emit(results)
+	if r.DryRun {
+		r.logDryRun(results)
+		r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "recovered", recovered, "buffered", 0, "window_samples", r.lat.total(), "concurrency", r.Concurrency, "duration", time.Since(start), "dry_run", true)
+		return nil
+	}
 	r.Reporter.Add(results)
 	r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "recovered", recovered, "buffered", r.Reporter.Buffered(), "window_samples", r.lat.total(), "concurrency", r.Concurrency, "duration", time.Since(start))
 	return r.Reporter.Flush(ctx)
+}
+
+// logDryRun logs each result as not reported.
+func (r *Runner) logDryRun(results []check.Result) {
+	for _, res := range results {
+		attrs := []any{"probe", res.Probe, "service_id", res.ServiceID, "ok", res.OK, "latency_ms", res.LatencyMS}
+		if res.StatusCode != nil {
+			attrs = append(attrs, "status_code", *res.StatusCode)
+		}
+		if res.Error != nil {
+			attrs = append(attrs, "err", *res.Error)
+		}
+		r.Log.Info("probe.result", append(attrs, "reported", false)...)
+	}
 }
 
 // recordLatencies adds each result's latency to its probe's window and sets
