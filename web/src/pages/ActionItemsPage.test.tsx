@@ -20,7 +20,7 @@ describe('ActionItemsPage', () => {
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'Title', 'Owner', 'Due date', 'Status', 'Service', 'Postmortem', 'Actions',
     ]);
-    expect(screen.getByText('ada@example.com')).toBeInTheDocument();
+    expect(screen.getAllByText('ada@example.com')[1]).toBeInTheDocument();
     expect(screen.getByText('2026-12-01')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'db' })).toHaveAttribute('href', '/services/2');
     expect(screen.getByRole('link', { name: 'Postmortem' })).toHaveAttribute('href', '/incidents/7/postmortem');
@@ -49,7 +49,6 @@ describe('ActionItemsPage', () => {
   it('reads initial overdue and status from the URL', async () => {
     const { listActionItems } = setup('/action-items?overdue=true&status=open');
     await screen.findByText('Add alert');
-    expect(listActionItems).toHaveBeenCalledTimes(1);
     expect(listActionItems).toHaveBeenCalledWith({ overdue: true, status: 'open' });
     expect(screen.getByRole('checkbox', { name: 'Overdue only' })).toBeChecked();
     expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('open');
@@ -144,7 +143,6 @@ describe('ActionItemsPage', () => {
   it('reads service_id with the other filters from the URL', async () => {
     const { listActionItems } = setup('/action-items?service_id=2&status=open&overdue=true');
     await screen.findByText('Add alert');
-    expect(listActionItems).toHaveBeenCalledTimes(1);
     expect(listActionItems).toHaveBeenCalledWith({ overdue: true, status: 'open', service_id: 2 });
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Service' })).toHaveDisplayValue('db'));
   });
@@ -170,5 +168,95 @@ describe('ActionItemsPage', () => {
     await screen.findByText('Add alert');
     expect(listActionItems).toHaveBeenCalledWith({ service_id: 99 });
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Service' })).toHaveDisplayValue('Service #99'));
+  });
+
+  it('choosing an owner calls listActionItems with the owner and sets ?owner= in the URL', async () => {
+    const { listActionItems } = setup(
+      '/action-items',
+      [
+        makeActionItem({ id: 1, title: 'Ada task', owner_email: 'ada@example.com' }),
+        makeActionItem({ id: 2, title: 'Bob task', owner_email: 'bob@example.com' }),
+      ],
+    );
+    await screen.findByText('Ada task');
+    expect(listActionItems).toHaveBeenLastCalledWith({});
+    await userEvent.setup().selectOptions(await screen.findByRole('combobox', { name: 'Owner' }), 'bob@example.com');
+    await waitFor(() => expect(listActionItems).toHaveBeenLastCalledWith({ owner: 'bob@example.com' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/action-items?owner=bob%40example.com');
+  });
+
+  it('reads initial owner from the URL together with other filters', async () => {
+    const { listActionItems } = setup(
+      '/action-items?owner=ada%40example.com&status=open&overdue=true',
+      [makeActionItem({ id: 1, title: 'Ada task', owner_email: 'ada@example.com' })],
+    );
+    await screen.findByText('Ada task');
+    expect(listActionItems).toHaveBeenCalledWith({ owner: 'ada@example.com', status: 'open', overdue: true });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Owner' })).toHaveValue('ada@example.com'));
+  });
+
+  it('choosing All removes owner and keeps other params', async () => {
+    const { listActionItems } = setup(
+      '/action-items?owner=bob%40example.com&status=open',
+      [
+        makeActionItem({ id: 1, title: 'Ada task', owner_email: 'ada@example.com' }),
+        makeActionItem({ id: 2, title: 'Bob task', owner_email: 'bob@example.com' }),
+      ],
+    );
+    await screen.findByText('Ada task');
+    await screen.findByRole('option', { name: 'bob@example.com' });
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'All');
+    await waitFor(() => expect(listActionItems).toHaveBeenLastCalledWith({ status: 'open' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/action-items?status=open');
+  });
+
+  it('owner options come from the unfiltered list and duplicates differing only in case collapse', async () => {
+    const { listActionItems } = setup(
+      '/action-items',
+      [
+        makeActionItem({ id: 1, title: 'Task 1', owner_email: 'Ada@example.com' }),
+        makeActionItem({ id: 2, title: 'Task 2', owner_email: 'ada@example.com' }),
+        makeActionItem({ id: 3, title: 'Task 3', owner_email: 'bob@example.com' }),
+      ],
+    );
+    await screen.findByText('Task 1');
+    const ownerSelect = await screen.findByRole('combobox', { name: 'Owner' });
+    const options = within(ownerSelect).getAllByRole('option').map((o) => o.textContent);
+    expect(options).toEqual(['All', 'Ada@example.com', 'bob@example.com']);
+  });
+
+  it('stays available after one is selected and options include stale owner', async () => {
+    const { listActionItems } = setup(
+      '/action-items?owner=charlie%40example.com',
+      [
+        makeActionItem({ id: 1, title: 'Ada task', owner_email: 'ada@example.com' }),
+        makeActionItem({ id: 2, title: 'Bob task', owner_email: 'bob@example.com' }),
+      ],
+    );
+    await screen.findByText('Ada task');
+    const ownerSelect = await screen.findByRole('combobox', { name: 'Owner' });
+    const options = within(ownerSelect).getAllByRole('option').map((o) => o.textContent);
+    expect(options).toEqual(['All', 'ada@example.com', 'bob@example.com', 'charlie@example.com']);
+    await userEvent.setup().selectOptions(ownerSelect, 'ada@example.com');
+    await waitFor(() => expect(listActionItems).toHaveBeenLastCalledWith({ owner: 'ada@example.com' }));
+  });
+
+  it('sends an unknown owner and shows it as an option', async () => {
+    const { listActionItems } = setup(
+      '/action-items?owner=unknown%40example.com',
+      [makeActionItem({ id: 1, title: 'Ada task', owner_email: 'ada@example.com' })],
+    );
+    await screen.findByText('Ada task');
+    expect(listActionItems).toHaveBeenCalledWith({ owner: 'unknown@example.com' });
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Owner' })).toHaveDisplayValue('unknown@example.com'),
+    );
+  });
+
+  it('ignores a blank owner', async () => {
+    const { listActionItems } = setup('/action-items?owner=%20');
+    await screen.findByText('Add alert');
+    expect(listActionItems).toHaveBeenCalledWith({});
+    expect(screen.getByRole('combobox', { name: 'Owner' })).toHaveValue('');
   });
 });

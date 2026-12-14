@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import type { ActionItemFilters } from '../api/client';
@@ -20,6 +20,11 @@ function parseServiceId(value: string | null): number | undefined {
   return Number(value);
 }
 
+function parseOwner(value: string | null): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 export function ActionItemsPage() {
   useDocumentTitle('Action items');
   const api = useApi();
@@ -27,6 +32,7 @@ export function ActionItemsPage() {
   const overdue = params.get('overdue') === 'true';
   const status = parseStatus(params.get('status'));
   const serviceId = parseServiceId(params.get('service_id'));
+  const owner = parseOwner(params.get('owner'));
   const queryClient = useQueryClient();
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [markError, setMarkError] = useState<string | null>(null);
@@ -35,6 +41,7 @@ export function ActionItemsPage() {
   if (overdue) filters.overdue = true;
   if (status) filters.status = status;
   if (serviceId !== undefined) filters.service_id = serviceId;
+  if (owner) filters.owner = owner;
   const items = toAsyncState(
     useQuery({ queryKey: queryKeys.actionItems.list(filters), queryFn: () => api.listActionItems(filters) }),
   );
@@ -42,6 +49,24 @@ export function ActionItemsPage() {
   const serviceList = services.status === 'success' ? services.data : [];
   const serviceMissing =
     serviceId !== undefined && services.status === 'success' && !serviceList.some((s) => s.id === serviceId);
+
+  const unfiltered = toAsyncState(
+    useQuery({ queryKey: queryKeys.actionItems.list({}), queryFn: () => api.listActionItems({}) }),
+  );
+  const unfilteredData = unfiltered.status === 'success' ? unfiltered.data : [];
+  const ownerOptions = useMemo(() => {
+    const byEmail = new Map<string, string>();
+    for (const item of unfilteredData) {
+      if (item.owner_email) {
+        const key = item.owner_email.toLowerCase();
+        if (!byEmail.has(key)) byEmail.set(key, item.owner_email);
+      }
+    }
+    if (owner && !byEmail.has(owner.toLowerCase())) byEmail.set(owner.toLowerCase(), owner);
+    return [...byEmail.values()].sort();
+  }, [unfilteredData, owner]);
+  const ownerMissing = owner && !ownerOptions.some((o) => o.toLowerCase() === owner.toLowerCase());
+
   const setStatusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: ActionItemStatus }) => api.updateActionItem(id, { status }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.actionItems.all }),
@@ -99,6 +124,18 @@ export function ActionItemsPage() {
               </option>
             ))}
             {serviceMissing && <option value={serviceId}>{`Service #${serviceId}`}</option>}
+          </select>
+        </label>
+        <label>
+          Owner
+          <select value={owner ?? ''} onChange={(e) => setFilter('owner', e.target.value)}>
+            <option value="">All</option>
+            {ownerOptions.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+            {ownerMissing && <option value={owner}>{owner}</option>}
           </select>
         </label>
       </div>
