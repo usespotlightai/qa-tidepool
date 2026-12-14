@@ -4,7 +4,9 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 ingest: severity labels sev1-sev4 and p1-p4 map to SEV1-SEV4 (previously SEV3); unrecognised labels log `alert.severity_unmapped`.
+ingest: send User-Agent: tidepool-ingest/<version> on Tidepool API and PagerDuty requests.
 probe: add `-version` flag to print the probe version and exit, and log version on startup.
+probe: add `-report-timeout` flag (default 10s) and `PROBE_REPORT_TIMEOUT` env to change the time limit for reporting a batch to the API.
 terraform: add optional `api_retention_days` variable (default 365) passed to the api as `TIDEPOOL_RETENTION_DAYS`; lowering it prunes resolved incidents irreversibly at api startup.
 cli: `webhooks ping <id> [--json]` sends a test ping and prints the status code and duration; exits 1 if the delivery fails.
 probe: each probe can set `method` to `GET` (default) or `HEAD`.

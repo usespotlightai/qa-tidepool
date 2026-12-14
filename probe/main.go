@@ -35,6 +35,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	retries := fs.Int("retries", 2, "retries after a failed check before reporting it down (0 disables)")
 	retryBase := fs.Duration("retry-base", 200*time.Millisecond, "base delay of the exponential backoff between retries (full jitter, capped at 10s)")
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
+	reportTimeout := fs.Duration("report-timeout", report.DefaultFlushTimeout, "time limit for reporting a batch to the API")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -45,12 +46,12 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	explicit := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	var err error
-	if *retries, *retryBase, err = envOverride(explicit, *retries, *retryBase, getenv); err != nil {
+	if *retries, *retryBase, *reportTimeout, err = envOverride(explicit, *retries, *retryBase, *reportTimeout, getenv); err != nil {
 		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
 		return 2
 	}
-	if *retries < 0 || *retryBase <= 0 {
-		fmt.Fprintln(os.Stderr, "probe: -retries/PROBE_RETRIES must be >= 0 and -retry-base/PROBE_RETRY_BASE must be > 0")
+	if *retries < 0 || *retryBase <= 0 || *reportTimeout <= 0 {
+		fmt.Fprintln(os.Stderr, "probe: -retries/PROBE_RETRIES must be >= 0, -retry-base/PROBE_RETRY_BASE must be > 0, and -report-timeout/PROBE_REPORT_TIMEOUT must be > 0")
 		return 2
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -67,7 +68,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	r := &runner.Runner{
 		Cfg:       cfg,
 		Checker:   &check.Checker{Client: check.NewClient(), Now: time.Now, Retries: *retries, RetryBase: *retryBase},
-		Reporter:  &report.Reporter{Client: &http.Client{Timeout: 10 * time.Second}, APIURL: cfg.APIURL, BatchSize: cfg.BatchSize, MaxBuffer: report.DefaultMaxBuffer, Log: log},
+		Reporter:  &report.Reporter{Client: &http.Client{Timeout: *reportTimeout}, APIURL: cfg.APIURL, BatchSize: cfg.BatchSize, MaxBuffer: report.DefaultMaxBuffer, FlushTimeout: *reportTimeout, Log: log},
 		NewTicker: runner.RealTicker,
 		Log:       log,
 	}
@@ -111,7 +112,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 			}
 		}
 	}()
-	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "version", version.Version)
+	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "version", version.Version)
 	for _, p := range cfg.Probes {
 		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod())
 	}
@@ -120,23 +121,30 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	return 0
 }
 
-// envOverride applies PROBE_RETRIES and PROBE_RETRY_BASE to the retry settings
-// whose flag was not given (explicit, by flag name). A blank value counts as
-// unset. Range checks are left to the caller, so flag and env share them.
-func envOverride(explicit map[string]bool, retries int, retryBase time.Duration, getenv func(string) string) (int, time.Duration, error) {
+// envOverride applies PROBE_RETRIES, PROBE_RETRY_BASE and PROBE_REPORT_TIMEOUT
+// to their respective settings whose flag was not given (explicit, by flag name).
+// A blank value counts as unset. Range checks are left to the caller, so flag and env share them.
+func envOverride(explicit map[string]bool, retries int, retryBase, reportTimeout time.Duration, getenv func(string) string) (int, time.Duration, time.Duration, error) {
 	if v := strings.TrimSpace(getenv("PROBE_RETRIES")); v != "" && !explicit["retries"] {
 		n, err := strconv.Atoi(v)
 		if err != nil {
-			return 0, 0, fmt.Errorf("PROBE_RETRIES: invalid value %q", v)
+			return 0, 0, 0, fmt.Errorf("PROBE_RETRIES: invalid value %q", v)
 		}
 		retries = n
 	}
 	if v := strings.TrimSpace(getenv("PROBE_RETRY_BASE")); v != "" && !explicit["retry-base"] {
 		d, err := time.ParseDuration(v)
 		if err != nil {
-			return 0, 0, fmt.Errorf("PROBE_RETRY_BASE: invalid value %q", v)
+			return 0, 0, 0, fmt.Errorf("PROBE_RETRY_BASE: invalid value %q", v)
 		}
 		retryBase = d
 	}
-	return retries, retryBase, nil
+	if v := strings.TrimSpace(getenv("PROBE_REPORT_TIMEOUT")); v != "" && !explicit["report-timeout"] {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return 0, 0, 0, fmt.Errorf("PROBE_REPORT_TIMEOUT: invalid value %q", v)
+		}
+		reportTimeout = d
+	}
+	return retries, retryBase, reportTimeout, nil
 }

@@ -23,6 +23,7 @@ class FakeTidepool:
         self.services = [{"id": 1, "name": "API"}, {"id": 2, "name": "Checkout"}]
         self.incidents: dict[int, dict[str, Any]] = {}
         self.requests: list[tuple[str, str]] = []
+        self.user_agents: list[str | None] = []
         self.failures: list[Any] = []
         self.lock = threading.Lock()
         fake = self
@@ -44,6 +45,7 @@ class FakeTidepool:
                 raw = self.rfile.read(n) if n else b""
                 with fake.lock:
                     fake.requests.append((self.command, self.path))
+                    fake.user_agents.append(self.headers.get("User-Agent"))
                     fail = fake.failures.pop(0) if fake.failures else None
                     if fail == "drop":
                         self.connection.close()
@@ -127,12 +129,13 @@ class FakeTidepool:
 
 
 class FakePagerDuty:
-    """Serves GET /services in pages of `page_size` and records auth headers."""
+    """Serves GET /services in pages of `page_size` and records auth and User-Agent headers."""
 
     def __init__(self, services: list[dict[str, Any]], page_size: int = 100) -> None:
         self.services = services
         self.page_size = page_size
         self.auth: list[str | None] = []
+        self.user_agents: list[str | None] = []
         self.status: int | None = None
         fake = self
 
@@ -142,6 +145,7 @@ class FakePagerDuty:
 
             def do_GET(self) -> None:
                 fake.auth.append(self.headers.get("Authorization"))
+                fake.user_agents.append(self.headers.get("User-Agent"))
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 offset = int(q.get("offset", ["0"])[0])
                 if fake.status:

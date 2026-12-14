@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from ingest.mapping import map_description, map_severity, map_title, resolve_service, unmapped_severity
+from ingest.mapping import (
+    map_description,
+    map_severity,
+    map_title,
+    resolve_service,
+    unmapped_severity,
+)
 
 SERVICES = [{"id": 5, "name": "Payments"}]
 

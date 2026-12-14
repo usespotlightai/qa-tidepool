@@ -11,9 +11,9 @@ from .mapping import (
     map_description,
     map_severity,
     map_title,
-    unmapped_severity,
     needs_services,
     resolve_service,
+    unmapped_severity,
 )
 from .store import Store
 from .tidepool import AlreadyDone, ApiError, Permanent, Retryable, TidepoolClient
