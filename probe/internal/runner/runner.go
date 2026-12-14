@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"reflect"
+	"sort"
 	"sync"
 	"time"
 
@@ -258,15 +259,15 @@ func (r *Runner) reload(last map[string]time.Time) int {
 	for _, p := range r.Cfg.Probes {
 		old[p.Name] = p
 	}
-	added, changed := 0, 0
+	var added, changed, removed []string
 	for _, p := range cfg.Probes {
 		o, ok := old[p.Name]
 		switch {
 		case !ok:
-			added++
+			added = append(added, p.Name)
 			delete(last, p.Name)
 		case !reflect.DeepEqual(o, p) || r.Cfg.EffectiveInterval(o) != cfg.EffectiveInterval(p):
-			changed++
+			changed = append(changed, p.Name)
 			delete(last, p.Name)
 			if o.URL != p.URL {
 				r.lat.forget(p.Name)
@@ -276,13 +277,16 @@ func (r *Runner) reload(last map[string]time.Time) int {
 		delete(old, p.Name)
 	}
 	for name := range old {
+		removed = append(removed, name)
 		delete(last, name)
 		r.lat.forget(name)
 		delete(r.state, name)
 	}
+	sort.Strings(removed)
 	r.Cfg = cfg
 	r.Reporter.Configure(cfg.APIURL, cfg.BatchSize)
-	r.Log.Info("config reloaded", "probes", len(cfg.Probes), "tick_seconds", cfg.TickSeconds(), "added", added, "removed", len(old), "changed", changed)
+	r.Log.Info("config reloaded", "probes", len(cfg.Probes), "tick_seconds", cfg.TickSeconds(), "added", len(added), "removed", len(removed), "changed", len(changed),
+		"added_names", added, "removed_names", removed, "changed_names", changed)
 	for _, p := range cfg.Probes {
 		r.Log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod())
 	}

@@ -171,7 +171,7 @@ minimum level logged. Nothing logs at debug yet, so `debug` behaves like `info`.
 stops working; `probe.down` stays. At `error` `probe.down` is hidden too. There is no env var for the level.
 The `probe started` line shows the effective `log_level`.
 
-Logs go to stderr: `probe cycle`, `config reloaded`, `config reload failed`, `duplicate probe url`, `SIGHUP ignored`, `probe.down`, `probe.up`, `report ok accepted=N`, `report failed retry=true`,
+Logs go to stderr: `probe cycle`, `config reloaded` (counts `added`, `removed`, `changed` plus `added_names`, `removed_names`, `changed_names` lists), `config reload failed`, `duplicate probe url`, `SIGHUP ignored`, `probe.down`, `probe.up`, `report ok accepted=N`, `report failed retry=true`,
 `report rejected dropped=N status=...`, `buffer overflow dropped=N`. The probe has no
 listener or metrics. To alert on a dead probe, alert API-side on no results for a
 (probe, service_id) for more than 3 intervals. `probe.down` is a Warn-level log when a probe fails (after retries), and `probe.up` is an Info-level log when it recovers; use `docker compose logs probe | grep -e probe.down -e probe.up` to find when an endpoint started failing.

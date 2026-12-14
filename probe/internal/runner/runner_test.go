@@ -979,3 +979,36 @@ func TestProbeDownLogsErrDetailForTLS(t *testing.T) {
 		t.Fatalf("missing err/err_detail: %s", out)
 	}
 }
+
+func TestReloadLogsProbeNames(t *testing.T) {
+	var buf bytes.Buffer
+	r, _ := build(t, "http://api", "http://x")
+	r.Cfg.Probes = []config.Probe{
+		{Name: "pa", ServiceID: 1, URL: "http://x", TimeoutSeconds: 5},
+		{Name: "pb", ServiceID: 2, URL: "http://y", TimeoutSeconds: 5},
+	}
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	cfgs := []*config.Config{
+		probeCfg("http://api",
+			config.Probe{Name: "pa", ServiceID: 1, URL: "http://x2", TimeoutSeconds: 5},
+			config.Probe{Name: "pc", ServiceID: 3, URL: "http://z", TimeoutSeconds: 5}),
+	}
+	cfgs = append(cfgs, probeCfg("http://api", cfgs[0].Probes...))
+	i := 0
+	r.Load = func() (*config.Config, error) { i++; return cfgs[i-1], nil }
+	r.reload(map[string]time.Time{})
+	out := buf.String()
+	for _, want := range []string{"added_names=[pc]", "removed_names=[pb]", "changed_names=[pa]", "added=1", "removed=1", "changed=1"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in log:\n%s", want, out)
+		}
+	}
+	buf.Reset()
+	r.reload(map[string]time.Time{})
+	out = buf.String()
+	for _, want := range []string{"added_names=[]", "removed_names=[]", "changed_names=[]", "added=0", "removed=0", "changed=0"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("no-op: missing %q in log:\n%s", want, out)
+		}
+	}
+}
