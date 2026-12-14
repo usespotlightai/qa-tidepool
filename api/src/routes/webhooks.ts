@@ -74,7 +74,8 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
       args.push(q.event_type);
     }
     const sql = `SELECT ${COLUMNS} FROM webhook_subscriptions${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id`;
-    return c.json((db.prepare(sql).all(...args) as SubscriptionRow[]).map(toApi));
+    const rows = db.prepare(sql).all(...args) as SubscriptionRow[];
+    return c.json(rows.map(toApi), 200, { 'X-Total-Count': String(rows.length) });
   });
 
   app.get('/:id', noStore, (c) => {
