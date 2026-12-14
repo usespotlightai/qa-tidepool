@@ -45,7 +45,14 @@ function combine(
 ): AsyncState<Loaded> {
   if (id === undefined) return { status: 'success', data: { kind: 'not-found' } };
   const failed = [incident, postmortem].find((q) => q.isError);
-  if (failed) return { status: 'error', error: errText(failed.error) };
+  if (failed) {
+    const failedQueries = [incident, postmortem].filter((q) => q.isError);
+    return {
+      status: 'error',
+      error: errText(failed.error),
+      retry: () => failedQueries.forEach((q) => void q.refetch()),
+    };
+  }
   if (incident.isPending || postmortem.isPending) return { status: 'loading' };
   if (incident.data === null || incident.data === undefined) return { status: 'success', data: { kind: 'not-found' } };
   return { status: 'success', data: { kind: 'ok', incident: incident.data, postmortem: postmortem.data ?? null } };

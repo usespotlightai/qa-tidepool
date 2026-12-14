@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vitest } from 'vitest';
 import { toAsyncState } from '../components/AsyncView';
 import { queryKeys } from './queryKeys';
 
@@ -35,11 +35,26 @@ describe('toAsyncState', () => {
   const base = { data: undefined, error: null };
   it('maps pending, error and success', () => {
     expect(toAsyncState({ ...base, status: 'pending' } as Parameters<typeof toAsyncState>[0])).toEqual({ status: 'loading' });
-    expect(toAsyncState({ ...base, status: 'error', error: new Error('boom') } as Parameters<typeof toAsyncState>[0])).toEqual({ status: 'error', error: 'boom' });
+    expect(toAsyncState({ ...base, status: 'error', error: new Error('boom') } as Parameters<typeof toAsyncState>[0])).toEqual({
+      status: 'error',
+      error: 'boom',
+      retry: expect.any(Function),
+    });
     expect(toAsyncState({ ...base, status: 'success', data: [] } as Parameters<typeof toAsyncState>[0])).toEqual({ status: 'success', data: [] });
   });
   it('keeps data when a background refetch failed', () => {
     const q = { status: 'error', data: [1], error: new Error('boom') } as unknown as Parameters<typeof toAsyncState>[0];
     expect(toAsyncState(q)).toEqual({ status: 'success', data: [1] });
+  });
+  it('calls refetch when retry is invoked', () => {
+    const refetch = vitest.fn();
+    const q = { data: undefined, status: 'error', error: new Error('boom'), refetch } as unknown as Parameters<typeof toAsyncState>[0];
+    const state = toAsyncState(q);
+    expect(state.status).toBe('error');
+    if (state.status === 'error') {
+      expect(state.retry).toBeDefined();
+      state.retry?.();
+      expect(refetch).toHaveBeenCalled();
+    }
   });
 });

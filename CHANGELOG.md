@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: load errors show a Retry button that re-runs the failed request.
 web: the incidents page has a New incident button that opens a form (service, title, severity) to create an incident; on success it opens the new incident.
 web: the action items page has an Owner filter (dropdown of owners, kept in the URL as ?owner=; an invalid value is ignored and still sent to the API).
 web: the incident detail page has a Reopen button for resolved incidents, which reopens them to triggered status.

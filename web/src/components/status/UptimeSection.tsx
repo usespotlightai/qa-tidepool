@@ -5,7 +5,17 @@ import { averageUptime, formatPercent, uptimeLevel } from './uptime';
 /** Loading / error message for the uptime fetch; renders nothing once it succeeded. */
 export function UptimeNotice({ state }: { state: AsyncState<PublicUptime> }) {
   if (state.status === 'loading') return <p role="status">Loading uptime…</p>;
-  if (state.status === 'error') return <p role="alert">Uptime unavailable: {state.error}</p>;
+  if (state.status === 'error')
+    return (
+      <div>
+        <p role="alert">Uptime unavailable: {state.error}</p>
+        {state.retry && (
+          <button type="button" onClick={state.retry}>
+            Retry
+          </button>
+        )}
+      </div>
+    );
   return null;
 }
 

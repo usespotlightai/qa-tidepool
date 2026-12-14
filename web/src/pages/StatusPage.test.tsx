@@ -203,6 +203,24 @@ describe('StatusPage', () => {
       expect(screen.getByText('degraded')).toBeInTheDocument();
     });
 
+    it('shows Retry button on uptime error and re-attempts', async () => {
+      const getPublicUptime = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('server error'))
+        .mockResolvedValueOnce(body(makeUptime(1)));
+      const client = makeFakeClient({
+        getPublicStatus: vi.fn().mockResolvedValue({ generated_at: '2026-11-30T10:00:00.000Z', services: [svc(1, 'operational')] }),
+        getPublicUptime,
+        getPublicIncidents: vi.fn().mockResolvedValue([]),
+      });
+      renderWithProviders(<StatusPage />, { client, route: '/status' });
+      expect(await screen.findByRole('alert')).toHaveTextContent('Uptime unavailable: server error');
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await screen.findAllByTestId('uptime-bar');
+      expect(getPublicUptime).toHaveBeenCalledTimes(2);
+    });
+
     it('shows only the status error when status fails and uptime resolves', async () => {
       const client = makeFakeClient({
         getPublicStatus: vi.fn().mockRejectedValue(new Error('boom')),

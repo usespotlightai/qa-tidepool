@@ -46,7 +46,14 @@ function combine(
 ): AsyncState<Loaded> {
   if (id === undefined) return { status: 'success', data: { kind: 'not-found' } };
   const failed = [incident, services, timeline, escalations].find((q) => q.isError && q.data === undefined);
-  if (failed) return { status: 'error', error: failed.error instanceof Error ? failed.error.message : String(failed.error) };
+  if (failed) {
+    const failedQueries = [incident, services, timeline, escalations].filter((q) => q.isError && q.data === undefined);
+    return {
+      status: 'error',
+      error: failed.error instanceof Error ? failed.error.message : String(failed.error),
+      retry: () => failedQueries.forEach((q) => void q.refetch()),
+    };
+  }
   if (incident.isPending || services.isPending || timeline.isPending || escalations.isPending) return { status: 'loading' };
   if (incident.data === null || incident.data === undefined) return { status: 'success', data: { kind: 'not-found' } };
   return {
