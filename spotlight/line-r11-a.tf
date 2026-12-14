@@ -12,6 +12,12 @@ resource "spotlight_line" "r11_a" {
     setup = local.setup_command
   }
 
+  # Raised from the default 150 so Spotlight can search pattern 30b54f52 (unused skill deploy-runbook) with a canary (plans $108; refused needing 171.62).
+  # Search budget left at the default, so only this canary-proved search fits.
+  search {
+    canary_monthly_ceiling = 180
+  }
+
   source {
     repository = local.repository
     path       = "spotlight/line-r11-a.tf"
