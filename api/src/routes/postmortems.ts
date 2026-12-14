@@ -191,7 +191,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
       const { issues } = (await parsed.response.clone().json().catch(() => ({}))) as { issues?: { path?: unknown[]; message?: string }[] };
       for (const issue of issues ?? []) {
         const field = issue.path?.[0];
-        if ((field === 'impact' || field === 'root_cause') && issue.message?.includes('at most')) {
+        if ((field === 'summary' || field === 'impact' || field === 'root_cause') && issue.message?.includes('at most')) {
           console.log(`postmortem.rejected postmortem_id=${row.id} action=patch reason=too_long field=${field}`);
         }
       }

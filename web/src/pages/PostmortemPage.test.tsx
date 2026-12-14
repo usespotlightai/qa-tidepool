@@ -149,6 +149,69 @@ describe('PostmortemPage', () => {
     });
   });
 
+  describe('character limit', () => {
+    const fields = [
+      ['Summary', 'summary-count'],
+      ['Impact', 'impact-count'],
+      ['Root cause', 'root_cause-count'],
+    ] as const;
+    const counter = (id: string) => document.getElementById(id);
+
+    it.each(fields)('caps %s at 10000 characters and describes it with its counter', async (label, id) => {
+      setup();
+      const field = await screen.findByLabelText(label);
+      expect(field).toHaveAttribute('maxLength', '10000');
+      expect(field).toHaveAttribute('aria-describedby', id);
+      expect(field).toHaveAccessibleDescription('10000 characters remaining');
+    });
+
+    it.each(fields)('counts down as the user types in %s', async (label, id) => {
+      setup();
+      await userEvent.setup().type(await screen.findByLabelText(label), 'hello');
+      expect(counter(id)).toHaveTextContent('9995 characters remaining');
+    });
+
+    it('starts from the saved text', async () => {
+      setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ summary: 'abc', impact: '', root_cause: 'x'.repeat(9950) })) });
+      await screen.findByLabelText('Summary');
+      expect(counter('summary-count')).toHaveTextContent('9997 characters remaining');
+      expect(counter('impact-count')).toHaveTextContent('10000 characters remaining');
+      expect(counter('root_cause-count')).toHaveTextContent('50 characters remaining');
+    });
+
+    it.each(fields)('truncates a paste into %s at the cap', async (label, id) => {
+      setup();
+      const user = userEvent.setup();
+      await user.click(await screen.findByLabelText(label));
+      await user.paste('y'.repeat(10005));
+      expect(screen.getByLabelText(label)).toHaveValue('y'.repeat(10000));
+      expect(counter(id)).toHaveTextContent('0 characters remaining');
+    });
+
+    it('announces the count only near the cap', async () => {
+      setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ summary: 'x'.repeat(9900), impact: 'x'.repeat(9899) })) });
+      await screen.findByLabelText('Summary');
+      expect(counter('summary-count')).toHaveAttribute('aria-live', 'polite');
+      expect(counter('impact-count')).toHaveAttribute('aria-live', 'off');
+    });
+
+    it('shows the server value after a save', async () => {
+      const updatePostmortem = vi.fn().mockResolvedValue(makePostmortem({ summary: 'trimmed' }));
+      setup({ updatePostmortem });
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText('Summary'), '  trimmed  ');
+      expect(counter('summary-count')).toHaveTextContent('9989 characters remaining');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(counter('summary-count')).toHaveTextContent('9993 characters remaining'));
+    });
+
+    it('has no counter on a published postmortem', async () => {
+      setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ state: 'published', published_at: '2026-01-02T09:00:00.000Z' })) });
+      await screen.findByText(/^Published /);
+      expect(screen.queryByText(/characters remaining/)).not.toBeInTheDocument();
+    });
+  });
+
   describe('in review', () => {
     const inReview = () => vi.fn().mockResolvedValue(makePostmortem({ state: 'in_review', summary: 'S', impact: 'I', root_cause: 'R' }));
 

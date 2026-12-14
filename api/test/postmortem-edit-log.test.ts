@@ -132,6 +132,27 @@ describe('PATCH /postmortems/:id log edited', () => {
     expect(editedCalls).toHaveLength(0);
   });
 
+  it.each(['summary', 'impact', 'root_cause'])('logs postmortem.rejected reason=too_long field=%s on an over-long %s', async (field) => {
+    const res = await send('PATCH', `/postmortems/${postmortemId}`, { [field]: 'x'.repeat(10001) });
+    expect(res.status).toBe(400);
+
+    const rejectedCalls = logSpy.mock.calls.filter((call: unknown[]) =>
+      String(call[0]).startsWith('postmortem.rejected'),
+    );
+    expect(rejectedCalls).toHaveLength(1);
+    expect(String(rejectedCalls[0][0])).toBe(`postmortem.rejected postmortem_id=${postmortemId} action=patch reason=too_long field=${field}`);
+  });
+
+  it('does not log reason=too_long for an empty summary', async () => {
+    const res = await send('PATCH', `/postmortems/${postmortemId}`, { summary: '   ' });
+    expect(res.status).toBe(400);
+
+    const rejectedCalls = logSpy.mock.calls.filter((call: unknown[]) =>
+      String(call[0]).startsWith('postmortem.rejected'),
+    );
+    expect(rejectedCalls).toHaveLength(0);
+  });
+
   it('logs postmortem.edited with correct field order', async () => {
     const res = await send('PATCH', `/postmortems/${postmortemId}`, {
       timeline: [{ at: '2026-06-15T12:00:00Z', kind: 'note' as const, text: 'entry' }],
