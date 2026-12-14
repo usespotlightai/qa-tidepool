@@ -69,6 +69,8 @@ export interface TeamNextOnCall {
   week_end: string;
 }
 
+export type TeamOnCall = TeamNextOnCall;
+
 export interface Escalation {
   id: number;
   incident_id: number;

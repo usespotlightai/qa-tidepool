@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { ActionItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TeamNextOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
+import type { ActionItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TeamNextOnCall, TeamOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -88,6 +88,7 @@ export interface Client {
   getServiceStats(id: number): Promise<ServiceStats>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   getTeamNextOnCall(team: string): Promise<TeamNextOnCall>;
+  getAllOnCall(): Promise<TeamOnCall[]>;
   getSlo(): Promise<SloReport[]>;
   getServiceSlo(id: number): Promise<SloReport>;
   /** The service's budget alerts, open and resolved, newest first (the API default order). */
@@ -233,6 +234,7 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),
     getServiceStats: (id) => request<ServiceStats>(`/services/${id}/stats`),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
+    getAllOnCall: () => request<TeamOnCall[]>('/oncall'),
     getTeamNextOnCall: (team) => request<TeamNextOnCall>(`/oncall/${encodeURIComponent(team)}/next`),
     getSlo: () => request<SloReport[]>('/slo'),
     getServiceSlo: (id) => request<SloReport>(`/services/${id}/slo`),
