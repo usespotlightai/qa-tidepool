@@ -559,6 +559,30 @@ func countLogLines(log string, msg string) int {
 	return count
 }
 
+func TestCycleLastDown(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	good := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer good.Close()
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer bad.Close()
+	r, _ := build(t, api.URL, good.URL, bad.URL, bad.URL)
+	r.Checker.Retries = 0
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r.LastDown != 2 {
+		t.Fatalf("LastDown = %d, want 2", r.LastDown)
+	}
+	r, _ = build(t, api.URL, good.URL)
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r.LastDown != 0 {
+		t.Fatalf("LastDown = %d, want 0", r.LastDown)
+	}
+}
+
 func TestProbeStateUpOnFirstSuccess(t *testing.T) {
 	var buf bytes.Buffer
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))

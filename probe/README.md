@@ -20,7 +20,7 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config`, `-once`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-log-level`, `-version`.
+Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-log-level`, `-version`.
 
 `-version` prints `tidepool-probe <version>` and exits 0.
 
@@ -53,7 +53,8 @@ Config source, first match wins:
 3. `PROBE_CONFIG` (the file).
 
 So when both env vars are set (as on ECS and in the Docker image, which bakes in `PROBE_CONFIG`), the JSON wins. Invalid JSON is an error (exit 2, prefixed `PROBE_CONFIG_JSON:`); it never falls back to the file. Validation is the same as for a file. The startup log line `probe started` has `config_source` (`env:PROBE_CONFIG_JSON` or `file:<path>`); the JSON body is never logged.
-Exit codes: `0` ok, `1` reporting failed in `-once` (API unreachable or 5xx), `2` config error.
+Exit codes: `0` ok, `1` reporting failed in `-once` (API unreachable or 5xx), or, with `-fail-on-down`, any check still failing after its retries, `2` config error.
+`-fail-on-down` only affects `-once` (it is ignored otherwise); a 4xx from the API still does not fail `-once`.
 SIGINT/SIGTERM stop it gracefully.
 
 ## JSON output
