@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 web: add unit tests for the status banner's worst-status rule (`overallStatus`).
 ingest: invalid JSON webhook bodies are logged as `webhook.rejected` (warning; `source`, `reason=invalid_json`) beside the 400.
 ingest: `GET /healthz` body includes `open_fingerprints`, the number of fingerprints in state open.
+ingest: log `alert.ignored reason=service_archived` with `service_id` when an alert's service is archived, instead of the generic `api_rejected`.
 web: the postmortem edit form caps summary, impact and root cause at 10000 characters (the API limit) and shows a characters-remaining counter under each.
 ingest: reject INGEST_PORT outside 1-65535 at startup with a clear error instead of failing later with a socket error.
 web: responders can edit an incident's tags on its detail page (add and remove, then Save tags); the API's validation message is shown on error.

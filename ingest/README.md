@@ -132,9 +132,9 @@ PagerDuty: add a Webhooks V3 subscription to URL `http://ingest:8080/webhooks/pa
 ## Logs
 
 One JSON object per line on stdout: `startup`, `webhook.received` (`source`, `alerts`, `firing`, `resolved`; alert status is matched case-insensitively; `firing + resolved` can be less than `alerts` because `acknowledged` alerts count in neither and other statuses are ignored as `alert.ignored` `reason=bad_status`; an unsupported PagerDuty event logs `alerts=1`, `firing=0`, `resolved=0`), `incident.opened`,
-`incident.acknowledged` (`fingerprint`, `incident_id`), `incident.resolved` (`incident.opened` and `incident.resolved` both carry `source`: `alertmanager`, `grafana` or `pagerduty`; on resolve, the source of the resolving webhook), `incident.note_failed` (warning; `incident_id`, `fingerprint`, `op`, `status`, `retryable`), `alert.ignored` (`reason`), `webhook.rejected` (warning; `source`, `reason`: `secret_unset`, `missing_signature`, `bad_signature` or `invalid_json`), `pagerduty.secret_missing` (startup warning), `pagerduty.sync_disabled` (startup warning), `pagerduty.service_created` (`name`, `owner_team`, `teams`, `tidepool_id`), `pagerduty.service_failed` (warning), `pagerduty.sync_done` (`seen`, `created`, `existing`, `failed`, `skipped_disabled`, `duration_ms`; `seen` includes disabled services, which are counted in `skipped_disabled` and neither created nor counted as `existing`), `pagerduty.sync_failed` (warning), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `config.services_cache` (`seconds`; at startup), `http.request`, `shutdown`. SIGTERM and
+`incident.acknowledged` (`fingerprint`, `incident_id`), `incident.resolved` (`incident.opened` and `incident.resolved` both carry `source`: `alertmanager`, `grafana` or `pagerduty`; on resolve, the source of the resolving webhook), `incident.note_failed` (warning; `incident_id`, `fingerprint`, `op`, `status`, `retryable`), `alert.ignored` (`reason`; `service_archived` carries `service_id`), `webhook.rejected` (warning; `source`, `reason`: `secret_unset`, `missing_signature`, `bad_signature` or `invalid_json`), `pagerduty.secret_missing` (startup warning), `pagerduty.sync_disabled` (startup warning), `pagerduty.service_created` (`name`, `owner_team`, `teams`, `tidepool_id`), `pagerduty.service_failed` (warning), `pagerduty.sync_done` (`seen`, `created`, `existing`, `failed`, `skipped_disabled`, `duration_ms`; `seen` includes disabled services, which are counted in `skipped_disabled` and neither created nor counted as `existing`), `pagerduty.sync_failed` (warning), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `config.services_cache` (`seconds`; at startup), `http.request`, `shutdown`. SIGTERM and
 SIGINT stop the server gracefully and exit 0. No alerts exist yet; watch for `api.error`,
-502s and `alert.ignored` with `reason=no_service`, or the counters below.
+502s and `alert.ignored` with `reason=no_service` or `reason=service_archived`, or the counters below.
 
 ## Metrics
 
@@ -144,7 +144,7 @@ every series starts at 0):
 | Metric | Counts alerts that |
 | --- | --- |
 | `ingest_alerts_processed_total` | opened or resolved an incident |
-| `ingest_alerts_ignored_total` | were ignored: duplicate firing, unknown fingerprint, no service, no fingerprint, bad status, rejected by the API with a non-retryable 4xx, or an unsupported PagerDuty event (202). No `reason` label; the `alert.ignored` log has it |
+| `ingest_alerts_ignored_total` | were ignored: duplicate firing, unknown fingerprint, no service, no fingerprint, bad status, rejected by the API with a non-retryable 4xx (including archived service), or an unsupported PagerDuty event (202). No `reason` label; the `alert.ignored` log has it |
 | `ingest_alerts_failed_total` | were not recorded because the API failed in a retryable way (the 502 case, see Retries) |
 
 Counters live in memory and reset when ingest restarts (`rate()`/`increase()` handle that). Rejected
