@@ -5,6 +5,7 @@ import type { Db } from '../db.js';
 import { currentOnCall, nextOnCall, isValidIsoDate, type Rotation } from '../domain/oncall.js';
 import type { RegisterFn } from './deps.js';
 import { noStore } from '../http.js';
+import { etagMatches, weakEtag } from '../etag.js';
 
 type OncallRow = { person: string; rotation_start: string };
 
@@ -79,7 +80,14 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
       const onCall = currentOnCall(rotation, at);
       return onCall ? [{ team, ...onCall }] : [];
     });
-    return c.json(result);
+    const body = JSON.stringify(result);
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.info(`oncall.not_modified returned=${result.length}`);
+      return c.body(null, 304, { ETag: etag });
+    }
+    console.info(`oncall.list count=${result.length}`);
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   app.get('/:team/next', noStore, (c) => {
