@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 web: the service page's Maintenance section has an Edit button on scheduled windows to change their title, description and times in place instead of cancelling and recreating them.
+web: the Reports page has a Service filter (single select, combined with Team) that applies to response times, weekly volume and the CSV download.
 probe: add `-log-level` (debug, info, warn, error; default info).
 probe: add `-concurrency` (default 10, also `PROBE_CONCURRENCY`) to cap how many checks run in parallel per cycle; large configs no longer open every connection at once.
 probe: TLS and DNS failures report short error texts such as `tls: certificate expired` and `dns: no such host`; the `probe.down` log line carries the original Go error as `err_detail`.

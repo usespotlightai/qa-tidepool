@@ -46,9 +46,9 @@ function StatHeads() {
   );
 }
 
-function ReportsData({ fromIso, toIso, team }: { fromIso: string; toIso: string; team: string }) {
+function ReportsData({ fromIso, toIso, team, serviceId }: { fromIso: string; toIso: string; team: string; serviceId: string }) {
   const api = useApi();
-  const filters = { from: fromIso, to: toIso, team };
+  const filters = { from: fromIso, to: toIso, team, ...(serviceId ? { service_id: serviceId } : {}) };
   const state = toAsyncState(
     useQuery({
       queryKey: queryKeys.reports.summary(filters),
@@ -127,6 +127,7 @@ export function ReportsPage() {
   const [from, setFrom] = useState(defaults.from);
   const [to, setTo] = useState(defaults.to);
   const [team, setTeam] = useState('');
+  const [serviceId, setServiceId] = useState('');
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const teams = services.status === 'success' ? [...new Set(services.data.map((s) => s.owner_team))].sort() : [];
 
@@ -155,8 +156,20 @@ export function ReportsPage() {
             ))}
           </select>
         </label>
+        <label>
+          Service{' '}
+          <select value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
+            <option value="">All services</option>
+            {services.status === 'success' &&
+              services.data.map((s) => (
+                <option key={s.id} value={String(s.id)}>
+                  {s.name}
+                </option>
+              ))}
+          </select>
+        </label>
         {valid ? (
-          <a href={incidentsCsvUrl(fromIso, toIso, team)} download>
+          <a href={incidentsCsvUrl(fromIso, toIso, team, serviceId)} download>
             Download CSV
           </a>
         ) : (
@@ -171,7 +184,7 @@ export function ReportsPage() {
           {HINT}
         </p>
       )}
-      {valid && <ReportsData fromIso={fromIso} toIso={toIso} team={team} />}
+      {valid && <ReportsData fromIso={fromIso} toIso={toIso} team={team} serviceId={serviceId} />}
     </section>
   );
 }

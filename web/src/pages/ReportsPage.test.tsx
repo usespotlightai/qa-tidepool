@@ -10,8 +10,8 @@ function setup(overrides: Parameters<typeof makeFakeClient>[0] = {}) {
   const client = makeFakeClient({
     listServices: vi.fn().mockResolvedValue([
       makeService({ owner_team: 'platform' }),
-      makeService({ id: 2, owner_team: 'data' }),
-      makeService({ id: 3, owner_team: 'platform' }),
+      makeService({ id: 2, name: 'etl', owner_team: 'data' }),
+      makeService({ id: 3, name: 'web', owner_team: 'platform' }),
     ]),
     getResponseTimes: vi.fn().mockResolvedValue(makeResponseTimes()),
     getVolume: vi.fn().mockResolvedValue(makeVolume()),
@@ -57,6 +57,45 @@ describe('ReportsPage', () => {
     expect(client.getVolume).toHaveBeenCalledTimes(2);
     const url = new URL(csv().getAttribute('href') ?? '', 'http://x');
     expect(url.searchParams.get('team')).toBe('data');
+  });
+
+  it('lists services in the service select and refetches with service_id on change', async () => {
+    const client = setup();
+    await screen.findByRole('cell', { name: 'api' });
+    const select = screen.getByLabelText('Service');
+    const options = within(select).getAllByRole('option') as HTMLOptionElement[];
+    expect(options.map((o) => [o.value, o.textContent])).toEqual([
+      ['', 'All services'],
+      ['1', 'api'],
+      ['2', 'etl'],
+      ['3', 'web'],
+    ]);
+    fireEvent.change(select, { target: { value: '3' } });
+    await vi.waitFor(() => expect(client.getResponseTimes).toHaveBeenCalledTimes(2));
+    expect(client.getResponseTimes).toHaveBeenLastCalledWith({ from: DEFAULT_FROM, to: DEFAULT_TO, team: '', service_id: '3' });
+    expect(client.getVolume).toHaveBeenLastCalledWith({ from: DEFAULT_FROM, to: DEFAULT_TO, team: '', service_id: '3' });
+    const url = new URL(csv().getAttribute('href') ?? '', 'http://x');
+    expect(url.searchParams.get('service_id')).toBe('3');
+  });
+
+  it('sends team and service together and drops service_id for All services', async () => {
+    const client = setup();
+    await screen.findByRole('cell', { name: 'api' });
+    fireEvent.change(screen.getByLabelText('Service'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Team'), { target: { value: 'platform' } });
+    await vi.waitFor(() =>
+      expect(client.getResponseTimes).toHaveBeenLastCalledWith({ from: DEFAULT_FROM, to: DEFAULT_TO, team: 'platform', service_id: '1' }),
+    );
+    expect(client.getVolume).toHaveBeenLastCalledWith({ from: DEFAULT_FROM, to: DEFAULT_TO, team: 'platform', service_id: '1' });
+    let url = new URL(csv().getAttribute('href') ?? '', 'http://x');
+    expect(url.searchParams.get('team')).toBe('platform');
+    expect(url.searchParams.get('service_id')).toBe('1');
+
+    fireEvent.change(screen.getByLabelText('Service'), { target: { value: '' } });
+    await vi.waitFor(() => expect(client.getResponseTimes).toHaveBeenLastCalledWith({ from: DEFAULT_FROM, to: DEFAULT_TO, team: 'platform' }));
+    expect(client.getVolume).toHaveBeenLastCalledWith({ from: DEFAULT_FROM, to: DEFAULT_TO, team: 'platform' });
+    url = new URL(csv().getAttribute('href') ?? '', 'http://x');
+    expect(url.searchParams.has('service_id')).toBe(false);
   });
 
   it('updates the CSV link with the range', async () => {
@@ -115,5 +154,6 @@ describe('ReportsPage', () => {
     setup({ listServices: vi.fn().mockRejectedValue(new Error('x')) });
     await screen.findByRole('cell', { name: 'api' });
     expect(within(screen.getByLabelText('Team')).getAllByRole('option')).toHaveLength(1);
+    expect(within(screen.getByLabelText('Service')).getAllByRole('option').map((o) => o.textContent)).toEqual(['All services']);
   });
 });
