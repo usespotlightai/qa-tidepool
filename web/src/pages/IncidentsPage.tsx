@@ -13,6 +13,7 @@ import { useDocumentTitle } from '../useDocumentTitle';
 
 const STATUSES: readonly IncidentStatus[] = ['triggered', 'acknowledged', 'resolved'];
 const SEVERITIES: readonly Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
+const FILTER_KEYS = ['status', 'severity', 'service_id', 'owner', 'tag', 'include_old', 'unassigned'];
 
 function parseStatus(value: string | null): IncidentStatus | undefined {
   return STATUSES.find((s) => s === value);
@@ -210,6 +211,8 @@ export function IncidentsPage() {
   if (from) filters.created_after = `${from}T00:00:00.000Z`;
   if (to) filters.created_before = `${to}T23:59:59.999Z`;
 
+  const hasActiveFilter = Object.keys(filters).some((k) => k !== 'order');
+
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const incidents = toAsyncState(
     useQuery({ queryKey: queryKeys.incidents.page(filters), queryFn: () => api.listIncidentsPage(filters),
@@ -288,6 +291,12 @@ export function IncidentsPage() {
     // responder and unassigned are mutually exclusive in the API (400).
     if (key === 'responder' && value !== '') next.delete('unassigned');
     if (key === 'unassigned' && value !== '') next.delete('responder');
+    setParams(next);
+  }
+
+  function clearFilters() {
+    const next = new URLSearchParams(params);
+    for (const key of FILTER_KEYS) next.delete(key);
     setParams(next);
   }
 
@@ -398,6 +407,7 @@ export function IncidentsPage() {
           To
           <input type="date" value={to ?? ''} onChange={(e) => setFilter('to', e.target.value)} />
         </label>
+        {hasActiveFilter && <button type="button" onClick={clearFilters}>Clear filters</button>}
       </div>
       <p>Dates are UTC days.</p>
       {rangeInvalid ? (

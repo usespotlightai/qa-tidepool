@@ -3,8 +3,11 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
-cli: `services update <name|id>` changes a service's name, team, priority, SLO or escalation timeout (`--name`, `--team`, `--priority`, `--slo`, `--escalation-timeout`, `--json`); at least one option is required.
+web: the incidents page has a Clear filters button (shown when any filter is active) to reset all filters and return to the full list.
+web: load errors show a Retry button that re-runs the failed request.
+web: the services list links each owner team to its channels page.
 web: the incidents list has From and To UTC-day inputs, kept in the URL as ?from= and ?to= and sent as created_after and created_before.
+cli: `services update <name|id>` changes a service's name, team, priority, SLO or escalation timeout (`--name`, `--team`, `--priority`, `--slo`, `--escalation-timeout`, `--json`); at least one option is required.
 web: the incident detail timeline has a "Notes only" checkbox that hides entries that are not notes; it is not kept in the URL.
 web: the service page has a Recent incidents section listing its newest 5 incidents (title link, severity, status).
 api: GET /metrics sends Cache-Control: no-store on every response (200, 400, 404).
@@ -52,8 +55,6 @@ api: GET /oncall sends a weak ETag and answers a matching If-None-Match with a b
 api: GET /services/:id/rotation and GET /services/:id/on-call send Cache-Control: no-store on every response (200, 404).
 api: GET /services/:id/stats sends Cache-Control: no-store on every response, 200 and 404.
 api: GET /public/status sends a weak ETag over the services (not generated_at) and answers a matching If-None-Match with a bodiless 304 that keeps no-store and same-origin.
-web: the services list links each owner team to its channels page.
-web: load errors show a Retry button that re-runs the failed request.
 web: the incidents page has a New incident button that opens a form (service, title, severity) to create an incident; on success it opens the new incident.
 web: the action items page has an Owner filter (dropdown of owners, kept in the URL as ?owner=; an invalid value is ignored and still sent to the API).
 web: channels can be renamed in place on the Channels page.
