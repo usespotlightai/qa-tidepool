@@ -82,3 +82,19 @@ describe('GET /services/:id/stats', () => {
     expect(body).toEqual({ error: `service ${id} not found` });
   });
 });
+
+describe('GET /services/:id/stats Cache-Control', () => {
+  it('sends no-store on 200', async () => {
+    const { res } = await stats();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on 404 for unknown and malformed ids', async () => {
+    for (const id of [999, 'abc']) {
+      const { res } = await stats(id);
+      expect(res.status).toBe(404);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    }
+  });
+});

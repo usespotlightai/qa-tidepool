@@ -322,6 +322,7 @@ paths:
         - Services
       summary: Incident counts for a service
       operationId: getServiceStats
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       parameters:
         - *a3
       responses:
