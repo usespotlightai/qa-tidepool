@@ -59,7 +59,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 ### 2. Alerts ignored (`alert.ignored`)
 - **Symptom:** alert fires, no incident. Webhook returns 200 with `"ignored": n`.
 - **Confirm:** `docker compose logs ingest | grep alert.ignored` and read `reason`.
-- **Do:** `no_service`: add label `tidepool_service_id` (positive int) or `service` (matches a service name, case-insensitive) to the alert, or set `INGEST_DEFAULT_SERVICE_ID` and restart ingest. `no_fingerprint`: the alert has no fingerprint and no labels, so add labels. A missing or empty fingerprint is not itself an error: ingest derives `derived:<sha256>` from source plus labels plus `generatorURL` and logs an `alert.fingerprint_derived` warning, so the resolve maps to the same incident. A repeated firing for an open fingerprint is ignored on purpose (`processed=0`).
+- **Do:** `no_service`: the log line carries the alert's `service` and `tidepool_service_id` label values (`null` if absent); compare them with the names from `GET /services`. Then add label `tidepool_service_id` (positive int) or `service` (matches a service name, case-insensitive) to the alert, or set `INGEST_DEFAULT_SERVICE_ID` and restart ingest. `no_fingerprint`: the alert has no fingerprint and no labels, so add labels. A missing or empty fingerprint is not itself an error: ingest derives `derived:<sha256>` from source plus labels plus `generatorURL` and logs an `alert.fingerprint_derived` warning, so the resolve maps to the same incident. A repeated firing for an open fingerprint is ignored on purpose (`processed=0`).
 - **Escalate:** the alert owner, if labels are wrong at the source.
 
 ### 3. Probe cannot report; buffer grows
