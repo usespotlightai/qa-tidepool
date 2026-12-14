@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -260,6 +261,12 @@ func bodyProbe(url, want string) config.Probe {
 	return p
 }
 
+func methodProbe(url, method string) config.Probe {
+	p := probe(url)
+	p.Method = method
+	return p
+}
+
 func TestBodyContainsMatch(t *testing.T) {
 	srv := bodyServer(200, `{"status":"ok"}`)
 	defer srv.Close()
@@ -348,5 +355,75 @@ func TestBodyReadError(t *testing.T) {
 	r = c.Check(context.Background(), probe("http://x"))
 	if !r.OK || r.Error != nil {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestHeadRequest(t *testing.T) {
+	var method atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method.Store(r.Method)
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	r := checker().Check(context.Background(), methodProbe(srv.URL, "HEAD"))
+	if !r.OK || r.StatusCode == nil || *r.StatusCode != 200 || r.Error != nil {
+		t.Fatalf("%+v", r)
+	}
+	if m, _ := method.Load().(string); m != "HEAD" {
+		t.Fatalf("method = %q, want HEAD", m)
+	}
+}
+
+func TestHeadRequestDefaultGET(t *testing.T) {
+	var method atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method.Store(r.Method)
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	r := checker().Check(context.Background(), probe(srv.URL))
+	if !r.OK || r.StatusCode == nil || *r.StatusCode != 200 || r.Error != nil {
+		t.Fatalf("%+v", r)
+	}
+	if m, _ := method.Load().(string); m != "GET" {
+		t.Fatalf("method = %q, want GET", m)
+	}
+}
+
+func TestHeadWith500(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer srv.Close()
+	r := checker().Check(context.Background(), methodProbe(srv.URL, "HEAD"))
+	if r.OK || *r.StatusCode != 500 || r.Error == nil || !strings.HasPrefix(*r.Error, "unexpected status 500") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestHeadFollowsRedirect(t *testing.T) {
+	var methods []string
+	var mu sync.Mutex
+	mux := http.NewServeMux()
+	mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		methods = append(methods, r.Method)
+		mu.Unlock()
+		http.Redirect(w, r, "/final", http.StatusFound)
+	})
+	mux.HandleFunc("/final", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		methods = append(methods, r.Method)
+		mu.Unlock()
+		w.WriteHeader(200)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	r := checker().Check(context.Background(), methodProbe(srv.URL+"/start", "HEAD"))
+	if !r.OK || r.StatusCode == nil || *r.StatusCode != 200 || r.Error != nil {
+		t.Fatalf("%+v", r)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(methods) != 2 || methods[0] != "HEAD" || methods[1] != "HEAD" {
+		t.Fatalf("methods = %v, want [HEAD HEAD]", methods)
 	}
 }

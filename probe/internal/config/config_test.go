@@ -54,6 +54,9 @@ func TestValidation(t *testing.T) {
 		{"big batch", `{"api_url":"http://a","batch_size":101,"probes":[{"name":"a","service_id":1,"url":"http://x"}]}`, "batch_size"},
 		{"unknown field", `{"api_url":"http://a","bogus":1,"probes":[]}`, "bogus"},
 		{"bad json", `{`, "parse config"},
+		{"method lowercase", probe(`{"name":"a","service_id":1,"url":"http://x","method":"get"}`), "method must be GET or HEAD"},
+		{"method invalid", probe(`{"name":"a","service_id":1,"url":"http://x","method":"POST"}`), "method must be GET or HEAD"},
+		{"method HEAD with body_contains", probe(`{"name":"a","service_id":1,"url":"http://x","method":"HEAD","body_contains":"ok"}`), "body_contains cannot be used with method HEAD"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -84,6 +87,28 @@ func TestExpectedStatusForms(t *testing.T) {
 			}
 			if got := c.Probes[0].ExpectedStatus; !slices.Equal(got, tc.want) || (got == nil) != (tc.want == nil) {
 				t.Fatalf("got %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMethodForms(t *testing.T) {
+	cases := []struct {
+		name, field string
+		want        string
+	}{
+		{"absent", ``, "GET"},
+		{"GET", `,"method":"GET"`, "GET"},
+		{"HEAD", `,"method":"HEAD"`, "HEAD"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x"`+tc.field+`}]}`), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Probes[0].EffectiveMethod(); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -229,6 +254,9 @@ func TestDuplicateURLs(t *testing.T) {
 	p := func(name string, svc int, u string, status StatusSet) Probe {
 		return Probe{Name: name, ServiceID: svc, URL: u, ExpectedStatus: status}
 	}
+	pm := func(name string, svc int, u string, status StatusSet, method string) Probe {
+		return Probe{Name: name, ServiceID: svc, URL: u, ExpectedStatus: status, Method: method}
+	}
 	cases := []struct {
 		name   string
 		probes []Probe
@@ -253,6 +281,8 @@ func TestDuplicateURLs(t *testing.T) {
 		{"escaped vs unescaped slash", []Probe{p("a", 1, "http://x/a/b", nil), p("b", 1, "http://x/a%2Fb/", nil)}, nil},
 		{"unparsable compared raw", []Probe{p("a", 1, "http://x/%zz", nil), p("b", 1, "http://x/%zz", nil), p("c", 1, "http://x/%zz/", nil)}, []pair{{"a", "b"}}},
 		{"three", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/health", nil), p("c", 1, "http://x/health/", nil)}, []pair{{"a", "b"}, {"a", "c"}}},
+		{"GET and HEAD different", []Probe{pm("a", 1, "http://x/health", nil, "GET"), pm("b", 1, "http://x/health", nil, "HEAD")}, nil},
+		{"two HEAD same", []Probe{pm("a", 1, "http://x/health", nil, "HEAD"), pm("b", 1, "http://x/health", nil, "HEAD")}, []pair{{"a", "b"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

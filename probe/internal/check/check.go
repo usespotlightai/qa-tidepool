@@ -166,7 +166,7 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 	defer cancel()
 
 	var errText string
-	req, err := http.NewRequestWithContext(cctx, http.MethodGet, p.URL, nil)
+	req, err := http.NewRequestWithContext(cctx, p.EffectiveMethod(), p.URL, nil)
 	if err == nil {
 		req.Header.Set("User-Agent", version.UserAgent())
 	}
