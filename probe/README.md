@@ -20,7 +20,7 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config`, `-once`, `-json`, `-retries`, `-retry-base`, `-version`.
+Flags: `-config`, `-once`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-version`.
 
 `-version` prints `tidepool-probe <version>` and exits 0.
 
@@ -34,9 +34,13 @@ up to `(retries+1) * timeout` plus backoff; a startup warning is logged if that 
 When a flag is not given, `PROBE_RETRIES` and `PROBE_RETRY_BASE` (same format as the flags,
 e.g. `3` and `500ms`) set it instead: flag, then env, then the default. A blank value counts as
 unset. An unparseable value exits 2 with `probe: PROBE_RETRIES: invalid value "..."`; an
-out-of-range one fails the same check as the flag. The effective values are on the
-`probe started` log line as `retries`, `retry_base` and `version`.
-Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`.
+out-of-range one fails the same check as the flag.
+`-report-timeout` (default 10s) limits the time for one batch report to the API. When a flag is not given,
+`PROBE_REPORT_TIMEOUT` (same format, e.g. `5s`) sets it instead: flag beats env beats default. A blank
+value counts as unset. An unparseable or zero/negative value exits 2 with `probe: PROBE_REPORT_TIMEOUT: invalid value "..."`
+(for parse errors) or the validation error on retries.
+The effective values are on the `probe started` log line as `retries`, `retry_base`, `report_timeout` and `version`.
+Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`.
 
 Config source, first match wins:
 1. `-config <path>` given on the command line (the file).
@@ -121,7 +125,7 @@ so a probe can start up to one tick late.
 Every interval (and once at start) each probe is fetched with GET concurrently (at most
 5 redirects followed). The results are POSTed in batches to `{api_url}/probes/results`.
 
-- Each flush is bounded to 10s, and the buffer is never locked during the network call.
+- Each flush is bounded by `-report-timeout` (default 10s), and the buffer is never locked during the network call.
   On SIGINT/SIGTERM mid-cycle, results already collected are buffered and flushed once
   (3s limit).
 - API unreachable or 5xx: logged, kept in an in-memory buffer (oldest dropped beyond
