@@ -81,7 +81,7 @@ Web routes (`web/src/App.tsx`):
 
 - `/`: redirects to `/incidents`
 - `/incidents`: list of incidents with filters (status, severity, service, owner, tag, "Show older", "Unassigned only" = no responder, sent as `unassigned=true`) and sort (newest first by default, `order=asc` for oldest first), kept in the URL
-- `/incidents/:id`: incident detail with status, a service name that links to the service page, the owner's name and email (a mailto link; "Unowned" when none), timeline, escalations, watchers (editable), and a postmortem link
+- `/incidents/:id`: incident detail with status, a service name that links to the service page, the owner's name and email (a mailto link; "Unowned" when none), timeline, escalations, tags (editable, saved together with a Save tags button; the API's validation message is shown on error), watchers (editable), and a postmortem link
 - `/action-items`: table of action items with Title, Owner, Due date, Status (with Overdue label), Service, and Postmortem link; filters by "Overdue only" and Status (open/done); "Mark done" button for open items and "Reopen" button for done items
 - `/incidents/:id/postmortem`: postmortem page for an incident (creates one if none exists and applicable); sections for summary, impact, root cause, and timeline; while editable, summary, impact and root cause are each capped at 10000 characters (pastes are truncated) with a characters-remaining counter under each; states are draft, in_review, and published (read-only); submit for review, return to draft, or publish
 - `/services`: list of services, each linked to its detail page

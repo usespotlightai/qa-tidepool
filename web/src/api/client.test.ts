@@ -252,6 +252,16 @@ describe('api client', () => {
     expect(JSON.parse(String(init?.body))).toEqual({ watchers: ['a@example.com'] });
   });
 
+  it('replaces tags with a PUT and JSON body', async () => {
+    const f = stub(200, { id: 5 });
+    await createApiClient({ fetch: f }).setIncidentTags(5, ['db', 'prod']);
+    const [url, init] = f.mock.calls[0] ?? [];
+    expect(url).toBe('/api/incidents/5/tags');
+    expect(init?.method).toBe('PUT');
+    expect(init?.headers).toEqual({ 'content-type': 'application/json' });
+    expect(JSON.parse(String(init?.body))).toEqual({ tags: ['db', 'prod'] });
+  });
+
   it.each([404, 409, 400])('throws ApiError with the API message for %i', async (status) => {
     const client = createApiClient({ fetch: stub(status, { error: 'nope' }) });
     const err = await client.getIncident(1).catch((e: unknown) => e);

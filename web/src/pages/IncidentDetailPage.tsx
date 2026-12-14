@@ -176,6 +176,81 @@ function WatchersSection({ id, incident }: { id: number; incident: Incident }) {
   );
 }
 
+function TagsSection({ id, incident }: { id: number; incident: Incident }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const saved = incident.tags;
+  const [draft, setDraft] = useState<string[]>(saved);
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (list: string[]) => api.setIncidentTags(id, list),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.incidents.detail(id), updated);
+      // The save adds a timeline note, and list rows show tags.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.incidents.timeline(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.incidents.lists() });
+    },
+  });
+  const unchanged = draft.length === saved.length && draft.every((t, i) => t === saved[i]);
+
+  // Not lower-cased: the API's own validation message should explain a bad tag.
+  function onAdd() {
+    const tag = text.trim();
+    if (tag !== '' && !draft.includes(tag)) setDraft([...draft, tag]);
+    setText('');
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await save.mutateAsync(draft);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <form noValidate onSubmit={onSubmit}>
+      <h2>Edit tags</h2>
+      {draft.length > 0 && (
+        <ul className="tags" aria-label="Draft tags">
+          {draft.map((t) => (
+            <li key={t} className="badge tag">
+              {t}{' '}
+              <button type="button" aria-label={`Remove tag ${t}`} onClick={() => setDraft(draft.filter((d) => d !== t))}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <label>
+        New tag
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              onAdd();
+            }
+          }}
+        />
+      </label>{' '}
+      <button type="button" onClick={onAdd}>
+        Add tag
+      </button>
+      <p>Lowercase a-z 0-9 : _ -, 1-40 characters each, at most 10 tags.</p>
+      {error && <p role="alert">{error}</p>}
+      <button type="submit" disabled={save.isPending || unchanged}>
+        Save tags
+      </button>
+    </form>
+  );
+}
+
 interface DetailProps {
   id: number;
   incident: Incident;
@@ -267,6 +342,7 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
         <SeverityBadge severity={incident.severity} /> <StatusBadge status={incident.status} />
       </p>
       <TagChips tags={incident.tags} />
+      <TagsSection key={incident.tags.join(',')} id={id} incident={incident} />
       <p>
         Service:{' '}
         <Link to={`/services/${incident.service_id}`}>{service ? service.name : `Service #${incident.service_id}`}</Link>
