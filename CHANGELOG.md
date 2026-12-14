@@ -215,6 +215,7 @@ api: PATCH /teams/:team/channels/:id answers 409 "channel name already in use" w
 api: PATCH /postmortems/:id logs postmortem.edited postmortem_id=<id> fields=<field,names|-> on 200 when fields change.
 docs: list every web route in the README (action items, postmortems, SLO, status page, enhanced service page and incident detail descriptions).
 cli: `action-items [--overdue] [--owner <email>] [--json]` lists open action items across all postmortems, ordered by due date; `--owner` is an exact, case-insensitive email match.
+probe: add `-dry-run` flag to run checks and log results (`probe.result reported=false`) without reporting them to the API.
 
 ## Service archiving
 
