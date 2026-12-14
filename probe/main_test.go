@@ -829,6 +829,58 @@ func TestValidateFlag(t *testing.T) {
 	}
 }
 
+func TestLogFormat(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer up.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	cfg := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+up.URL+`"},{"name":"b","service_id":2,"url":"http://127.0.0.1:1","timeout_seconds":1}]}`)
+	base := []string{"-once", "-retries", "0", "-config", cfg}
+
+	code, stdout, stderr := runCaptured(t, append([]string{"-log-format", "bogus"}, base...))
+	if code != 2 || stdout != "" || !strings.Contains(stderr, `probe: -log-format: invalid value "bogus"`) {
+		t.Fatalf("bogus: exit %d stdout %q stderr %q", code, stdout, stderr)
+	}
+	for _, args := range [][]string{nil, {"-log-format", "TEXT"}} {
+		code, _, stderr := runCaptured(t, append(append([]string{}, args...), base...))
+		if code != 0 || !strings.Contains(stderr, "probe.down") {
+			t.Fatalf("%v: exit %d\n%s", args, code, stderr)
+		}
+		for _, l := range strings.Split(strings.TrimSpace(stderr), "\n") {
+			if json.Valid([]byte(l)) {
+				t.Errorf("%v: text line is JSON: %s", args, l)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		args []string
+		up   bool
+	}{
+		{[]string{"-log-format", "json"}, true},
+		{[]string{"-log-format", "json", "-log-level", "warn"}, false},
+	} {
+		code, _, stderr := runCaptured(t, append(append([]string{}, tc.args...), base...))
+		if code != 0 {
+			t.Fatalf("%v: exit %d", tc.args, code)
+		}
+		var down, cycle bool
+		for _, l := range strings.Split(strings.TrimSpace(stderr), "\n") {
+			var m map[string]any
+			if err := json.Unmarshal([]byte(l), &m); err != nil {
+				t.Fatalf("%v: not JSON: %q", tc.args, l)
+			}
+			if m["time"] == nil || m["level"] == nil {
+				t.Errorf("%v: missing time/level: %s", tc.args, l)
+			}
+			down = down || m["msg"] == "probe.down"
+			cycle = cycle || m["msg"] == "probe cycle"
+		}
+		if !down || cycle != tc.up {
+			t.Errorf("%v: down=%v cycle=%v\n%s", tc.args, down, cycle, stderr)
+		}
+	}
+}
+
 func TestDryRunFlag(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer target.Close()
