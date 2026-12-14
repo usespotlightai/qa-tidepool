@@ -36,6 +36,8 @@ type Runner struct {
 	// Concurrency caps the checks running in parallel per cycle; <= 0 means
 	// no limit.
 	Concurrency int
+	// LastDown is the number of probes down in the most recent cycle; set by cycleProbes.
+	LastDown int
 
 	outMu sync.Mutex
 	// lat is the last hour of latencies per probe; touched only by the run loop.
@@ -168,6 +170,7 @@ func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 			}
 		}
 	}
+	r.LastDown = len(results) - up
 	r.emit(results)
 	r.Reporter.Add(results)
 	r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "recovered", recovered, "buffered", r.Reporter.Buffered(), "window_samples", r.lat.total(), "concurrency", r.Concurrency, "duration", time.Since(start))

@@ -62,6 +62,43 @@ func TestExitCodes(t *testing.T) {
 	}
 }
 
+func TestFailOnDown(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer up.Close()
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer down.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	env := func(k string) string {
+		if k == "TIDEPOOL_API_URL" {
+			return api.URL
+		}
+		return ""
+	}
+	probe := func(n, u string) string { return `{"name":"` + n + `","service_id":1,"url":"` + u + `"}` }
+	mk := func(ps ...string) string {
+		return writeCfg(t, `{"api_url":"http://unused","probes":[`+strings.Join(ps, ",")+`]}`)
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		cfg  string
+		code int
+	}{
+		{"down with flag", []string{"-once", "-fail-on-down", "-retries", "0"}, mk(probe("a", down.URL)), 1},
+		{"down without flag", []string{"-once", "-retries", "0"}, mk(probe("a", down.URL)), 0},
+		{"all up with flag", []string{"-once", "-fail-on-down", "-retries", "0"}, mk(probe("a", up.URL)), 0},
+		{"mixed with flag", []string{"-once", "-fail-on-down", "-retries", "0"}, mk(probe("a", up.URL), probe("b", down.URL)), 1},
+		{"bad config with flag", []string{"-once", "-fail-on-down"}, writeCfg(t, `{}`), 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if c := run(append(tc.args, "-config", tc.cfg), env, io.Discard); c != tc.code {
+				t.Fatalf("exit %d, want %d", c, tc.code)
+			}
+		})
+	}
+}
+
 func TestJSONFlag(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer target.Close()

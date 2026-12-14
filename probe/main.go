@@ -31,6 +31,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
 	cfgPath := fs.String("config", "", "path to JSON config; beats $PROBE_CONFIG_JSON and $PROBE_CONFIG (default $PROBE_CONFIG_JSON, then $PROBE_CONFIG)")
 	once := fs.Bool("once", false, "run a single cycle and exit non-zero if reporting failed")
+	failOnDown := fs.Bool("fail-on-down", false, "with -once, exit 1 if any check is still failing after its retries")
 	jsonOut := fs.Bool("json", false, "print each probe result as one JSON object per line on stdout")
 	retries := fs.Int("retries", 2, "retries after a failed check before reporting it down (0 disables)")
 	retryBase := fs.Duration("retry-base", 200*time.Millisecond, "base delay of the exponential backoff between retries (full jitter, capped at 10s)")
@@ -87,6 +88,10 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	if *once {
 		if err := r.Cycle(ctx); err != nil {
 			log.Error("cycle failed", "err", err)
+			return 1
+		}
+		if *failOnDown && r.LastDown > 0 {
+			log.Error("probes down", "down", r.LastDown, "probes", len(cfg.Probes))
 			return 1
 		}
 		return 0

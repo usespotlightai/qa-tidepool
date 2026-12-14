@@ -9,6 +9,7 @@ probe: add `-concurrency` (default 10, also `PROBE_CONCURRENCY`) to cap how many
 cli: report --week <YYYY-Www> runs the weekly report for an ISO week; it cannot be combined with --from/--to.
 probe: each probe can set `headers`, a map of request headers (including `Host`) for endpoints behind a virtual host or token check; values are never logged.
 probe: optional per-probe `max_redirects` (default 5, range 0-20); `0` makes any redirect a failure.
+probe: add `-fail-on-down` flag; with `-once`, exit 1 if any check is still failing after its retries.
 ingest: acknowledge the matching Tidepool incident on PagerDuty `incident.acknowledged` events (add the event to the PagerDuty webhook subscription).
 ingest: `incident.opened` and `incident.resolved` log lines carry `source` (alertmanager, grafana or pagerduty); on resolve it is the source of the resolving webhook.
 ingest: `webhook.received` logs `firing` and `resolved` counts next to the `alerts` total.
