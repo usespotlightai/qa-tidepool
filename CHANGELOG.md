@@ -9,6 +9,7 @@ probe: add `-max-buffer` (default 1000, must be >= 1) to size the in-memory resu
 deploy: add `alb_idle_timeout` terraform variable (default 60, seconds) to set the ALB idle timeout.
 web: the service page's Maintenance section has an Edit button on scheduled windows to change their title, description and times in place instead of cancelling and recreating them.
 web: the Reports page has a Service filter (single select, combined with Team) that applies to response times, weekly volume and the CSV download.
+probe: each probe can set `retries` (0-10) to override `-retries`/`PROBE_RETRIES` for that probe.
 probe: add `-log-level` (debug, info, warn, error; default info).
 probe: add `-concurrency` (default 10, also `PROBE_CONCURRENCY`) to cap how many checks run in parallel per cycle; large configs no longer open every connection at once.
 probe: TLS and DNS failures report short error texts such as `tls: certificate expired` and `dns: no such host`; the `probe.down` log line carries the original Go error as `err_detail`.

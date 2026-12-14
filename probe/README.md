@@ -44,6 +44,7 @@ attempts; `0` disables retrying. Before retry n the probe sleeps a random time i
 `<reason> (after N attempts)` (no suffix when only one attempt was made). TLS and DNS failures use short reasons (`tls: certificate expired`, `tls: unknown certificate authority`, `tls: hostname mismatch`, `dns: no such host`, `dns: timeout`, and so on); the original Go error is logged as `err_detail` on `probe.down` and is not sent to the API. A cycle can now take
 up to `(retries+1) * timeout` plus backoff; a startup warning is logged if that exceeds
 `interval_seconds`.
+A probe's own `retries` (see Config) replaces `-retries` for that probe, in the check and in this warning; the startup `probe` line shows each probe's effective `retries`.
 When a flag is not given, `PROBE_RETRIES` and `PROBE_RETRY_BASE` (same format as the flags,
 e.g. `3` and `500ms`) set it instead: flag, then env, then the default. A blank value counts as
 unset. An unparseable value exits 2 with `probe: PROBE_RETRIES: invalid value "..."`; an
@@ -114,7 +115,7 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   `probe interval exceeds API freshness window ... probe=<name>` for each probe whose
   effective interval is longer), `expected_status`: one code (`200`) or a list of codes
   (`[200, 204]`) that count as up (default, or `0`: any 2xx; each code 100-599; an empty
-  list is rejected), `method` (case-sensitive `GET` or `HEAD`, default GET), `max_redirects` (default 5; `0` means any redirect is a failure, so a login redirect is down; range 0-20), `body_contains` (default empty: no check), `headers` (default none: a map of request header names to string values).
+  list is rejected), `method` (case-sensitive `GET` or `HEAD`, default GET), `max_redirects` (default 5; `0` means any redirect is a failure, so a login redirect is down; range 0-20), `body_contains` (default empty: no check), `headers` (default none: a map of request header names to string values), `retries` (optional integer 0-10; overrides `-retries`/`PROBE_RETRIES` for this probe, `0` disables retries for it; default: the global value).
 - `body_contains`: when set, the check also fails unless the response body contains this exact,
   case-sensitive string (not trimmed). Only the first 1 MiB of the body is read, so a string
   that appears only after 1 MiB fails. A status mismatch is reported first (`unexpected status

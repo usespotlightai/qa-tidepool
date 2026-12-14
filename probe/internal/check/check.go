@@ -106,7 +106,7 @@ func (c *Checker) backoffCeiling(n int) time.Duration {
 	return d
 }
 
-// CheckWithRetry runs Check, retrying a failure up to Retries times with
+// CheckWithRetry runs Check, retrying a failure up to the probe's retries (else Retries) times with
 // exponential backoff and full jitter. A cancelled context ends it at once.
 func (c *Checker) CheckWithRetry(ctx context.Context, p config.Probe) Result {
 	sleep, rnd := c.Sleep, c.Rand
@@ -116,6 +116,7 @@ func (c *Checker) CheckWithRetry(ctx context.Context, p config.Probe) Result {
 	if rnd == nil {
 		rnd = rand.Int64N
 	}
+	retries := p.EffectiveRetries(c.Retries)
 	attempts := 0
 	for {
 		res := c.Check(ctx, p)
@@ -124,7 +125,7 @@ func (c *Checker) CheckWithRetry(ctx context.Context, p config.Probe) Result {
 		if res.OK || ctx.Err() != nil || (res.Error != nil && *res.Error == "canceled") {
 			return res
 		}
-		if attempts > c.Retries {
+		if attempts > retries {
 			if attempts > 1 {
 				res.Error = withAttempts(*res.Error, attempts)
 			}
