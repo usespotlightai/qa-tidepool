@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 ingest: when an alert auto-resolves an incident, the timeline gets a note naming the source and fingerprint, such as 'Resolved by Alertmanager alert <fingerprint>'.
+probe: reject probe URLs containing credentials (userinfo) at config load.
 ingest: severity labels sev1-sev4 and p1-p4 map to SEV1-SEV4 (previously SEV3); unrecognised labels log `alert.severity_unmapped`.
 ingest: send User-Agent: tidepool-ingest/<version> on Tidepool API and PagerDuty requests.
 probe: log `probe.down` and `probe.up` on probe state changes so the start time of a failing endpoint can be found in the log without diffing cycle counts.

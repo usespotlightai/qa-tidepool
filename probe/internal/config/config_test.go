@@ -57,6 +57,10 @@ func TestValidation(t *testing.T) {
 		{"method lowercase", probe(`{"name":"a","service_id":1,"url":"http://x","method":"get"}`), "method must be GET or HEAD"},
 		{"method invalid", probe(`{"name":"a","service_id":1,"url":"http://x","method":"POST"}`), "method must be GET or HEAD"},
 		{"method HEAD with body_contains", probe(`{"name":"a","service_id":1,"url":"http://x","method":"HEAD","body_contains":"ok"}`), "body_contains cannot be used with method HEAD"},
+		{"userinfo user:pass", probe(`{"name":"a","service_id":1,"url":"https://user:pass@host"}`), "must not contain credentials"},
+		{"userinfo user only", probe(`{"name":"a","service_id":1,"url":"https://user@host"}`), "must not contain credentials"},
+		{"userinfo pass only", probe(`{"name":"a","service_id":1,"url":"https://:pass@host"}`), "must not contain credentials"},
+		{"ftp scheme with userinfo", probe(`{"name":"a","service_id":1,"url":"ftp://user:secret@host"}`), "must not contain credentials"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -65,6 +69,69 @@ func TestValidation(t *testing.T) {
 				t.Fatalf("want error containing %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestUserinfoRejectionDetails(t *testing.T) {
+	cases := []struct {
+		name, url, password string
+	}{
+		{"user:pass", "https://user:password123@host", "password123"},
+		{"user only", "https://myuser@host", "myuser"},
+		{"pass only", "https://:secretpass@host", "secretpass"},
+		{"ftp with secret", "ftp://ftpuser:ftppassword@host", "ftppassword"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			json := fmt.Sprintf(`{"api_url":"http://a","probes":[{"name":"testprobe","service_id":1,"url":"%s"}]}`, tc.url)
+			_, err := Parse([]byte(json), env(nil))
+			if err == nil {
+				t.Fatal("want error for userinfo")
+			}
+			errMsg := err.Error()
+			if !strings.Contains(errMsg, "must not contain credentials") {
+				t.Fatalf("error missing 'must not contain credentials': %q", errMsg)
+			}
+			if !strings.Contains(errMsg, "probes[0] (testprobe)") {
+				t.Fatalf("error missing probe label 'probes[0] (testprobe)': %q", errMsg)
+			}
+			if strings.Contains(errMsg, tc.password) {
+				t.Fatalf("error contains actual password: %q", errMsg)
+			}
+		})
+	}
+}
+
+func TestQueryParamWithAtSign(t *testing.T) {
+	json := `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://host/path?x=a@b"}]}`
+	c, err := Parse([]byte(json), env(nil))
+	if err != nil {
+		t.Fatalf("want to accept @ in query param, got error: %v", err)
+	}
+	if c.Probes[0].URL != "http://host/path?x=a@b" {
+		t.Fatalf("url changed: %q", c.Probes[0].URL)
+	}
+}
+
+func TestValidURLWithoutUserinfo(t *testing.T) {
+	json := `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"https://host/path"}]}`
+	c, err := Parse([]byte(json), env(nil))
+	if err != nil {
+		t.Fatalf("want to accept valid URL without userinfo, got error: %v", err)
+	}
+	if len(c.Probes) != 1 || c.Probes[0].URL != "https://host/path" {
+		t.Fatalf("unexpected config: %+v", c)
+	}
+}
+
+func TestFTPWithUserinfoErrorDoesNotLeakPassword(t *testing.T) {
+	json := `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"ftp://ftpuser:ftpsecret123@host"}]}`
+	_, err := Parse([]byte(json), env(nil))
+	if err == nil || !strings.Contains(err.Error(), "must not contain credentials") {
+		t.Fatalf("want userinfo rejection, got: %v", err)
+	}
+	if strings.Contains(err.Error(), "ftpsecret123") {
+		t.Fatalf("error leaks password: %q", err)
 	}
 }
 
