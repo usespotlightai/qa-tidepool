@@ -92,6 +92,7 @@ Web routes (`web/src/App.tsx`):
 - `/slo`: per-service SLO report for the last 30 days with Target, Availability, Error budget, Burn 1h, Burn 6h, and Alert
 - `/reports`: MTTA/MTTR per service and team (median, p90), weekly incident volume by severity (SVG chart), and CSV download for a UTC date range (default last 30 days, optional team and severity); a Service select (single service, ANDed with team) filters response times, volume and the CSV via `service_id`
 - `/status`: public status page (unauthenticated, no nav bar); shows status banner, per-service status list with uptime and maintenance, public incidents section, and time-zone select; reads from `/public/status` and `/public/uptime` API endpoints
+- `*` (unknown URLs): 'Page not found' message with a link back to incidents (inside the layout with the nav bar)
 
 API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 

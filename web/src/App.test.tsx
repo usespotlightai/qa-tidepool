@@ -49,6 +49,7 @@ describe('App', () => {
     ['/notifications/3', 'Notification #3 · Tidepool'],
     ['/teams/platform/channels', 'Channels · platform · Tidepool'],
     ['/status', 'Status · Tidepool'],
+    ['/no-such-page', 'Page not found · Tidepool'],
   ])('sets the tab title on %s', (route, title) => {
     document.title = 'stale';
     renderApp(route);
@@ -142,5 +143,14 @@ describe('App', () => {
     renderApp('/incidents');
     await userEvent.setup().click(await screen.findByRole('link', { name: 'Notifications' }));
     expect(await screen.findByRole('heading', { name: 'Notifications' })).toBeInTheDocument();
+  });
+
+  it('shows the not-found page on unknown URLs', async () => {
+    renderApp('/no-such-page');
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to incidents' })).toHaveAttribute('href', '/incidents');
+    for (const n of ['Incidents', 'Services', 'Action items', 'SLO']) {
+      expect(screen.getByRole('link', { name: n })).toBeInTheDocument();
+    }
   });
 });

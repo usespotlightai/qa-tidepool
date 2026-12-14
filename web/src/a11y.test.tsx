@@ -24,6 +24,7 @@ import { ChannelsPage } from './pages/ChannelsPage';
 import { IncidentDetailPage } from './pages/IncidentDetailPage';
 import { IncidentsPage } from './pages/IncidentsPage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { PostmortemPage } from './pages/PostmortemPage';
 import { ServiceDetailPage } from './pages/ServiceDetailPage';
 import { ServicesPage } from './pages/ServicesPage';
@@ -140,6 +141,7 @@ const PAGES: PageCase[] = [
       await within(document.body).findByText('No attempts yet.');
     },
   },
+  { name: 'NotFound', route: '/no-such-page', path: '*', element: <NotFoundPage />, ready: () => screen.findByRole('heading', { name: 'Page not found' }) },
 ];
 
 const observed = new Map<string, Map<string, Found>>();
