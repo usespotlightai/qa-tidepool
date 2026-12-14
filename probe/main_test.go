@@ -232,6 +232,75 @@ func TestRetryEnvApplied(t *testing.T) {
 
 // TestRetryEnvLogged checks that the probe started line shows the effective
 // retry settings taken from env.
+func TestReportTimeoutFlags(t *testing.T) {
+	cfg := writeCfg(t, `{"api_url":"http://unused","probes":[{"name":"a","service_id":1,"url":"http://127.0.0.1:1"}]}`)
+	for _, a := range [][]string{{"-report-timeout", "0"}, {"-report-timeout", "-1s"}} {
+		args := append([]string{"-once", "-config", cfg}, a...)
+		if c := run(args, func(string) string { return "" }, io.Discard); c != 2 {
+			t.Fatalf("%v: exit %d", a, c)
+		}
+	}
+	// valid flag is accepted
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	ok := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+api.URL+`"}]}`)
+	if c := run([]string{"-once", "-report-timeout", "5s", "-config", ok}, func(string) string { return "" }, io.Discard); c != 0 {
+		t.Fatalf("valid timeout: exit %d", c)
+	}
+	// non-duration flag
+	if c := run([]string{"-once", "-report-timeout", "abc", "-config", cfg}, func(string) string { return "" }, io.Discard); c != 2 {
+		t.Fatalf("non-duration: exit %d", c)
+	}
+	// env cases
+	mk := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	for _, tc := range []struct {
+		name string
+		cfg  string
+		args []string
+		env  map[string]string
+		code int
+	}{
+		{"env timeout zero", cfg, nil, map[string]string{"PROBE_REPORT_TIMEOUT": "0"}, 2},
+		{"env timeout negative", cfg, nil, map[string]string{"PROBE_REPORT_TIMEOUT": "-1s"}, 2},
+		{"env timeout not a duration", cfg, nil, map[string]string{"PROBE_REPORT_TIMEOUT": "abc"}, 2},
+		{"env timeout valid", ok, nil, map[string]string{"PROBE_REPORT_TIMEOUT": "3s"}, 0},
+		{"env timeout blank", ok, nil, map[string]string{"PROBE_REPORT_TIMEOUT": " "}, 0},
+		{"flag beats bad env", ok, []string{"-report-timeout", "5s"}, map[string]string{"PROBE_REPORT_TIMEOUT": "abc"}, 0},
+		{"bad timeout flag", cfg, []string{"-report-timeout", "0"}, map[string]string{"PROBE_REPORT_TIMEOUT": "5s"}, 2},
+	} {
+		args := append([]string{"-once", "-config", tc.cfg}, tc.args...)
+		if c := run(args, mk(tc.env), io.Discard); c != tc.code {
+			t.Fatalf("%s: exit %d, want %d", tc.name, c, tc.code)
+		}
+	}
+}
+
+func TestReportTimeoutWiring(t *testing.T) {
+	// API that sleeps for a given duration before responding
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/probes/results") {
+			time.Sleep(100 * time.Millisecond)
+			w.WriteHeader(201)
+		} else {
+			w.WriteHeader(200)
+		}
+	}))
+	defer slow.Close()
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
+	defer target.Close()
+
+	// With a 50ms timeout, reporting should fail (sleeps 100ms).
+	cfg := writeCfg(t, `{"api_url":"`+slow.URL+`","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`"}]}`)
+	if c := run([]string{"-once", "-report-timeout", "50ms", "-config", cfg}, func(string) string { return "" }, io.Discard); c != 1 {
+		t.Fatalf("short timeout: exit %d, want 1", c)
+	}
+
+	// With a 500ms timeout, reporting should succeed.
+	if c := run([]string{"-once", "-report-timeout", "500ms", "-config", cfg}, func(string) string { return "" }, io.Discard); c != 0 {
+		t.Fatalf("long timeout: exit %d, want 0", c)
+	}
+}
+
 func TestRetryEnvLogged(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer target.Close()
@@ -278,6 +347,7 @@ func TestRetryEnvLogged(t *testing.T) {
 
 func TestEnvOverride(t *testing.T) {
 	const defRetries, defBase = 2, 200 * time.Millisecond
+	defTimeout := 10 * time.Second
 	mk := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	for _, tc := range []struct {
 		name     string
@@ -285,28 +355,35 @@ func TestEnvOverride(t *testing.T) {
 		env      map[string]string
 		retries  int
 		base     time.Duration
+		timeout  time.Duration
 		err      string
 	}{
-		{"no env", nil, nil, defRetries, defBase, ""},
-		{"env applies", nil, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, 5, time.Second, ""},
-		{"env trimmed", nil, map[string]string{"PROBE_RETRIES": " 0 ", "PROBE_RETRY_BASE": " 50ms\n"}, 0, 50 * time.Millisecond, ""},
-		{"blank is unset", nil, map[string]string{"PROBE_RETRIES": "  ", "PROBE_RETRY_BASE": ""}, defRetries, defBase, ""},
-		{"flags win", map[string]bool{"retries": true, "retry-base": true}, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, defRetries, defBase, ""},
-		{"one flag, one env", map[string]bool{"retries": true}, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, defRetries, time.Second, ""},
-		{"out of range passes through", nil, map[string]string{"PROBE_RETRIES": "-1", "PROBE_RETRY_BASE": "0"}, -1, 0, ""},
-		{"bad retries", nil, map[string]string{"PROBE_RETRIES": "x"}, 0, 0, `PROBE_RETRIES: invalid value "x"`},
-		{"bad base", nil, map[string]string{"PROBE_RETRY_BASE": "5"}, 0, 0, `PROBE_RETRY_BASE: invalid value "5"`},
-		{"bad env ignored under flag", map[string]bool{"retries": true, "retry-base": true}, map[string]string{"PROBE_RETRIES": "x", "PROBE_RETRY_BASE": "y"}, defRetries, defBase, ""},
+		{"no env", nil, nil, defRetries, defBase, defTimeout, ""},
+		{"env applies", nil, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, 5, time.Second, defTimeout, ""},
+		{"env trimmed", nil, map[string]string{"PROBE_RETRIES": " 0 ", "PROBE_RETRY_BASE": " 50ms\n"}, 0, 50 * time.Millisecond, defTimeout, ""},
+		{"blank is unset", nil, map[string]string{"PROBE_RETRIES": "  ", "PROBE_RETRY_BASE": ""}, defRetries, defBase, defTimeout, ""},
+		{"flags win", map[string]bool{"retries": true, "retry-base": true}, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, defRetries, defBase, defTimeout, ""},
+		{"one flag, one env", map[string]bool{"retries": true}, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, defRetries, time.Second, defTimeout, ""},
+		{"out of range passes through", nil, map[string]string{"PROBE_RETRIES": "-1", "PROBE_RETRY_BASE": "0"}, -1, 0, defTimeout, ""},
+		{"bad retries", nil, map[string]string{"PROBE_RETRIES": "x"}, 0, 0, 0, `PROBE_RETRIES: invalid value "x"`},
+		{"bad base", nil, map[string]string{"PROBE_RETRY_BASE": "5"}, 0, 0, 0, `PROBE_RETRY_BASE: invalid value "5"`},
+		{"bad env ignored under flag", map[string]bool{"retries": true, "retry-base": true}, map[string]string{"PROBE_RETRIES": "x", "PROBE_RETRY_BASE": "y"}, defRetries, defBase, defTimeout, ""},
+		{"timeout env applies", nil, map[string]string{"PROBE_REPORT_TIMEOUT": "5s"}, defRetries, defBase, 5 * time.Second, ""},
+		{"timeout env trimmed", nil, map[string]string{"PROBE_REPORT_TIMEOUT": " 3s "}, defRetries, defBase, 3 * time.Second, ""},
+		{"timeout blank is unset", nil, map[string]string{"PROBE_REPORT_TIMEOUT": ""}, defRetries, defBase, defTimeout, ""},
+		{"timeout flag wins", map[string]bool{"report-timeout": true}, map[string]string{"PROBE_REPORT_TIMEOUT": "5s"}, defRetries, defBase, defTimeout, ""},
+		{"bad timeout", nil, map[string]string{"PROBE_REPORT_TIMEOUT": "x"}, 0, 0, 0, `PROBE_REPORT_TIMEOUT: invalid value "x"`},
+		{"bad timeout ignored under flag", map[string]bool{"report-timeout": true}, map[string]string{"PROBE_REPORT_TIMEOUT": "x"}, defRetries, defBase, defTimeout, ""},
 	} {
-		r, b, err := envOverride(tc.explicit, defRetries, defBase, mk(tc.env))
+		r, b, to, err := envOverride(tc.explicit, defRetries, defBase, defTimeout, mk(tc.env))
 		if tc.err != "" {
 			if err == nil || err.Error() != tc.err {
 				t.Fatalf("%s: err %v, want %q", tc.name, err, tc.err)
 			}
 			continue
 		}
-		if err != nil || r != tc.retries || b != tc.base {
-			t.Fatalf("%s: got %d, %v, %v; want %d, %v", tc.name, r, b, err, tc.retries, tc.base)
+		if err != nil || r != tc.retries || b != tc.base || to != tc.timeout {
+			t.Fatalf("%s: got %d, %v, %v, %v; want %d, %v, %v", tc.name, r, b, to, err, tc.retries, tc.base, tc.timeout)
 		}
 	}
 }
