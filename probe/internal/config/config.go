@@ -257,14 +257,37 @@ func validHTTPURL(s string) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
+func hasUserinfo(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil {
+		return false
+	}
+	return u.User != nil
+}
+
+func redactURL(s string) string {
+	u, err := url.Parse(s)
+	if err != nil {
+		if idx := strings.LastIndex(s, "@"); idx > -1 {
+			if schemeIdx := strings.Index(s, "://"); schemeIdx > -1 {
+				return s[:schemeIdx+3] + "***" + s[idx:]
+			}
+		}
+		return s
+	}
+	return u.Redacted()
+}
+
 func (c *Config) validate() error {
 	var errs []string
 	add := func(format string, a ...any) { errs = append(errs, fmt.Sprintf(format, a...)) }
 
 	if c.APIURL == "" {
 		add("api_url is required (or set TIDEPOOL_API_URL)")
+	} else if hasUserinfo(c.APIURL) {
+		add("api_url must not contain credentials (userinfo); remove user:pass@ from the url")
 	} else if !validHTTPURL(c.APIURL) {
-		add("api_url %q must be an http or https URL", c.APIURL)
+		add("api_url %q must be an http or https URL", redactURL(c.APIURL))
 	}
 	if c.IntervalSeconds < 0 {
 		add("interval_seconds must be > 0")
@@ -295,8 +318,10 @@ func (c *Config) validate() error {
 		if p.ServiceID <= 0 {
 			add("%s: service_id must be > 0", label)
 		}
-		if !validHTTPURL(p.URL) {
-			add("%s: url %q must be an http or https URL", label, p.URL)
+		if hasUserinfo(p.URL) {
+			add("%s: url must not contain credentials (userinfo); remove user:pass@ from the url", label)
+		} else if !validHTTPURL(p.URL) {
+			add("%s: url %q must be an http or https URL", label, redactURL(p.URL))
 		}
 		if p.TimeoutSeconds < 0 {
 			add("%s: timeout_seconds must be > 0", label)

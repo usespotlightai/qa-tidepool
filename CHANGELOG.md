@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 ingest: acknowledge the matching Tidepool incident on PagerDuty `incident.acknowledged` events (add the event to the PagerDuty webhook subscription).
 ingest: when an alert auto-resolves an incident, the timeline gets a note naming the source and fingerprint, such as 'Resolved by Alertmanager alert <fingerprint>'.
+probe: reject probe URLs containing credentials (userinfo) at config load.
 ingest: severity labels sev1-sev4 and p1-p4 map to SEV1-SEV4 (previously SEV3); unrecognised labels log `alert.severity_unmapped`.
 cli: global `--timeout <dur>` (default 30s, also `TIDEPOOL_TIMEOUT`; `0` disables) limits each API request and fails with a clear error on timeout.
 ingest: send User-Agent: tidepool-ingest/<version> on Tidepool API and PagerDuty requests.
