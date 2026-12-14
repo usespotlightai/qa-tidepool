@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
-import type { Incident, Postmortem } from '../api/types';
+import type { ActionItem, Incident, Postmortem } from '../api/types';
 import { AsyncView, type AsyncState } from '../components/AsyncView';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
@@ -109,6 +109,46 @@ interface ViewProps {
   postmortem: Postmortem | null;
 }
 
+function ActionItems({ items }: { items: ActionItem[] }) {
+  return (
+    <>
+      <h2>Action items</h2>
+      {items.length === 0 ? (
+        <p>No action items.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Owner</th>
+              <th>Due date</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((i) => (
+              <tr key={i.id}>
+                <td>{i.title}</td>
+                <td>{i.owner_email}</td>
+                <td>{i.due_date}</td>
+                <td>
+                  {i.status}
+                  {i.overdue && (
+                    <>
+                      {' '}
+                      <span className="overdue-label">Overdue</span>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
 function PostmortemView({ id, incident, postmortem }: ViewProps) {
   const { tz } = useTimeZone();
   const api = useApi();
@@ -120,7 +160,9 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
   const [error, setError] = useState<string | null>(null);
 
   function adopt(pm: Postmortem) {
-    queryClient.setQueryData(queryKeys.postmortems.byIncident(id), pm);
+    // Mutation responses carry no action items, so keep the ones already loaded.
+    const next = pm.action_items ? pm : { ...pm, action_items: postmortem?.action_items };
+    queryClient.setQueryData(queryKeys.postmortems.byIncident(id), next);
     void queryClient.invalidateQueries({ queryKey: queryKeys.incidents.detail(id) });
     setSummary(pm.summary);
     setImpact(pm.impact);
@@ -202,6 +244,7 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
         <p>{postmortem.root_cause}</p>
         <h2>Timeline</h2>
         {timeline}
+        <ActionItems items={postmortem.action_items ?? []} />
       </section>
     );
   }
@@ -245,6 +288,7 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
         <CharCounter id="root_cause-count" length={rootCause.length} />
         <h2>Timeline</h2>
         {timeline}
+        <ActionItems items={pm.action_items ?? []} />
         {error && <p role="alert">{error}</p>}
         <button type="button" disabled={pending} onClick={() => void run(() => api.updatePostmortem(pm.id, edits))}>
           Save

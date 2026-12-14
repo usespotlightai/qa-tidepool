@@ -111,6 +111,8 @@ export interface Postmortem {
   created_at: string;
   updated_at: string;
   published_at: string | null;
+  // Only the GET routes send this; create/update/submit/return/publish responses omit it.
+  action_items?: ActionItem[];
 }
 
 export interface ErrorBudget {
