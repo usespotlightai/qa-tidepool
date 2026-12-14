@@ -33,7 +33,7 @@ describe('ChannelsPage', () => {
   it('decodes the team name from the route', async () => {
     const client = setup({}, '/teams/data%20eng/channels');
     expect(await screen.findByRole('heading', { name: 'Channels for data eng' })).toBeInTheDocument();
-    expect(client.listChannels).toHaveBeenCalledWith('data eng');
+    expect(client.listChannels).toHaveBeenCalledWith('data eng', {});
   });
 
   it('shows the empty state', async () => {
@@ -103,6 +103,60 @@ describe('ChannelsPage', () => {
     await userEvent.type(screen.getByLabelText('Email address'), 'a@example.com');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('team platform not found');
+  });
+
+  it('filters by the kind in the URL', async () => {
+    const client = setup({ listChannels: vi.fn().mockResolvedValue([makeSlackChannel()]) }, '/teams/platform/channels?kind=slack');
+    expect(await screen.findByText('#oncall')).toBeInTheDocument();
+    expect(client.listChannels).toHaveBeenCalledWith('platform', { kind: 'slack' });
+    expect(screen.getByLabelText('Filter by kind')).toHaveValue('slack');
+  });
+
+  it('refetches and updates the URL when the kind filter changes', async () => {
+    const client = setup({ listChannels: vi.fn().mockResolvedValue([makeChannel()]) });
+    await screen.findByText('oncall@example.com');
+    expect(client.listChannels).toHaveBeenLastCalledWith('platform', {});
+    await userEvent.selectOptions(screen.getByLabelText('Filter by kind'), 'email');
+    await waitFor(() => expect(client.listChannels).toHaveBeenLastCalledWith('platform', { kind: 'email' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/teams/platform/channels?kind=email');
+    await userEvent.selectOptions(screen.getByLabelText('Filter by kind'), '');
+    expect(screen.getByTestId('location')).not.toHaveTextContent('kind=');
+    expect(client.listChannels).toHaveBeenLastCalledWith('platform', {});
+  });
+
+  it('treats an unknown kind in the URL as all kinds', async () => {
+    const client = setup({}, '/teams/platform/channels?kind=sms');
+    expect(await screen.findByText('No channels yet.')).toBeInTheDocument();
+    expect(client.listChannels).toHaveBeenCalledWith('platform', {});
+    expect(screen.getByLabelText('Filter by kind')).toHaveValue('');
+  });
+
+  it('keeps the filter visible when no channel has the kind', async () => {
+    setup({}, '/teams/platform/channels?kind=email');
+    expect(await screen.findByText('No channels of this kind.')).toBeInTheDocument();
+    expect(screen.queryByText('No channels yet.')).toBeNull();
+    expect(screen.getByLabelText('Filter by kind')).toHaveValue('email');
+  });
+
+  it('reloads the filtered list after adding a channel', async () => {
+    const createChannel = vi.fn().mockResolvedValue(makeChannel());
+    const listChannels = vi.fn().mockResolvedValueOnce([]).mockResolvedValue([makeChannel()]);
+    setup({ createChannel, listChannels }, '/teams/platform/channels?kind=email');
+    await screen.findByText('No channels of this kind.');
+    await userEvent.type(screen.getByLabelText('Email address'), 'oncall@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByRole('cell', { name: 'oncall@example.com' })).toBeInTheDocument();
+    expect(listChannels).toHaveBeenLastCalledWith('platform', { kind: 'email' });
+  });
+
+  it('reloads the filtered list after removing a channel', async () => {
+    const deleteChannel = vi.fn().mockResolvedValue(undefined);
+    const listChannels = vi.fn().mockResolvedValueOnce([makeSlackChannel()]).mockResolvedValue([]);
+    setup({ deleteChannel, listChannels }, '/teams/platform/channels?kind=slack');
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove #oncall' }));
+    expect(await screen.findByText('No channels of this kind.')).toBeInTheDocument();
+    expect(listChannels).toHaveBeenLastCalledWith('platform', { kind: 'slack' });
   });
 
   it('removes only after confirmation', async () => {

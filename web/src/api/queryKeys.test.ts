@@ -16,6 +16,12 @@ describe('queryKeys', () => {
     expect(queryKeys.services.lists()).toEqual(['services', 'list']);
   });
 
+  it('separates channel lists by team and kind', () => {
+    expect(queryKeys.channels.list('platform', {})).toEqual(['channels', 'list', 'platform', {}]);
+    expect(queryKeys.channels.list('platform', { kind: 'slack' })).not.toEqual(queryKeys.channels.list('platform', { kind: 'email' }));
+    expect(queryKeys.channels.list('platform', { kind: 'slack' })[0]).toBe(queryKeys.channels.all[0]);
+  });
+
   it('nests list and detail keys under the resource key', () => {
     expect(queryKeys.incidents.list({})[0]).toBe(queryKeys.incidents.all[0]);
     expect(queryKeys.incidents.detail(3)[0]).toBe(queryKeys.incidents.all[0]);

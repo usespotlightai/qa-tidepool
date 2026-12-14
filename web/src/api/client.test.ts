@@ -342,9 +342,13 @@ describe('api client', () => {
     const f = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }));
     const client = createApiClient({ fetch: f });
     await client.listChannels('data eng');
+    await client.listChannels('data eng', {});
+    await client.listChannels('data eng', { kind: 'slack' });
     await client.createChannel('data eng', { kind: 'email', address: 'a@example.com' });
     expect(f.mock.calls).toEqual([
       ['/api/teams/data%20eng/channels', undefined],
+      ['/api/teams/data%20eng/channels', undefined],
+      ['/api/teams/data%20eng/channels?kind=slack', undefined],
       ['/api/teams/data%20eng/channels', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'email', address: 'a@example.com' }) }],
     ]);
     const g = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));

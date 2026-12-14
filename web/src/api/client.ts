@@ -1,4 +1,4 @@
-import type { Channel, DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
+import type { Channel, ChannelKind, DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -90,6 +90,10 @@ export type ChannelInput =
   | { kind: 'email'; address: string; name?: string }
   | { kind: 'slack'; webhook_url: string; name?: string };
 
+export interface ChannelFilters {
+  kind?: ChannelKind;
+}
+
 export interface ReportFilters {
   from?: string;
   to?: string;
@@ -154,7 +158,7 @@ export interface ApiClient {
   listWebhookDeliveries(id: number, filters?: DeliveryFilters): Promise<WebhookDelivery[]>;
   redeliverWebhook(id: number, deliveryId: number): Promise<WebhookDelivery>;
   pingWebhook(id: number): Promise<WebhookPingResult>;
-  listChannels(team: string): Promise<Channel[]>;
+  listChannels(team: string, filters?: ChannelFilters): Promise<Channel[]>;
   createChannel(team: string, input: ChannelInput): Promise<Channel>;
   deleteChannel(team: string, id: number): Promise<void>;
   getResponseTimes(filters?: ReportFilters): Promise<ResponseTimesReport>;
@@ -300,7 +304,12 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
         body: JSON.stringify(patch),
       }),
     cancelMaintenance: (id) => request<MaintenanceWindow>(`/maintenance/${id}/cancel`, { method: 'POST' }),
-    listChannels: (team) => request<Channel[]>(`/teams/${encodeURIComponent(team)}/channels`),
+    listChannels: (team, filters = {}) => {
+      const params = new URLSearchParams();
+      if (filters.kind !== undefined) params.set('kind', filters.kind);
+      const qs = params.toString();
+      return request<Channel[]>(qs ? `/teams/${encodeURIComponent(team)}/channels?${qs}` : `/teams/${encodeURIComponent(team)}/channels`);
+    },
     createChannel: (team, input) =>
       request<Channel>(`/teams/${encodeURIComponent(team)}/channels`, {
         method: 'POST',
