@@ -14,3 +14,11 @@ export class UsageError extends Error {
     this.name = 'UsageError';
   }
 }
+
+/** A request exceeded --timeout; carried as the abort reason of the request's signal. */
+export class TimeoutError extends ApiError {
+  constructor(message: string) {
+    super(0, message);
+    this.name = 'TimeoutError';
+  }
+}

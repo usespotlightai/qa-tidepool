@@ -203,3 +203,21 @@ describe('exportIncidentsCsv', () => {
     await expect(client.exportIncidentsCsv(filters)).rejects.toMatchObject({ status: 400, message: 'bad range' });
   });
 });
+
+describe('timeout during the body', () => {
+  it('reports the timeout, not invalid JSON', async () => {
+    const { TimeoutError } = await import('../src/errors.js');
+    const c = createClient({
+      baseUrl: 'http://a',
+      fetch: async () =>
+        ({ ok: true, status: 200, json: async () => { throw new TimeoutError('timed out'); } }) as unknown as Response,
+    });
+    await expect(c.getSlo()).rejects.toThrow('timed out');
+  });
+
+  it('is not reported as cannot reach', async () => {
+    const { TimeoutError } = await import('../src/errors.js');
+    const c = createClient({ baseUrl: 'http://a', fetch: async () => { throw new TimeoutError('timed out'); } });
+    await expect(c.getSlo()).rejects.toThrow(/^timed out$/);
+  });
+});

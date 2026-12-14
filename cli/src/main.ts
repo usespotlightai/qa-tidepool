@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { readFile as readFileAsync, writeFile as fsWriteFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { ApiError, UsageError } from './errors.js';
+import { ApiError, TimeoutError, UsageError } from './errors.js';
+import { formatDuration, parseDuration } from './duration.js';
 import { isValidTimeZone } from './format.js';
 import { commands as defaultCommands, type Command, type IO } from './commands.js';
 
@@ -31,6 +32,7 @@ export function helpText(commands: Command[]): string {
     'Options:',
     '  --url <base>   API base URL (default: $TIDEPOOL_URL)',
     '  --tz <zone>    Show times in an IANA zone (default: $TIDEPOOL_TZ, else UTC)',
+    '  --timeout <dur>  Per-request API timeout (default: $TIDEPOOL_TIMEOUT, else 30s; 0 disables)',
     '  -h, --help     Show help',
     '  --version      Show version',
     '',
@@ -76,6 +78,7 @@ export async function main(
       options: {
         url: { type: 'string' },
         tz: { type: 'string' },
+        timeout: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean' },
       },
@@ -115,6 +118,17 @@ export async function main(
     tz = new Intl.DateTimeFormat(undefined, { timeZone: zone }).resolvedOptions().timeZone;
   }
 
+  const rawTimeout = typeof values.timeout === 'string' ? values.timeout : env.TIDEPOOL_TIMEOUT?.trim() || undefined;
+  let timeoutMs = 30_000;
+  if (rawTimeout !== undefined) {
+    const parsedMs = parseDuration(rawTimeout);
+    if (parsedMs === undefined) {
+      err(`error: invalid timeout "${rawTimeout}"; use e.g. 30s, 500ms, 2m or 0 to disable\n`);
+      return EXIT_USAGE;
+    }
+    timeoutMs = parsedMs;
+  }
+
   const rawUrl = typeof values.url === 'string' ? values.url : env.TIDEPOOL_URL;
   const baseUrl = rawUrl?.trim().replace(/\/+$/, '');
   if (!baseUrl) {
@@ -122,8 +136,21 @@ export async function main(
     return EXIT_USAGE;
   }
 
+  // The signal stays live until the body is read, so a stalled body times out too.
+  const timedFetch: typeof fetch = (input, init) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort(
+        new TimeoutError(`request to ${baseUrl} timed out after ${formatDuration(timeoutMs)} (raise it with --timeout or TIDEPOOL_TIMEOUT)`),
+      );
+    }, timeoutMs);
+    timer.unref();
+    const signal = init?.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal;
+    return doFetch(input, { ...init, signal });
+  };
+
   try {
-    return await command.run({ baseUrl, env, args, argv, tz, fetch: doFetch, out, err, now, stdin, writeFile, readFile, sleep });
+    return await command.run({ baseUrl, env, args, argv, tz, fetch: timeoutMs === 0 ? doFetch : timedFetch, out, err, now, stdin, writeFile, readFile, sleep });
   } catch (e) {
     return handleError(e, err);
   }

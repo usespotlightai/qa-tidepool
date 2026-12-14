@@ -1,4 +1,4 @@
-import { ApiError } from './errors.js';
+import { ApiError, TimeoutError } from './errors.js';
 import type { ActionItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TeamNextOnCall, TeamOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
 
 export { ApiError };
@@ -171,6 +171,7 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       try {
         res = await doFetch(`${baseUrl}${path}`, init);
       } catch (e) {
+        if (e instanceof TimeoutError) throw e;
         const cause = e instanceof Error ? e.message : String(e);
         // Status 0 means no HTTP response was received.
         throw new ApiError(0, `cannot reach ${baseUrl}: ${cause}`);
@@ -190,7 +191,8 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     const res = await send(path, init);
     try {
       return (await res.json()) as T;
-    } catch {
+    } catch (e) {
+      if (e instanceof TimeoutError) throw e;
       throw new ApiError(res.status, 'invalid JSON in response');
     }
   }
