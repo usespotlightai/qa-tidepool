@@ -1,12 +1,13 @@
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PublicIncident, PublicService, ServiceStatus } from '../api/types';
 import { makeFakeClient, makePublicIncident, makePublicService, makeUptime, renderWithProviders } from '../test-utils';
 import { StatusPage } from './StatusPage';
 
-function renderPage(services: PublicService[] | Promise<never>, incidents: PublicIncident[] | Promise<never> = []) {
+function renderPage(services: PublicService[] | Promise<never>, incidents: PublicIncident[] | Promise<never> = [], generatedAt = '2026-11-30T10:00:00.000Z') {
   const getPublicStatus = vi.fn().mockImplementation(() =>
-    Array.isArray(services) ? Promise.resolve({ generated_at: '2026-11-30T10:00:00.000Z', services }) : services,
+    Array.isArray(services) ? Promise.resolve({ generated_at: generatedAt, services }) : services,
   );
   const getPublicIncidents = vi.fn().mockImplementation(() => (Array.isArray(incidents) ? Promise.resolve(incidents) : incidents));
   const getPublicUptime = vi.fn().mockResolvedValue({ days: 90, services: [] });
@@ -17,7 +18,30 @@ function renderPage(services: PublicService[] | Promise<never>, incidents: Publi
 
 const svc = (id: number, status: ServiceStatus) => makePublicService({ id, name: `svc-${id}`, status });
 
+afterEach(() => window.localStorage.clear());
+
 describe('StatusPage', () => {
+  it('shows when the status was generated, in the chosen time zone', async () => {
+    renderPage([svc(1, 'operational')]);
+    await screen.findByText('operational');
+    await userEvent.setup().selectOptions(screen.getByLabelText('Time zone'), 'UTC');
+    expect(screen.getByText(/^Updated/)).toHaveTextContent('Updated 2026-11-30 10:00 UTC');
+    expect(screen.getByText('2026-11-30 10:00 UTC')).toHaveAttribute('datetime', '2026-11-30T10:00:00.000Z');
+    await userEvent.setup().selectOptions(screen.getByLabelText('Time zone'), 'Europe/Berlin');
+    expect(screen.getByText(/^Updated/)).toHaveTextContent('Updated 2026-11-30 11:00');
+  });
+
+  it.each(['x', ''])('omits the updated label for generated_at %j', async (value) => {
+    renderPage([svc(1, 'operational')], [], value);
+    expect(await screen.findByText('operational')).toBeInTheDocument();
+    expect(screen.queryByText(/Updated/)).not.toBeInTheDocument();
+  });
+
+  it('omits the updated label while loading, on error and when empty', async () => {
+    renderPage(new Promise<never>(() => {}));
+    expect(screen.queryByText(/Updated/)).not.toBeInTheDocument();
+  });
+
   it('renders the header and a badge per status', async () => {
     renderPage([svc(1, 'operational'), svc(2, 'degraded'), svc(3, 'outage'), svc(4, 'maintenance')]);
     expect(screen.getByRole('heading', { name: 'Tidepool status' })).toBeInTheDocument();
