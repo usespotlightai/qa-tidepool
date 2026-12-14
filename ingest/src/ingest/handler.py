@@ -22,6 +22,10 @@ from .store import Store
 from .tidepool import AlreadyDone, ApiError, Permanent, Retryable, TidepoolClient
 
 
+def normalize_status(value: Any) -> str | None:
+    return value.strip().lower() if isinstance(value, str) else None
+
+
 def _dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
@@ -127,10 +131,11 @@ def _one(
     if fp is None:
         return _ignore("no_fingerprint")
     status = alert.get("status")
+    norm = normalize_status(status)
     annotations = _dict(alert.get("annotations"))
     row = store.get(fp)
 
-    if status == "firing":
+    if norm == "firing":
         if row and row.state == "open":
             return _ignore("duplicate", fingerprint=fp, incident_id=row.incident_id)
         bad_id = invalid_service_id(labels)
@@ -188,7 +193,7 @@ def _one(
         )
         return True
 
-    if status == "acknowledged":
+    if norm == "acknowledged":
         if row is None or row.state != "open":
             return _ignore("unknown_fingerprint", fingerprint=fp)
         try:
@@ -203,7 +208,7 @@ def _one(
         log("incident.acknowledged", fingerprint=fp, incident_id=row.incident_id)
         return True
 
-    if status == "resolved":
+    if norm == "resolved":
         if row is None or row.state != "open":
             return _ignore("unknown_fingerprint", fingerprint=fp)
         try:

@@ -420,3 +420,23 @@ def test_received_log_empty_alerts(ingest, caplog):
     caplog.set_level("INFO", logger="ingest")
     post(ingest, AM, payload())
     assert received(caplog) == [{"source": "alertmanager", "alerts": 0, "firing": 0, "resolved": 0}]
+
+
+def test_status_is_matched_case_insensitively(ingest, fake, store, caplog):
+    with caplog.at_level("INFO", logger="ingest"):
+        assert post(ingest, AM, payload(alert(status="Firing")))[1]["processed"] == 1
+        assert post(ingest, AM, payload(alert(status="Acknowledged")))[1]["processed"] == 1
+        assert post(ingest, AM, payload(alert(status="RESOLVED")))[1]["processed"] == 1
+    assert store.get("fp1").state == "resolved"
+    received = [r.fields for r in caplog.records if r.getMessage() == "webhook.received"]
+    assert [(f["firing"], f["resolved"]) for f in received] == [(1, 0), (0, 0), (0, 1)]
+    assert not [r for r in caplog.records if r.getMessage() == "alert.ignored"]
+
+
+@pytest.mark.parametrize("status", [None, 123, ["firing"], "bogus"])
+def test_bad_status_is_ignored_with_raw_value(ingest, fake, caplog, status):
+    with caplog.at_level("INFO", logger="ingest"):
+        out = post(ingest, AM, payload(alert(status=status)))
+    assert out == (200, {"processed": 0, "ignored": 1})
+    [f] = [r.fields for r in caplog.records if r.getMessage() == "alert.ignored"]
+    assert (f["reason"], f["status"]) == ("bad_status", status)
