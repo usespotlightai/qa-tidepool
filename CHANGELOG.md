@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 docs: the README's `PATCH /incidents/:id` entry lists the accepted fields (`title`, `severity`, `responder`), the deprecated `assignee` alias, and that `status`, `id` and timestamps are rejected.
+docs: document `GET /healthz/ping` in the README endpoint list.
 docs: document `tidepool report` in the README (options, output and exit codes).
 web: the incidents list has a Sort select (Newest first / Oldest first); oldest first is kept in the URL as `order=asc` and applies to Load more.
 web: the Channels page has a kind filter (All, Email, Slack), kept in the URL as `?kind=`.
