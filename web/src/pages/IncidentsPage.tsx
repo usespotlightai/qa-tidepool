@@ -37,6 +37,10 @@ function parseTag(value: string | null): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+function parseOrder(value: string | null): 'asc' | undefined {
+  return value === 'asc' ? 'asc' : undefined;
+}
+
 interface OwnerOption {
   email: string;
   name: string;
@@ -53,6 +57,7 @@ export function IncidentsPage() {
   const serviceId = parseServiceId(params.get('service_id'));
   const owner = parseOwner(params.get('owner'));
   const tag = parseTag(params.get('tag'));
+  const order = parseOrder(params.get('order'));
 
   const filters: IncidentFilters = {};
   if (status) filters.status = status;
@@ -64,6 +69,7 @@ export function IncidentsPage() {
   if (includeOld) filters.include_old = true;
   const unassigned = params.get('unassigned') === 'true';
   if (unassigned) filters.unassigned = true;
+  if (order) filters.order = order;
 
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const incidents = toAsyncState(
@@ -201,6 +207,13 @@ export function IncidentsPage() {
             onChange={(e) => setFilter('unassigned', e.target.checked ? 'true' : '')}
           />
           Unassigned only
+        </label>
+        <label>
+          Sort
+          <select value={order ?? ''} onChange={(e) => setFilter('order', e.target.value)}>
+            <option value="">Newest first</option>
+            <option value="asc">Oldest first</option>
+          </select>
         </label>
       </div>
       <AsyncView state={incidents} isEmpty={(p) => p.items.length === 0} emptyText="No incidents found.">

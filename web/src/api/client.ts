@@ -27,6 +27,8 @@ export interface IncidentFilters {
   include_old?: boolean;
   /** Only incidents with no responder. */
   unassigned?: boolean;
+  /** Created-time order; the API defaults to newest first (`desc`). */
+  order?: 'asc' | 'desc';
 }
 
 export interface Page<T> {
@@ -126,7 +128,7 @@ export interface ApiClient {
   getServiceRotation(id: number): Promise<ServiceRotation>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
-  /** One page, newest first; pass the previous page's `next_cursor` (and the same filters) for the next. */
+  /** One page, newest first unless `order: 'asc'`; pass the previous page's `next_cursor` (and the same filters) for the next. */
   listIncidentsPage(options?: IncidentPageOptions): Promise<Page<Incident>>;
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number): Promise<Incident>;

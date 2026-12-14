@@ -271,6 +271,89 @@ describe('IncidentsPage', () => {
     });
   });
 
+  describe('sort order', () => {
+    function setupPages(route: string) {
+      const listIncidentsPage = vi
+        .fn()
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 1, title: 'Oldest' })], next_cursor: 'c1' })
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 2, title: 'Next oldest' })], next_cursor: null })
+        .mockResolvedValue({ items: [makeIncident({ id: 9, title: 'Newest' })], next_cursor: null });
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidentsPage });
+      renderWithProviders(<IncidentsPage />, { route, client });
+      return { listIncidentsPage };
+    }
+
+    it('defaults to newest first without an order param', async () => {
+      const { listIncidentsPage } = setup();
+      await screen.findByRole('link');
+      expect(listIncidentsPage).toHaveBeenLastCalledWith({});
+      expect(screen.getByLabelText('Sort')).toHaveValue('');
+      expect(screen.getByRole('option', { name: 'Newest first' })).toHaveProperty('selected', true);
+    });
+
+    it('choosing Oldest first sets order=asc and refetches ascending', async () => {
+      const { listIncidentsPage } = setup();
+      await screen.findByRole('link');
+      await userEvent.setup().selectOptions(screen.getByLabelText('Sort'), 'Oldest first');
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ order: 'asc' }));
+      expect(screen.getByTestId('location')).toHaveTextContent('/incidents?order=asc');
+    });
+
+    it('choosing Newest first removes the param', async () => {
+      const { listIncidentsPage } = setup('/incidents?order=asc');
+      await screen.findByRole('link');
+      await userEvent.setup().selectOptions(screen.getByLabelText('Sort'), 'Newest first');
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({}));
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/incidents$/);
+    });
+
+    it('reads order=asc from the URL and shows Oldest first', async () => {
+      const { listIncidentsPage } = setup('/incidents?order=asc');
+      await screen.findByRole('link');
+      expect(listIncidentsPage).toHaveBeenCalledWith({ order: 'asc' });
+      expect(screen.getByLabelText('Sort')).toHaveValue('asc');
+    });
+
+    it.each(['sideways', 'desc', 'ASC', ''])('treats order=%s in the URL as newest first', async (v) => {
+      const { listIncidentsPage } = setup(`/incidents?order=${v}`);
+      await screen.findByRole('link');
+      expect(listIncidentsPage).toHaveBeenLastCalledWith({});
+      expect(screen.getByLabelText('Sort')).toHaveValue('');
+    });
+
+    it('changing the order keeps other filters, and changing a filter keeps the order', async () => {
+      const { listIncidentsPage } = setup('/incidents?status=triggered');
+      await screen.findByRole('link');
+      const user = userEvent.setup();
+      await user.selectOptions(screen.getByLabelText('Sort'), 'Oldest first');
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ status: 'triggered', order: 'asc' }));
+      expect(screen.getByTestId('location')).toHaveTextContent('/incidents?status=triggered&order=asc');
+      await user.selectOptions(screen.getByLabelText('Status'), 'resolved');
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ status: 'resolved', order: 'asc' }));
+      expect(screen.getByTestId('location')).toHaveTextContent('/incidents?status=resolved&order=asc');
+      expect(screen.getByLabelText('Sort')).toHaveValue('asc');
+    });
+
+    it('keeps order=asc with the cursor when loading more', async () => {
+      const { listIncidentsPage } = setupPages('/incidents?order=asc');
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Load more' }));
+      await screen.findByRole('link', { name: 'Next oldest' });
+      expect(listIncidentsPage).toHaveBeenLastCalledWith({ order: 'asc', cursor: 'c1' });
+    });
+
+    it('drops loaded pages when the order changes', async () => {
+      const { listIncidentsPage } = setupPages('/incidents?order=asc');
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Load more' }));
+      await screen.findByRole('link', { name: 'Next oldest' });
+      await user.selectOptions(screen.getByLabelText('Sort'), 'Newest first');
+      await screen.findByRole('link', { name: 'Newest' });
+      expect(listIncidentsPage).toHaveBeenLastCalledWith({});
+      expect(screen.queryByRole('link', { name: 'Oldest' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Next oldest' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('paging', () => {
     function setupPages() {
       const listIncidentsPage = vi
