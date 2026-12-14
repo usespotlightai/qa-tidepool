@@ -97,6 +97,9 @@ def test_resolve_acknowledges_then_resolves(ingest, fake):
         "/incidents/1/resolve",
     ]
     assert fake.incidents[1]["status"] == "resolved"
+    assert fake.incidents[1]["timeline"] == [
+        {"body": "Resolved by PagerDuty alert pagerduty:P1", "author": None}
+    ]
 
 
 def test_resolve_sev4(ingest, fake):

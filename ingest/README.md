@@ -50,11 +50,16 @@ Tests run a fake Tidepool API in-process and never use a real network.
   `POST /incidents`. A repeated firing for an open fingerprint does nothing, so redeliveries are safe.
 - When a firing alert opens an incident and has a non-empty `description` annotation, ingest posts it
   (trimmed, cut to 2000 characters) as the incident's first timeline note with
-  `POST /incidents/:id/timeline`, author `tidepool-ingest`. Duplicate firings and resolves post no note.
+  `POST /incidents/:id/timeline`, author `tidepool-ingest`. Duplicate firings and resolves post no
+  description note.
   The note is best-effort: if the post fails, the alert still counts as processed and
-  `incident.note_failed` is logged; the note is not retried. PagerDuty alerts get no note.
+  `incident.note_failed` is logged; the note is not retried. PagerDuty alerts get no description note.
 - A `resolved` alert acknowledges the incident, then resolves it (the API refuses to resolve a
-  triggered non-SEV4 incident). 409 "already acknowledged" / "already resolved" are tolerated. A
+  triggered non-SEV4 incident). The resolve carries a timeline note naming the source and the
+  fingerprint as stored, such as `Resolved by Alertmanager alert <fingerprint>`, `Resolved by Grafana
+  alert derived:<sha256>` or `Resolved by PagerDuty alert pagerduty:<id>`; a fingerprint too long for
+  the API's 1000-character note limit is cut with `…`. The API records the note only if that call
+  resolved the incident. 409 "already acknowledged" / "already resolved" are tolerated. A
   resolved alert for an unknown fingerprint is ignored. A later firing of the same fingerprint opens a
   new incident.
 - An alert whose `fingerprint` is missing, empty or not a string gets a derived one,

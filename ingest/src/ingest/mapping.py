@@ -5,6 +5,7 @@ from typing import Any
 
 TITLE_LIMIT = 200
 NOTE_LIMIT = 2000
+TRANSITION_NOTE_LIMIT = 1000
 
 _SEVERITY = {
     "critical": "SEV1",

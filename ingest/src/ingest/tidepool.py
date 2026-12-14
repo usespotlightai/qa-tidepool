@@ -102,5 +102,6 @@ class TidepoolClient:
     def acknowledge(self, incident_id: int) -> None:
         self._request("acknowledge", "POST", f"/incidents/{incident_id}/acknowledge", {})
 
-    def resolve(self, incident_id: int) -> None:
-        self._request("resolve", "POST", f"/incidents/{incident_id}/resolve", {})
+    def resolve(self, incident_id: int, note: str | None = None) -> None:
+        body = {} if note is None else {"note": note}
+        self._request("resolve", "POST", f"/incidents/{incident_id}/resolve", body)
