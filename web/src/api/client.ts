@@ -137,6 +137,7 @@ export interface ApiClient {
   listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
   setIncidentWatchers(id: number, watchers: string[]): Promise<Incident>;
+  setIncidentTags(id: number, tags: string[]): Promise<Incident>;
   listActionItems(filters?: ActionItemFilters): Promise<ActionItem[]>;
   updateActionItem(id: number, patch: ActionItemPatch): Promise<ActionItem>;
   getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
@@ -265,6 +266,12 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ watchers }),
+      }),
+    setIncidentTags: (id, tags) =>
+      request<Incident>(`/incidents/${id}/tags`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tags }),
       }),
     listActionItems: (filters = {}) => {
       const params = new URLSearchParams();
