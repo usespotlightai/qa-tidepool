@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 web: the service page shows open incident counts (total and per severity) and when the last incident was resolved, from GET /services/:id/stats.
+web: the postmortem page lists its action items (title, owner, due date, status; overdue ones are marked).
 web: add unit tests for the status banner's worst-status rule (`overallStatus`).
 ingest: invalid JSON webhook bodies are logged as `webhook.rejected` (warning; `source`, `reason=invalid_json`) beside the 400.
 ingest: `GET /healthz` body includes `open_fingerprints`, the number of fingerprints in state open.

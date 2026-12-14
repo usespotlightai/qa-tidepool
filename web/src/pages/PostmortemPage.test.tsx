@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../api/ApiContext';
 import { ApiError, type ApiClient } from '../api/client';
 import { browserTimeZone, formatTime } from '../format';
-import { makeTestQueryClient, makeFakeClient, makeIncident, makePostmortem } from '../test-utils';
+import { makeTestQueryClient, makeFakeClient, makeActionItem, makeIncident, makePostmortem } from '../test-utils';
 import { PostmortemPage } from './PostmortemPage';
 
 const resolved = () => makeIncident({ status: 'resolved', severity: 'SEV1' });
@@ -272,6 +272,50 @@ describe('PostmortemPage', () => {
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(screen.queryByRole('button')).not.toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Back to incident' })).toBeInTheDocument();
+    });
+  });
+
+  describe('action items', () => {
+    const items = () => [
+      makeActionItem({ id: 1, title: 'Add alert', owner_email: 'ada@example.com', due_date: '2026-12-01' }),
+      makeActionItem({ id: 2, title: 'Fix runbook', owner_email: 'bob@example.com', due_date: '2026-11-01', overdue: true }),
+      makeActionItem({ id: 3, title: 'Old task', status: 'done' }),
+    ];
+
+    it('lists owner, due date and status on a published postmortem', async () => {
+      setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ state: 'published', action_items: items() })) });
+      expect(await screen.findByRole('heading', { name: 'Action items' })).toBeInTheDocument();
+      const row = screen.getByRole('row', { name: /Add alert/ });
+      expect(row).toHaveTextContent('ada@example.com');
+      expect(row).toHaveTextContent('2026-12-01');
+      expect(row).toHaveTextContent('open');
+      expect(screen.getByRole('row', { name: /Old task/ })).toHaveTextContent('done');
+    });
+
+    it('lists them on a draft too', async () => {
+      setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ action_items: items() })) });
+      expect(await screen.findByRole('row', { name: /Fix runbook/ })).toBeInTheDocument();
+    });
+
+    it('marks only overdue items', async () => {
+      setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ action_items: items() })) });
+      expect(await screen.findByRole('row', { name: /Fix runbook/ })).toHaveTextContent('Overdue');
+      expect(screen.getByRole('row', { name: /Add alert/ })).not.toHaveTextContent('Overdue');
+      expect(screen.getByRole('row', { name: /Old task/ })).not.toHaveTextContent('Overdue');
+    });
+
+    it('says so when there are none', async () => {
+      setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ action_items: [] })) });
+      expect(await screen.findByText('No action items.')).toBeInTheDocument();
+    });
+
+    it('keeps the list after Save', async () => {
+      const updatePostmortem = vi.fn().mockResolvedValue(makePostmortem({ summary: 'new' }));
+      setup({ updatePostmortem, getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ action_items: items() })) });
+      await userEvent.setup().click(await button('Save'));
+      await waitFor(() => expect(updatePostmortem).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+      expect(screen.getByRole('row', { name: /Add alert/ })).toBeInTheDocument();
     });
   });
 });
