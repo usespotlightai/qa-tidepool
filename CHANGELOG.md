@@ -7,6 +7,7 @@ web: the services list has an "Owner team" filter, kept in the URL as `?team=`.
 web: every page with the nav bar has a 'Skip to content' link, shown on keyboard focus as the first tab stop, that jumps past the nav to the main area.
 web: the incident detail page lists the incident's public updates (newest first) and has a form (status + message, up to 280 characters) to post a new one.
 web: the public status page shows 'Updated <time>' from `generated_at`, in the visitor's chosen time zone; it is hidden when the value is missing or invalid.
+web: the incidents page shows how many incidents match the filters, from the X-Total-Count header (hidden when the header is missing or invalid).
 web: the service page shows open incident counts (total and per severity) and when the last incident was resolved, from GET /services/:id/stats.
 web: the postmortem page lists its action items (title, owner, due date, status; overdue ones are marked).
 ingest: collapse whitespace runs (line breaks, tabs, multiple spaces) in alert summaries and alertnames to single spaces in incident titles, so multi-line summaries no longer break the incident list and CSV export.
