@@ -7,6 +7,7 @@ ingest: send User-Agent: tidepool-ingest/<version> on Tidepool API and PagerDuty
 probe: add `-version` flag to print the probe version and exit, and log version on startup.
 probe: add `-report-timeout` flag (default 10s) and `PROBE_REPORT_TIMEOUT` env to change the time limit for reporting a batch to the API.
 ingest: 405 responses carry an `Allow` header (`POST` on webhook paths, `GET` on `/healthz` and `/metrics`, empty on unknown paths).
+ingest: exits at startup if `TIDEPOOL_API_URL` does not start with `http://` or `https://`.
 terraform: add optional `api_retention_days` variable (default 365) passed to the api as `TIDEPOOL_RETENTION_DAYS`; lowering it prunes resolved incidents irreversibly at api startup.
 cli: `webhooks ping <id> [--json]` sends a test ping and prints the status code and duration; exits 1 if the delivery fails.
 probe: each probe can set `method` to `GET` (default) or `HEAD`.

@@ -23,5 +23,5 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
     CMD ["python", "-c", "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:%s/healthz'%os.environ.get('INGEST_PORT','8080'),timeout=3)"]
 
-# TIDEPOOL_API_URL is required and has no default; ingest exits at startup without it.
+# TIDEPOOL_API_URL is required and has no default; ingest exits at startup if it is missing or lacks an http(s):// scheme.
 CMD ["python", "-m", "ingest"]

@@ -30,13 +30,29 @@ def test_defaults():
     "env",
     [
         {},
-        {"TIDEPOOL_API_URL": "u", "INGEST_PORT": "x"},
-        {"TIDEPOOL_API_URL": "u", "INGEST_DEFAULT_SERVICE_ID": "0"},
+        {"TIDEPOOL_API_URL": "http://x", "INGEST_PORT": "x"},
+        {"TIDEPOOL_API_URL": "http://x", "INGEST_DEFAULT_SERVICE_ID": "0"},
     ],
 )
 def test_bad_config(env):
     with pytest.raises(ConfigError):
         Config.from_env(env)
+
+
+@pytest.mark.parametrize(
+    "url", ["api:3000", "localhost:3000", "ftp://x", "http://", "https:///path", "//x"]
+)
+def test_api_url_needs_http_scheme(url):
+    with pytest.raises(ConfigError, match="TIDEPOOL_API_URL"):
+        Config.from_env({"TIDEPOOL_API_URL": url})
+
+
+@pytest.mark.parametrize(
+    "url,want",
+    [("HTTPS://api:3000/", "HTTPS://api:3000"), ("http://api:3000", "http://api:3000")],
+)
+def test_api_url_accepted(url, want):
+    assert Config.from_env({"TIDEPOOL_API_URL": url}).api_url == want
 
 
 def _free_port() -> int:
@@ -90,7 +106,7 @@ def test_sigterm_exits_cleanly(tmp_path, fake):
 
 
 def _env(**kw):
-    return {"TIDEPOOL_API_URL": "u", **kw}
+    return {"TIDEPOOL_API_URL": "http://x", **kw}
 
 
 def test_retention_default_and_off_switch():
@@ -164,7 +180,7 @@ def test_services_cache_env_reaches_client(tmp_path, fake):
     "value,expected", [(None, None), ("", None), ("  ", None), (" abc ", "abc")]
 )
 def test_pagerduty_secret_env(value, expected):
-    env = {"TIDEPOOL_API_URL": "u"}
+    env = {"TIDEPOOL_API_URL": "http://x"}
     if value is not None:
         env["PAGERDUTY_WEBHOOK_SECRET"] = value
     assert Config.from_env(env).pagerduty_webhook_secret == expected
