@@ -135,6 +135,15 @@ describe('api client', () => {
     expect(f.mock.calls[3]?.[0]).toBe('/api/incidents?paged=true');
   });
 
+  it('sends the order param on page requests, alongside filters and the cursor', async () => {
+    const f = stub(200, { items: [], next_cursor: null });
+    const client = createApiClient({ fetch: f });
+    await client.listIncidentsPage({ order: 'asc' });
+    await client.listIncidentsPage({ status: 'triggered', order: 'asc', cursor: 'abc' });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/incidents?order=asc&paged=true');
+    expect(f.mock.calls[1]?.[0]).toBe('/api/incidents?status=triggered&order=asc&cursor=abc&paged=true');
+  });
+
   it('repeats the tag param per tag on a page request', async () => {
     const f = stub(200, { items: [], next_cursor: null });
     const client = createApiClient({ fetch: f });
