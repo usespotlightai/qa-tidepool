@@ -88,7 +88,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 
 | Service | Format | Compose |
 | --- | --- | --- |
-| ingest | one JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`, `incident.resolved`, `alert.ignored`, `api.error`, `http.request`, `shutdown` (also `alert.fingerprint_derived`, `incident.note_failed`, `startup.failed`) | `docker compose logs -f --tail=200 ingest` |
+| ingest | one JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`, `incident.acknowledged`, `incident.resolved`, `alert.ignored`, `api.error`, `http.request`, `shutdown` (also `alert.fingerprint_derived`, `incident.note_failed`, `startup.failed`) | `docker compose logs -f --tail=200 ingest` |
 | probe | slog text on stderr: `probe started`, `probe cycle`, `probe.down`, `probe.up`, `report ok`, `report failed`, `report rejected`, `buffer overflow`, `probe stopped` | `docker compose logs -f --tail=200 probe` |
 | api | console output; JSON events `webhook_delivery`, `webhook_delivery_failed`, `webhook_worker_error`, `budget_alert_*`, `maintenance_*`, `validation.unsupported_media_type` (a non-JSON `Content-Type` was rejected with 415, e.g. on `POST /services/:id/maintenance`; logs method, path and content type, never the body), `retention_pruned`, `retention_days_invalid`, `retention_worker_error`, `webhook.secrets_migrated`, `secrets.reencrypted`, `secrets.reencrypt_failed`, `webhook.secret_key_missing`, `webhook.secret_key_invalid`; plain lines like `probe results rejected` | `docker compose logs -f --tail=200 api` |
 | web | nginx | `docker compose logs -f --tail=200 web` |

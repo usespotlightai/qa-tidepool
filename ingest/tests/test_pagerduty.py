@@ -136,7 +136,7 @@ def test_missing_id_ignored(ingest, fake):
 
 
 def test_unsupported_event(ingest, fake):
-    assert post(ingest, PATH, pd("incident.acknowledged")) == (202, {"processed": 0, "ignored": 1})
+    assert post(ingest, PATH, pd("incident.annotated")) == (202, {"processed": 0, "ignored": 1})
     assert fake.requests == []
 
 
@@ -280,3 +280,71 @@ def test_trigger_posts_no_description_note(ingest, fake):
     assert post(ingest, PATH, body)[1]["processed"] == 1
     assert "timeline" not in fake.incidents[1]
     assert not [w for w in fake.writes() if w[1].endswith("/timeline")]
+
+
+def _open(ingest, **extra):
+    post(ingest, PATH, pd(service={"summary": "API"}, priority={"summary": "P2"}, **extra))
+
+
+def test_ack_acknowledges_incident(ingest, fake, store):
+    _open(ingest)
+    assert post(ingest, PATH, pd("incident.acknowledged")) == (200, {"processed": 1, "ignored": 0})
+    assert [p for _, p in fake.writes()] == ["/incidents", "/incidents/1/acknowledge"]
+    assert fake.incidents[1]["status"] == "acknowledged"
+    assert store.get("pagerduty:P1").state == "open"
+
+
+def test_ack_then_resolve(ingest, fake):
+    _open(ingest)
+    post(ingest, PATH, pd("incident.acknowledged"))
+    assert post(ingest, PATH, pd("incident.resolved"))[1]["processed"] == 1
+    assert fake.incidents[1]["status"] == "resolved"
+
+
+def test_ack_twice_tolerates_409(ingest, fake):
+    _open(ingest)
+    post(ingest, PATH, pd("incident.acknowledged"))
+    assert post(ingest, PATH, pd("incident.acknowledged")) == (200, {"processed": 1, "ignored": 0})
+    assert fake.incidents[1]["status"] == "acknowledged"
+
+
+def test_ack_unknown_ignored(ingest, fake):
+    assert post(ingest, PATH, pd("incident.acknowledged", id="nope")) == (
+        200,
+        {"processed": 0, "ignored": 1},
+    )
+    assert fake.requests == []
+
+
+def test_ack_after_resolve_ignored(ingest, fake):
+    _open(ingest)
+    post(ingest, PATH, pd("incident.resolved"))
+    n = len(fake.requests)
+    assert post(ingest, PATH, pd("incident.acknowledged")) == (200, {"processed": 0, "ignored": 1})
+    assert len(fake.requests) == n
+
+
+def test_ack_missing_incident_ignored_row_stays_open(ingest, fake, store):
+    _open(ingest)
+    del fake.incidents[1]
+    assert post(ingest, PATH, pd("incident.acknowledged")) == (200, {"processed": 0, "ignored": 1})
+    assert store.get("pagerduty:P1").state == "open"
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_ack_retryable_then_redelivery(ingest, fake, status):
+    _open(ingest)
+    fake.fail_next(status)
+    assert post(ingest, PATH, pd("incident.acknowledged"))[0] == 502
+    assert fake.incidents[1]["status"] == "triggered"
+    assert post(ingest, PATH, pd("incident.acknowledged")) == (200, {"processed": 1, "ignored": 0})
+    assert fake.incidents[1]["status"] == "acknowledged"
+
+
+@pytest.mark.parametrize("id", ["", None])
+def test_ack_blank_id_ignored(ingest, fake, id):
+    assert post(ingest, PATH, pd("incident.acknowledged", id=id)) == (
+        200,
+        {"processed": 0, "ignored": 1},
+    )
+    assert fake.requests == []

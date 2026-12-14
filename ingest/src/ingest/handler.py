@@ -177,6 +177,21 @@ def _one(
         )
         return True
 
+    if status == "acknowledged":
+        if row is None or row.state != "open":
+            return _ignore("unknown_fingerprint", fingerprint=fp)
+        try:
+            client.acknowledge(row.incident_id)
+        except AlreadyDone:
+            pass
+        except Permanent as e:
+            if e.status != 404:
+                raise
+            log("incident.missing", logging.WARNING, fingerprint=fp, incident_id=row.incident_id)
+            return _ignore("incident_missing", fingerprint=fp, incident_id=row.incident_id)
+        log("incident.acknowledged", fingerprint=fp, incident_id=row.incident_id)
+        return True
+
     if status == "resolved":
         if row is None or row.state != "open":
             return _ignore("unknown_fingerprint", fingerprint=fp)
