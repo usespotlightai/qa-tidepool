@@ -9,6 +9,7 @@ docs: document `GET /healthz/ping` in the README endpoint list.
 docs: document `tidepool report` in the README (options, output and exit codes).
 web: the incidents list has a Sort select (Newest first / Oldest first); oldest first is kept in the URL as `order=asc` and applies to Load more.
 web: the Channels page has a kind filter (All, Email, Slack), kept in the URL as `?kind=`.
+ingest: the PagerDuty sync no longer creates Tidepool services for disabled PagerDuty services; it counts them as `skipped_disabled` in the `pagerduty.sync_done` log line.
 ingest: add INGEST_API_TIMEOUT_SECONDS (default 10) to set the timeout for calls to the Tidepool API.
 terraform: new output `alb_zone_id` (ALB hosted zone ID) beside `alb_dns_name`, for Route 53 alias records.
 terraform: alarms `<name>-api-cpu` and `<name>-api-memory` fire when api CPU or memory averages 80% or more for 5 minutes (`alarm_api_cpu_percent`, `alarm_api_memory_percent`).
