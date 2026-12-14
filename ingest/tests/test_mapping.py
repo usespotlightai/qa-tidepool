@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from ingest.mapping import map_description, map_severity, map_title, resolve_service
+from ingest.mapping import (
+    map_description,
+    map_severity,
+    map_title,
+    resolve_service,
+    unmapped_severity,
+)
 
 SERVICES = [{"id": 5, "name": "Payments"}]
 
@@ -17,6 +23,19 @@ SERVICES = [{"id": 5, "name": "Payments"}]
         ("info", "SEV4"),
         ("low", "SEV4"),
         ("weird", "SEV3"),
+        ("sev1", "SEV1"),
+        ("sev2", "SEV2"),
+        ("sev3", "SEV3"),
+        ("sev4", "SEV4"),
+        ("p1", "SEV1"),
+        ("p2", "SEV2"),
+        ("p3", "SEV3"),
+        ("p4", "SEV4"),
+        ("SEV1", "SEV1"),
+        (" P2 ", "SEV2"),
+        ("p5", "SEV3"),
+        ("sev5", "SEV3"),
+        ("p0", "SEV3"),
         (None, "SEV3"),
     ],
 )
@@ -54,3 +73,9 @@ def test_description_cut_counts_utf16_units():
     out = map_description({"description": "a" + "\U0001f525" * 1500})
     assert out == "a" + "\U0001f525" * 999
     assert len(out.encode("utf-16-le")) // 2 == 1999
+
+
+def test_unmapped_severity():
+    assert unmapped_severity({"severity": "p5"}) == "p5"
+    assert unmapped_severity({"severity": "P1"}) is None
+    assert unmapped_severity({}) is None

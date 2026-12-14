@@ -307,3 +307,15 @@ def test_note_failure_is_logged_and_alert_still_processed(ingest, fake, store, c
     # A redelivery is a duplicate: no second incident and no retried note.
     assert post(ingest, AM, payload(described()))[1] == {"processed": 0, "ignored": 1}
     assert len(fake.incidents) == 1 and "timeline" not in fake.incidents[1]
+
+
+def test_p_label_opens_incident_and_unknown_label_is_logged(ingest, fake, caplog):
+    post(ingest, AM, payload(alert("a1", severity="p1")))
+    assert fake.incidents[1]["severity"] == "SEV1"
+    assert "alert.severity_unmapped" not in caplog.text
+    with caplog.at_level("WARNING", logger="ingest"):
+        post(ingest, AM, payload(alert("a2", severity="p5")))
+    assert fake.incidents[2]["severity"] == "SEV3"
+    assert [r.fields for r in caplog.records if r.getMessage() == "alert.severity_unmapped"] == [
+        {"source": "alertmanager", "label": "p5"}
+    ]

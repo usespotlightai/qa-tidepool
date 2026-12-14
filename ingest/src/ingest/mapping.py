@@ -13,6 +13,14 @@ _SEVERITY = {
     "warning": "SEV3",
     "info": "SEV4",
     "low": "SEV4",
+    "sev1": "SEV1",
+    "sev2": "SEV2",
+    "sev3": "SEV3",
+    "sev4": "SEV4",
+    "p1": "SEV1",
+    "p2": "SEV2",
+    "p3": "SEV3",
+    "p4": "SEV4",
 }
 
 
@@ -54,6 +62,14 @@ def map_severity(labels: Mapping[str, Any]) -> str:
     if isinstance(raw, str):
         return _SEVERITY.get(raw.strip().lower(), "SEV3")
     return "SEV3"
+
+
+def unmapped_severity(labels: Mapping[str, Any]) -> str | None:
+    """The raw `severity` label when it is present but not recognised (so it maps to SEV3)."""
+    raw = labels.get("severity")
+    if isinstance(raw, str) and raw.strip().lower() not in _SEVERITY:
+        return raw
+    return None
 
 
 def map_title(labels: Mapping[str, Any], annotations: Mapping[str, Any], fingerprint: str) -> str:

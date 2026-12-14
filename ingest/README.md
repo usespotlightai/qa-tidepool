@@ -88,7 +88,7 @@ The body is converted into the alert shape above, so dedupe, ack-then-resolve an
 | Incident field | Source |
 | --- | --- |
 | service | label `tidepool_service_id` (positive int), else label `service` matched case-insensitively against `GET /services` names, else `INGEST_DEFAULT_SERVICE_ID`, else the alert is ignored and logged (`alert.ignored`, `reason=no_service`) |
-| severity | label `severity`: `critical` SEV1; `error`/`high` SEV2; `warning` SEV3; `info`/`low` SEV4; anything else SEV3 |
+| severity | label `severity`: `critical` SEV1; `error`/`high` SEV2; `warning` SEV3; `info`/`low` SEV4; `sev1`–`sev4` and `p1`–`p4` SEV1–SEV4; matching is case-insensitive; anything else (including `p5`) SEV3 and logs `alert.severity_unmapped` |
 | title | annotation `summary`, else label `alertname`, else `Alert <fingerprint>`; trimmed, cut to 200 characters |
 
 > **Keep summaries public-safe.** The incident title is shown publicly on the status page once an

@@ -13,6 +13,7 @@ from .mapping import (
     map_title,
     needs_services,
     resolve_service,
+    unmapped_severity,
 )
 from .store import Store
 from .tidepool import AlreadyDone, ApiError, Permanent, Retryable, TidepoolClient
@@ -115,6 +116,9 @@ def _one(
         if service_id is None:
             return _ignore("no_service", fingerprint=fp)
         severity = map_severity(labels)
+        label = unmapped_severity(labels)
+        if label is not None:
+            log("alert.severity_unmapped", logging.WARNING, source=source, label=label)
         try:
             incident_id = client.create_incident(
                 service_id, map_title(labels, annotations, fp), severity
