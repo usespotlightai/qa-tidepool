@@ -131,20 +131,27 @@ describe('PATCH editability', () => {
     const enc = new TextEncoder();
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const body = new ReadableStream<Uint8Array>({
-      async start(ctrl) {
-        await gate;
-        ctrl.enqueue(enc.encode(JSON.stringify({ summary: 'late edit' })));
-        ctrl.close();
+    let started!: () => void;
+    const reading = new Promise<void>((r) => (started = r));
+    // pull only runs once the handler asks for body data; highWaterMark 0 stops the runtime pulling early
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(ctrl) {
+          started();
+          await gate;
+          ctrl.enqueue(enc.encode(JSON.stringify({ summary: 'late edit' })));
+          ctrl.close();
+        },
       },
-    });
+      { highWaterMark: 0 },
+    );
     const pending = app.request(`/postmortems/${id}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body,
       duplex: 'half',
     } as RequestInit);
-    await new Promise((r) => setTimeout(r, 10));
+    await reading;
     expect((await send('POST', `/postmortems/${id}/publish`)).status).toBe(200);
     release();
     expect((await pending).status).toBe(409);
