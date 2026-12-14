@@ -25,6 +25,7 @@ class FakeTidepool:
         self.requests: list[tuple[str, str]] = []
         self.user_agents: list[str | None] = []
         self.failures: list[Any] = []
+        self.archived_services: set[int] = set()
         self.lock = threading.Lock()
         fake = self
 
@@ -79,7 +80,11 @@ class FakeTidepool:
                     self._reply(201, svc)
                 elif self.command == "POST" and parts == ["incidents"]:
                     body = json.loads(raw)
-                    if body["service_id"] not in [s["id"] for s in fake.services]:
+                    service_id = body["service_id"]
+                    if service_id in fake.archived_services:
+                        self._reply(409, {"error": f"service {service_id} is archived"})
+                        return
+                    if service_id not in [s["id"] for s in fake.services]:
                         self._reply(400, {"error": "unknown service"})
                         return
                     iid = len(fake.incidents) + 1
