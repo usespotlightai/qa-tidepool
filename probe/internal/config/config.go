@@ -29,6 +29,8 @@ const (
 	MaxMaxRedirects     = 20
 	MethodGET           = "GET"
 	MethodHEAD          = "HEAD"
+	// MaxRetries is the largest per-probe retries value.
+	MaxRetries = 10
 )
 
 // Probe is one HTTP endpoint to check.
@@ -52,6 +54,9 @@ type Probe struct {
 	// MaxRedirects is how many redirects the probe follows; nil means
 	// DefaultMaxRedirects, and 0 means any redirect is a failure.
 	MaxRedirects *int `json:"max_redirects"`
+	// Retries overrides the global -retries for this probe: 0-10, where 0
+	// means no retries. nil (absent) uses the global value.
+	Retries *int `json:"retries"`
 }
 
 // StatusSet is the accepted HTTP status codes. In JSON it is one code or a
@@ -164,6 +169,14 @@ func (p Probe) EffectiveMaxRedirects() int {
 		return *p.MaxRedirects
 	}
 	return DefaultMaxRedirects
+}
+
+// EffectiveRetries returns the probe's own retries, or global when unset.
+func (p Probe) EffectiveRetries(global int) int {
+	if p.Retries != nil {
+		return *p.Retries
+	}
+	return global
 }
 
 // TickSeconds is the gcd of all effective intervals: the finest tick that
@@ -404,6 +417,9 @@ func (c *Config) validate() error {
 		}
 		if p.MaxRedirects != nil && (*p.MaxRedirects < 0 || *p.MaxRedirects > MaxMaxRedirects) {
 			add("%s: max_redirects must be 0-%d, got %d", label, MaxMaxRedirects, *p.MaxRedirects)
+		}
+		if p.Retries != nil && (*p.Retries < 0 || *p.Retries > MaxRetries) {
+			add("%s: retries must be 0-%d, got %d", label, MaxRetries, *p.Retries)
 		}
 		if p.EffectiveMethod() == MethodHEAD && p.BodyContains != "" {
 			add("%s: body_contains cannot be used with method HEAD (a HEAD response has no body)", label)

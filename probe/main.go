@@ -149,7 +149,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	}()
 	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "concurrency", *concurrency, "max_buffer", *maxBuffer, "log_level", lvl, "log_format", format, "dry_run", *dryRun, "version", version.Version)
 	for _, p := range cfg.Probes {
-		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod(), "max_redirects", p.EffectiveMaxRedirects(), "headers", p.HeaderNames())
+		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod(), "max_redirects", p.EffectiveMaxRedirects(), "retries", p.EffectiveRetries(*retries), "headers", p.HeaderNames())
 	}
 	r.Run(ctx, reload)
 	log.Info("probe stopped")
@@ -173,11 +173,12 @@ func parseLogLevel(s string) (slog.Level, error) {
 	return 0, fmt.Errorf("invalid value %q (want debug, info, warn or error)", s)
 }
 
-// warnRetryOverrun logs one warning per probe whose retries could outlast its interval.
+// warnRetryOverrun logs one warning per probe whose effective retries could outlast its interval.
 func warnRetryOverrun(cfg *config.Config, retries int, log *slog.Logger) {
 	for _, p := range cfg.Probes {
-		if eff := cfg.EffectiveInterval(p); (retries+1)*p.TimeoutSeconds > eff {
-			log.Warn("retries may overrun the interval", "probe", p.Name, "retries", retries, "timeout_seconds", p.TimeoutSeconds, "interval_seconds", eff)
+		pr := p.EffectiveRetries(retries)
+		if eff := cfg.EffectiveInterval(p); (pr+1)*p.TimeoutSeconds > eff {
+			log.Warn("retries may overrun the interval", "probe", p.Name, "retries", pr, "timeout_seconds", p.TimeoutSeconds, "interval_seconds", eff)
 		}
 	}
 }

@@ -473,3 +473,47 @@ func TestMaxRedirectsErrorListedWithOthers(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestPerProbeRetries(t *testing.T) {
+	cfg := func(v string) string {
+		return `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x"` + v + `}]}`
+	}
+	for name, tc := range map[string]struct {
+		in   string
+		want *int
+	}{"absent": {"", nil}, "zero": {`,"retries":0`, new(int)}, "three": {`,"retries":3`, ptr(3)}, "max": {`,"retries":10`, ptr(10)}} {
+		c, err := Parse([]byte(cfg(tc.in)), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got := c.Probes[0].Retries
+		if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+			t.Errorf("%s: got %v want %v", name, got, tc.want)
+		}
+	}
+	for name, tc := range map[string]struct{ in, want string }{
+		"negative": {`,"retries":-1`, "retries must be 0-10, got -1"},
+		"too big":  {`,"retries":11`, "retries must be 0-10, got 11"},
+		"string":   {`,"retries":"2"`, "cannot unmarshal"},
+		"float":    {`,"retries":1.5`, "cannot unmarshal"},
+	} {
+		_, err := Parse([]byte(cfg(tc.in)), nil)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
+func ptr(n int) *int { return &n }
+
+func TestEffectiveRetries(t *testing.T) {
+	if got := (Probe{}).EffectiveRetries(2); got != 2 {
+		t.Errorf("unset: %d", got)
+	}
+	if got := (Probe{Retries: ptr(0)}).EffectiveRetries(2); got != 0 {
+		t.Errorf("zero: %d", got)
+	}
+	if got := (Probe{Retries: ptr(5)}).EffectiveRetries(2); got != 5 {
+		t.Errorf("five: %d", got)
+	}
+}

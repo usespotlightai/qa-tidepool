@@ -918,3 +918,40 @@ func TestDryRunFlag(t *testing.T) {
 		t.Fatalf("exit %d, posts %d", c, posts.Load())
 	}
 }
+
+func TestPerProbeRetriesOverrunWarning(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer target.Close()
+	// Default interval 30s, timeout 5s: the warning needs retries >= 6.
+	cfg := writeCfg(t, `{"api_url":"http://unused","probes":[`+
+		`{"name":"many","service_id":1,"url":"`+target.URL+`/a","retries":7},`+
+		`{"name":"none","service_id":1,"url":"`+target.URL+`/b","retries":0},`+
+		`{"name":"global","service_id":1,"url":"`+target.URL+`/c"}]}`)
+	old := os.Stderr
+	r, w, _ := os.Pipe()
+	os.Stderr = w
+	done := make(chan int)
+	go func() {
+		done <- run([]string{"-config", cfg, "-retries", "9"}, func(string) string { return "" }, io.Discard)
+	}()
+	time.Sleep(500 * time.Millisecond)
+	p, _ := os.FindProcess(os.Getpid())
+	p.Signal(syscall.SIGTERM)
+	<-done
+	w.Close()
+	os.Stderr = old
+	b, _ := io.ReadAll(r)
+	var warns []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.Contains(l, "retries may overrun the interval") {
+			warns = append(warns, l)
+		}
+	}
+	if len(warns) != 2 || !strings.Contains(warns[0], "probe=many") || !strings.Contains(warns[0], "retries=7") ||
+		!strings.Contains(warns[1], "probe=global") || !strings.Contains(warns[1], "retries=9") {
+		t.Fatalf("warnings %q; stderr: %s", warns, b)
+	}
+	if !strings.Contains(string(b), "probe=none") || !strings.Contains(string(b), "retries=0") {
+		t.Fatalf("per-probe line lacks effective retries: %s", b)
+	}
+}

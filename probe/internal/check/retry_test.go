@@ -169,3 +169,28 @@ func TestRetryBodyMismatchExhausted(t *testing.T) {
 		t.Fatalf("%+v calls=%d", r, d.calls)
 	}
 }
+
+func intp(n int) *int { return &n }
+
+func TestPerProbeRetriesOverride(t *testing.T) {
+	for name, tc := range map[string]struct {
+		global int
+		probe  *int
+		calls  int
+		suffix string
+	}{
+		"zero beats global": {2, intp(0), 1, ""},
+		"more than global":  {0, intp(3), 4, " (after 4 attempts)"},
+		"fewer than global": {5, intp(1), 2, " (after 2 attempts)"},
+		"nil uses global":   {2, nil, 3, " (after 3 attempts)"},
+	} {
+		d, s := &seqDoer{codes: []int{500}}, &sleeps{}
+		p := probe("http://x")
+		p.Retries = tc.probe
+		r := retrying(d, tc.global, s, maxRand).CheckWithRetry(context.Background(), p)
+		want := "unexpected status 500 Internal Server Error" + tc.suffix
+		if d.calls != tc.calls || r.Error == nil || *r.Error != want || r.Attempts != tc.calls {
+			t.Errorf("%s: calls=%d attempts=%d err=%v", name, d.calls, r.Attempts, r.Error)
+		}
+	}
+}
