@@ -31,7 +31,8 @@ function setup() {
     const q = new URL(url).searchParams;
     const all = q.get('archived') === 'true' ? [active, other, old] : [active, other];
     const team = q.get('owner_team');
-    return new Response(JSON.stringify(team === null ? all : all.filter((s) => s.owner_team === team)));
+    const text = q.get('q')?.toLowerCase();
+    return new Response(JSON.stringify(all.filter((s) => (team === null || s.owner_team === team) && (text === undefined || s.name.toLowerCase().includes(text)))));
   }) as unknown as typeof fetch;
   const run = async (...argv: string[]) => {
     let out = '';
@@ -97,6 +98,57 @@ describe('tidepool services list --team', () => {
     const { run, calls } = setup();
     const r = await run('services', 'show', 'x', '--team', 'y');
     expect(r.code).toBe(2);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('tidepool services list --search', () => {
+  it('filters by name through the API', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'list', '--search', 'bill');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Billing');
+    expect(r.out).not.toContain('Ledger');
+    expect(calls).toEqual([{ method: 'GET', path: '/services?q=bill' }]);
+  });
+
+  it('combines with --team and --archived', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'list', '--team', 'platform', '--archived', '--search', 'leg');
+    expect(r.out).toContain('Legacy');
+    expect(r.out).not.toContain('Billing');
+    expect(calls[0]?.path).toBe('/services?archived=true&owner_team=platform&q=leg');
+    expect(JSON.parse((await run('services', 'list', '--team', 'payments', '--search', 'bill', '--json')).out)).toEqual([]);
+  });
+
+  it('prints [] as JSON and says what matched nothing', async () => {
+    const { run } = setup();
+    expect(JSON.parse((await run('services', 'list', '--search', 'zzz', '--json')).out)).toEqual([]);
+    expect((await run('services', 'list', '--search', ' zzz ')).out).toBe('no services matching "zzz"\n');
+    expect((await run('services', 'list', '--search', 'zzz', '--team', 't', '--archived')).out).toBe('no archived services for team "t" matching "zzz"\n');
+  });
+
+  it('rejects a blank or missing value without calling the API', async () => {
+    const { run, calls } = setup();
+    for (const args of [['--search', ''], ['--search', '  '], ['--search']]) {
+      const r = await run('services', 'list', ...args);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain('usage: tidepool services list');
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('URL-encodes the text', async () => {
+    const { run, calls } = setup();
+    await run('services', 'list', '--search', 'a b&c');
+    expect(calls[0]?.path).toBe('/services?q=a+b%26c');
+  });
+
+  it('is a usage error on other subcommands', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'archive', 'x', '--search', 'y');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('unknown option --search');
     expect(calls).toEqual([]);
   });
 });
