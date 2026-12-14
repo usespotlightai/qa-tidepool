@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: add INGEST_LOG_LEVEL (debug, info, warning, error) to control log verbosity; default info.
 web: the action items page has a Service filter (dropdown of services, kept in the URL as ?service_id=; an invalid value is ignored).
 web: the services list has an "Owner team" filter, kept in the URL as `?team=`.
 web: the incident detail page lists the incident's public updates (newest first) and has a form (status + message, up to 280 characters) to post a new one.
