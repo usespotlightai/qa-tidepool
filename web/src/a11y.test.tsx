@@ -110,6 +110,7 @@ const PAGES: PageCase[] = [
   { name: 'Postmortem', route: '/incidents/1/postmortem', path: '/incidents/:id/postmortem', element: <PostmortemPage />, ready: () => screen.findByText(/first entry/) },
   { name: 'ActionItems', route: '/action-items', path: '/action-items', element: <ActionItemsPage />, ready: () => screen.findByText('Late') },
   { name: 'Services', route: '/services', path: '/services', element: <ServicesPage />, ready: () => screen.findByText('api') },
+  { name: 'Services (unknown team filter)', route: '/services?team=ghost', path: '/services', element: <ServicesPage />, ready: () => screen.findByRole('button', { name: 'Clear filter' }) },
   { name: 'ServiceDetail', route: '/services/1', path: '/services/:id', element: <ServiceDetailPage />, ready: () => screen.findByText('DB upgrade') },
   {
     name: 'ServiceDetail (editing maintenance)',

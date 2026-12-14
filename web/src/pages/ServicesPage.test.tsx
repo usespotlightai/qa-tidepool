@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { makeFakeClient, makeService, renderWithProviders } from '../test-utils';
@@ -12,8 +12,9 @@ describe('ServicesPage', () => {
     renderWithProviders(<ServicesPage />, { client });
     expect(screen.getByRole('status')).toHaveTextContent('Loading');
     expect(await screen.findByText('db')).toBeInTheDocument();
-    expect(screen.getByText('data')).toBeInTheDocument();
-    expect(screen.getByText('platform')).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('data')).toBeInTheDocument();
+    expect(within(table).getByText('platform')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Priority' })).toBeInTheDocument();
     const apiRow = screen.getByText('api').closest('tr') as HTMLElement;
     const dbRow = screen.getByText('db').closest('tr') as HTMLElement;
@@ -54,5 +55,85 @@ describe('ServicesPage', () => {
     const client = makeFakeClient({ listServices: vi.fn().mockRejectedValue(new Error('boom')) });
     renderWithProviders(<ServicesPage />, { client });
     expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+  });
+
+  describe('owner team filter', () => {
+    function setup(route = '/services') {
+      const listServices = vi.fn().mockResolvedValue([
+        makeService(),
+        makeService({ id: 2, name: 'db', owner_team: 'data' }),
+        makeService({ id: 3, name: 'etl', owner_team: 'data' }),
+        makeService({ id: 4, name: 'web', owner_team: 'Frontend' }),
+      ]);
+      renderWithProviders(<ServicesPage />, { route, client: makeFakeClient({ listServices }) });
+      return { listServices };
+    }
+    const select = () => screen.getByRole('combobox', { name: 'Owner team' });
+    const optionLabels = () => within(select()).getAllByRole('option').map((o) => o.textContent);
+    const rowNames = () => within(screen.getByRole('table')).getAllByRole('link').map((l) => l.textContent);
+
+    it('lists All teams plus the distinct teams, sorted case-insensitively', async () => {
+      setup();
+      await screen.findByText('db');
+      expect(optionLabels()).toEqual(['All teams', 'data', 'Frontend', 'platform']);
+      expect(select()).toHaveValue('');
+    });
+
+    it('choosing a team hides the other rows and puts it in the URL', async () => {
+      setup();
+      await screen.findByText('db');
+      await userEvent.setup().selectOptions(select(), 'data');
+      expect(rowNames()).toEqual(['db', 'etl']);
+      expect(screen.getByTestId('location')).toHaveTextContent('/services?team=data');
+    });
+
+    it('reads the team from the URL on load', async () => {
+      setup('/services?team=data');
+      await screen.findByText('db');
+      expect(select()).toHaveValue('data');
+      expect(rowNames()).toEqual(['db', 'etl']);
+    });
+
+    it('matches the team exactly and case-sensitively', async () => {
+      setup('/services?team=Data');
+      expect(await screen.findByText('No services found.')).toBeInTheDocument();
+    });
+
+    it('choosing All teams removes the param and shows every row', async () => {
+      setup('/services?team=data');
+      await screen.findByText('db');
+      await userEvent.setup().selectOptions(select(), '');
+      expect(rowNames()).toEqual(['api', 'db', 'etl', 'web']);
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/services$/);
+    });
+
+    it('keeps an unknown team selected, shows the empty state, and Clear filter resets it', async () => {
+      setup('/services?team=ghost');
+      expect(await screen.findByText('No services found.')).toBeInTheDocument();
+      expect(select()).toHaveValue('ghost');
+      expect(optionLabels()).toContain('ghost');
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Clear filter' }));
+      expect(rowNames()).toEqual(['api', 'db', 'etl', 'web']);
+      expect(select()).toHaveValue('');
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/services$/);
+    });
+
+    it('offers Clear filter when a team is set and there are no services at all', async () => {
+      renderWithProviders(<ServicesPage />, {
+        route: '/services?team=data',
+        client: makeFakeClient({ listServices: vi.fn().mockResolvedValue([]) }),
+      });
+      expect(await screen.findByText('No services found.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Clear filter' })).toBeInTheDocument();
+    });
+
+    it('filters in the browser: the API is called with archived only', async () => {
+      const { listServices } = setup('/services?team=data');
+      await screen.findByText('db');
+      await userEvent.setup().selectOptions(select(), 'platform');
+      await waitFor(() => expect(rowNames()).toEqual(['api']));
+      expect(listServices).toHaveBeenCalledTimes(1);
+      expect(listServices).toHaveBeenCalledWith({ archived: false });
+    });
   });
 });
