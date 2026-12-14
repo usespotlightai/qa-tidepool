@@ -5,7 +5,7 @@ A small incident and on-call tracker for engineering teams.
 - **api/**: TypeScript HTTP API (Hono on Node 22), SQLite storage, Vitest tests
 - **web/**: React + Vite single-page app that talks to the API
 - **deploy/terraform/**: Terraform module for ECS Fargate behind an ALB (validate only, never applied from CI; see its README)
-- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall --all [--json]` (every team's current on-call person and shift end), `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo [service] [--alerts]` (`--alerts` lists the service's budget alerts, newest first), `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|edit|cancel`, `webhooks list|create|pause|resume|delete|deliveries|redeliver|ping` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused; `webhooks ping <id> [--json]` sends a test ping and prints the status code and duration, exiting 1 if the delivery fails; delete prompts unless --yes is passed) `services list [--archived] [--team <name>] [--search <text>]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list [--kind email|slack]|add|rename|remove` (manage a team's notification channels by team name; the new name is the remaining arguments after the channel id; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>] [--limit <n>] [--json]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [--from] [--to] | [--week <YYYY-Www>] [--team] [--include-loadtest] [--json]` (weekly report: response times, volume, SLO budget, open action items; `loadtest-` services are left out unless `--include-loadtest` is passed), `action-items [--overdue] [--owner <email>] [--json]` (open action items across all postmortems, ordered by due date; `--owner` is an exact, case-insensitive email match; the flags combine), `import <file|->` (creates an incident from an incident export JSON and replays its notes; see the import section for what is imported and dropped) and `incidents list|show|ack|resolve|reopen|note|tag|owner|watch`), zero runtime dependencies
+- **cli/**: `tidepool` command for working an incident from the terminal (`oncall <name|id>`, `oncall --all [--json]` (every team's current on-call person and shift end), `oncall next <team> [--json]` (the team's next weekly shift, shown in `--tz` as UTC-midnight week boundaries; `next` is reserved, so a service named "next" is looked up by id), `slo [service] [--alerts]` (`--alerts` lists the service's budget alerts, newest first), `status`, `postmortem <incident id> [--json]` (an incident's postmortem and action items), `maintenance list|create|edit|cancel`, `webhooks list|create|pause|resume|delete|deliveries|redeliver|ping` (the create destination is `--target`, since `--url` is the API base; `webhooks deliveries <id> [--status] [--event] [--limit 1-200] [--attempts] [--json]` lists the delivery log newest first, and `webhooks redeliver <id> <delivery-id>` prints the delivery id, exiting 1 with a hint to resume if the subscription is paused; `webhooks ping <id> [--json]` sends a test ping and prints the status code and duration, exiting 1 if the delivery fails; delete prompts unless --yes is passed) `services list [--archived] [--team <name>] [--search <text>]|archive|unarchive <name|id>` (archived services are hidden from the default list), `channels list [--kind email|slack]|add|rename|remove` (manage a team's notification channels by team name; the new name is the remaining arguments after the channel id; the Slack webhook URL is never printed), `export incidents|<id>` (`export <id> [--format json|md] [--out|--output <file>]` exports one incident as JSON or Markdown), `timeline <id> [--since <duration>] [--limit <n>] [--json]` (an incident's timeline, oldest first; duration is an integer plus m, h, d or w), `report [[--from] [--to] | [--week <YYYY-Www>]] [--team] [--include-loadtest] [--json]` (weekly report: response times, volume, SLO budget, open action items; `loadtest-` services are left out unless `--include-loadtest` is passed), `action-items [--overdue] [--owner <email>] [--json]` (open action items across all postmortems, ordered by due date; `--owner` is an exact, case-insensitive email match; the flags combine), `import <file|->` (creates an incident from an incident export JSON and replays its notes; see the import section for what is imported and dropped) and `incidents list|show|ack|resolve|reopen|note|tag|owner|watch`), zero runtime dependencies
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
@@ -450,6 +450,54 @@ ID  TRIGGERED             RESOLVED              BURN 1H  THRESHOLD
 7   2026-01-06 00:30:00Z  open                  20.00x   14.40x
 4   2026-01-04 10:00:00Z  2026-01-04 11:15:00Z  15.50x   14.40x
 ```
+
+### tidepool report
+
+Print the weekly report: response times, weekly volume, SLO budget and open action items. It calls `GET /reports/weekly` once; with no flags the API default is the last 7 days.
+
+```
+tidepool report [[--from <date|ISO>] [--to <date|ISO>] | [--week <YYYY-Www>]] [--team <name>] [--include-loadtest] [--json]
+```
+
+- `--from` / `--to`: `YYYY-MM-DD` is a whole UTC day (start of day for `--from`, end of day for `--to`); otherwise a full ISO-8601 date-time with a timezone, such as `2026-01-07T02:00:00Z`. Either can be given alone.
+- `--week`: one UTC ISO week, Monday to Sunday inclusive, sent to the API unchanged. It cannot be combined with `--from` or `--to` and must not be empty.
+- `--team`: limit the report to one team by name; must not be empty.
+- `--include-loadtest`: include `loadtest-` services, which are left out of every section otherwise. It is a plain flag, so `--include-loadtest=false` is a usage error.
+- `--json`: print the API response as pretty-printed JSON, unchanged; `--tz` has no effect and times stay UTC.
+
+The global `--url`, `--tz`, `--timeout` and `-h` also apply.
+
+The text output starts with `Weekly report <from> .. <to>` in `--tz`, plus a `Team:` line when `--team` is set, then four sections:
+
+- `Response times`: SERVICE, INCIDENTS, MTTA MEDIAN, MTTA P90, MTTR MEDIAN and MTTR P90. Durations are compact (`12m30s`, `1h5m`, `2d3h`) and `-` means none. An empty range prints `no incidents in range`.
+- `Weekly volume`: WEEK, SEV1 to SEV4 and TOTAL; `no data` when empty.
+- `SLO budget (current 30 days)`: SERVICE, AVAILABILITY and BUDGET LEFT; a negative budget shows as `over by ...`. `no services` when empty.
+- `Open action items`: a line `N open, M overdue`, then `#id title  due ...  owner ...` with `OVERDUE` appended where it applies; `none` when empty.
+
+```
+$ tidepool report --week 2026-W49 --team core
+Weekly report 2026-12-01 00:00:00Z .. 2026-12-07 23:59:59Z
+Team: core
+
+Response times
+SERVICE  INCIDENTS  MTTA MEDIAN  MTTA P90  MTTR MEDIAN  MTTR P90
+search   2          4m           9m30s     1h5m         2h10m
+
+Weekly volume
+WEEK        SEV1  SEV2  SEV3  SEV4  TOTAL
+2026-12-01  0     1     1     0     2
+
+SLO budget (current 30 days)
+SERVICE  AVAILABILITY  BUDGET LEFT
+search   99.500%       over by 23m 28s
+
+Open action items
+2 open, 1 overdue
+#7 Add retry to search client  due 2026-12-05  owner ana@example.com  OVERDUE
+#9 Document failover  due 2026-12-20  owner -
+```
+
+Exit codes: `0` success, including an empty report. `1` API error (a 4xx or 5xx, such as a malformed `--week`) or unreachable API, with `error: <message>` on stderr. `2` usage error, with no request made: a bad or non-ISO `--from` or `--to` (including a date-time without an offset), `--from` after `--to`, `--week` together with `--from` or `--to`, an empty `--week` or `--team`, an unknown option, or an extra argument.
 
 ### tidepool status
 
