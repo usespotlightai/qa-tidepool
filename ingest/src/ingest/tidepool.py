@@ -9,6 +9,8 @@ from typing import Any
 
 from . import USER_AGENT
 
+ACTOR = "ingest"
+
 
 class ApiError(Exception):
     def __init__(self, op: str, status: int | None, detail: str = "") -> None:
@@ -38,10 +40,20 @@ class TidepoolClient:
         self._services: tuple[float, list[dict[str, Any]]] | None = None
         self._lock = threading.Lock()
 
-    def _request(self, op: str, method: str, path: str, body: object | None = None) -> Any:
+    def _request(
+        self,
+        op: str,
+        method: str,
+        path: str,
+        body: object | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> Any:
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
         req.add_header("User-Agent", USER_AGENT)
+        if headers:
+            for key, value in headers.items():
+                req.add_header(key, value)
         if data is not None:
             req.add_header("Content-Type", "application/json")
         try:
@@ -100,8 +112,10 @@ class TidepoolClient:
         )
 
     def acknowledge(self, incident_id: int) -> None:
-        self._request("acknowledge", "POST", f"/incidents/{incident_id}/acknowledge", {})
+        headers = {"X-Tidepool-User": ACTOR}
+        self._request("acknowledge", "POST", f"/incidents/{incident_id}/acknowledge", {}, headers)
 
     def resolve(self, incident_id: int, note: str | None = None) -> None:
         body = {} if note is None else {"note": note}
-        self._request("resolve", "POST", f"/incidents/{incident_id}/resolve", body)
+        headers = {"X-Tidepool-User": ACTOR}
+        self._request("resolve", "POST", f"/incidents/{incident_id}/resolve", body, headers)

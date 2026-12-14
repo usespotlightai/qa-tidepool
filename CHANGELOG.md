@@ -5,8 +5,9 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 web: the action items page has a Service filter (dropdown of services, kept in the URL as ?service_id=; an invalid value is ignored).
 web: the services list has an "Owner team" filter, kept in the URL as `?team=`.
-web: every page with the nav bar has a 'Skip to content' link, shown on keyboard focus as the first tab stop, that jumps past the nav to the main area.
 web: the incident detail page lists the incident's public updates (newest first) and has a form (status + message, up to 280 characters) to post a new one.
+web: every page with the nav bar has a 'Skip to content' link, shown on keyboard focus as the first tab stop, that jumps past the nav to the main area.
+ingest: acknowledge and resolve calls send X-Tidepool-User: ingest header so alert-driven auto-ack and auto-resolve are recorded with actor "ingest".
 web: the public status page shows 'Updated <time>' from `generated_at`, in the visitor's chosen time zone; it is hidden when the value is missing or invalid.
 web: the incidents page shows how many incidents match the filters, from the X-Total-Count header (hidden when the header is missing or invalid).
 web: the service page shows open incident counts (total and per severity) and when the last incident was resolved, from GET /services/:id/stats.

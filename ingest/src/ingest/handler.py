@@ -212,7 +212,7 @@ def _one(
                 raise
             log("incident.missing", logging.WARNING, fingerprint=fp, incident_id=row.incident_id)
             return _ignore("incident_missing", fingerprint=fp, incident_id=row.incident_id)
-        log("incident.acknowledged", fingerprint=fp, incident_id=row.incident_id)
+        log("incident.acknowledged", fingerprint=fp, incident_id=row.incident_id, actor="ingest")
         return True
 
     if norm == "resolved":
@@ -231,7 +231,13 @@ def _one(
                 raise
             log("incident.missing", logging.WARNING, fingerprint=fp, incident_id=row.incident_id)
         store.mark_resolved(fp)
-        log("incident.resolved", fingerprint=fp, incident_id=row.incident_id, source=source)
+        log(
+            "incident.resolved",
+            fingerprint=fp,
+            incident_id=row.incident_id,
+            source=source,
+            actor="ingest",
+        )
         return True
 
     return _ignore("bad_status", fingerprint=fp, status=status)

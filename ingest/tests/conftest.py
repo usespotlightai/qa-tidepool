@@ -24,6 +24,7 @@ class FakeTidepool:
         self.incidents: dict[int, dict[str, Any]] = {}
         self.requests: list[tuple[str, str]] = []
         self.user_agents: list[str | None] = []
+        self.users: list[str | None] = []
         self.failures: list[Any] = []
         self.archived_services: set[int] = set()
         self.lock = threading.Lock()
@@ -52,6 +53,7 @@ class FakeTidepool:
                 with fake.lock:
                     fake.requests.append((self.command, self.path))
                     fake.user_agents.append(self.headers.get("User-Agent"))
+                    fake.users.append(self.headers.get("X-Tidepool-User"))
                     fail = fake.failures.pop(0) if fake.failures else None
                     if fail == "drop":
                         self.connection.close()
