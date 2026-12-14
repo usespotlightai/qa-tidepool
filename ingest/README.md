@@ -30,6 +30,7 @@ with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty
 | `INGEST_RETENTION_DAYS` | `30` | Forget resolved fingerprints this many days after they were resolved; `0` turns pruning off |
 | `INGEST_PRUNE_INTERVAL_SECONDS` | `3600` | How often the pruner runs (it also runs once at startup) |
 | `INGEST_SERVICES_CACHE_SECONDS` | `60` | How long the `GET /services` list is cached for matching the `service` label by name; a service created in Tidepool is not matched until it expires. `0` turns the cache off: every alert matched by name then calls the API, which counts against its 100 req/min per-IP limit (a 429 is retried via 502). Negative or non-numeric: ingest exits at startup |
+| `INGEST_API_TIMEOUT_SECONDS` | `10` | Timeout, in whole seconds, for each call to the Tidepool API (`TIDEPOOL_API_URL`); it does not apply to PagerDuty calls, which keep their own 10 s. It is urllib's per-socket-operation timeout, not a total deadline. A timeout is retried via a 502 on the webhook. Zero, negative or non-numeric (including decimals): ingest exits at startup |
 
 ## Run and test
 

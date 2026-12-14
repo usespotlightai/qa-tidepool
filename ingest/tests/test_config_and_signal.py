@@ -124,6 +124,10 @@ def test_retention_default_and_off_switch():
         {"INGEST_PRUNE_INTERVAL_SECONDS": "0"},
         {"INGEST_SERVICES_CACHE_SECONDS": "-1"},
         {"INGEST_SERVICES_CACHE_SECONDS": "abc"},
+        {"INGEST_API_TIMEOUT_SECONDS": "0"},
+        {"INGEST_API_TIMEOUT_SECONDS": "-1"},
+        {"INGEST_API_TIMEOUT_SECONDS": "abc"},
+        {"INGEST_API_TIMEOUT_SECONDS": "2.5"},
     ],
 )
 def test_bad_retention_config(extra):
@@ -136,6 +140,37 @@ def test_services_cache_default_and_off_switch():
     assert Config.from_env(_env(INGEST_SERVICES_CACHE_SECONDS="")).services_cache_s == 60
     assert Config.from_env(_env(INGEST_SERVICES_CACHE_SECONDS="0")).services_cache_s == 0
     assert Config.from_env(_env(INGEST_SERVICES_CACHE_SECONDS="5")).services_cache_s == 5
+
+
+def test_api_timeout_default_and_override():
+    assert Config.from_env(_env()).api_timeout_s == 10
+    assert Config.from_env(_env(INGEST_API_TIMEOUT_SECONDS="")).api_timeout_s == 10
+    assert Config.from_env(_env(INGEST_API_TIMEOUT_SECONDS="3")).api_timeout_s == 3
+
+
+def test_api_timeout_env_reaches_client(tmp_path, fake):
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    env = {
+        **os.environ,
+        "PYTHONPATH": src,
+        "TIDEPOOL_API_URL": fake.url,
+        "INGEST_PORT": str(_free_port()),
+        "INGEST_DB_PATH": str(tmp_path / "t.sqlite"),
+        "INGEST_API_TIMEOUT_SECONDS": "1",
+    }
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "ingest"], env=env, stdout=subprocess.PIPE, bufsize=0
+    )
+    try:
+        assert _read_event(proc, "config.api_timeout")["seconds"] == 1
+    finally:
+        proc.send_signal(signal.SIGTERM)
+        try:
+            proc.wait(timeout=10)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.stdout.close()
 
 
 def test_services_cache_env_reaches_client(tmp_path, fake):
