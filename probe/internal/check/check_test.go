@@ -492,3 +492,51 @@ func TestHeadersRedirect(t *testing.T) {
 		t.Fatalf("same-host: %+v token %q", r, same)
 	}
 }
+
+func TestMaxRedirects(t *testing.T) {
+	ip := func(n int) *int { return &n }
+	cases := []struct {
+		name     string
+		max      *int
+		redirs   int32 // redirects the server issues before a 200
+		method   string
+		expected config.StatusSet
+		wantOK   bool
+		wantErr  string
+	}{
+		{"unset follows 5", nil, 5, "", nil, true, ""},
+		{"unset fails at 6", nil, 6, "", nil, false, "stopped after 5 redirects"},
+		{"0 fails on one redirect", ip(0), 1, "", nil, false, "redirect not followed (max_redirects is 0)"},
+		{"0 passes a plain 200", ip(0), 0, "", nil, true, ""},
+		{"2 follows 2", ip(2), 2, "", nil, true, ""},
+		{"2 fails at 3", ip(2), 3, "", nil, false, "stopped after 2 redirects"},
+		{"0 with expected 302 still fails", ip(0), 1, "", config.StatusSet{302}, false, "redirect not followed"},
+		{"HEAD honours the limit", ip(0), 1, "HEAD", nil, false, "redirect not followed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var hops atomic.Int32
+			var srv *httptest.Server
+			srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if hops.Add(1) <= tc.redirs {
+					http.Redirect(w, r, srv.URL, http.StatusFound)
+					return
+				}
+				w.WriteHeader(200)
+			}))
+			defer srv.Close()
+			p := probe(srv.URL)
+			p.MaxRedirects, p.Method, p.ExpectedStatus = tc.max, tc.method, tc.expected
+			r := checker().Check(context.Background(), p)
+			if r.OK != tc.wantOK {
+				t.Fatalf("%+v", r)
+			}
+			if tc.wantErr != "" && (r.Error == nil || !strings.Contains(*r.Error, tc.wantErr)) {
+				t.Fatalf("want error %q: %+v", tc.wantErr, r)
+			}
+			if !tc.wantOK && r.StatusCode != nil {
+				t.Fatalf("status_code should be nil: %+v", r)
+			}
+		})
+	}
+}

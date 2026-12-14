@@ -96,7 +96,7 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   `probe interval exceeds API freshness window ... probe=<name>` for each probe whose
   effective interval is longer), `expected_status`: one code (`200`) or a list of codes
   (`[200, 204]`) that count as up (default, or `0`: any 2xx; each code 100-599; an empty
-  list is rejected), `method` (case-sensitive `GET` or `HEAD`, default GET), `body_contains` (default empty: no check), `headers` (default none: a map of request header names to string values).
+  list is rejected), `method` (case-sensitive `GET` or `HEAD`, default GET), `max_redirects` (default 5; `0` means any redirect is a failure, so a login redirect is down; range 0-20), `body_contains` (default empty: no check), `headers` (default none: a map of request header names to string values).
 - `body_contains`: when set, the check also fails unless the response body contains this exact,
   case-sensitive string (not trimmed). Only the first 1 MiB of the body is read, so a string
   that appears only after 1 MiB fails. A status mismatch is reported first (`unexpected status
@@ -137,7 +137,7 @@ so a probe can start up to one tick late.
 ## Behavior
 
 Every interval (and once at start) each probe is fetched with GET concurrently (at most
-5 redirects followed). The results are POSTed in batches to `{api_url}/probes/results`.
+`max_redirects` followed, default 5). The results are POSTed in batches to `{api_url}/probes/results`.
 
 - Each flush is bounded by `-report-timeout` (default 10s), and the buffer is never locked during the network call.
   On SIGINT/SIGTERM mid-cycle, results already collected are buffered and flushed once
