@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+docs: document `tidepool report` in the README (options, output and exit codes).
 web: the incidents list has a Sort select (Newest first / Oldest first); oldest first is kept in the URL as `order=asc` and applies to Load more.
 web: the Channels page has a kind filter (All, Email, Slack), kept in the URL as `?kind=`.
 ingest: add INGEST_API_TIMEOUT_SECONDS (default 10) to set the timeout for calls to the Tidepool API.
