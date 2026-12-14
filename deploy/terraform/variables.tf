@@ -288,6 +288,28 @@ variable "alarm_web_response_time_seconds" {
   }
 }
 
+variable "alarm_api_cpu_percent" {
+  type        = number
+  description = "Average api CPU utilization percent (of the task's reserved CPU) that triggers the api CPU alarm."
+  default     = 80
+
+  validation {
+    condition     = var.alarm_api_cpu_percent > 0 && var.alarm_api_cpu_percent <= 100
+    error_message = "alarm_api_cpu_percent must be greater than 0 and at most 100."
+  }
+}
+
+variable "alarm_api_memory_percent" {
+  type        = number
+  description = "Average api memory utilization percent (of the task's reserved memory) that triggers the api memory alarm."
+  default     = 80
+
+  validation {
+    condition     = var.alarm_api_memory_percent > 0 && var.alarm_api_memory_percent <= 100
+    error_message = "alarm_api_memory_percent must be greater than 0 and at most 100."
+  }
+}
+
 variable "secret_key_secret_arn" {
   type        = string
   description = "ARN of a Secrets Manager secret containing the TIDEPOOL_SECRET_KEY (32 bytes as hex or base64). When null, the env var is omitted and webhook/Slack channel creation returns 503. See README for setup and rotation."

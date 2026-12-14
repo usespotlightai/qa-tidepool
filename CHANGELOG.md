@@ -7,6 +7,7 @@ web: the incidents list has a Sort select (Newest first / Oldest first); oldest 
 web: the Channels page has a kind filter (All, Email, Slack), kept in the URL as `?kind=`.
 ingest: add INGEST_API_TIMEOUT_SECONDS (default 10) to set the timeout for calls to the Tidepool API.
 terraform: new output `alb_zone_id` (ALB hosted zone ID) beside `alb_dns_name`, for Route 53 alias records.
+terraform: alarms `<name>-api-cpu` and `<name>-api-memory` fire when api CPU or memory averages 80% or more for 5 minutes (`alarm_api_cpu_percent`, `alarm_api_memory_percent`).
 probe: the `config reloaded` log line lists the names of added, removed and changed probes (`added_names`, `removed_names`, `changed_names`) beside the counts.
 probe: add `-max-buffer` (default 1000, must be >= 1) to size the in-memory result buffer kept while the API is unreachable.
 deploy: add `alb_idle_timeout` terraform variable (default 60, seconds) to set the ALB idle timeout.
