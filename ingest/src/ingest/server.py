@@ -149,7 +149,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                     return
                 event_type, converted_alert = converted
                 if converted_alert is None:
-                    log("webhook.received", source=source, alerts=1)
+                    log("webhook.received", source=source, alerts=1, firing=0, resolved=0)
                     log("alert.ignored", reason="unsupported_event", event_type=event_type)
                     metrics.add(source, 0, 1, 0)
                     self._send(202, {"processed": 0, "ignored": 1})
@@ -159,7 +159,15 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             if not isinstance(alerts, list) or not all(isinstance(a, dict) for a in alerts):
                 self._send(400, {"error": "body must be an object with an alerts array"})
                 return
-            log("webhook.received", source=source, alerts=len(alerts))
+            firing = sum(a.get("status") == "firing" for a in alerts)
+            resolved = sum(a.get("status") == "resolved" for a in alerts)
+            log(
+                "webhook.received",
+                source=source,
+                alerts=len(alerts),
+                firing=firing,
+                resolved=resolved,
+            )
             processed, ignored, failures = process_payload(
                 source, body, store, client, lock, config.default_service_id
             )

@@ -128,7 +128,7 @@ PagerDuty: add a Webhooks V3 subscription to URL `http://ingest:8080/webhooks/pa
 
 ## Logs
 
-One JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`,
+One JSON object per line on stdout: `startup`, `webhook.received` (`source`, `alerts`, `firing`, `resolved`; `firing + resolved` can be less than `alerts` because `acknowledged` alerts count in neither and other statuses are ignored as `alert.ignored` `reason=bad_status`; an unsupported PagerDuty event logs `alerts=1`, `firing=0`, `resolved=0`), `incident.opened`,
 `incident.acknowledged` (`fingerprint`, `incident_id`), `incident.resolved` (`incident.opened` and `incident.resolved` both carry `source`: `alertmanager`, `grafana` or `pagerduty`; on resolve, the source of the resolving webhook), `incident.note_failed` (warning; `incident_id`, `fingerprint`, `op`, `status`, `retryable`), `alert.ignored` (`reason`), `webhook.rejected` (warning; `source`, `reason`), `pagerduty.secret_missing` (startup warning), `pagerduty.sync_disabled` (startup warning), `pagerduty.service_created` (`name`, `owner_team`, `teams`, `tidepool_id`), `pagerduty.service_failed` (warning), `pagerduty.sync_done` (`seen`, `created`, `existing`, `failed`, `duration_ms`), `pagerduty.sync_failed` (warning), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `config.services_cache` (`seconds`; at startup), `http.request`, `shutdown`. SIGTERM and
 SIGINT stop the server gracefully and exit 0. No alerts exist yet; watch for `api.error`,
 502s and `alert.ignored` with `reason=no_service`, or the counters below.

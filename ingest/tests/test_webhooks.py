@@ -395,3 +395,28 @@ def test_resolved_log_source_is_the_resolving_webhook(ingest, fake, caplog):
         "incident.opened": ["alertmanager"],
         "incident.resolved": ["grafana"],
     }
+
+
+def received(caplog) -> list[dict]:
+    return [r.fields for r in caplog.records if r.getMessage() == "webhook.received"]
+
+
+def test_received_log_counts_firing_and_resolved(ingest, caplog):
+    caplog.set_level("INFO", logger="ingest")
+    body = payload(alert("a1"), alert("a2"), alert("a3", status="resolved"))
+    post(ingest, AM, body)
+    assert received(caplog) == [{"source": "alertmanager", "alerts": 3, "firing": 2, "resolved": 1}]
+
+
+def test_received_log_leaves_other_statuses_out_of_both_counts(ingest, caplog):
+    caplog.set_level("INFO", logger="ingest")
+    no_status = alert("a3")
+    del no_status["status"]
+    post(ingest, GF, payload(alert("a1"), alert("a2", status="weird"), no_status))
+    assert received(caplog) == [{"source": "grafana", "alerts": 3, "firing": 1, "resolved": 0}]
+
+
+def test_received_log_empty_alerts(ingest, caplog):
+    caplog.set_level("INFO", logger="ingest")
+    post(ingest, AM, payload())
+    assert received(caplog) == [{"source": "alertmanager", "alerts": 0, "firing": 0, "resolved": 0}]
