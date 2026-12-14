@@ -41,6 +41,11 @@ class FakeTidepool:
                 self.wfile.write(data)
 
             def _handle(self) -> None:
+                if self.path == "/":
+                    # Ingest never requests the root. Something else on the host (a port
+                    # scanner) probes random local ports and would pollute `requests`.
+                    self._reply(404, {"error": "not found"})
+                    return
                 n = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(n) if n else b""
                 with fake.lock:

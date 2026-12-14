@@ -90,6 +90,12 @@ class Store:
         with self._guard:
             return self._db.execute("SELECT COUNT(*) FROM alert_incidents").fetchone()[0]
 
+    def count_open(self) -> int:
+        with self._guard:
+            return self._db.execute(
+                "SELECT COUNT(*) FROM alert_incidents WHERE state = 'open'"
+            ).fetchone()[0]
+
     def ping(self) -> bool:
         try:
             with self._guard:

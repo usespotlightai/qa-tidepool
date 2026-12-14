@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 import threading
 import time
 import urllib.parse
@@ -101,8 +102,12 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
 
         def _get(self) -> None:
             if self.route == "/healthz":
-                ok = store.ping()
-                self._send(200 if ok else 503, {"status": "ok" if ok else "db unavailable"})
+                try:
+                    open_fingerprints = store.count_open()
+                except sqlite3.Error:
+                    self._send(503, {"status": "db unavailable"})
+                else:
+                    self._send(200, {"status": "ok", "open_fingerprints": open_fingerprints})
             elif self.route == "/metrics":
                 self._send_text(200, metrics.render(), CONTENT_TYPE)
             elif self.route in SOURCES:
