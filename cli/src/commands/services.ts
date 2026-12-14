@@ -7,7 +7,7 @@ import { resolveService } from '../resolve.js';
 import type { Service, ServiceStats } from '../types.js';
 
 const USAGES = {
-  list: 'tidepool services list [--archived] [--json]',
+  list: 'tidepool services list [--archived] [--team <name>] [--json]',
   archive: 'tidepool services archive <name|id> [--json]',
   unarchive: 'tidepool services unarchive <name|id> [--json]',
   show: 'tidepool services show <name|id> [--json]',
@@ -16,16 +16,18 @@ type Sub = keyof typeof USAGES;
 
 const USAGE = ['Usage: tidepool services <subcommand> [options]', '', ...Object.values(USAGES), ''].join('\n');
 
-type Handler = (ctx: Context, client: Client, positionals: string[], json: boolean, archived: boolean) => Promise<number>;
+type Handler = (ctx: Context, client: Client, positionals: string[], json: boolean, archived: boolean, team: string | undefined) => Promise<number>;
 
 const show = (s: Service) => `${s.name} (id ${s.id})`;
 
-const list: Handler = async (ctx, client, positionals, json, archived) => {
+const list: Handler = async (ctx, client, positionals, json, archived, team) => {
   if (positionals.length !== 0) throw new UsageError(`usage: ${USAGES.list}`);
+  const ownerTeam = team?.trim();
+  if (ownerTeam === '') throw new UsageError(`--team must not be empty\nusage: ${USAGES.list}`);
   // With archived=true the API returns every service, so keep only the archived ones here.
-  const services = archived ? (await client.listServices({ archived: true })).filter((s) => s.archived_at !== null) : await client.listServices();
+  const services = archived ? (await client.listServices({ archived: true, ownerTeam })).filter((s) => s.archived_at !== null) : await client.listServices({ ownerTeam });
   if (json) ctx.out(JSON.stringify(services, null, 2) + '\n');
-  else if (services.length === 0) ctx.out(archived ? 'no archived services\n' : 'no services\n');
+  else if (services.length === 0) ctx.out(`no ${archived ? 'archived ' : ''}services${ownerTeam === undefined ? '' : ` for team "${ownerTeam}"`}\n`);
   else
     ctx.out(
       table(
@@ -123,6 +125,7 @@ export const servicesCommand: Command = {
           help: { type: 'boolean', short: 'h' },
           version: { type: 'boolean' },
           archived: { type: 'boolean' },
+          team: { type: 'string' },
         },
         allowPositionals: true,
       });
@@ -131,9 +134,10 @@ export const servicesCommand: Command = {
     }
     const { values } = parsed;
     if (sub !== 'list' && values.archived !== undefined) throw new UsageError(`unknown option --archived\nusage: ${USAGES[sub]}`);
+    if (sub !== 'list' && values.team !== undefined) throw new UsageError(`unknown option --team\nusage: ${USAGES[sub]}`);
     // positionals[0] is "services", [1] the subcommand.
     const rest = parsed.positionals.slice(2);
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
-    return handlers[sub](ctx, client, rest, values.json === true, values.archived === true);
+    return handlers[sub](ctx, client, rest, values.json === true, values.archived === true, values.team);
   },
 };

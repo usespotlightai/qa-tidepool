@@ -82,7 +82,7 @@ export interface IncidentInput {
 
 export interface Client {
   /** Active services; with `archived: true` the API returns active and archived services together. */
-  listServices(filters?: { archived?: boolean }): Promise<Service[]>;
+  listServices(filters?: { archived?: boolean; ownerTeam?: string }): Promise<Service[]>;
   archiveService(id: number): Promise<Service>;
   unarchiveService(id: number): Promise<Service>;
   getServiceStats(id: number): Promise<ServiceStats>;
@@ -221,7 +221,13 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       const qs = params.toString();
       return request<WeeklyReport>(qs ? `/reports/weekly?${qs}` : '/reports/weekly');
     },
-    listServices: (filters = {}) => request<Service[]>(filters.archived ? '/services?archived=true' : '/services'),
+    listServices: (filters = {}) => {
+      const params = new URLSearchParams();
+      if (filters.archived) params.set('archived', 'true');
+      if (filters.ownerTeam !== undefined) params.set('owner_team', filters.ownerTeam);
+      const qs = params.toString();
+      return request<Service[]>(qs ? `/services?${qs}` : '/services');
+    },
     archiveService: (id) => request<Service>(`/services/${id}/archive`, { method: 'POST' }),
     unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),
     getServiceStats: (id) => request<ServiceStats>(`/services/${id}/stats`),

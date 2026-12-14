@@ -14,6 +14,8 @@ describe('requests', () => {
   const cases: [string, (c: ReturnType<typeof fake>['client']) => Promise<unknown>, string, string][] = [
     ['listServices', (c) => c.listServices(), 'GET', '/services'],
     ['listServices archived', (c) => c.listServices({ archived: true }), 'GET', '/services?archived=true'],
+    ['listServices team', (c) => c.listServices({ ownerTeam: 'a b&c' }), 'GET', '/services?owner_team=a+b%26c'],
+    ['listServices archived team', (c) => c.listServices({ archived: true, ownerTeam: 'x' }), 'GET', '/services?archived=true&owner_team=x'],
     ['archiveService', (c) => c.archiveService(3), 'POST', '/services/3/archive'],
     ['unarchiveService', (c) => c.unarchiveService(3), 'POST', '/services/3/unarchive'],
     ['listWebhooks', (c) => c.listWebhooks({ service_id: 2, paused: true }), 'GET', '/webhooks?service_id=2&paused=true'],
