@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 web: the Channels page has a kind filter (All, Email, Slack), kept in the URL as `?kind=`.
+ingest: add INGEST_API_TIMEOUT_SECONDS (default 10) to set the timeout for calls to the Tidepool API.
 probe: the `config reloaded` log line lists the names of added, removed and changed probes (`added_names`, `removed_names`, `changed_names`) beside the counts.
 probe: add `-max-buffer` (default 1000, must be >= 1) to size the in-memory result buffer kept while the API is unreachable.
 deploy: add `alb_idle_timeout` terraform variable (default 60, seconds) to set the ALB idle timeout.
