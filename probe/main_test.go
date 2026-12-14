@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -340,7 +341,7 @@ func TestRetryEnvLogged(t *testing.T) {
 		t.Fatalf("exit %d", c)
 	}
 	w.Close()
-	if !strings.Contains(line, "retries=5") || !strings.Contains(line, "retry_base=75ms") {
+	if !strings.Contains(line, "log_level=INFO") || !strings.Contains(line, "retries=5") || !strings.Contains(line, "retry_base=75ms") {
 		t.Fatalf("probe started line %q lacks env retry settings", line)
 	}
 }
@@ -595,5 +596,70 @@ func TestHeadersLoggedByName(t *testing.T) {
 	b, _ := io.ReadAll(r)
 	if !strings.Contains(string(b), "x-token") || strings.Contains(string(b), "TOPSECRET") {
 		t.Fatalf("stderr: %s", b)
+	}
+}
+
+func TestParseLogLevel(t *testing.T) {
+	for in, want := range map[string]slog.Level{"debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError, "DEBUG": slog.LevelDebug, " Warn ": slog.LevelWarn} {
+		if got, err := parseLogLevel(in); err != nil || got != want {
+			t.Errorf("%q: got %v, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"", "trace", "warning", "INFO+2"} {
+		if _, err := parseLogLevel(in); err == nil {
+			t.Errorf("%q: want error", in)
+		}
+	}
+}
+
+// runCaptured runs the probe with stderr captured and returns exit code, stdout and stderr.
+func runCaptured(t *testing.T, args []string) (int, string, string) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stderr
+	os.Stderr = w
+	defer func() { os.Stderr = orig }()
+	var out strings.Builder
+	got := make(chan string)
+	go func() { b, _ := io.ReadAll(r); got <- string(b) }()
+	code := run(args, func(string) string { return "" }, &out)
+	w.Close()
+	return code, out.String(), <-got
+}
+
+func TestLogLevel(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer up.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	cfg := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+up.URL+`"},{"name":"b","service_id":2,"url":"http://127.0.0.1:1","timeout_seconds":1}]}`)
+	base := []string{"-once", "-retries", "0", "-config", cfg}
+
+	code, stdout, stderr := runCaptured(t, append([]string{"-log-level", "bogus"}, base...))
+	if code != 2 || stdout != "" || !strings.Contains(stderr, `probe: -log-level: invalid value "bogus"`) {
+		t.Fatalf("bogus: exit %d stdout %q stderr %q", code, stdout, stderr)
+	}
+	for _, tc := range []struct {
+		args        []string
+		cycle, down bool
+	}{
+		{nil, true, true},
+		{[]string{"-log-level", "INFO"}, true, true},
+		{[]string{"-log-level", "warn"}, false, true},
+		{[]string{"-log-level", "error"}, false, false},
+	} {
+		code, _, stderr := runCaptured(t, append(append([]string{}, tc.args...), base...))
+		if code != 0 {
+			t.Fatalf("%v: exit %d", tc.args, code)
+		}
+		if got := strings.Contains(stderr, "probe cycle"); got != tc.cycle {
+			t.Errorf("%v: probe cycle present=%v\n%s", tc.args, got, stderr)
+		}
+		if got := strings.Contains(stderr, "probe.down"); got != tc.down {
+			t.Errorf("%v: probe.down present=%v\n%s", tc.args, got, stderr)
+		}
 	}
 }

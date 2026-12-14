@@ -36,6 +36,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	retryBase := fs.Duration("retry-base", 200*time.Millisecond, "base delay of the exponential backoff between retries (full jitter, capped at 10s)")
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
 	reportTimeout := fs.Duration("report-timeout", report.DefaultFlushTimeout, "time limit for reporting a batch to the API")
+	logLevel := fs.String("log-level", "info", "log level: debug, info, warn or error")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -54,7 +55,12 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		fmt.Fprintln(os.Stderr, "probe: -retries/PROBE_RETRIES must be >= 0, -retry-base/PROBE_RETRY_BASE must be > 0, and -report-timeout/PROBE_REPORT_TIMEOUT must be > 0")
 		return 2
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	lvl, err := parseLogLevel(*logLevel)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "probe: -log-level: %v\n", err)
+		return 2
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lvl}))
 
 	cfg, source, err := config.Resolve(*cfgPath, explicit["config"], getenv)
 	if err != nil {
@@ -112,13 +118,30 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 			}
 		}
 	}()
-	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "version", version.Version)
+	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "log_level", lvl, "version", version.Version)
 	for _, p := range cfg.Probes {
 		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod(), "headers", p.HeaderNames())
 	}
 	r.Run(ctx, reload)
 	log.Info("probe stopped")
 	return 0
+}
+
+// parseLogLevel maps debug, info, warn or error (any case, surrounding space
+// ignored) to a slog level. It is stricter than slog.Level.UnmarshalText, which
+// also takes offsets such as INFO+2.
+func parseLogLevel(s string) (slog.Level, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "debug":
+		return slog.LevelDebug, nil
+	case "info":
+		return slog.LevelInfo, nil
+	case "warn":
+		return slog.LevelWarn, nil
+	case "error":
+		return slog.LevelError, nil
+	}
+	return 0, fmt.Errorf("invalid value %q (want debug, info, warn or error)", s)
 }
 
 // envOverride applies PROBE_RETRIES, PROBE_RETRY_BASE and PROBE_REPORT_TIMEOUT
