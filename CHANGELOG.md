@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 ingest: send User-Agent: tidepool-ingest/<version> on Tidepool API and PagerDuty requests.
+probe: log `probe.down` and `probe.up` on probe state changes so the start time of a failing endpoint can be found in the log without diffing cycle counts.
 probe: add `-version` flag to print the probe version and exit, and log version on startup.
 probe: add `-report-timeout` flag (default 10s) and `PROBE_REPORT_TIMEOUT` env to change the time limit for reporting a batch to the API.
 terraform: add optional `api_retention_days` variable (default 365) passed to the api as `TIDEPOOL_RETENTION_DAYS`; lowering it prunes resolved incidents irreversibly at api startup.

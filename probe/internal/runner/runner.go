@@ -37,6 +37,8 @@ type Runner struct {
 	outMu sync.Mutex
 	// lat is the last hour of latencies per probe; touched only by the run loop.
 	lat latencies
+	// state maps probe name to last-known OK state; touched only by the run loop.
+	state map[string]bool
 }
 
 // emit writes results to Out, one compact JSON line each, in order. A write
@@ -71,6 +73,44 @@ func (r *Runner) Cycle(ctx context.Context) error {
 	return r.cycleProbes(ctx, r.Cfg.Probes)
 }
 
+// logTransitions logs when a probe's state flips between up and down.
+func (r *Runner) logTransitions(results []check.Result) {
+	if r.state == nil {
+		r.state = make(map[string]bool)
+	}
+	for _, res := range results {
+		prev, seen := r.state[res.Probe]
+		r.state[res.Probe] = res.OK
+		if !seen {
+			if !res.OK {
+				attrs := []any{"probe", res.Probe, "service_id", res.ServiceID, "url", res.URL}
+				if res.StatusCode != nil {
+					attrs = append(attrs, "status_code", *res.StatusCode)
+				}
+				if res.Error != nil {
+					attrs = append(attrs, "err", *res.Error)
+				}
+				r.Log.Warn("probe.down", attrs...)
+			}
+		} else if prev && !res.OK {
+			attrs := []any{"probe", res.Probe, "service_id", res.ServiceID, "url", res.URL}
+			if res.StatusCode != nil {
+				attrs = append(attrs, "status_code", *res.StatusCode)
+			}
+			if res.Error != nil {
+				attrs = append(attrs, "err", *res.Error)
+			}
+			r.Log.Warn("probe.down", attrs...)
+		} else if !prev && res.OK {
+			attrs := []any{"probe", res.Probe, "service_id", res.ServiceID, "url", res.URL}
+			if res.StatusCode != nil {
+				attrs = append(attrs, "status_code", *res.StatusCode)
+			}
+			r.Log.Info("probe.up", attrs...)
+		}
+	}
+}
+
 func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 	results := make([]check.Result, len(probes))
 	var wg sync.WaitGroup
@@ -96,6 +136,7 @@ func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 		}
 		return ctx.Err()
 	}
+	r.logTransitions(results)
 	up, recovered := 0, 0
 	for _, res := range results {
 		if res.OK {
@@ -193,6 +234,7 @@ func (r *Runner) reload(last map[string]time.Time) int {
 			delete(last, p.Name)
 			if o.URL != p.URL {
 				r.lat.forget(p.Name)
+				delete(r.state, p.Name)
 			}
 		}
 		delete(old, p.Name)
@@ -200,6 +242,7 @@ func (r *Runner) reload(last map[string]time.Time) int {
 	for name := range old {
 		delete(last, name)
 		r.lat.forget(name)
+		delete(r.state, name)
 	}
 	r.Cfg = cfg
 	r.Reporter.Configure(cfg.APIURL, cfg.BatchSize)
