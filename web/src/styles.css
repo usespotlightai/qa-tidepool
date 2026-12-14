@@ -1,5 +1,8 @@
 body { font-family: system-ui, sans-serif; margin: 0; color: #1a1a1a; }
 main { padding: 1rem 1.5rem; }
+main:focus { outline: none; }
+.skip-link { position: absolute; left: -9999px; }
+.skip-link:focus { left: 0.5rem; top: 0.5rem; z-index: 10; padding: 0.5rem 1rem; background: #fff; color: #12304a; }
 .nav { display: flex; gap: 1rem; align-items: center; padding: 0.75rem 1.5rem; background: #12304a; }
 .nav a { color: #cfe3f5; text-decoration: none; }
 .nav a.active { color: #fff; font-weight: 600; }

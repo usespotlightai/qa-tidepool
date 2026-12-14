@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: every page with the nav bar has a 'Skip to content' link, shown on keyboard focus as the first tab stop, that jumps past the nav to the main area.
 web: the service page shows open incident counts (total and per severity) and when the last incident was resolved, from GET /services/:id/stats.
 web: the postmortem page lists its action items (title, owner, due date, status; overdue ones are marked).
 web: add unit tests for the status banner's worst-status rule (`overallStatus`).

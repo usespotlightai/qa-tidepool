@@ -71,6 +71,32 @@ describe('App', () => {
     }
   });
 
+  it('makes Skip to content the first tab stop on /incidents', async () => {
+    renderApp('/incidents');
+    await userEvent.setup().tab();
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
+  });
+
+  it('points the skip link at the main area', async () => {
+    renderApp('/incidents');
+    const link = screen.getByRole('link', { name: 'Skip to content' });
+    const user = userEvent.setup();
+    await user.tab();
+    await user.keyboard('{Enter}');
+    // jsdom does not move focus on in-page anchor navigation, so check the wiring instead.
+    expect(link).toHaveAttribute('href', '#main-content');
+    const main = screen.getByRole('main');
+    expect(main).toHaveAttribute('id', 'main-content');
+    expect(main).toHaveAttribute('tabindex', '-1');
+    expect(document.querySelectorAll('#main-content')).toHaveLength(1);
+  });
+
+  it('renders no skip link on /status', async () => {
+    renderApp('/status');
+    expect(await screen.findByRole('heading', { name: 'Tidepool status' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Skip to content' })).not.toBeInTheDocument();
+  });
+
   it('redirects / to the incident list', async () => {
     renderApp('/');
     expect(await screen.findByRole('heading', { name: 'Incidents' })).toBeInTheDocument();
