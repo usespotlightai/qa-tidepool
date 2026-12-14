@@ -34,8 +34,11 @@ def main() -> int:
             level=logging.WARNING,
             detail="pagerduty webhook disabled: PAGERDUTY_WEBHOOK_SECRET is not set",
         )
-    tidepool = TidepoolClient(config.api_url, services_ttl=config.services_cache_s)
+    tidepool = TidepoolClient(
+        config.api_url, timeout=config.api_timeout_s, services_ttl=config.services_cache_s
+    )
     log("config.services_cache", seconds=config.services_cache_s)
+    log("config.api_timeout", seconds=config.api_timeout_s)
     stop_sync: threading.Event | None = None
     if config.pagerduty_api_token:
         stop_sync = start_sync(
