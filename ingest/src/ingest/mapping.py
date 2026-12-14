@@ -25,18 +25,23 @@ _SEVERITY = {
 }
 
 
+def _positive_int(raw: Any) -> int | None:
+    try:
+        value = int(str(raw).strip())
+    except ValueError:
+        return None
+    return value if value > 0 else None
+
+
 def resolve_service(
     labels: Mapping[str, Any], services: list[dict[str, Any]] | None, default_id: int | None
 ) -> int | None:
     """Return the service id; `services` may be a callable-free list or None if not needed."""
     raw = labels.get("tidepool_service_id")
     if raw is not None:
-        try:
-            value = int(str(raw).strip())
-            if value > 0:
-                return value
-        except ValueError:
-            pass
+        value = _positive_int(raw)
+        if value is not None:
+            return value
     name = labels.get("service")
     if isinstance(name, str) and name.strip() and services:
         wanted = name.strip().lower()
@@ -46,14 +51,21 @@ def resolve_service(
     return default_id
 
 
+def invalid_service_id(labels: Mapping[str, Any]) -> str | None:
+    """The raw `tidepool_service_id` label when it is set but not a positive whole number.
+
+    An empty or whitespace-only value counts as absent.
+    """
+    raw = labels.get("tidepool_service_id")
+    if raw is None or not str(raw).strip() or _positive_int(raw) is not None:
+        return None
+    return str(raw)
+
+
 def needs_services(labels: Mapping[str, Any]) -> bool:
     raw = labels.get("tidepool_service_id")
-    if raw is not None:
-        try:
-            if int(str(raw).strip()) > 0:
-                return False
-        except ValueError:
-            pass
+    if raw is not None and _positive_int(raw) is not None:
+        return False
     name = labels.get("service")
     return isinstance(name, str) and bool(name.strip())
 

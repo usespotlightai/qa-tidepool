@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from ingest.mapping import (
+    invalid_service_id,
     map_description,
     map_severity,
     map_title,
@@ -79,3 +80,14 @@ def test_unmapped_severity():
     assert unmapped_severity({"severity": "p5"}) == "p5"
     assert unmapped_severity({"severity": "P1"}) is None
     assert unmapped_severity({}) is None
+
+
+def test_invalid_service_id():
+    assert invalid_service_id({"tidepool_service_id": "abc"}) == "abc"
+    assert invalid_service_id({"tidepool_service_id": "0"}) == "0"
+    assert invalid_service_id({"tidepool_service_id": "-3"}) == "-3"
+    assert invalid_service_id({"tidepool_service_id": "1.5"}) == "1.5"
+    assert invalid_service_id({"tidepool_service_id": "7"}) is None
+    assert invalid_service_id({"tidepool_service_id": ""}) is None
+    assert invalid_service_id({"tidepool_service_id": "  "}) is None
+    assert invalid_service_id({}) is None
