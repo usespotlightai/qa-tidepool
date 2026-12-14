@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: severity labels sev1-sev4 and p1-p4 map to SEV1-SEV4 (previously SEV3); unrecognised labels log `alert.severity_unmapped`.
 probe: add `-version` flag to print the probe version and exit, and log version on startup.
 terraform: add optional `api_retention_days` variable (default 365) passed to the api as `TIDEPOOL_RETENTION_DAYS`; lowering it prunes resolved incidents irreversibly at api startup.
 cli: `webhooks ping <id> [--json]` sends a test ping and prints the status code and duration; exits 1 if the delivery fails.
