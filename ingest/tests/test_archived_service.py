@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import logging
-
-import pytest
 from conftest import alert, payload, post
 
 GF = "/webhooks/grafana"

@@ -168,7 +168,9 @@ def _one(
             # 409 on create_incident is the archived-service check; a second 409 path would need
             # additional logic to distinguish between the two.
             log("api.error", logging.ERROR, op=e.op, status=e.status, retryable=False)
-            return _ignore("service_archived", fingerprint=fp, service_id=service_id, status=e.status)
+            return _ignore(
+                "service_archived", fingerprint=fp, service_id=service_id, status=e.status
+            )
         except Permanent as e:
             log("api.error", logging.ERROR, op=e.op, status=e.status, retryable=False)
             return _ignore("api_rejected", fingerprint=fp, status=e.status)
