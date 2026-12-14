@@ -8,6 +8,12 @@ from ingest.config import Config
 from ingest.logging_ import LOGGER, setup_logging
 
 
+@pytest.fixture(autouse=True)
+def reset_logger_level():
+    yield
+    setup_logging(logging.INFO)
+
+
 def test_log_level_default():
     c = Config.from_env({"TIDEPOOL_API_URL": "http://x"})
     assert c.log_level == logging.INFO
@@ -49,3 +55,13 @@ def test_setup_logging_sets_level():
     assert LOGGER.level == logging.DEBUG
     setup_logging(logging.INFO)
     assert LOGGER.level == logging.INFO
+
+
+def test_setup_logging_filters_by_level():
+    setup_logging(logging.WARNING)
+    assert not LOGGER.isEnabledFor(logging.INFO)
+    assert LOGGER.isEnabledFor(logging.WARNING)
+    assert LOGGER.isEnabledFor(logging.ERROR)
+    setup_logging(logging.DEBUG)
+    assert LOGGER.isEnabledFor(logging.DEBUG)
+    assert LOGGER.isEnabledFor(logging.INFO)
