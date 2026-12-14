@@ -397,7 +397,9 @@ npx tidepool --url http://localhost:3000 <command>
 TIDEPOOL_URL=http://localhost:3000 npx tidepool <command>
 ```
 
-Global options (`--url`, `--tz`, `--help`/`-h`, `--version`) may come before or after the command.
+Global options (`--url`, `--tz`, `--timeout`, `--help`/`-h`, `--version`) may come before or after the command.
+
+`--timeout <dur>` (or `TIDEPOOL_TIMEOUT`) limits each API request, headers and body, to `<dur>`: `500ms`, `30s`, `2m` or a bare number of seconds; the default is 30s and `0` disables it. The flag beats the env var, and an empty env var counts as unset. A request that runs over exits 1 with `error: request to <url> timed out after <dur> (raise it with --timeout or TIDEPOOL_TIMEOUT)`; an invalid value exits 2. The limit is per request, so paged or multi-request commands (`incidents list`, `import`) can take longer in total.
 
 Times are printed in UTC (`2026-01-02 03:04:05Z`) unless you pass `--tz <IANA zone>` or set `TIDEPOOL_TZ`, for example `--tz Europe/Berlin` prints `2026-01-02 04:04:05 CET`. The flag beats `TIDEPOOL_TZ`; an empty `TIDEPOOL_TZ` counts as unset; an invalid zone exits 2. Zones with no English abbreviation print a GMT offset such as `GMT+5:30`. `--json` and `export` output, and `--from`/`--to` input, stay UTC. `timeline` keeps its ISO-8601 UTC form unless a zone is chosen.
 

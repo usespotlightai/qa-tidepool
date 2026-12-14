@@ -177,3 +177,89 @@ describe('time zone resolution', () => {
     expect(t.out()).toContain('--tz <zone>');
   });
 });
+
+describe('timeout', () => {
+  type Fetch = typeof fetch;
+  const hang: Fetch = (_i, init) =>
+    new Promise((_res, rej) => {
+      init?.signal?.addEventListener('abort', () => rej(init.signal?.reason));
+    });
+
+  function timeoutSetup(fakeFetch: Fetch, run?: (ctx: Context) => Promise<number>) {
+    const signals: (AbortSignal | undefined)[] = [];
+    let err = '';
+    const cmd: Command = {
+      name: 'fake',
+      summary: 's',
+      usage: 'u',
+      run: run ?? (async (ctx) => {
+        await ctx.fetch('http://x/y');
+        return 0;
+      }),
+    };
+    const call = (argv: string[], env: Record<string, string | undefined> = {}) =>
+      main(argv, env, {
+        commands: [cmd],
+        out: () => {},
+        err: (s) => (err += s),
+        fetch: (i, init) => {
+          signals.push(init?.signal ?? undefined);
+          return fakeFetch(i, init);
+        },
+      });
+    return { call, signals, err: () => err };
+  }
+
+  const ok: Fetch = async () => new Response('{}');
+
+  it('exits 1 with a clear message when a request hangs', async () => {
+    const t = timeoutSetup(hang);
+    expect(await t.call(['fake', '--url', 'http://a', '--timeout', '20ms'])).toBe(1);
+    expect(t.err()).toBe('error: request to http://a timed out after 20ms (raise it with --timeout or TIDEPOOL_TIMEOUT)\n');
+  });
+
+  it('defaults to 30s and applies a signal', async () => {
+    const t = timeoutSetup(ok);
+    expect(await t.call(['fake', '--url', 'http://a'])).toBe(0);
+    expect(t.signals[0]).toBeInstanceOf(AbortSignal);
+  });
+
+  it('reads TIDEPOOL_TIMEOUT, and the flag beats it', async () => {
+    const t = timeoutSetup(hang);
+    expect(await t.call(['fake', '--url', 'http://a', '--timeout', '20ms'], { TIDEPOOL_TIMEOUT: '10' })).toBe(1);
+    expect(t.err()).toContain('timed out after 20ms');
+    const e = timeoutSetup(hang);
+    expect(await e.call(['fake', '--url', 'http://a'], { TIDEPOOL_TIMEOUT: '0.02' })).toBe(1);
+    expect(e.err()).toContain('timed out after 20ms');
+  });
+
+  it('0 disables the timeout', async () => {
+    const t = timeoutSetup(ok);
+    await t.call(['fake', '--url', 'http://a', '--timeout', '0']);
+    expect(t.signals[0]).toBeUndefined();
+  });
+
+  it('keeps a caller-supplied signal working', async () => {
+    const caller = new AbortController();
+    const t = timeoutSetup(hang, async (ctx) => {
+      const p = ctx.fetch('http://x', { signal: caller.signal });
+      caller.abort(new Error('mine'));
+      await p;
+      return 0;
+    });
+    expect(await t.call(['fake', '--url', 'http://a'])).toBe(1);
+    expect(t.err()).toBe('error: mine\n');
+  });
+
+  it.each(['abc', '-1', '', '1h'])('rejects %j with exit 2, even without a URL', async (bad) => {
+    const t = timeoutSetup(ok);
+    expect(await t.call(['fake', '--timeout', bad])).toBe(2);
+    expect(t.err()).toBe(`error: invalid timeout "${bad}"; use e.g. 30s, 500ms, 2m or 0 to disable\n`);
+  });
+
+  it('is listed in --help', async () => {
+    const t = setup();
+    await t.call(['--help']);
+    expect(t.out()).toContain('--timeout <dur>');
+  });
+});

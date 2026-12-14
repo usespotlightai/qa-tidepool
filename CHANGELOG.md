@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ingest: acknowledge the matching Tidepool incident on PagerDuty `incident.acknowledged` events (add the event to the PagerDuty webhook subscription).
 ingest: when an alert auto-resolves an incident, the timeline gets a note naming the source and fingerprint, such as 'Resolved by Alertmanager alert <fingerprint>'.
 ingest: severity labels sev1-sev4 and p1-p4 map to SEV1-SEV4 (previously SEV3); unrecognised labels log `alert.severity_unmapped`.
+cli: global `--timeout <dur>` (default 30s, also `TIDEPOOL_TIMEOUT`; `0` disables) limits each API request and fails with a clear error on timeout.
 ingest: send User-Agent: tidepool-ingest/<version> on Tidepool API and PagerDuty requests.
 probe: log `probe.down` and `probe.up` on probe state changes so the start time of a failing endpoint can be found in the log without diffing cycle counts.
 ingest: `alert.ignored` with `reason=no_service` now logs the alert's `service` and `tidepool_service_id` label values.
