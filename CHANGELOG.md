@@ -7,6 +7,7 @@ cli: report --week <YYYY-Www> runs the weekly report for an ISO week; it cannot 
 probe: each probe can set `headers`, a map of request headers (including `Host`) for endpoints behind a virtual host or token check; values are never logged.
 ingest: acknowledge the matching Tidepool incident on PagerDuty `incident.acknowledged` events (add the event to the PagerDuty webhook subscription).
 ingest: `incident.opened` and `incident.resolved` log lines carry `source` (alertmanager, grafana or pagerduty); on resolve it is the source of the resolving webhook.
+ingest: `webhook.received` logs `firing` and `resolved` counts next to the `alerts` total.
 ingest: when an alert auto-resolves an incident, the timeline gets a note naming the source and fingerprint, such as 'Resolved by Alertmanager alert <fingerprint>'.
 probe: reject probe URLs containing credentials (userinfo) at config load.
 ingest: severity labels sev1-sev4 and p1-p4 map to SEV1-SEV4 (previously SEV3); unrecognised labels log `alert.severity_unmapped`.

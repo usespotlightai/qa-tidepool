@@ -140,6 +140,28 @@ def test_unsupported_event(ingest, fake):
     assert fake.requests == []
 
 
+def received(caplog) -> list[dict[str, Any]]:
+    return [r.fields for r in caplog.records if r.getMessage() == "webhook.received"]
+
+
+def test_unsupported_event_received_log_counts_zero(ingest, caplog):
+    caplog.set_level("INFO", logger="ingest")
+    post(ingest, PATH, pd("incident.annotated"))
+    assert received(caplog) == [{"source": "pagerduty", "alerts": 1, "firing": 0, "resolved": 0}]
+
+
+@pytest.mark.parametrize(
+    "event_type, firing, resolved",
+    [("incident.triggered", 1, 0), ("incident.acknowledged", 0, 0), ("incident.resolved", 0, 1)],
+)
+def test_received_log_counts_firing_and_resolved(ingest, caplog, event_type, firing, resolved):
+    caplog.set_level("INFO", logger="ingest")
+    post(ingest, PATH, pd(event_type, service={"summary": "API"}))
+    assert received(caplog) == [
+        {"source": "pagerduty", "alerts": 1, "firing": firing, "resolved": resolved}
+    ]
+
+
 @pytest.mark.parametrize(
     "body",
     [
