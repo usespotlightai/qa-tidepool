@@ -54,6 +54,15 @@ export interface ActionItemPatch {
   status?: ActionItemStatus;
 }
 
+export interface IncidentInput {
+  service_id: number;
+  title: string;
+  severity: Severity;
+}
+
+/** `POST /incidents` response: SEV1/SEV2 on a service in planned maintenance is stored as SEV3, and this names the requested severity. */
+export type CreatedIncident = Incident & { severity_capped_from: Severity | null };
+
 export interface NoteInput {
   body: string;
   author?: string;
@@ -139,6 +148,7 @@ export interface ApiClient {
   /** One page, newest first unless `order: 'asc'`; pass the previous page's `next_cursor` (and the same filters) for the next. */
   listIncidentsPage(options?: IncidentPageOptions): Promise<Page<Incident>>;
   getIncident(id: number): Promise<Incident>;
+  createIncident(input: IncidentInput): Promise<CreatedIncident>;
   acknowledgeIncident(id: number, input?: { note?: string }): Promise<Incident>;
   resolveIncident(id: number): Promise<Incident>;
   reopenIncident(id: number, input?: { note?: string }): Promise<Incident>;
@@ -284,6 +294,12 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
           ? { method: 'POST' }
           : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: input.note }) },
       ),
+    createIncident: (input) =>
+      request<CreatedIncident>('/incidents', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
     getSlo: () => request<SloReport[]>('/slo'),

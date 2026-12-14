@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { makeFakeClient, makeIncident, makeService, renderWithProviders } from '../test-utils';
+import { ApiError } from '../api/client';
+import { makeFakeClient, makeIncident, makeService, makeTestQueryClient, renderWithProviders } from '../test-utils';
 import { IncidentsPage } from './IncidentsPage';
 
 const services = [makeService(), makeService({ id: 2, name: 'db', owner_team: 'data' })];
@@ -423,6 +424,106 @@ describe('IncidentsPage', () => {
       await screen.findByRole('link', { name: 'Filtered' });
       expect(screen.queryByRole('link', { name: 'Older' })).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Newer' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('New incident form', () => {
+    function setupForm(createIncident = vi.fn().mockResolvedValue({ ...makeIncident({ id: 42 }), severity_capped_from: null })) {
+      const listServices = vi.fn().mockResolvedValue([...services, makeService({ id: 3, name: 'legacy', archived_at: '2026-11-01T00:00:00.000Z' })]);
+      const listIncidentsPage = vi.fn().mockResolvedValue({ items: [makeIncident()], next_cursor: null });
+      const client = makeFakeClient({ listServices, listIncidentsPage, createIncident });
+      const queryClient = makeTestQueryClient();
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+      renderWithProviders(<IncidentsPage />, { route: '/incidents?status=triggered', client, queryClient });
+      return { createIncident, invalidate };
+    }
+
+    async function openForm() {
+      await screen.findByRole('link', { name: 'Something broke' });
+      const toggle = screen.getByRole('button', { name: 'New incident' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const form = screen.getByRole('form', { name: 'New incident' });
+      // The page's service query may still be settling when the form opens.
+      await waitFor(() => expect(within(form).getByRole('option', { name: 'api' })).toBeInTheDocument());
+      return form;
+    }
+
+    it('is hidden until the button is pressed, and offers only active services', async () => {
+      setupForm();
+      await screen.findByRole('link', { name: 'Something broke' });
+      expect(screen.queryByRole('form', { name: 'New incident' })).not.toBeInTheDocument();
+      const form = await openForm();
+      const options = within(within(form).getByLabelText('Service')).getAllByRole('option').map((o) => o.textContent);
+      expect(options).toEqual(['Select a service', 'api', 'db']);
+      expect(within(form).getByLabelText('Severity')).toHaveValue('SEV3');
+      expect(within(form).getByLabelText('Title')).toHaveAttribute('maxLength', '200');
+    });
+
+    it('shows field errors and does not call the API when service or title is missing', async () => {
+      const { createIncident } = setupForm();
+      const form = await openForm();
+      await userEvent.type(within(form).getByLabelText('Title'), '   ');
+      await userEvent.click(within(form).getByRole('button', { name: 'Create incident' }));
+      expect(within(form).getByText('Choose a service')).toHaveAttribute('role', 'alert');
+      expect(within(form).getByText('Enter a title')).toBeInTheDocument();
+      expect(within(form).getByLabelText('Service')).toHaveAttribute('aria-invalid', 'true');
+      expect(within(form).getByLabelText('Title')).toHaveAttribute('aria-describedby', 'new-incident-title-error');
+      expect(createIncident).not.toHaveBeenCalled();
+    });
+
+    it('creates the incident with a trimmed title, refreshes lists and opens the new incident', async () => {
+      const { createIncident, invalidate } = setupForm();
+      const form = await openForm();
+      await userEvent.selectOptions(within(form).getByLabelText('Service'), 'db');
+      await userEvent.type(within(form).getByLabelText('Title'), '  DB down  ');
+      await userEvent.selectOptions(within(form).getByLabelText('Severity'), 'SEV1');
+      await userEvent.click(within(form).getByRole('button', { name: 'Create incident' }));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/incidents/42'));
+      expect(createIncident).toHaveBeenCalledWith({ service_id: 2, title: 'DB down', severity: 'SEV1' });
+      const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+      expect(keys).toEqual(expect.arrayContaining([['incidents', 'list'], ['services'], ['slo']]));
+    });
+
+    it('shows an API issue on its field and keeps the values', async () => {
+      const createIncident = vi.fn().mockRejectedValue(new ApiError(400, 'invalid request: service 2 not found', [{ path: ['service_id'], message: 'service 2 not found' }]));
+      setupForm(createIncident);
+      const form = await openForm();
+      await userEvent.selectOptions(within(form).getByLabelText('Service'), 'db');
+      await userEvent.type(within(form).getByLabelText('Title'), 'DB down');
+      await userEvent.click(within(form).getByRole('button', { name: 'Create incident' }));
+      expect(await within(form).findByText('service 2 not found')).toHaveAttribute('id', 'new-incident-service_id-error');
+      expect(within(form).getByLabelText('Service')).toHaveValue('2');
+      expect(within(form).getByLabelText('Title')).toHaveValue('DB down');
+      expect(screen.getByTestId('location')).toHaveTextContent('/incidents?status=triggered');
+    });
+
+    it('shows a 409 as a form error and keeps the form open', async () => {
+      const createIncident = vi.fn().mockRejectedValue(new ApiError(409, 'service 2 is archived'));
+      setupForm(createIncident);
+      const form = await openForm();
+      await userEvent.selectOptions(within(form).getByLabelText('Service'), 'db');
+      await userEvent.type(within(form).getByLabelText('Title'), 'DB down');
+      await userEvent.click(within(form).getByRole('button', { name: 'Create incident' }));
+      expect(await within(form).findByRole('alert')).toHaveTextContent('service 2 is archived');
+      expect(screen.getByRole('form', { name: 'New incident' })).toBeInTheDocument();
+      expect(within(form).getByLabelText('Title')).toHaveValue('DB down');
+    });
+
+    it('disables the submit button while the request is pending', async () => {
+      let resolve: (value: unknown) => void = () => {};
+      const createIncident = vi.fn(() => new Promise((r) => { resolve = r; }));
+      setupForm(createIncident as never);
+      const form = await openForm();
+      await userEvent.selectOptions(within(form).getByLabelText('Service'), 'api');
+      await userEvent.type(within(form).getByLabelText('Title'), 'Down');
+      await userEvent.click(within(form).getByRole('button', { name: 'Create incident' }));
+      expect(await within(form).findByRole('button', { name: 'Creating…' })).toBeDisabled();
+      await userEvent.click(within(form).getByRole('button', { name: 'Creating…' }));
+      expect(createIncident).toHaveBeenCalledTimes(1);
+      resolve({ ...makeIncident({ id: 7 }), severity_capped_from: null });
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/incidents/7'));
     });
   });
 });

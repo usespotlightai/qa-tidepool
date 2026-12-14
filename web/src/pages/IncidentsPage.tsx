@@ -1,9 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
-import type { IncidentFilters, Page } from '../api/client';
-import type { Incident, IncidentStatus, Severity } from '../api/types';
+import { ApiError, type IncidentFilters, type IncidentInput, type Page } from '../api/client';
+import type { Incident, IncidentStatus, Service, Severity } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
@@ -46,6 +46,124 @@ interface OwnerOption {
   name: string;
 }
 
+const FIELDS = ['service_id', 'title', 'severity'] as const;
+type Field = (typeof FIELDS)[number];
+const TITLE_MAX = 200;
+
+function FieldError({ id, text }: { id: string; text: string | undefined }) {
+  return text === undefined ? null : (
+    <p id={id} role="alert">
+      {text}
+    </p>
+  );
+}
+
+// Responder comes from the rotation; force_severity and tags are left to the API and CLI.
+function NewIncidentForm({ services }: { services: Service[] }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [serviceId, setServiceId] = useState('');
+  const [title, setTitle] = useState('');
+  const [severity, setSeverity] = useState<Severity>('SEV3');
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const active = services.filter((s) => s.archived_at === null);
+
+  const create = useMutation({
+    mutationFn: (input: IncidentInput) => api.createIncident(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.incidents.lists() });
+      // Service open counts and the SLO report include the new incident.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.services.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.slo.all });
+    },
+  });
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    const trimmed = title.trim();
+    const next: Partial<Record<Field, string>> = {};
+    if (serviceId === '') next.service_id = 'Choose a service';
+    if (trimmed === '') next.title = 'Enter a title';
+    setFieldErrors(next);
+    if (Object.keys(next).length > 0) return;
+    try {
+      const created = await create.mutateAsync({ service_id: Number(serviceId), title: trimmed, severity });
+      // A capped severity shows on the detail page as the SEV3 badge and a timeline note.
+      navigate(`/incidents/${created.id}`, { state: { from: location.search } });
+    } catch (err) {
+      const issues: Partial<Record<Field, string>> = {};
+      if (err instanceof ApiError) {
+        for (const issue of err.issues) {
+          const field = FIELDS.find((f) => f === issue.path[0]);
+          if (field !== undefined && issues[field] === undefined) issues[field] = issue.message;
+        }
+      }
+      setFieldErrors(issues);
+      if (Object.keys(issues).length === 0) setFormError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  const describe = (f: Field) => (fieldErrors[f] !== undefined ? `new-incident-${f}-error` : undefined);
+
+  return (
+    <form id="new-incident-form" className="note-form" aria-labelledby="new-incident-heading" onSubmit={(e) => void submit(e)}>
+      <h2 id="new-incident-heading">New incident</h2>
+      <label>
+        Service
+        <select
+          value={serviceId}
+          onChange={(e) => setServiceId(e.target.value)}
+          aria-invalid={fieldErrors.service_id !== undefined}
+          aria-describedby={describe('service_id')}
+        >
+          <option value="">Select a service</option>
+          {active.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <FieldError id="new-incident-service_id-error" text={fieldErrors.service_id} />
+      <label>
+        Title
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          maxLength={TITLE_MAX}
+          aria-invalid={fieldErrors.title !== undefined}
+          aria-describedby={describe('title')}
+        />
+      </label>
+      <FieldError id="new-incident-title-error" text={fieldErrors.title} />
+      <label>
+        Severity
+        <select
+          value={severity}
+          onChange={(e) => setSeverity(parseSeverity(e.target.value) ?? 'SEV3')}
+          aria-invalid={fieldErrors.severity !== undefined}
+          aria-describedby={describe('severity')}
+        >
+          {SEVERITIES.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </label>
+      <FieldError id="new-incident-severity-error" text={fieldErrors.severity} />
+      {formError !== null && <p role="alert">{formError}</p>}
+      <button type="submit" disabled={create.isPending}>
+        {create.isPending ? 'Creating…' : 'Create incident'}
+      </button>
+    </form>
+  );
+}
+
 export function IncidentsPage() {
   useDocumentTitle('Incidents');
   const { tz } = useTimeZone();
@@ -81,6 +199,7 @@ export function IncidentsPage() {
   const [more, setMore] = useState<{ base: Page<Incident>; items: Incident[]; next: string | null } | undefined>();
   const [moreError, setMoreError] = useState<string | undefined>();
   const [loadingMore, setLoadingMore] = useState(false);
+  const [creating, setCreating] = useState(false);
   const firstPage = incidents.status === 'success' ? incidents.data : undefined;
   const continued = firstPage && more?.base === firstPage ? more : undefined;
   const nextCursor = continued ? continued.next : (firstPage?.next_cursor ?? null);
@@ -136,6 +255,12 @@ export function IncidentsPage() {
   return (
     <section>
       <h1>Incidents</h1>
+      <p>
+        <button type="button" aria-expanded={creating} aria-controls={creating ? 'new-incident-form' : undefined} onClick={() => setCreating((open) => !open)}>
+          New incident
+        </button>
+      </p>
+      {creating && <NewIncidentForm services={serviceList} />}
       <div className="filters">
         <label>
           Status

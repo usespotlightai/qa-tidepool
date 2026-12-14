@@ -107,6 +107,18 @@ interface PageCase {
 const PAGES: PageCase[] = [
   { name: 'Layout', route: '/incidents', path: '/incidents', element: <Layout />, ready: () => screen.findByText('Tidepool') },
   { name: 'Incidents', route: '/incidents', path: '/incidents', element: <IncidentsPage />, ready: () => screen.findByText('Something broke') },
+  {
+    name: 'Incidents (new incident form open)',
+    route: '/incidents',
+    path: '/incidents',
+    element: <IncidentsPage />,
+    ready: () => screen.findByText('Something broke'),
+    after: async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'New incident' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Create incident' }));
+      await screen.findByText('Enter a title');
+    },
+  },
   { name: 'IncidentDetail', route: '/incidents/1', path: '/incidents/:id', element: <IncidentDetailPage />, ready: () => screen.findByText('A note') },
   { name: 'Postmortem', route: '/incidents/1/postmortem', path: '/incidents/:id/postmortem', element: <PostmortemPage />, ready: () => screen.findByText(/first entry/) },
   { name: 'ActionItems', route: '/action-items', path: '/action-items', element: <ActionItemsPage />, ready: () => screen.findByText('Late') },

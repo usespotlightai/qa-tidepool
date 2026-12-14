@@ -279,6 +279,16 @@ describe('api client', () => {
     ]);
   });
 
+  it('creates an incident with a POST and JSON body', async () => {
+    const f = stub(201, { id: 9, severity: 'SEV3', severity_capped_from: 'SEV1' });
+    const created = await createApiClient({ fetch: f }).createIncident({ service_id: 2, title: 'DB down', severity: 'SEV1' });
+    expect(f.mock.calls[0]).toEqual([
+      '/api/incidents',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ service_id: 2, title: 'DB down', severity: 'SEV1' }) },
+    ]);
+    expect(created).toMatchObject({ id: 9, severity_capped_from: 'SEV1' });
+  });
+
   it('lists the timeline', async () => {
     const f = stub(200, []);
     await createApiClient({ fetch: f }).listTimeline(5);
