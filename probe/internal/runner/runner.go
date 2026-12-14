@@ -231,9 +231,14 @@ func (r *Runner) due(last map[string]time.Time) []config.Probe {
 // longer than the API's freshness window: the API ignores its results by the
 // time the next one arrives, so the probe never marks its service degraded.
 func (r *Runner) warnStaleIntervals() {
-	for _, p := range r.Cfg.Probes {
-		if eff := r.Cfg.EffectiveInterval(p); eff > config.APIFreshnessSeconds {
-			r.Log.Warn("probe interval exceeds API freshness window; its service will never be marked degraded", "probe", p.Name, "interval_seconds", eff, "max_fresh_seconds", config.APIFreshnessSeconds)
+	WarnStaleIntervals(r.Cfg, r.Log)
+}
+
+// WarnStaleIntervals is warnStaleIntervals for a config and logger without a Runner.
+func WarnStaleIntervals(cfg *config.Config, log *slog.Logger) {
+	for _, p := range cfg.Probes {
+		if eff := cfg.EffectiveInterval(p); eff > config.APIFreshnessSeconds {
+			log.Warn("probe interval exceeds API freshness window; its service will never be marked degraded", "probe", p.Name, "interval_seconds", eff, "max_fresh_seconds", config.APIFreshnessSeconds)
 		}
 	}
 }

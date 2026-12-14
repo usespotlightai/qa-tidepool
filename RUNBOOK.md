@@ -71,7 +71,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 ### 4. A probed endpoint is down or timing out, or the probe won't start
 - **Symptom:** `probe cycle ... down=N`; `GET /probes` shows `ok:false` with an `error`, ending `(after 3 attempts)` once retries are used up (`-retries`, default 2). `recovered=N` counts probes that passed on a retry. Or the probe container restarts.
 - **Confirm:** `curl -s localhost:3000/probes`; `docker compose logs probe`. A config error prints `probe: invalid config:` plus one `- ...` line per problem, and exits 2. Since #142 `timeout_seconds` must be <= `interval_seconds`, e.g. `timeout_seconds (60) must be <= interval_seconds (30)`.
-- **Do:** fix `deploy/compose/probe.json` (compose) or the config mounted at `/etc/probe/config.json`, then `docker compose up -d probe`. If the target really is down, escalate to its owner.
+- **Do:** check a change before deploying with `probe -validate -config <file>` (exit 0 = valid, 2 = problems on stderr; it does not probe). Fix `deploy/compose/probe.json` (compose) or the config mounted at `/etc/probe/config.json`, then `docker compose up -d probe`. If the target really is down, escalate to its owner.
 
 ### 5. Incident stuck, or 409 on ack/resolve
 - **Symptom:** resolve returns 409.

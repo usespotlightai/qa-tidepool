@@ -36,6 +36,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	retries := fs.Int("retries", 2, "retries after a failed check before reporting it down (0 disables)")
 	retryBase := fs.Duration("retry-base", 200*time.Millisecond, "base delay of the exponential backoff between retries (full jitter, capped at 10s)")
 	concurrency := fs.Int("concurrency", 10, "max checks running in parallel per cycle")
+	validate := fs.Bool("validate", false, "load and check the config, print any problems and exit (0 valid, 2 invalid); does not probe or report")
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
 	reportTimeout := fs.Duration("report-timeout", report.DefaultFlushTimeout, "time limit for reporting a batch to the API")
 	logLevel := fs.String("log-level", "info", "log level: debug, info, warn or error")
@@ -70,6 +71,14 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		return 2
 	}
 
+	if *validate {
+		config.LogDuplicates(cfg, log)
+		warnRetryOverrun(cfg, *retries, log)
+		runner.WarnStaleIntervals(cfg, log)
+		fmt.Fprintf(stdout, "config ok: source=%s probes=%d\n", source, len(cfg.Probes))
+		return 0
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -96,11 +105,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		}
 		return 0
 	}
-	for _, p := range cfg.Probes {
-		if eff := cfg.EffectiveInterval(p); (*retries+1)*p.TimeoutSeconds > eff {
-			log.Warn("retries may overrun the interval", "probe", p.Name, "retries", *retries, "timeout_seconds", p.TimeoutSeconds, "interval_seconds", eff)
-		}
-	}
+	warnRetryOverrun(cfg, *retries, log)
 	reload := make(chan struct{}, 1)
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
@@ -149,6 +154,15 @@ func parseLogLevel(s string) (slog.Level, error) {
 		return slog.LevelError, nil
 	}
 	return 0, fmt.Errorf("invalid value %q (want debug, info, warn or error)", s)
+}
+
+// warnRetryOverrun logs one warning per probe whose retries could outlast its interval.
+func warnRetryOverrun(cfg *config.Config, retries int, log *slog.Logger) {
+	for _, p := range cfg.Probes {
+		if eff := cfg.EffectiveInterval(p); (retries+1)*p.TimeoutSeconds > eff {
+			log.Warn("retries may overrun the interval", "probe", p.Name, "retries", retries, "timeout_seconds", p.TimeoutSeconds, "interval_seconds", eff)
+		}
+	}
 }
 
 // envOverride applies PROBE_RETRIES, PROBE_RETRY_BASE, PROBE_REPORT_TIMEOUT and PROBE_CONCURRENCY
