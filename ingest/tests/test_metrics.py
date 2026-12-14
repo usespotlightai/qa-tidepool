@@ -153,3 +153,37 @@ def test_pagerduty_ack_counts_processed(pd_ingest, fake):
     assert pd_post(pd_ingest, PD_PATH, body)[0] == 200
     assert pd_post(pd_ingest, PD_PATH, pd("incident.acknowledged"))[0] == 200
     assert nonzero(pd_ingest) == {("processed", "pagerduty"): 2}
+
+
+def test_healthz_with_query_string_returns_200(ingest):
+    with urllib.request.urlopen(ingest + "/healthz?x=1", timeout=5) as r:
+        assert r.status == 200
+
+
+def test_metrics_with_query_string_returns_200(ingest):
+    with urllib.request.urlopen(ingest + "/metrics?x=1", timeout=5) as r:
+        assert r.status == 200
+
+
+def test_unknown_path_with_query_still_404(ingest):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(ingest + "/nope?x=1", timeout=5)
+    assert e.value.code == 404
+
+
+def test_webhook_with_query_logs_path_without_query(ingest, caplog):
+    caplog.set_level("INFO", logger="ingest")
+    post(ingest, "/webhooks/alertmanager?team=pay", payload(alert()))[0]
+
+    def logged_path() -> bool:
+        return any(
+            r.getMessage() == "http.request"
+            and r.fields["path"] == "/webhooks/alertmanager"  # type: ignore[attr-defined]
+            and r.fields["status"] == 200  # type: ignore[attr-defined]
+            for r in caplog.records
+        )
+
+    deadline = time.monotonic() + 2
+    while not logged_path() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert logged_path()
