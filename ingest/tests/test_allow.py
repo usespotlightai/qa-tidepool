@@ -1,0 +1,43 @@
+import urllib.error
+import urllib.request
+
+import pytest
+
+WEBHOOKS = ["/webhooks/alertmanager", "/webhooks/grafana", "/webhooks/pagerduty"]
+
+
+def call(base, method, path):
+    data = None if method == "GET" else b"{}"
+    req = urllib.request.Request(base + path, method=method, data=data)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, r.headers
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers
+
+
+@pytest.mark.parametrize("path", WEBHOOKS)
+@pytest.mark.parametrize("method", ["GET", "PUT", "DELETE", "PATCH"])
+def test_webhook_405_allows_post(ingest, method, path):
+    code, headers = call(ingest, method, path)
+    assert (code, headers["Allow"]) == (405, "POST")
+
+
+@pytest.mark.parametrize("path", ["/healthz", "/metrics"])
+@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "PATCH"])
+def test_get_only_paths_allow_get(ingest, method, path):
+    code, headers = call(ingest, method, path)
+    assert (code, headers["Allow"]) == (405, "GET")
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE", "PATCH"])
+def test_unknown_path_405_has_empty_allow(ingest, method):
+    code, headers = call(ingest, method, "/nope")
+    assert code == 405
+    assert headers["Allow"] == ""
+
+
+def test_other_responses_have_no_allow(ingest):
+    for method, path in [("GET", "/healthz"), ("GET", "/metrics"), ("GET", "/nope")]:
+        _, headers = call(ingest, method, path)
+        assert "Allow" not in headers
