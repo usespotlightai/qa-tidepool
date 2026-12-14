@@ -7,6 +7,8 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from . import USER_AGENT
+
 
 class ApiError(Exception):
     def __init__(self, op: str, status: int | None, detail: str = "") -> None:
@@ -39,6 +41,7 @@ class TidepoolClient:
     def _request(self, op: str, method: str, path: str, body: object | None = None) -> Any:
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
+        req.add_header("User-Agent", USER_AGENT)
         if data is not None:
             req.add_header("Content-Type", "application/json")
         try:

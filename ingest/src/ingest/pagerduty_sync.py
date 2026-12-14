@@ -10,6 +10,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from . import USER_AGENT
 from .logging_ import log
 from .tidepool import AlreadyDone, ApiError, TidepoolClient
 
@@ -32,6 +33,7 @@ class PagerDutyClient:
         req = urllib.request.Request(self.base_url + path)
         req.add_header("Authorization", f"Token token={self.token}")
         req.add_header("Accept", "application/json")
+        req.add_header("User-Agent", USER_AGENT)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read())
