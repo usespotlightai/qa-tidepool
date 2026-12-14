@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { ActionItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TeamNextOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookSubscription } from './types.js';
+import type { ActionItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TeamNextOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -119,6 +119,7 @@ export interface Client {
   deleteWebhook(id: number): Promise<void>;
   listWebhookDeliveries(id: number, filters?: WebhookDeliveryFilters): Promise<WebhookDelivery[]>;
   redeliverWebhook(id: number, deliveryId: number): Promise<WebhookDelivery>;
+  pingWebhook(id: number): Promise<WebhookPingResult>;
   listChannels(team: string, filters?: { kind?: 'email' | 'slack' }): Promise<Channel[]>;
   createChannel(team: string, input: ChannelInput): Promise<Channel>;
   deleteChannel(team: string, id: number): Promise<void>;
@@ -365,6 +366,7 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       const qs = params.toString();
       return request<WebhookDelivery[]>(qs ? `/webhooks/${id}/deliveries?${qs}` : `/webhooks/${id}/deliveries`);
     },
+    pingWebhook: (id) => request<WebhookPingResult>(`/webhooks/${id}/ping`, { method: 'POST' }),
     redeliverWebhook: (id, deliveryId) =>
       request<WebhookDelivery>(`/webhooks/${id}/deliveries/${deliveryId}/redeliver`, { method: 'POST' }),
     createIncident: (input) =>
