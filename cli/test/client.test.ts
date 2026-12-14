@@ -21,6 +21,7 @@ describe('requests', () => {
     ['archiveService', (c) => c.archiveService(3), 'POST', '/services/3/archive'],
     ['unarchiveService', (c) => c.unarchiveService(3), 'POST', '/services/3/unarchive'],
     ['listWebhooks', (c) => c.listWebhooks({ service_id: 2, paused: true }), 'GET', '/webhooks?service_id=2&paused=true'],
+    ['editMaintenance', (c) => c.editMaintenance(7, { ends_at: '2026-01-07T05:00:00.000Z' }), 'PATCH', '/maintenance/7'],
     ['pauseWebhook', (c) => c.pauseWebhook(3), 'POST', '/webhooks/3/pause'],
     ['resumeWebhook', (c) => c.resumeWebhook(3), 'POST', '/webhooks/3/resume'],
     ['getServiceOnCall', (c) => c.getServiceOnCall(3), 'GET', '/services/3/on-call'],

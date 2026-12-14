@@ -29,6 +29,8 @@ export interface MaintenanceInput {
   description?: string;
 }
 
+export type MaintenancePatch = Partial<MaintenanceInput>;
+
 export interface WebhookFilters {
   service_id?: number;
   paused?: boolean;
@@ -112,6 +114,7 @@ export interface Client {
   listMaintenance(filters?: MaintenanceFilters): Promise<MaintenanceWindow[]>;
   listMaintenanceOverlaps(filters: MaintenanceOverlapFilters): Promise<MaintenanceWindow[]>;
   createMaintenance(serviceId: number, input: MaintenanceInput): Promise<MaintenanceWindow>;
+  editMaintenance(id: number, patch: MaintenancePatch): Promise<MaintenanceWindow>;
   cancelMaintenance(id: number): Promise<MaintenanceWindow>;
   listWebhooks(filters?: WebhookFilters): Promise<WebhookSubscription[]>;
   createWebhook(input: WebhookInput): Promise<WebhookCreated>;
@@ -318,6 +321,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
+      }),
+    editMaintenance: (id, patch) =>
+      request<MaintenanceWindow>(`/maintenance/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
       }),
     cancelMaintenance: (id) => request<MaintenanceWindow>(`/maintenance/${id}/cancel`, { method: 'POST' }),
     listWebhooks: (filters = {}) => {

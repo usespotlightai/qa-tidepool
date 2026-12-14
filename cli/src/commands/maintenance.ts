@@ -11,6 +11,7 @@ const USAGES = {
   list: 'tidepool maintenance list [service] [--state scheduled|active|completed|canceled] [--json]',
   create:
     'tidepool maintenance create <service> --title <t> --start <iso> --end <iso> [--description <d>] [--json]',
+  edit: 'tidepool maintenance edit <id> [--title <t>] [--start <iso>] [--end <iso>] [--description <d>] [--json]',
   cancel: 'tidepool maintenance cancel <id> [--json]',
   overlaps: 'tidepool maintenance overlaps --from <date|iso> --to <date|iso> [--service <id|name>] [--json]',
 };
@@ -122,6 +123,33 @@ async function create(
   return 0;
 }
 
+async function edit(
+  ctx: Context,
+  client: Client,
+  positionals: string[],
+  json: boolean,
+  values: { title?: string; start?: string; end?: string; description?: string },
+) {
+  const raw = positionals[0];
+  if (positionals.length !== 1 || raw === undefined || !/^[1-9]\d*$/.test(raw)) {
+    throw new UsageError(`usage: ${USAGES.edit} (id must be a positive integer)`);
+  }
+  if (values.title === undefined && values.start === undefined && values.end === undefined && values.description === undefined) {
+    throw new UsageError(`give at least one of --title, --start, --end, --description\nusage: ${USAGES.edit}`);
+  }
+  const start = values.start === undefined ? undefined : checkIso('start', values.start, USAGES.edit);
+  const end = values.end === undefined ? undefined : checkIso('end', values.end, USAGES.edit);
+  if (start !== undefined && end !== undefined && end <= start) throw new UsageError('--end must be after --start');
+  const w = await client.editMaintenance(Number(raw), {
+    ...(values.title !== undefined ? { title: values.title } : {}),
+    ...(start !== undefined ? { starts_at: new Date(start).toISOString() } : {}),
+    ...(end !== undefined ? { ends_at: new Date(end).toISOString() } : {}),
+    ...(values.description !== undefined ? { description: values.description } : {}),
+  });
+  ctx.out(json ? JSON.stringify(w, null, 2) + '\n' : detail(w, ctx.tz));
+  return 0;
+}
+
 async function cancel(ctx: Context, client: Client, positionals: string[], json: boolean) {
   const raw = positionals[0];
   if (positionals.length !== 1 || raw === undefined || !/^[1-9]\d*$/.test(raw)) {
@@ -153,8 +181,8 @@ async function overlaps(ctx: Context, client: Client, positionals: string[], jso
 
 export const maintenanceCommand: Command = {
   name: 'maintenance',
-  summary: 'List, create and cancel maintenance windows',
-  usage: 'tidepool maintenance <list|create|cancel|overlaps>',
+  summary: 'List, create, edit and cancel maintenance windows',
+  usage: 'tidepool maintenance <list|create|edit|cancel|overlaps>',
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({
@@ -167,7 +195,7 @@ export const maintenanceCommand: Command = {
       ctx.out(USAGE);
       return 0;
     }
-    const name = sub === 'list' || sub === 'create' || sub === 'cancel' || sub === 'overlaps' ? sub : undefined;
+    const name = sub === 'list' || sub === 'create' || sub === 'edit' || sub === 'cancel' || sub === 'overlaps' ? sub : undefined;
     if (name === undefined) {
       ctx.err(`error: unknown subcommand "${sub ?? ''}"\n${USAGE}`);
       return 2;
@@ -215,6 +243,10 @@ export const maintenanceCommand: Command = {
       if (name === 'create') {
         flags(['title', 'start', 'end', 'description']);
         return create(ctx, client, rest, json, values);
+      }
+      if (name === 'edit') {
+        flags(['title', 'start', 'end', 'description']);
+        return edit(ctx, client, rest, json, values);
       }
       if (name === 'overlaps') {
         flags(['from', 'to', 'service']);
