@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: the incident detail page has a Reopen button for resolved incidents, which reopens them to triggered status.
 ingest: add INGEST_LOG_LEVEL (debug, info, warning, error) to control log verbosity; default info.
 web: the action items page has a Service filter (dropdown of services, kept in the URL as ?service_id=; an invalid value is ignored).
 web: the services list has a search box (name, case-insensitive), kept in the URL as `?q=` and sent to GET /services?q=.

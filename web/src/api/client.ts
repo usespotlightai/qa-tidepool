@@ -141,6 +141,7 @@ export interface ApiClient {
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number, input?: { note?: string }): Promise<Incident>;
   resolveIncident(id: number): Promise<Incident>;
+  reopenIncident(id: number, input?: { note?: string }): Promise<Incident>;
   listTimeline(id: number): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
@@ -276,6 +277,13 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
           : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: input.note }) },
       ),
     resolveIncident: (id) => request<Incident>(`/incidents/${id}/resolve`, { method: 'POST' }),
+    reopenIncident: (id, input) =>
+      request<Incident>(
+        `/incidents/${id}/reopen`,
+        input?.note === undefined
+          ? { method: 'POST' }
+          : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: input.note }) },
+      ),
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
     getSlo: () => request<SloReport[]>('/slo'),
