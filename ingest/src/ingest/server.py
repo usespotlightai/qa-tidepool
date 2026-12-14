@@ -154,6 +154,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             try:
                 body = json.loads(raw)
             except ValueError:
+                log("webhook.rejected", level=logging.WARNING, source=source, reason="invalid_json")
                 self._send(400, {"error": "body is not valid JSON"})
                 return
             if source == "pagerduty":

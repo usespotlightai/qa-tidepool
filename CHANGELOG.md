@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: invalid JSON webhook bodies are logged as `webhook.rejected` (warning; `source`, `reason=invalid_json`) beside the 400.
 ingest: `GET /healthz` body includes `open_fingerprints`, the number of fingerprints in state open.
 web: the postmortem edit form caps summary, impact and root cause at 10000 characters (the API limit) and shows a characters-remaining counter under each.
 ingest: reject INGEST_PORT outside 1-65535 at startup with a clear error instead of failing later with a socket error.
