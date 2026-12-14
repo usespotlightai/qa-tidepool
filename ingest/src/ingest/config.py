@@ -54,6 +54,8 @@ class Config:
             )
         port = _int(env, "INGEST_PORT", 8080)
         assert port is not None
+        if port > 65535:
+            raise ConfigError(f"INGEST_PORT must be 1-65535, got {port}")
         retention_days = _int(env, "INGEST_RETENTION_DAYS", 30, allow_zero=True)
         prune_interval_s = _int(env, "INGEST_PRUNE_INTERVAL_SECONDS", 3600)
         assert prune_interval_s is not None

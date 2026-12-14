@@ -32,6 +32,8 @@ def test_defaults():
         {},
         {"TIDEPOOL_API_URL": "http://x", "INGEST_PORT": "x"},
         {"TIDEPOOL_API_URL": "http://x", "INGEST_DEFAULT_SERVICE_ID": "0"},
+        {"TIDEPOOL_API_URL": "http://x", "INGEST_PORT": "70000"},
+        {"TIDEPOOL_API_URL": "http://x", "INGEST_PORT": "65536"},
     ],
 )
 def test_bad_config(env):
@@ -53,6 +55,12 @@ def test_api_url_needs_http_scheme(url):
 )
 def test_api_url_accepted(url, want):
     assert Config.from_env({"TIDEPOOL_API_URL": url}).api_url == want
+
+
+def test_ingest_port_boundaries():
+    assert Config.from_env(_env(INGEST_PORT="65535")).port == 65535
+    with pytest.raises(ConfigError):
+        Config.from_env(_env(INGEST_PORT="0"))
 
 
 def _free_port() -> int:
