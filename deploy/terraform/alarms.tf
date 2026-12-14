@@ -139,3 +139,55 @@ resource "aws_cloudwatch_metric_alarm" "web_response_time" {
     TargetGroup  = aws_lb_target_group.web.arn_suffix
   }
 }
+
+# Api CPU pressure, 5-minute ride-out like other alarms. SQLite runs on the single api task, so this is the first sign of trouble.
+# Uses the AWS/ECS service metrics, not Container Insights.
+resource "aws_cloudwatch_metric_alarm" "api_cpu" {
+  count = var.enable_alarms ? 1 : 0
+
+  alarm_name          = "${var.name}-api-cpu"
+  alarm_description   = "Api CPUUtilization has averaged at least ${var.alarm_api_cpu_percent} percent for 5 minutes."
+  namespace           = "AWS/ECS"
+  metric_name         = "CPUUtilization"
+  statistic           = "Average"
+  period              = 60
+  evaluation_periods  = 5
+  datapoints_to_alarm = 5
+  threshold           = var.alarm_api_cpu_percent
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching" # no data while the task is down is not pressure, and the running-tasks alarm catches a dead api
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+  tags                = var.tags
+
+  dimensions = {
+    ClusterName = aws_ecs_cluster.this.name
+    ServiceName = aws_ecs_service.api.name
+  }
+}
+
+# Api memory pressure, 5-minute ride-out like other alarms. SQLite runs on the single api task, so this is the first sign of trouble.
+# Uses the AWS/ECS service metrics, not Container Insights.
+resource "aws_cloudwatch_metric_alarm" "api_memory" {
+  count = var.enable_alarms ? 1 : 0
+
+  alarm_name          = "${var.name}-api-memory"
+  alarm_description   = "Api MemoryUtilization has averaged at least ${var.alarm_api_memory_percent} percent for 5 minutes."
+  namespace           = "AWS/ECS"
+  metric_name         = "MemoryUtilization"
+  statistic           = "Average"
+  period              = 60
+  evaluation_periods  = 5
+  datapoints_to_alarm = 5
+  threshold           = var.alarm_api_memory_percent
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching" # no data while the task is down is not pressure, and the running-tasks alarm catches a dead api
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+  tags                = var.tags
+
+  dimensions = {
+    ClusterName = aws_ecs_cluster.this.name
+    ServiceName = aws_ecs_service.api.name
+  }
+}
