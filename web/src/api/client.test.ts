@@ -391,16 +391,22 @@ describe('api client', () => {
     await client.getResponseTimes();
     await client.getResponseTimes({ from: '2026-11-01T00:00:00.000Z', to: '2026-11-30T23:59:59.999Z', team: '' });
     await client.getVolume({ team: 'platform' });
+    await client.getResponseTimes({ team: 'platform', service_id: '3' });
+    await client.getVolume({ service_id: '' });
     expect(f.mock.calls).toEqual([
       ['/api/reports/response-times', undefined],
       ['/api/reports/response-times?from=2026-11-01T00%3A00%3A00.000Z&to=2026-11-30T23%3A59%3A59.999Z', undefined],
       ['/api/reports/volume?team=platform', undefined],
+      ['/api/reports/response-times?team=platform&service_id=3', undefined],
+      ['/api/reports/volume', undefined],
     ]);
   });
 
   it('builds the incidents CSV url', () => {
     expect(incidentsCsvUrl('a', 'b')).toBe('/api/reports/incidents.csv?from=a&to=b');
-    expect(incidentsCsvUrl('a', 'b', 'x y', '/base')).toBe('/base/reports/incidents.csv?from=a&to=b&team=x+y');
+    expect(incidentsCsvUrl('a', 'b', 'x y', undefined, '/base')).toBe('/base/reports/incidents.csv?from=a&to=b&team=x+y');
+    expect(incidentsCsvUrl('a', 'b', 'x', '7')).toBe('/api/reports/incidents.csv?from=a&to=b&team=x&service_id=7');
+    expect(incidentsCsvUrl('a', 'b', '', '')).toBe('/api/reports/incidents.csv?from=a&to=b');
   });
 
   it('builds the incident Markdown export url', () => {

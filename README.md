@@ -90,7 +90,7 @@ Web routes (`web/src/App.tsx`):
 - `/notifications`: manage webhook subscriptions (list, filter by All/Active/Paused via `?status=`, create with one-time secret, edit, pause/resume, delete); each row links to its deliveries
 - `/notifications/:id`: webhook delivery log (status and event type filters, load more, attempts), redeliver, and send test ping
 - `/slo`: per-service SLO report for the last 30 days with Target, Availability, Error budget, Burn 1h, Burn 6h, and Alert
-- `/reports`: MTTA/MTTR per service and team (median, p90), weekly incident volume by severity (SVG chart), and CSV download for a UTC date range (default last 30 days, optional team and severity)
+- `/reports`: MTTA/MTTR per service and team (median, p90), weekly incident volume by severity (SVG chart), and CSV download for a UTC date range (default last 30 days, optional team and severity); a Service select (single service, ANDed with team) filters response times, volume and the CSV via `service_id`
 - `/status`: public status page (unauthenticated, no nav bar); shows status banner, per-service status list with uptime and maintenance, public incidents section, and time-zone select; reads from `/public/status` and `/public/uptime` API endpoints
 
 API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):

@@ -94,6 +94,7 @@ export interface ReportFilters {
   from?: string;
   to?: string;
   team?: string;
+  service_id?: string;
 }
 
 function reportQuery(filters: ReportFilters): string {
@@ -105,8 +106,8 @@ function reportQuery(filters: ReportFilters): string {
   return qs ? `?${qs}` : '';
 }
 
-export function incidentsCsvUrl(from: string, to: string, team?: string, baseUrl = '/api'): string {
-  return `${baseUrl}/reports/incidents.csv${reportQuery({ from, to, team })}`;
+export function incidentsCsvUrl(from: string, to: string, team?: string, serviceId?: string, baseUrl = '/api'): string {
+  return `${baseUrl}/reports/incidents.csv${reportQuery({ from, to, team, service_id: serviceId })}`;
 }
 
 export function incidentExportMarkdownUrl(id: number, baseUrl = '/api'): string {
