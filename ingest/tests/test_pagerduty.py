@@ -348,3 +348,12 @@ def test_ack_blank_id_ignored(ingest, fake, id):
         {"processed": 0, "ignored": 1},
     )
     assert fake.requests == []
+
+
+def test_opened_and_resolved_logs_carry_pagerduty_source(ingest, fake, caplog):
+    with caplog.at_level("INFO", logger="ingest"):
+        post(ingest, PATH, pd(service={"summary": "API"}))
+        post(ingest, PATH, pd("incident.resolved"))
+    for name in ("incident.opened", "incident.resolved"):
+        [rec] = [r for r in caplog.records if r.getMessage() == name]
+        assert rec.fields["source"] == "pagerduty"

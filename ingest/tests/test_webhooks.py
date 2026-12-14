@@ -367,3 +367,31 @@ def test_p_label_opens_incident_and_unknown_label_is_logged(ingest, fake, caplog
     assert [r.fields for r in caplog.records if r.getMessage() == "alert.severity_unmapped"] == [
         {"source": "alertmanager", "label": "p5"}
     ]
+
+
+def _incident_sources(caplog):
+    return {
+        name: [r.fields["source"] for r in caplog.records if r.getMessage() == name]
+        for name in ("incident.opened", "incident.resolved")
+    }
+
+
+@pytest.mark.parametrize("path, source", [(AM, "alertmanager"), (GF, "grafana")])
+def test_opened_and_resolved_logs_carry_source(ingest, fake, caplog, path, source):
+    with caplog.at_level("INFO", logger="ingest"):
+        post(ingest, path, payload(alert()))
+        post(ingest, path, payload(alert(status="resolved")))
+    assert _incident_sources(caplog) == {
+        "incident.opened": [source],
+        "incident.resolved": [source],
+    }
+
+
+def test_resolved_log_source_is_the_resolving_webhook(ingest, fake, caplog):
+    with caplog.at_level("INFO", logger="ingest"):
+        post(ingest, AM, payload(alert()))
+        post(ingest, GF, payload(alert(status="resolved")))
+    assert _incident_sources(caplog) == {
+        "incident.opened": ["alertmanager"],
+        "incident.resolved": ["grafana"],
+    }

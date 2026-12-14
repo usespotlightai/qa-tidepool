@@ -138,7 +138,7 @@ Resolving an incident logs `incident.resolved incident=<id> by=<actor|none>`, wh
 
 Patching an incident (PATCH /incidents/:id) logs `incident.updated incident=<id> fields=<field,names>` on 200 when fields change (title, severity, responder); no log appears for no-op requests (identical values) or errors (400, 404). The fields list never contains values, only field names—so responder edits (including deprecated assignee alias changes) are reported as `fields=responder`, never containing the actual responder name or title text.
 
-The ingest service emits a separate JSON log event named `incident.resolved` (see `ingest/src/ingest/handler.py:143`); on-call should grep by container or add `by=` to filter the api's plain-text resolve line.
+The ingest service emits a separate JSON log event named `incident.resolved` (see `ingest/src/ingest/handler.py:191`) with a `source` field (`alertmanager`, `grafana` or `pagerduty`, the webhook that sent the resolve); on-call should grep by container or add `by=` to filter the api's plain-text resolve line.
 
 ## Rotating `TIDEPOOL_SECRET_KEY`
 
