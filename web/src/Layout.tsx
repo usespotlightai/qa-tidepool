@@ -4,6 +4,7 @@ import { TimeZoneSelect } from './TimeZoneContext';
 export function Layout() {
   return (
     <>
+      <a className="skip-link" href="#main-content">Skip to content</a>
       <nav className="nav">
         <span className="brand">Tidepool</span>
         <NavLink to="/incidents">Incidents</NavLink>
@@ -14,7 +15,7 @@ export function Layout() {
         <NavLink to="/notifications">Notifications</NavLink>
         <TimeZoneSelect />
       </nav>
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <Outlet />
       </main>
     </>
