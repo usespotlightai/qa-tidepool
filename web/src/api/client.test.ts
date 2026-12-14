@@ -60,6 +60,17 @@ describe('api client', () => {
     expect(f).toHaveBeenCalledWith('/api/services', undefined);
   });
 
+  it('sends a url-encoded q, alone or with archived, and omits it when empty', async () => {
+    const f = stub(200, []);
+    const client = createApiClient({ fetch: f });
+    await client.listServices({ q: 'a&b' });
+    expect(f).toHaveBeenLastCalledWith('/api/services?q=a%26b', undefined);
+    await client.listServices({ archived: true, q: 'x' });
+    expect(f).toHaveBeenLastCalledWith('/api/services?archived=true&q=x', undefined);
+    await client.listServices({ archived: false, q: '' });
+    expect(f).toHaveBeenLastCalledWith('/api/services', undefined);
+  });
+
   it('lists archived services only when asked', async () => {
     const f = stub(200, []);
     const client = createApiClient({ fetch: f });
