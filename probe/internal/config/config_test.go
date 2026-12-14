@@ -46,6 +46,10 @@ func TestValidation(t *testing.T) {
 		{"zero in expected list", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":[0]}`), "probes[0] (a): expected_status must be 100-599, got 0"},
 		{"low code in expected list", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":[99]}`), "probes[0] (a): expected_status must be 100-599, got 99"},
 		{"bad single expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":700}`), "probes[0] (a): expected_status must be 100-599, got 700"},
+		{"max_redirects negative", probe(`{"name":"a","service_id":1,"url":"http://x","max_redirects":-1}`), "probes[0] (a): max_redirects must be 0-20, got -1"},
+		{"max_redirects too high", probe(`{"name":"a","service_id":1,"url":"http://x","max_redirects":21}`), "probes[0] (a): max_redirects must be 0-20, got 21"},
+		{"max_redirects float", probe(`{"name":"a","service_id":1,"url":"http://x","max_redirects":1.5}`), "parse config"},
+		{"max_redirects string", probe(`{"name":"a","service_id":1,"url":"http://x","max_redirects":"3"}`), "parse config"},
 		{"string expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":"200"}`), "parse config"},
 		{"string in expected list", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":["200"]}`), "parse config"},
 		{"fractional expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":200.5}`), "parse config"},
@@ -437,5 +441,35 @@ func TestDuplicateURLsHeaders(t *testing.T) {
 	}
 	if d := parse(`{"X-A":"1","host":"h"}`, `{"Host":"h","x-a":"1"}`).DuplicateURLs(); len(d) != 1 {
 		t.Fatalf("same headers not reported: %v", d)
+	}
+}
+
+func TestMaxRedirectsForms(t *testing.T) {
+	cases := []struct {
+		name, field string
+		want        int
+	}{
+		{"absent", ``, 5},
+		{"zero", `,"max_redirects":0`, 0},
+		{"three", `,"max_redirects":3`, 3},
+		{"max", `,"max_redirects":20`, 20},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x"`+tc.field+`}]}`), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Probes[0].EffectiveMaxRedirects(); got != tc.want {
+				t.Fatalf("got %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMaxRedirectsErrorListedWithOthers(t *testing.T) {
+	_, err := Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":0,"url":"http://x","max_redirects":-1}]}`), nil)
+	if err == nil || !strings.Contains(err.Error(), "service_id must be > 0") || !strings.Contains(err.Error(), "max_redirects must be 0-20") {
+		t.Fatalf("%v", err)
 	}
 }

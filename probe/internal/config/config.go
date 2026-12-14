@@ -23,6 +23,10 @@ const (
 	// ignores it (inclusive). It mirrors PROBE_FRESH_MS in
 	// api/src/domain/public-status.ts; keep the two in step.
 	APIFreshnessSeconds = 180
+	// DefaultMaxRedirects is the redirect limit of a probe without max_redirects;
+	// MaxMaxRedirects is the highest max_redirects accepted.
+	DefaultMaxRedirects = 5
+	MaxMaxRedirects     = 20
 	MethodGET           = "GET"
 	MethodHEAD          = "HEAD"
 )
@@ -45,6 +49,9 @@ type Probe struct {
 	// Headers are extra request headers, by name. Values may be secrets: they
 	// are never logged or put in errors. Host sets the request's virtual host.
 	Headers map[string]string `json:"headers"`
+	// MaxRedirects is how many redirects the probe follows; nil means
+	// DefaultMaxRedirects, and 0 means any redirect is a failure.
+	MaxRedirects *int `json:"max_redirects"`
 }
 
 // StatusSet is the accepted HTTP status codes. In JSON it is one code or a
@@ -149,6 +156,14 @@ func (p Probe) EffectiveMethod() string {
 		return p.Method
 	}
 	return MethodGET
+}
+
+// EffectiveMaxRedirects returns the probe's redirect limit, DefaultMaxRedirects when unset.
+func (p Probe) EffectiveMaxRedirects() int {
+	if p.MaxRedirects != nil {
+		return *p.MaxRedirects
+	}
+	return DefaultMaxRedirects
 }
 
 // TickSeconds is the gcd of all effective intervals: the finest tick that
@@ -386,6 +401,9 @@ func (c *Config) validate() error {
 		}
 		if p.Method != "" && p.Method != MethodGET && p.Method != MethodHEAD {
 			add("%s: method must be GET or HEAD, got %q", label, p.Method)
+		}
+		if p.MaxRedirects != nil && (*p.MaxRedirects < 0 || *p.MaxRedirects > MaxMaxRedirects) {
+			add("%s: max_redirects must be 0-%d, got %d", label, MaxMaxRedirects, *p.MaxRedirects)
 		}
 		if p.EffectiveMethod() == MethodHEAD && p.BodyContains != "" {
 			add("%s: body_contains cannot be used with method HEAD (a HEAD response has no body)", label)

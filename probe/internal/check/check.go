@@ -20,14 +20,23 @@ import (
 )
 
 const (
-	maxErrorLen  = 500
-	maxRedirects = 5
+	maxErrorLen = 500
 	// maxBackoff caps the sleep before any one retry.
 	maxBackoff = 10 * time.Second
 	// maxBodyRead is how much of a response body is read; body_contains
 	// matches only within it.
 	maxBodyRead = 1 << 20
 )
+
+type redirectLimitKey struct{}
+
+// redirectLimit is the per-probe limit carried by the request context.
+func redirectLimit(ctx context.Context) int {
+	if n, ok := ctx.Value(redirectLimitKey{}).(int); ok {
+		return n
+	}
+	return config.DefaultMaxRedirects
+}
 
 // HTTPDoer is the part of *http.Client the checker needs.
 type HTTPDoer interface {
@@ -147,14 +156,19 @@ type customHeaders struct{ names []string }
 
 type customHeadersKey struct{}
 
-// NewClient returns an HTTP client that follows at most 5 redirects. On a
-// redirect to another host it drops the probe's custom headers, which Go
-// would otherwise forward (it only strips Authorization and Cookie).
+// NewClient returns an HTTP client that follows the probe's max_redirects
+// (from the request context; 5 when absent). On a redirect to another host it
+// drops the probe's custom headers, which Go would otherwise forward (it only
+// strips Authorization and Cookie).
 func NewClient() *http.Client {
 	return &http.Client{
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) > maxRedirects {
-				return fmt.Errorf("stopped after %d redirects", maxRedirects)
+			limit := redirectLimit(req.Context())
+			if limit == 0 {
+				return errors.New("redirect not followed (max_redirects is 0)")
+			}
+			if len(via) > limit {
+				return fmt.Errorf("stopped after %d redirects", limit)
 			}
 			if ch, ok := via[0].Context().Value(customHeadersKey{}).(customHeaders); ok && req.URL.Host != via[0].URL.Host {
 				for _, n := range ch.names {
@@ -189,7 +203,7 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 		}
 		cctx = context.WithValue(cctx, customHeadersKey{}, customHeaders{names})
 	}
-	req, err := http.NewRequestWithContext(cctx, p.EffectiveMethod(), p.URL, nil)
+	req, err := http.NewRequestWithContext(context.WithValue(cctx, redirectLimitKey{}, p.EffectiveMaxRedirects()), p.EffectiveMethod(), p.URL, nil)
 	if err == nil {
 		for n, v := range p.Headers {
 			if strings.EqualFold(n, "Host") {
