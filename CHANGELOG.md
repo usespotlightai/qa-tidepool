@@ -8,6 +8,7 @@ ingest: reject INGEST_PORT outside 1-65535 at startup with a clear error instead
 ingest: alert status is matched case-insensitively (`Firing`, `RESOLVED`, `Acknowledged`), so those alerts are no longer dropped as `bad_status`; the `webhook.received` counts follow.
 docs: the README's `PATCH /incidents/:id` entry lists the accepted fields (`title`, `severity`, `responder`), the deprecated `assignee` alias, and that `status`, `id` and timestamps are rejected.
 docs: document `GET /healthz/ping` in the README endpoint list.
+api: the postmortem in-flight PATCH vs publish test waits for the body read to start instead of sleeping 10 ms, so it no longer flakes on slow runners.
 docs: document `tidepool report` in the README (options, output and exit codes).
 web: the incidents list has a Sort select (Newest first / Oldest first); oldest first is kept in the URL as `order=asc` and applies to Load more.
 web: the Channels page has a kind filter (All, Email, Slack), kept in the URL as `?kind=`.
