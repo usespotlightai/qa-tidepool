@@ -176,4 +176,26 @@ describe('GET /services/:id/incidents', () => {
       expect((await get('?status=bogus')).headers.get('x-total-count')).toBeNull();
     });
   });
+
+  describe('Cache-Control', () => {
+    it('is no-store on a 200, alongside X-Total-Count', async () => {
+      await mk(sid);
+      const res = await get();
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.headers.get('x-total-count')).toBe('1');
+    });
+
+    it.each(['?limit=0', '?status=bogus'])('is no-store on a validation 400 (%s)', async (qs) => {
+      const res = await get(qs);
+      expect(res.status).toBe(400);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    });
+
+    it.each([9999, 'abc'])('is no-store on a 404 (id %s)', async (id) => {
+      const res = await get('', id);
+      expect(res.status).toBe(404);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    });
+  });
 });
