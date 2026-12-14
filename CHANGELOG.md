@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+cli: report --week <YYYY-Www> runs the weekly report for an ISO week; it cannot be combined with --from/--to.
 ingest: acknowledge the matching Tidepool incident on PagerDuty `incident.acknowledged` events (add the event to the PagerDuty webhook subscription).
 ingest: when an alert auto-resolves an incident, the timeline gets a note naming the source and fingerprint, such as 'Resolved by Alertmanager alert <fingerprint>'.
 probe: reject probe URLs containing credentials (userinfo) at config load.

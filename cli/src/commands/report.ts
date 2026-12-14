@@ -6,7 +6,7 @@ import { UsageError } from '../errors.js';
 import { formatDuration, formatPercent, formatTime, table } from '../format.js';
 import type { WeeklyReport } from '../types.js';
 
-const USAGE = 'tidepool report [--from <date|ISO>] [--to <date|ISO>] [--team <name>] [--include-loadtest] [--json]';
+const USAGE = 'tidepool report [[--from <date|ISO>] [--to <date|ISO>] | [--week <YYYY-Www>]] [--team <name>] [--include-loadtest] [--json]';
 
 /** Compact duration such as `45s`, `12m30s`, `1h5m`, `2d3h`; `-` for null. Zero smaller units are kept below the top unit only when needed (`1h`, `5m`). */
 export function compactDuration(seconds: number | null): string {
@@ -136,6 +136,7 @@ export const reportCommand: Command = {
         options: {
           from: { type: 'string' },
           to: { type: 'string' },
+          week: { type: 'string' },
           team: { type: 'string' },
           'include-loadtest': { type: 'boolean' },
           json: { type: 'boolean' },
@@ -151,6 +152,10 @@ export const reportCommand: Command = {
     }
     const { values, positionals } = parsed;
     if (positionals.length > 1) throw new UsageError(`unexpected argument "${positionals[1]}"\nusage: ${USAGE}`);
+    if (values.week !== undefined && (values.from !== undefined || values.to !== undefined)) {
+      throw new UsageError('--week cannot be combined with --from or --to');
+    }
+    if (values.week !== undefined && values.week.trim() === '') throw new UsageError('--week must not be empty');
     const from = parseOptionalWhen('from', values.from, 'start');
     const to = parseOptionalWhen('to', values.to, 'end');
     if (from !== undefined && to !== undefined && from > to) throw new UsageError('--from must not be after --to');
@@ -159,6 +164,7 @@ export const reportCommand: Command = {
     const report = await client.getWeeklyReport({
       ...(from !== undefined ? { from: new Date(from).toISOString() } : {}),
       ...(to !== undefined ? { to: new Date(to).toISOString() } : {}),
+      ...(values.week !== undefined ? { week: values.week } : {}),
       ...(values.team !== undefined ? { team: values.team } : {}),
       ...(values['include-loadtest'] === true ? { include_loadtest: true } : {}),
     });
