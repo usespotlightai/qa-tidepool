@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 web: the incident detail page has a Reopen button for resolved incidents, which reopens them to triggered status.
+web: the incident detail page shows who acknowledged and resolved each incident, next to the timestamps (when the information is available).
 ingest: add INGEST_LOG_LEVEL (debug, info, warning, error) to control log verbosity; default info.
 web: unknown URLs show a 'Page not found' message with a link back to incidents (inside the layout with the nav bar).
 web: the action items page has a Service filter (dropdown of services, kept in the URL as ?service_id=; an invalid value is ignored).

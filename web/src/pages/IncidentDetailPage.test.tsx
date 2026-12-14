@@ -113,6 +113,54 @@ describe('IncidentDetailPage', () => {
     expect(screen.getByText('Resolved')).toBeInTheDocument();
   });
 
+  it('shows acknowledged_by and resolved_by names next to their timestamps', async () => {
+    setup({
+      getIncident: vi.fn().mockResolvedValue(
+        makeIncident({
+          status: 'resolved',
+          acknowledged_at: '2026-01-01T10:10:00.000Z',
+          acknowledged_by: 'alice',
+          resolved_at: '2026-01-01T11:00:00.000Z',
+          resolved_by: 'bob',
+        }),
+      ),
+    });
+    await screen.findByText('Acknowledged');
+    expect(screen.getByText(/by alice/)).toBeInTheDocument();
+    expect(screen.getByText(/by bob/)).toBeInTheDocument();
+  });
+
+  it('omits the name when acknowledged_by or resolved_by are null', async () => {
+    setup({
+      getIncident: vi.fn().mockResolvedValue(
+        makeIncident({
+          status: 'resolved',
+          acknowledged_at: '2026-01-01T10:10:00.000Z',
+          acknowledged_by: null,
+          resolved_at: '2026-01-01T11:00:00.000Z',
+          resolved_by: null,
+        }),
+      ),
+    });
+    await screen.findByText('Acknowledged');
+    expect(screen.queryByText(/by /)).not.toBeInTheDocument();
+  });
+
+  it('shows only the resolver name in a resolved incident', async () => {
+    setup({
+      getIncident: vi.fn().mockResolvedValue(
+        makeIncident({
+          status: 'resolved',
+          acknowledged_at: '2026-01-01T10:10:00.000Z',
+          resolved_at: '2026-01-01T11:00:00.000Z',
+          resolved_by: 'charlie',
+        }),
+      ),
+    });
+    await screen.findByText('Resolved');
+    expect(screen.getByText(/by charlie/)).toBeInTheDocument();
+  });
+
   it('falls back when the service is unknown', async () => {
     setup({ listServices: vi.fn().mockResolvedValue([]) });
     const link = await screen.findByRole('link', { name: 'Service #1' });
