@@ -85,20 +85,20 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   `probe interval exceeds API freshness window ... probe=<name>` for each probe whose
   effective interval is longer), `expected_status`: one code (`200`) or a list of codes
   (`[200, 204]`) that count as up (default, or `0`: any 2xx; each code 100-599; an empty
-  list is rejected), `body_contains` (default empty: no check).
+  list is rejected), `method` (case-sensitive `GET` or `HEAD`, default GET), `body_contains` (default empty: no check).
 - `body_contains`: when set, the check also fails unless the response body contains this exact,
   case-sensitive string (not trimmed). Only the first 1 MiB of the body is read, so a string
   that appears only after 1 MiB fails. A status mismatch is reported first (`unexpected status
   ...`); only a response with the expected status and without the string fails with
   `response body does not contain expected string` (`status_code` is still set). Such a failure
-  is retried like any other, so with retries it ends in `(after N attempts)`.
+  is retried like any other, so with retries it ends in `(after N attempts)`. `body_contains` cannot be used with `method` HEAD (a HEAD response has no body).
 - Unknown fields and invalid values fail at startup with all problems listed.
 - Two probes for the same `service_id` that check the same URL with the same
-  `expected_status` (the same set of codes, in any order) only log a warning (`duplicate
+  `expected_status` (the same set of codes, in any order) and `method` only log a warning (`duplicate
   probe url probe=<first> duplicate=<later> service_id=N url=...`, one line per later probe,
   each naming the first); the config still loads. URLs match after lowercasing scheme and host, dropping a default port (80/443),
   trailing slashes and the fragment; the query must match exactly. Probes that differ only in
-  `expected_status` are separate checks and do not warn. Checked at startup (also with
+  `expected_status` or `method` are separate checks and do not warn. Checked at startup (also with
   `-once`) and on every reload.
 
 ## Reload

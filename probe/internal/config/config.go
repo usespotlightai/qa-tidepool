@@ -23,6 +23,8 @@ const (
 	// ignores it (inclusive). It mirrors PROBE_FRESH_MS in
 	// api/src/domain/public-status.ts; keep the two in step.
 	APIFreshnessSeconds = 180
+	MethodGET           = "GET"
+	MethodHEAD          = "HEAD"
 )
 
 // Probe is one HTTP endpoint to check.
@@ -38,6 +40,8 @@ type Probe struct {
 	// BodyContains, when non-empty, must appear (case-sensitive) in the first
 	// 1 MiB of the response body. Empty means no check.
 	BodyContains string `json:"body_contains"`
+	// Method is GET (default) or HEAD; empty means GET.
+	Method string `json:"method"`
 }
 
 // StatusSet is the accepted HTTP status codes. In JSON it is one code or a
@@ -94,6 +98,14 @@ func (c *Config) EffectiveInterval(p Probe) int {
 		return p.IntervalSeconds
 	}
 	return c.IntervalSeconds
+}
+
+// EffectiveMethod returns the probe's HTTP method, GET when unset.
+func (p Probe) EffectiveMethod() string {
+	if p.Method != "" {
+		return p.Method
+	}
+	return MethodGET
 }
 
 // TickSeconds is the gcd of all effective intervals: the finest tick that
@@ -186,19 +198,20 @@ func Parse(data []byte, getenv func(string) string) (*Config, error) {
 type DuplicateProbes struct{ First, Second Probe }
 
 // DuplicateURLs returns, in config order, every probe that checks the same
-// service, normalized URL and expected_status as an earlier probe, paired with
-// that earlier probe. Probes that differ only in expected_status are distinct
+// service, normalized URL, expected_status and method as an earlier probe, paired with
+// that earlier probe. Probes that differ only in expected_status or method are distinct
 // checks and are not reported.
 func (c *Config) DuplicateURLs() []DuplicateProbes {
 	type key struct {
 		serviceID int
 		url       string
 		status    string
+		method    string
 	}
 	first := map[key]Probe{}
 	var out []DuplicateProbes
 	for _, p := range c.Probes {
-		k := key{p.ServiceID, normalizeURL(p.URL), p.ExpectedStatus.key()}
+		k := key{p.ServiceID, normalizeURL(p.URL), p.ExpectedStatus.key(), p.EffectiveMethod()}
 		if f, ok := first[k]; ok {
 			out = append(out, DuplicateProbes{First: f, Second: p})
 			continue
@@ -301,6 +314,12 @@ func (c *Config) validate() error {
 			if code < 100 || code > 599 {
 				add("%s: expected_status must be 100-599, got %d", label, code)
 			}
+		}
+		if p.Method != "" && p.Method != MethodGET && p.Method != MethodHEAD {
+			add("%s: method must be GET or HEAD, got %q", label, p.Method)
+		}
+		if p.EffectiveMethod() == MethodHEAD && p.BodyContains != "" {
+			add("%s: body_contains cannot be used with method HEAD (a HEAD response has no body)", label)
 		}
 	}
 	if len(errs) > 0 {
