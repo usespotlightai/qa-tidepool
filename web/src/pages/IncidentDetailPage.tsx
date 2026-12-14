@@ -267,12 +267,14 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
   const [actionError, setActionError] = useState<string | null>(null);
   const [body, setBody] = useState('');
   const [author, setAuthor] = useState('');
+  const [ackNote, setAckNote] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
   // The API does not yet write a status_change entry on transitions (follow-up API task);
   // we invalidate the timeline anyway so the entry shows up once it does.
   const transition = useMutation({
-    mutationFn: (action: TransitionAction) => (action === 'acknowledge' ? api.acknowledgeIncident(id) : api.resolveIncident(id)),
+    mutationFn: ({ action, note }: { action: TransitionAction; note?: string }) =>
+      action === 'acknowledge' ? (note ? api.acknowledgeIncident(id, { note }) : api.acknowledgeIncident(id)) : api.resolveIncident(id),
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.incidents.detail(id), updated);
       await Promise.all([
@@ -304,7 +306,9 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
   async function run(action: TransitionAction) {
     setActionError(null);
     try {
-      await transition.mutateAsync(action);
+      const note = action === 'acknowledge' ? ackNote.trim() : '';
+      await transition.mutateAsync({ action, note: note || undefined });
+      setAckNote('');
       const stale = [queryKeys.incidents.timeline(id), queryKeys.incidents.escalations(id)].some(
         (key) => queryClient.getQueryState(key)?.status === 'error',
       );
@@ -389,6 +393,12 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
         )}
       </dl>
       <div data-testid="incident-actions">
+        {availableActions(incident.status, incident.severity).includes('acknowledge') && (
+          <label>
+            Note (optional)
+            <textarea value={ackNote} maxLength={1000} onChange={(e) => setAckNote(e.target.value)} disabled={pending} />
+          </label>
+        )}
         {availableActions(incident.status, incident.severity).map((action) => (
           <button key={action} type="button" disabled={pending} onClick={() => void run(action)}>
             {action === 'acknowledge' ? 'Acknowledge' : 'Resolve'}
