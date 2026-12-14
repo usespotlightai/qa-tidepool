@@ -29,7 +29,7 @@ function setup(opts: { windows?: unknown[]; reply?: () => Response } = {}) {
       ...(init?.body ? { body: JSON.parse(init.body as string) } : {}),
     });
     if (path === '/services') return new Response(JSON.stringify(services));
-    if (init?.method === 'POST') return opts.reply ? opts.reply() : new Response(JSON.stringify(win));
+    if (init?.method === 'POST' || init?.method === 'PATCH') return opts.reply ? opts.reply() : new Response(JSON.stringify(win));
     if (path.startsWith('/maintenance/overlaps')) return opts.reply ? opts.reply() : new Response(JSON.stringify(opts.windows ?? [win]));
     return new Response(JSON.stringify(opts.windows ?? [win]));
   }) as unknown as typeof fetch;
@@ -254,5 +254,55 @@ describe('tidepool maintenance overlaps', () => {
   it('surfaces API 400', async () => {
     const r = await setup({ reply: fail(400, 'bad request') }).run('maintenance', 'overlaps', '--from', '2026-01-07', '--to', '2026-01-08');
     expect(r).toEqual({ code: 1, out: '', err: 'error: bad request\n' });
+  });
+});
+
+describe('tidepool maintenance edit', () => {
+  it('sends only the given fields, normalised', async () => {
+    const { run, calls } = setup();
+    const r = await run('maintenance', 'edit', '7', '--end', '2026-01-07T05:00:00+02:00');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Title        DB upgrade');
+    expect(calls).toEqual([{ method: 'PATCH', path: '/maintenance/7', body: { ends_at: '2026-01-07T03:00:00.000Z' } }]);
+  });
+
+  it('sends all four fields', async () => {
+    const { run, calls } = setup();
+    const r = await run('maintenance', 'edit', '7', '--title', 'T', '--start', '2026-01-07T01:00:00Z', '--end', '2026-01-07T02:00:00Z', '--description', 'd');
+    expect(r.code).toBe(0);
+    expect(calls[0]).toEqual({
+      method: 'PATCH',
+      path: '/maintenance/7',
+      body: { title: 'T', starts_at: '2026-01-07T01:00:00.000Z', ends_at: '2026-01-07T02:00:00.000Z', description: 'd' },
+    });
+  });
+
+  it('prints JSON', async () => {
+    expect(JSON.parse((await setup().run('maintenance', 'edit', '7', '--title', 'x', '--json')).out)).toEqual(win);
+  });
+
+  it.each([
+    [['edit', '7']],
+    [['edit', 'x', '--title', 'a']],
+    [['edit', '0', '--title', 'a']],
+    [['edit', '--title', 'a']],
+    [['edit', '1', '2', '--title', 'a']],
+    [['edit', '7', '--start', '2026-01-07']],
+    [['edit', '7', '--end', '2026-01-07T05:00:00']],
+    [['edit', '7', '--start', '2026-01-07T05:00:00Z', '--end', '2026-01-07T05:00:00Z']],
+    [['edit', '7', '--state', 'x']],
+  ])('exits 2 on bad usage %j', async (args) => {
+    const { run, calls } = setup();
+    expect((await run('maintenance', ...args)).code).toBe(2);
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    [409, 'window 7 is completed'],
+    [404, 'maintenance window 7 not found'],
+    [400, 'ends_at must be after starts_at'],
+  ])('prints API %i errors and exits 1', async (status, msg) => {
+    const r = await setup({ reply: fail(status, msg) }).run('maintenance', 'edit', '7', '--title', 'x');
+    expect(r).toEqual({ code: 1, out: '', err: `error: ${msg}\n` });
   });
 });
