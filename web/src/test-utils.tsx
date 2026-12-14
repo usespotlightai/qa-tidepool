@@ -57,6 +57,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     pingWebhook: notImplemented(),
     listChannels: notImplemented(),
     createChannel: notImplemented(),
+    updateChannel: notImplemented(),
     deleteChannel: notImplemented(),
     getResponseTimes: notImplemented(),
     getVolume: notImplemented(),

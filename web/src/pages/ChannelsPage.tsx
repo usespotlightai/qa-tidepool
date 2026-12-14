@@ -7,6 +7,7 @@ import type { Channel, ChannelKind } from '../api/types';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { queryKeys } from '../api/queryKeys';
 import { useDocumentTitle } from '../useDocumentTitle';
+import { useRef, useEffect } from 'react';
 
 const SLACK_URL_MESSAGE = 'must be an https://hooks.slack.com/services/ URL';
 const FIELDS = ['address', 'webhook_url', 'name'] as const;
@@ -40,6 +41,107 @@ function FieldError({ id, text }: { id: string; text: string | undefined }) {
     <p id={id} role="alert">
       {text}
     </p>
+  );
+}
+
+function RenameCell({ team, channel, pendingId, onDone }: { team: string; channel: Channel; pendingId: number | null; onDone: () => void }) {
+  const api = useApi();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(channel.name);
+  const [fieldError, setFieldError] = useState<string | undefined>();
+  const [saving, setSaving] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [editing]);
+
+  async function save() {
+    const trimmed = value.trim();
+    if (trimmed === '') {
+      setFieldError('Enter a name');
+      return;
+    }
+    if (trimmed === channel.name) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    setFieldError(undefined);
+    try {
+      await api.updateChannel(team, channel.id, { name: trimmed });
+      onDone();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        for (const issue of err.issues) {
+          if (issue.path[0] === 'name') {
+            setFieldError(issue.message);
+            return;
+          }
+        }
+        if (err.status === 409) {
+          setFieldError('channel name already in use');
+          return;
+        }
+        if (err.status === 404) {
+          setEditing(false);
+          onDone();
+          return;
+        }
+      }
+      setFieldError(message(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <td>
+        <input
+          ref={inputRef}
+          type="text"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          maxLength={64}
+          disabled={saving}
+          aria-invalid={fieldError !== undefined}
+          aria-describedby={fieldError !== undefined ? `name-error-${channel.id}` : undefined}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void save();
+            if (e.key === 'Escape') {
+              setEditing(false);
+              setFieldError(undefined);
+              setValue(channel.name);
+            }
+          }}
+        />
+        {fieldError !== undefined && <p id={`name-error-${channel.id}`} role="alert">{fieldError}</p>}
+        <button type="button" disabled={saving} onClick={() => void save()}>
+          Save
+        </button>
+        <button type="button" disabled={saving} onClick={() => { setEditing(false); setFieldError(undefined); setValue(channel.name); }}>
+          Cancel
+        </button>
+      </td>
+    );
+  }
+
+  return (
+    <td>
+      {channel.name}
+      <button
+        type="button"
+        aria-label={`Edit name for ${label(channel)}`}
+        disabled={pendingId === channel.id || saving}
+        onClick={() => setEditing(true)}
+      >
+        Edit
+      </button>
+    </td>
   );
 }
 
@@ -218,7 +320,7 @@ export function ChannelsPage() {
               {list.map((c) => (
                 <tr key={c.id}>
                   <td>{c.kind}</td>
-                  <td>{c.name}</td>
+                  <RenameCell team={team} channel={c} pendingId={pendingId} onDone={reload} />
                   <td>{c.kind === 'email' ? c.address : 'Webhook set'}</td>
                   <td>
                     <button type="button" aria-label={`Remove ${label(c)}`} disabled={pendingId === c.id} onClick={() => void remove(c)}>

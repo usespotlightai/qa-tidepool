@@ -172,4 +172,115 @@ describe('ChannelsPage', () => {
     expect(deleteChannel).toHaveBeenCalledWith('platform', 1);
     expect(await screen.findByText('No channels yet.')).toBeInTheDocument();
   });
+
+  it('renames a channel with a trimmed name and reloads', async () => {
+    const updateChannel = vi.fn().mockResolvedValue(makeChannel({ name: 'prod-oncall' }));
+    const listChannels = vi.fn().mockResolvedValueOnce([makeChannel()]).mockResolvedValue([makeChannel({ name: 'prod-oncall' })]);
+    setup({ updateChannel, listChannels });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit name for oncall@example.com' }));
+    const saveBtn = await screen.findByRole('button', { name: 'Save' });
+    const input = saveBtn.closest('td')?.querySelector('input') as HTMLInputElement;
+    if (!input || input.maxLength !== 64) throw new Error('Could not find rename input');
+    await userEvent.type(input, '  prod-oncall  ');
+    await userEvent.click(saveBtn);
+    expect(updateChannel).toHaveBeenCalledWith('platform', 1, { name: 'prod-oncall' });
+    expect(await screen.findByDisplayValue('prod-oncall')).toBeInTheDocument();
+  });
+
+  it('cancels rename with the Cancel button', async () => {
+    const updateChannel = vi.fn();
+    setup({ updateChannel, listChannels: vi.fn().mockResolvedValue([makeChannel()]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit name for oncall@example.com' }));
+    const saveBtn = await screen.findByRole('button', { name: 'Save' });
+    const input = saveBtn.closest('td')?.querySelector('input') as HTMLInputElement;
+    await userEvent.type(input, 'new-name');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(updateChannel).not.toHaveBeenCalled();
+    expect(screen.queryByDisplayValue('new-name')).toBeNull();
+  });
+
+  it('cancels rename with the Escape key', async () => {
+    const updateChannel = vi.fn();
+    setup({ updateChannel, listChannels: vi.fn().mockResolvedValue([makeChannel()]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit name for oncall@example.com' }));
+    const saveBtn = await screen.findByRole('button', { name: 'Save' });
+    const input = saveBtn.closest('td')?.querySelector('input') as HTMLInputElement;
+    await userEvent.type(input, 'new-name');
+    await userEvent.keyboard('{Escape}');
+    expect(updateChannel).not.toHaveBeenCalled();
+    expect(screen.queryByDisplayValue('new-name')).toBeNull();
+  });
+
+  it('shows an error and keeps the input open when renaming to a blank name', async () => {
+    const updateChannel = vi.fn();
+    setup({ updateChannel, listChannels: vi.fn().mockResolvedValue([makeChannel()]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit name for oncall@example.com' }));
+    const saveBtn = await screen.findByRole('button', { name: 'Save' });
+    const input = saveBtn.closest('td')?.querySelector('input') as HTMLInputElement;
+    await userEvent.clear(input);
+    await userEvent.click(saveBtn);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a name');
+    expect(updateChannel).not.toHaveBeenCalled();
+    expect(input).toBeInTheDocument();
+  });
+
+  it('closes rename without calling the API when the new name is unchanged', async () => {
+    const updateChannel = vi.fn();
+    setup({ updateChannel, listChannels: vi.fn().mockResolvedValue([makeChannel({ name: 'prod' })]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit name for prod' }));
+    const saveBtn = await screen.findByRole('button', { name: 'Save' });
+    const input = saveBtn.closest('td')?.querySelector('input') as HTMLInputElement;
+    expect(input).toHaveValue('prod');
+    await userEvent.click(saveBtn);
+    expect(updateChannel).not.toHaveBeenCalled();
+    expect(input).not.toBeInTheDocument();
+  });
+
+  it('shows the 409 error message when renaming to a duplicate name', async () => {
+    const updateChannel = vi.fn().mockRejectedValue(new ApiError(409, 'channel name already in use'));
+    setup({ updateChannel, listChannels: vi.fn().mockResolvedValue([makeChannel()]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit name for oncall@example.com' }));
+    const saveBtn = await screen.findByRole('button', { name: 'Save' });
+    const input = saveBtn.closest('td')?.querySelector('input') as HTMLInputElement;
+    await userEvent.type(input, 'other-channel');
+    await userEvent.click(saveBtn);
+    expect(await screen.findByRole('alert')).toHaveTextContent('channel name already in use');
+    expect(input).toBeInTheDocument();
+  });
+
+  it('shows the API field error when renaming fails with a 400', async () => {
+    const updateChannel = vi.fn().mockRejectedValue(new ApiError(400, 'invalid request', [{ path: ['name'], message: 'must be non-empty' }]));
+    setup({ updateChannel, listChannels: vi.fn().mockResolvedValue([makeChannel()]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit name for oncall@example.com' }));
+    const saveBtn = await screen.findByRole('button', { name: 'Save' });
+    const input = saveBtn.closest('td')?.querySelector('input') as HTMLInputElement;
+    await userEvent.type(input, 'x');
+    await userEvent.click(saveBtn);
+    expect(await screen.findByRole('alert')).toHaveTextContent('must be non-empty');
+    expect(input).toBeInTheDocument();
+  });
+
+  it('reloads and closes rename when the channel is deleted during rename', async () => {
+    const updateChannel = vi.fn().mockRejectedValue(new ApiError(404, 'channel not found'));
+    const listChannels = vi.fn().mockResolvedValueOnce([makeChannel()]).mockResolvedValue([]);
+    setup({ updateChannel, listChannels });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit name for oncall@example.com' }));
+    const saveBtn = await screen.findByRole('button', { name: 'Save' });
+    const input = saveBtn.closest('td')?.querySelector('input') as HTMLInputElement;
+    await userEvent.type(input, 'new-name');
+    await userEvent.click(saveBtn);
+    expect(await screen.findByText('No channels yet.')).toBeInTheDocument();
+  });
+
+  it('keeps the kind filter in the URL after a rename', async () => {
+    const updateChannel = vi.fn().mockResolvedValue(makeChannel({ name: 'prod-oncall' }));
+    const listChannels = vi.fn().mockResolvedValueOnce([makeChannel()]).mockResolvedValue([makeChannel({ name: 'prod-oncall' })]);
+    setup({ updateChannel, listChannels }, '/teams/platform/channels?kind=email');
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit name for oncall@example.com' }));
+    const saveBtn = await screen.findByRole('button', { name: 'Save' });
+    const input = saveBtn.closest('td')?.querySelector('input') as HTMLInputElement;
+    await userEvent.type(input, 'prod-oncall');
+    await userEvent.click(saveBtn);
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams/platform/channels?kind=email'));
+  });
 });

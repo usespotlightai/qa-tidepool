@@ -108,6 +108,8 @@ export type ChannelInput =
   | { kind: 'email'; address: string; name?: string }
   | { kind: 'slack'; webhook_url: string; name?: string };
 
+export type ChannelPatch = { name: string };
+
 export interface ChannelFilters {
   kind?: ChannelKind;
 }
@@ -184,6 +186,7 @@ export interface ApiClient {
   pingWebhook(id: number): Promise<WebhookPingResult>;
   listChannels(team: string, filters?: ChannelFilters): Promise<Channel[]>;
   createChannel(team: string, input: ChannelInput): Promise<Channel>;
+  updateChannel(team: string, id: number, patch: ChannelPatch): Promise<Channel>;
   deleteChannel(team: string, id: number): Promise<void>;
   getResponseTimes(filters?: ReportFilters): Promise<ResponseTimesReport>;
   getVolume(filters?: ReportFilters): Promise<VolumeReport>;
@@ -384,6 +387,12 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
+      }),
+    updateChannel: (team, id, patch) =>
+      request<Channel>(`/teams/${encodeURIComponent(team)}/channels/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
       }),
     deleteChannel: (team, id) => request<void>(`/teams/${encodeURIComponent(team)}/channels/${id}`, { method: 'DELETE' }),
     listWebhooks: () => request<WebhookSubscription[]>('/webhooks'),
