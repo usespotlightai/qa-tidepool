@@ -136,6 +136,14 @@ describe('requests', () => {
     expect(calls[0]?.init?.body).toBe('{"tags":["a"]}');
   });
 
+  it('PUTs the watchers as JSON', async () => {
+    const { client, calls } = fake();
+    await client.setIncidentWatchers(3, ['a@x.io']);
+    expect(calls[0]?.url).toBe('http://x/api/incidents/3/watchers');
+    expect(calls[0]?.init?.method).toBe('PUT');
+    expect(calls[0]?.init?.body).toBe('{"watchers":["a@x.io"]}');
+  });
+
   it('passes owner through verbatim', async () => {
     const { client, calls } = fake(emptyPage);
     await client.listIncidents({ status: 'triggered', severity: ['SEV1'], owner: 'Foo@X.com ' });
