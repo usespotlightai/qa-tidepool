@@ -55,6 +55,20 @@ describe('PostmortemPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('boom');
   });
 
+  it('shows Retry button on error and re-attempts the failed query', async () => {
+    const getIncidentPostmortem = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(500, 'server error'))
+      .mockResolvedValueOnce(makePostmortem());
+    setup({ getIncidentPostmortem });
+    expect(await screen.findByRole('alert')).toHaveTextContent('server error');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByLabelText('Summary')).toBeInTheDocument();
+    expect(getIncidentPostmortem).toHaveBeenCalledTimes(2);
+  });
+
   describe('no postmortem yet', () => {
     it('creates one and shows the draft form', async () => {
       const createPostmortem = vi.fn().mockResolvedValue(makePostmortem());

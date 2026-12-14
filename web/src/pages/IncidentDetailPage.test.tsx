@@ -314,6 +314,17 @@ describe('IncidentDetailPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('gone');
   });
 
+  it('shows Retry button on error and re-attempts the failed query', async () => {
+    const getIncident = vi.fn().mockRejectedValueOnce(new Error('server error')).mockResolvedValueOnce(makeIncident());
+    setup({ getIncident });
+    expect(await screen.findByRole('alert')).toHaveTextContent('server error');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('heading', { name: 'Something broke' })).toBeInTheDocument();
+    expect(getIncident).toHaveBeenCalledTimes(2);
+  });
+
   it('preserves the previous filter in the back link', async () => {
     setup({}, { pathname: '/incidents/1', state: { from: '?status=resolved' } });
     expect(await screen.findByRole('link', { name: 'Back to incidents' })).toHaveAttribute(
