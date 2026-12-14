@@ -33,6 +33,9 @@ type Runner struct {
 	Load func() (*config.Config, error)
 	// Out receives each result as one JSON object per line (NDJSON); nil disables.
 	Out io.Writer
+	// Concurrency caps the checks running in parallel per cycle; <= 0 means
+	// no limit.
+	Concurrency int
 
 	outMu sync.Mutex
 	// lat is the last hour of latencies per probe; touched only by the run loop.
@@ -113,11 +116,24 @@ func (r *Runner) logTransitions(results []check.Result) {
 
 func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 	results := make([]check.Result, len(probes))
+	start := time.Now()
+	var sem chan struct{}
+	if r.Concurrency > 0 {
+		sem = make(chan struct{}, r.Concurrency)
+	}
 	var wg sync.WaitGroup
 	for i, p := range probes {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if sem != nil {
+				select {
+				case sem <- struct{}{}:
+					defer func() { <-sem }()
+				case <-ctx.Done():
+					// CheckWithRetry returns "canceled" at once; recordLatencies drops it.
+				}
+			}
 			results[i] = r.Checker.CheckWithRetry(ctx, p)
 		}()
 	}
@@ -148,7 +164,7 @@ func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 	}
 	r.emit(results)
 	r.Reporter.Add(results)
-	r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "recovered", recovered, "buffered", r.Reporter.Buffered(), "window_samples", r.lat.total())
+	r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "recovered", recovered, "buffered", r.Reporter.Buffered(), "window_samples", r.lat.total(), "concurrency", r.Concurrency, "duration", time.Since(start))
 	return r.Reporter.Flush(ctx)
 }
 

@@ -34,6 +34,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	jsonOut := fs.Bool("json", false, "print each probe result as one JSON object per line on stdout")
 	retries := fs.Int("retries", 2, "retries after a failed check before reporting it down (0 disables)")
 	retryBase := fs.Duration("retry-base", 200*time.Millisecond, "base delay of the exponential backoff between retries (full jitter, capped at 10s)")
+	concurrency := fs.Int("concurrency", 10, "max checks running in parallel per cycle")
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
 	reportTimeout := fs.Duration("report-timeout", report.DefaultFlushTimeout, "time limit for reporting a batch to the API")
 	logLevel := fs.String("log-level", "info", "log level: debug, info, warn or error")
@@ -47,12 +48,12 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	explicit := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	var err error
-	if *retries, *retryBase, *reportTimeout, err = envOverride(explicit, *retries, *retryBase, *reportTimeout, getenv); err != nil {
+	if *retries, *retryBase, *reportTimeout, *concurrency, err = envOverride(explicit, *retries, *retryBase, *reportTimeout, *concurrency, getenv); err != nil {
 		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
 		return 2
 	}
-	if *retries < 0 || *retryBase <= 0 || *reportTimeout <= 0 {
-		fmt.Fprintln(os.Stderr, "probe: -retries/PROBE_RETRIES must be >= 0, -retry-base/PROBE_RETRY_BASE must be > 0, and -report-timeout/PROBE_REPORT_TIMEOUT must be > 0")
+	if *retries < 0 || *retryBase <= 0 || *reportTimeout <= 0 || *concurrency < 1 {
+		fmt.Fprintln(os.Stderr, "probe: -retries/PROBE_RETRIES must be >= 0, -retry-base/PROBE_RETRY_BASE must be > 0, -report-timeout/PROBE_REPORT_TIMEOUT must be > 0, and -concurrency/PROBE_CONCURRENCY must be >= 1")
 		return 2
 	}
 	lvl, err := parseLogLevel(*logLevel)
@@ -72,11 +73,12 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	defer stop()
 
 	r := &runner.Runner{
-		Cfg:       cfg,
-		Checker:   &check.Checker{Client: check.NewClient(), Now: time.Now, Retries: *retries, RetryBase: *retryBase},
-		Reporter:  &report.Reporter{Client: &http.Client{Timeout: *reportTimeout}, APIURL: cfg.APIURL, BatchSize: cfg.BatchSize, MaxBuffer: report.DefaultMaxBuffer, FlushTimeout: *reportTimeout, Log: log},
-		NewTicker: runner.RealTicker,
-		Log:       log,
+		Cfg:         cfg,
+		Checker:     &check.Checker{Client: check.NewClient(), Now: time.Now, Retries: *retries, RetryBase: *retryBase},
+		Reporter:    &report.Reporter{Client: &http.Client{Timeout: *reportTimeout}, APIURL: cfg.APIURL, BatchSize: cfg.BatchSize, MaxBuffer: report.DefaultMaxBuffer, FlushTimeout: *reportTimeout, Log: log},
+		NewTicker:   runner.RealTicker,
+		Concurrency: *concurrency,
+		Log:         log,
 	}
 	if *jsonOut {
 		r.Out = stdout
@@ -118,7 +120,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 			}
 		}
 	}()
-	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "log_level", lvl, "version", version.Version)
+	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "concurrency", *concurrency, "log_level", lvl, "version", version.Version)
 	for _, p := range cfg.Probes {
 		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod(), "headers", p.HeaderNames())
 	}
@@ -144,30 +146,37 @@ func parseLogLevel(s string) (slog.Level, error) {
 	return 0, fmt.Errorf("invalid value %q (want debug, info, warn or error)", s)
 }
 
-// envOverride applies PROBE_RETRIES, PROBE_RETRY_BASE and PROBE_REPORT_TIMEOUT
+// envOverride applies PROBE_RETRIES, PROBE_RETRY_BASE, PROBE_REPORT_TIMEOUT and PROBE_CONCURRENCY
 // to their respective settings whose flag was not given (explicit, by flag name).
 // A blank value counts as unset. Range checks are left to the caller, so flag and env share them.
-func envOverride(explicit map[string]bool, retries int, retryBase, reportTimeout time.Duration, getenv func(string) string) (int, time.Duration, time.Duration, error) {
+func envOverride(explicit map[string]bool, retries int, retryBase, reportTimeout time.Duration, concurrency int, getenv func(string) string) (int, time.Duration, time.Duration, int, error) {
 	if v := strings.TrimSpace(getenv("PROBE_RETRIES")); v != "" && !explicit["retries"] {
 		n, err := strconv.Atoi(v)
 		if err != nil {
-			return 0, 0, 0, fmt.Errorf("PROBE_RETRIES: invalid value %q", v)
+			return 0, 0, 0, 0, fmt.Errorf("PROBE_RETRIES: invalid value %q", v)
 		}
 		retries = n
 	}
 	if v := strings.TrimSpace(getenv("PROBE_RETRY_BASE")); v != "" && !explicit["retry-base"] {
 		d, err := time.ParseDuration(v)
 		if err != nil {
-			return 0, 0, 0, fmt.Errorf("PROBE_RETRY_BASE: invalid value %q", v)
+			return 0, 0, 0, 0, fmt.Errorf("PROBE_RETRY_BASE: invalid value %q", v)
 		}
 		retryBase = d
 	}
 	if v := strings.TrimSpace(getenv("PROBE_REPORT_TIMEOUT")); v != "" && !explicit["report-timeout"] {
 		d, err := time.ParseDuration(v)
 		if err != nil {
-			return 0, 0, 0, fmt.Errorf("PROBE_REPORT_TIMEOUT: invalid value %q", v)
+			return 0, 0, 0, 0, fmt.Errorf("PROBE_REPORT_TIMEOUT: invalid value %q", v)
 		}
 		reportTimeout = d
 	}
-	return retries, retryBase, reportTimeout, nil
+	if v := strings.TrimSpace(getenv("PROBE_CONCURRENCY")); v != "" && !explicit["concurrency"] {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return 0, 0, 0, 0, fmt.Errorf("PROBE_CONCURRENCY: invalid value %q", v)
+		}
+		concurrency = n
+	}
+	return retries, retryBase, reportTimeout, concurrency, nil
 }

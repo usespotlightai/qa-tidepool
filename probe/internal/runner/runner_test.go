@@ -757,3 +757,79 @@ func TestProbeStateReloadURLChangeResetsState(t *testing.T) {
 		t.Fatalf("URL changed probe that now works should not log probe.down: %s", buf.String())
 	}
 }
+
+// gateDoer counts in-flight requests and records the peak; each request holds
+// for a moment so overlapping ones can be seen.
+type gateDoer struct {
+	cur, peak atomic.Int32
+}
+
+func (d *gateDoer) Do(req *http.Request) (*http.Response, error) {
+	n := d.cur.Add(1)
+	defer d.cur.Add(-1)
+	for {
+		p := d.peak.Load()
+		if n <= p || d.peak.CompareAndSwap(p, n) {
+			break
+		}
+	}
+	time.Sleep(20 * time.Millisecond)
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(""))}, nil
+}
+
+func TestConcurrencyLimitsParallelChecks(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	for _, tc := range []struct{ limit, want int }{{3, 3}, {0, 20}} {
+		urls := make([]string, 20)
+		for i := range urls {
+			urls[i] = fmt.Sprintf("http://example.invalid/%d", i)
+		}
+		r, _ := build(t, api.URL, urls...)
+		d := &gateDoer{}
+		r.Checker.Client = d
+		r.Concurrency = tc.limit
+		var out bytes.Buffer
+		r.Out = &out
+		if err := r.Cycle(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if got := int(d.peak.Load()); tc.limit > 0 && got != tc.want || tc.limit == 0 && got <= 3 {
+			t.Fatalf("limit %d: peak in flight %d, want %d", tc.limit, got, tc.want)
+		}
+		if n := strings.Count(out.String(), "\n"); n != 20 {
+			t.Fatalf("limit %d: %d results emitted, want 20", tc.limit, n)
+		}
+	}
+}
+
+func TestConcurrencyCancelWhileWaitingForSlot(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	r, _ := build(t, api.URL, "http://example.invalid/slow", "http://example.invalid/slow", "http://example.invalid/slow")
+	// Like the real client, a request made with a canceled context fails at once.
+	r.Checker.Client = ctxDoer{&fakeDoer{fastDone: make(chan string, 3), release: make(chan struct{})}}
+	r.Concurrency = 1
+	var out bytes.Buffer
+	r.Out = &out
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- r.Cycle(ctx) }()
+	time.Sleep(50 * time.Millisecond) // one slow probe holds the only slot, the others wait for it
+	cancel()
+	if err := recv(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Cycle err %v, want canceled", err)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("canceled results were emitted: %q", out.String())
+	}
+}
+
+type ctxDoer struct{ next *fakeDoer }
+
+func (d ctxDoer) Do(req *http.Request) (*http.Response, error) {
+	if err := req.Context().Err(); err != nil {
+		return nil, err
+	}
+	return d.next.Do(req)
+}
