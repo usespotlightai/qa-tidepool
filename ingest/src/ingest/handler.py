@@ -174,6 +174,7 @@ def _one(
             incident_id=incident_id,
             service_id=service_id,
             severity=severity,
+            source=source,
         )
         return True
 
@@ -208,7 +209,7 @@ def _one(
                 raise
             log("incident.missing", logging.WARNING, fingerprint=fp, incident_id=row.incident_id)
         store.mark_resolved(fp)
-        log("incident.resolved", fingerprint=fp, incident_id=row.incident_id)
+        log("incident.resolved", fingerprint=fp, incident_id=row.incident_id, source=source)
         return True
 
     return _ignore("bad_status", fingerprint=fp, status=status)
