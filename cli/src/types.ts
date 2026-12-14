@@ -145,6 +145,14 @@ export interface ActionItem {
   completed_at: string | null;
 }
 
+/** A row of `GET /action-items`: an action item with its incident, service and computed overdue flag. */
+export interface ActionItemListItem extends ActionItem {
+  incident_id: number;
+  service_id: number;
+  service_name: string;
+  overdue: boolean;
+}
+
 /** The JSON contract of `GET /incidents/:id/export`. */
 export interface IncidentExport {
   version: 1;
