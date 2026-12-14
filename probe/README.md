@@ -28,7 +28,7 @@ Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, 
 attempts; `0` disables retrying. Before retry n the probe sleeps a random time in
 `[0, min(10s, retry-base * 2^(n-1)))` (exponential backoff, full jitter). `-retry-base`
 (default 200ms) must be > 0. A check that still fails reports `error` as
-`<reason> (after N attempts)` (no suffix when only one attempt was made). A cycle can now take
+`<reason> (after N attempts)` (no suffix when only one attempt was made). TLS and DNS failures use short reasons (`tls: certificate expired`, `tls: unknown certificate authority`, `tls: hostname mismatch`, `dns: no such host`, `dns: timeout`, and so on); the original Go error is logged as `err_detail` on `probe.down` and is not sent to the API. A cycle can now take
 up to `(retries+1) * timeout` plus backoff; a startup warning is logged if that exceeds
 `interval_seconds`.
 When a flag is not given, `PROBE_RETRIES` and `PROBE_RETRY_BASE` (same format as the flags,

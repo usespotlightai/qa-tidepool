@@ -100,6 +100,9 @@ func (r *Runner) logTransitions(results []check.Result) {
 				}
 				if res.Error != nil {
 					attrs = append(attrs, "err", *res.Error)
+					if res.ErrorDetail != "" {
+						attrs = append(attrs, "err_detail", res.ErrorDetail)
+					}
 				}
 				r.Log.Warn("probe.down", attrs...)
 			}
@@ -110,6 +113,9 @@ func (r *Runner) logTransitions(results []check.Result) {
 			}
 			if res.Error != nil {
 				attrs = append(attrs, "err", *res.Error)
+				if res.ErrorDetail != "" {
+					attrs = append(attrs, "err_detail", res.ErrorDetail)
+				}
 			}
 			r.Log.Warn("probe.down", attrs...)
 		} else if !prev && res.OK {

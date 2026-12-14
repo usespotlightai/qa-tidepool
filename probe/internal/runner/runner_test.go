@@ -961,3 +961,21 @@ func (d ctxDoer) Do(req *http.Request) (*http.Response, error) {
 	}
 	return d.next.Do(req)
 }
+
+func TestProbeDownLogsErrDetailForTLS(t *testing.T) {
+	var buf bytes.Buffer
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	bad := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer bad.Close()
+	r, _ := build(t, api.URL, bad.URL)
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Checker.Retries = 0
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, `err="tls: unknown certificate authority"`) || !strings.Contains(out, "err_detail=") {
+		t.Fatalf("missing err/err_detail: %s", out)
+	}
+}
