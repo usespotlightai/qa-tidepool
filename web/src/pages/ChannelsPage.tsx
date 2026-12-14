@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useState, useRef, useEffect, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError, type ChannelFilters, type ChannelInput } from '../api/client';
@@ -7,7 +7,6 @@ import type { Channel, ChannelKind } from '../api/types';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { queryKeys } from '../api/queryKeys';
 import { useDocumentTitle } from '../useDocumentTitle';
-import { useRef, useEffect } from 'react';
 
 const SLACK_URL_MESSAGE = 'must be an https://hooks.slack.com/services/ URL';
 const FIELDS = ['address', 'webhook_url', 'name'] as const;
