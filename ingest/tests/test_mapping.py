@@ -59,6 +59,21 @@ def test_title_fallbacks():
     assert len(map_title({}, {"summary": "x" * 500}, "f")) == 200
 
 
+def test_title_collapses_whitespace():
+    assert map_title({}, {"summary": "disk\nfull\t on  db1"}, "f") == "disk full on db1"
+    assert map_title({}, {"summary": "a\r\n\r\nb"}, "f") == "a b"
+    assert map_title({"alertname": "good"}, {"summary": "\n\t "}, "f") == "good"
+    assert map_title({"alertname": "Alert\nwith\nnewlines"}, {}, "f") == "Alert with newlines"
+    assert map_title({}, {}, "fp\nwith\twhitespace") == "Alert fp with whitespace"
+
+
+def test_title_long_input_with_whitespace_at_cut_point():
+    text = "x" * 190 + " " + "y" * 100
+    result = map_title({}, {"summary": text}, "f")
+    assert len(result) == 200
+    assert not result.endswith(" ")
+
+
 @pytest.mark.parametrize("annotations", [{}, {"description": 5}, {"description": "  \n "}])
 def test_description_missing_or_empty(annotations):
     assert map_description(annotations) is None
