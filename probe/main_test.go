@@ -326,7 +326,7 @@ func TestRetryEnvLogged(t *testing.T) {
 		}
 		io.Copy(io.Discard, r)
 	}()
-	env := map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "75ms"}
+	env := map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "75ms", "PROBE_CONCURRENCY": "4"}
 	done := make(chan int)
 	go func() { done <- run([]string{"-config", cfg}, func(k string) string { return env[k] }, io.Discard) }()
 	var line string
@@ -341,13 +341,42 @@ func TestRetryEnvLogged(t *testing.T) {
 		t.Fatalf("exit %d", c)
 	}
 	w.Close()
-	if !strings.Contains(line, "log_level=INFO") || !strings.Contains(line, "retries=5") || !strings.Contains(line, "retry_base=75ms") {
+	if !strings.Contains(line, "log_level=INFO") || !strings.Contains(line, "retries=5") || !strings.Contains(line, "retry_base=75ms") || !strings.Contains(line, "concurrency=4") {
 		t.Fatalf("probe started line %q lacks env retry settings", line)
 	}
 }
 
+func TestConcurrencyFlags(t *testing.T) {
+	cfg := writeCfg(t, `{"api_url":"http://unused","probes":[{"name":"a","service_id":1,"url":"http://127.0.0.1:1"}]}`)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	ok := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+api.URL+`"}]}`)
+	mk := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	for _, tc := range []struct {
+		name string
+		cfg  string
+		args []string
+		env  map[string]string
+		code int
+	}{
+		{"flag zero", cfg, []string{"-concurrency", "0"}, nil, 2},
+		{"flag negative", cfg, []string{"-concurrency", "-1"}, nil, 2},
+		{"env zero", cfg, nil, map[string]string{"PROBE_CONCURRENCY": "0"}, 2},
+		{"env not a number", cfg, nil, map[string]string{"PROBE_CONCURRENCY": "abc"}, 2},
+		{"env valid", ok, nil, map[string]string{"PROBE_CONCURRENCY": "2"}, 0},
+		{"env blank", ok, nil, map[string]string{"PROBE_CONCURRENCY": " "}, 0},
+		{"flag beats bad env", ok, []string{"-concurrency", "1"}, map[string]string{"PROBE_CONCURRENCY": "abc"}, 0},
+		{"bad flag beats env", cfg, []string{"-concurrency", "0"}, map[string]string{"PROBE_CONCURRENCY": "2"}, 2},
+	} {
+		args := append([]string{"-once", "-config", tc.cfg}, tc.args...)
+		if c := run(args, mk(tc.env), io.Discard); c != tc.code {
+			t.Fatalf("%s: exit %d, want %d", tc.name, c, tc.code)
+		}
+	}
+}
+
 func TestEnvOverride(t *testing.T) {
-	const defRetries, defBase = 2, 200 * time.Millisecond
+	const defRetries, defBase, defConc = 2, 200 * time.Millisecond, 10
 	defTimeout := 10 * time.Second
 	mk := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	for _, tc := range []struct {
@@ -357,34 +386,41 @@ func TestEnvOverride(t *testing.T) {
 		retries  int
 		base     time.Duration
 		timeout  time.Duration
+		conc     int
 		err      string
 	}{
-		{"no env", nil, nil, defRetries, defBase, defTimeout, ""},
-		{"env applies", nil, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, 5, time.Second, defTimeout, ""},
-		{"env trimmed", nil, map[string]string{"PROBE_RETRIES": " 0 ", "PROBE_RETRY_BASE": " 50ms\n"}, 0, 50 * time.Millisecond, defTimeout, ""},
-		{"blank is unset", nil, map[string]string{"PROBE_RETRIES": "  ", "PROBE_RETRY_BASE": ""}, defRetries, defBase, defTimeout, ""},
-		{"flags win", map[string]bool{"retries": true, "retry-base": true}, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, defRetries, defBase, defTimeout, ""},
-		{"one flag, one env", map[string]bool{"retries": true}, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, defRetries, time.Second, defTimeout, ""},
-		{"out of range passes through", nil, map[string]string{"PROBE_RETRIES": "-1", "PROBE_RETRY_BASE": "0"}, -1, 0, defTimeout, ""},
-		{"bad retries", nil, map[string]string{"PROBE_RETRIES": "x"}, 0, 0, 0, `PROBE_RETRIES: invalid value "x"`},
-		{"bad base", nil, map[string]string{"PROBE_RETRY_BASE": "5"}, 0, 0, 0, `PROBE_RETRY_BASE: invalid value "5"`},
-		{"bad env ignored under flag", map[string]bool{"retries": true, "retry-base": true}, map[string]string{"PROBE_RETRIES": "x", "PROBE_RETRY_BASE": "y"}, defRetries, defBase, defTimeout, ""},
-		{"timeout env applies", nil, map[string]string{"PROBE_REPORT_TIMEOUT": "5s"}, defRetries, defBase, 5 * time.Second, ""},
-		{"timeout env trimmed", nil, map[string]string{"PROBE_REPORT_TIMEOUT": " 3s "}, defRetries, defBase, 3 * time.Second, ""},
-		{"timeout blank is unset", nil, map[string]string{"PROBE_REPORT_TIMEOUT": ""}, defRetries, defBase, defTimeout, ""},
-		{"timeout flag wins", map[string]bool{"report-timeout": true}, map[string]string{"PROBE_REPORT_TIMEOUT": "5s"}, defRetries, defBase, defTimeout, ""},
-		{"bad timeout", nil, map[string]string{"PROBE_REPORT_TIMEOUT": "x"}, 0, 0, 0, `PROBE_REPORT_TIMEOUT: invalid value "x"`},
-		{"bad timeout ignored under flag", map[string]bool{"report-timeout": true}, map[string]string{"PROBE_REPORT_TIMEOUT": "x"}, defRetries, defBase, defTimeout, ""},
+		{"no env", nil, nil, defRetries, defBase, defTimeout, defConc, ""},
+		{"env applies", nil, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, 5, time.Second, defTimeout, defConc, ""},
+		{"env trimmed", nil, map[string]string{"PROBE_RETRIES": " 0 ", "PROBE_RETRY_BASE": " 50ms\n"}, 0, 50 * time.Millisecond, defTimeout, defConc, ""},
+		{"blank is unset", nil, map[string]string{"PROBE_RETRIES": "  ", "PROBE_RETRY_BASE": ""}, defRetries, defBase, defTimeout, defConc, ""},
+		{"flags win", map[string]bool{"retries": true, "retry-base": true}, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, defRetries, defBase, defTimeout, defConc, ""},
+		{"one flag, one env", map[string]bool{"retries": true}, map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "1s"}, defRetries, time.Second, defTimeout, defConc, ""},
+		{"out of range passes through", nil, map[string]string{"PROBE_RETRIES": "-1", "PROBE_RETRY_BASE": "0"}, -1, 0, defTimeout, defConc, ""},
+		{"bad retries", nil, map[string]string{"PROBE_RETRIES": "x"}, 0, 0, 0, 0, `PROBE_RETRIES: invalid value "x"`},
+		{"bad base", nil, map[string]string{"PROBE_RETRY_BASE": "5"}, 0, 0, 0, 0, `PROBE_RETRY_BASE: invalid value "5"`},
+		{"bad env ignored under flag", map[string]bool{"retries": true, "retry-base": true}, map[string]string{"PROBE_RETRIES": "x", "PROBE_RETRY_BASE": "y"}, defRetries, defBase, defTimeout, defConc, ""},
+		{"timeout env applies", nil, map[string]string{"PROBE_REPORT_TIMEOUT": "5s"}, defRetries, defBase, 5 * time.Second, defConc, ""},
+		{"timeout env trimmed", nil, map[string]string{"PROBE_REPORT_TIMEOUT": " 3s "}, defRetries, defBase, 3 * time.Second, defConc, ""},
+		{"timeout blank is unset", nil, map[string]string{"PROBE_REPORT_TIMEOUT": ""}, defRetries, defBase, defTimeout, defConc, ""},
+		{"timeout flag wins", map[string]bool{"report-timeout": true}, map[string]string{"PROBE_REPORT_TIMEOUT": "5s"}, defRetries, defBase, defTimeout, defConc, ""},
+		{"bad timeout", nil, map[string]string{"PROBE_REPORT_TIMEOUT": "x"}, 0, 0, 0, 0, `PROBE_REPORT_TIMEOUT: invalid value "x"`},
+		{"bad timeout ignored under flag", map[string]bool{"report-timeout": true}, map[string]string{"PROBE_REPORT_TIMEOUT": "x"}, defRetries, defBase, defTimeout, defConc, ""},
+		{"conc env applies", nil, map[string]string{"PROBE_CONCURRENCY": " 3 "}, defRetries, defBase, defTimeout, 3, ""},
+		{"conc blank is unset", nil, map[string]string{"PROBE_CONCURRENCY": " "}, defRetries, defBase, defTimeout, defConc, ""},
+		{"conc flag wins", map[string]bool{"concurrency": true}, map[string]string{"PROBE_CONCURRENCY": "3"}, defRetries, defBase, defTimeout, defConc, ""},
+		{"conc out of range passes through", nil, map[string]string{"PROBE_CONCURRENCY": "0"}, defRetries, defBase, defTimeout, 0, ""},
+		{"bad conc", nil, map[string]string{"PROBE_CONCURRENCY": "x"}, 0, 0, 0, 0, `PROBE_CONCURRENCY: invalid value "x"`},
+		{"bad conc ignored under flag", map[string]bool{"concurrency": true}, map[string]string{"PROBE_CONCURRENCY": "x"}, defRetries, defBase, defTimeout, defConc, ""},
 	} {
-		r, b, to, err := envOverride(tc.explicit, defRetries, defBase, defTimeout, mk(tc.env))
+		r, b, to, c, err := envOverride(tc.explicit, defRetries, defBase, defTimeout, defConc, mk(tc.env))
 		if tc.err != "" {
 			if err == nil || err.Error() != tc.err {
 				t.Fatalf("%s: err %v, want %q", tc.name, err, tc.err)
 			}
 			continue
 		}
-		if err != nil || r != tc.retries || b != tc.base || to != tc.timeout {
-			t.Fatalf("%s: got %d, %v, %v, %v; want %d, %v, %v", tc.name, r, b, to, err, tc.retries, tc.base, tc.timeout)
+		if err != nil || r != tc.retries || b != tc.base || to != tc.timeout || c != tc.conc {
+			t.Fatalf("%s: got %d, %v, %v, %d, %v; want %d, %v, %v, %d", tc.name, r, b, to, c, err, tc.retries, tc.base, tc.timeout, tc.conc)
 		}
 	}
 }

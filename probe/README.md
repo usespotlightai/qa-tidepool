@@ -20,7 +20,7 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config`, `-once`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-log-level`, `-version`.
+Flags: `-config`, `-once`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-log-level`, `-version`.
 
 `-version` prints `tidepool-probe <version>` and exits 0.
 
@@ -39,8 +39,13 @@ out-of-range one fails the same check as the flag.
 `PROBE_REPORT_TIMEOUT` (same format, e.g. `5s`) sets it instead: flag beats env beats default. A blank
 value counts as unset. An unparseable or zero/negative value exits 2 with `probe: PROBE_REPORT_TIMEOUT: invalid value "..."`
 (for parse errors) or the validation error on retries.
-The effective values are on the `probe started` log line as `retries`, `retry_base`, `report_timeout` and `version`.
-Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`.
+`-concurrency N` (default 10) caps how many checks run in parallel in a cycle; the rest wait for a free slot. It must be >= 1.
+When a flag is not given, `PROBE_CONCURRENCY` sets it instead: flag beats env beats default. A blank value counts as unset;
+an unparseable value exits 2 with `probe: PROBE_CONCURRENCY: invalid value "..."`, and a value below 1 fails the same check as the flag.
+A check holds its slot for up to `(retries+1) * timeout`, so with a large config a cycle can take longer than `interval_seconds`.
+The `probe cycle` log line has `concurrency` and `duration`.
+The effective values are on the `probe started` log line as `retries`, `retry_base`, `report_timeout`, `concurrency` and `version`.
+Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`, `PROBE_CONCURRENCY`.
 
 Config source, first match wins:
 1. `-config <path>` given on the command line (the file).
