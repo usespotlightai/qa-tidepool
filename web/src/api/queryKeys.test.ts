@@ -14,6 +14,9 @@ describe('queryKeys', () => {
     expect(queryKeys.services.list({ archived: false })).toEqual(['services', 'list']);
     expect(queryKeys.services.list({ archived: true })).toEqual(['services', 'list', { archived: true }]);
     expect(queryKeys.services.lists()).toEqual(['services', 'list']);
+    expect(queryKeys.services.list({ q: '' })).toEqual(['services', 'list']);
+    expect(queryKeys.services.list({ q: 'pay' })).toEqual(['services', 'list', { q: 'pay' }]);
+    expect(queryKeys.services.list({ archived: true, q: 'pay' })).toEqual(['services', 'list', { archived: true, q: 'pay' }]);
   });
 
   it('separates channel lists by team and kind', () => {

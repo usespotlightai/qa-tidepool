@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import type { Service } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
+import { useDebouncedValue } from '../useDebouncedValue';
 import { useDocumentTitle } from '../useDocumentTitle';
 
 /** Distinct owner teams, sorted case-insensitively; a selected team missing from the list is kept. */
@@ -20,7 +21,25 @@ export function ServicesPage() {
   const [params, setParams] = useSearchParams();
   const team = params.get('team') ?? '';
   const [archived, setArchived] = useState(false);
-  const query = useQuery({ queryKey: queryKeys.services.list({ archived }), queryFn: () => api.listServices({ archived }) });
+  const q = (params.get('q') ?? '').trim();
+  const [text, setText] = useState(params.get('q') ?? '');
+  const debouncedText = useDebouncedValue(text, 250).trim();
+
+  useEffect(() => {
+    if (debouncedText === q) return;
+    const next = new URLSearchParams(params);
+    if (debouncedText) next.set('q', debouncedText);
+    else next.delete('q');
+    setParams(next, { replace: true });
+    // Only a settled term writes the URL, so `params` and `q` are deliberately not dependencies.
+  }, [debouncedText]);
+
+  const options = q ? { archived, q } : { archived };
+  const query = useQuery({
+    queryKey: queryKeys.services.list(options),
+    queryFn: () => api.listServices(options),
+    placeholderData: keepPreviousData,
+  });
   const state = toAsyncState(query);
   const teams = teamOptions(query.data ?? [], team);
 
@@ -36,6 +55,10 @@ export function ServicesPage() {
       <h1>Services</h1>
       <div className="filters">
         <label>
+          Search services{' '}
+          <input type="search" aria-label="Search services" value={text} onChange={(e) => setText(e.target.value)} />
+        </label>
+        <label>
           <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Show archived
         </label>
         <label>
@@ -50,7 +73,9 @@ export function ServicesPage() {
           </select>
         </label>
       </div>
-      <AsyncView state={state} isEmpty={(s) => s.length === 0 && team === ''} emptyText="No services found.">
+      <AsyncView state={state} isEmpty={(s) => s.length === 0 && team === ''}
+        emptyText={q ? `No services match "${q}".` : 'No services found.'}
+      >
         {(services) => {
           const visible = team === '' ? services : services.filter((s) => s.owner_team === team);
           if (visible.length === 0) {

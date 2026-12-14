@@ -5,8 +5,10 @@ export const queryKeys = {
   services: {
     all: ['services'] as const,
     lists: () => ['services', 'list'] as const,
-    list: (opts?: { archived?: boolean }) =>
-      opts?.archived ? (['services', 'list', { archived: true }] as const) : (['services', 'list'] as const),
+    list: (opts?: { archived?: boolean; q?: string }) => {
+      const filters = { ...(opts?.archived ? { archived: true } : {}), ...(opts?.q ? { q: opts.q } : {}) };
+      return Object.keys(filters).length ? (['services', 'list', filters] as const) : (['services', 'list'] as const);
+    },
     detail: (id: number) => ['services', 'detail', id] as const,
     stats: (id: number) => ['services', 'stats', id] as const,
   },

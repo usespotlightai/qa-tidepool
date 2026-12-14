@@ -128,7 +128,7 @@ export function incidentExportMarkdownUrl(id: number, baseUrl = '/api'): string 
 }
 
 export interface ApiClient {
-  listServices(options?: { archived?: boolean }): Promise<Service[]>;
+  listServices(options?: { archived?: boolean; q?: string }): Promise<Service[]>;
   getService(id: number): Promise<Service>;
   archiveService(id: number): Promise<Service>;
   unarchiveService(id: number): Promise<Service>;
@@ -228,7 +228,13 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
   }
 
   return {
-    listServices: (options) => request<Service[]>(options?.archived ? '/services?archived=true' : '/services'),
+    listServices: (options) => {
+      const params = new URLSearchParams();
+      if (options?.archived) params.set('archived', 'true');
+      if (options?.q) params.set('q', options.q);
+      const qs = params.toString();
+      return request<Service[]>(qs ? `/services?${qs}` : '/services');
+    },
     getService: (id) => request<Service>(`/services/${id}`),
     archiveService: (id) => request<Service>(`/services/${id}/archive`, { method: 'POST' }),
     unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),

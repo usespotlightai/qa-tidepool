@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { act } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeFakeClient, makeService, renderWithProviders } from '../test-utils';
 import { ServicesPage } from './ServicesPage';
@@ -134,6 +135,44 @@ describe('ServicesPage', () => {
       await waitFor(() => expect(rowNames()).toEqual(['api']));
       expect(listServices).toHaveBeenCalledTimes(1);
       expect(listServices).toHaveBeenCalledWith({ archived: false });
+    });
+  });
+
+  describe('search', () => {
+    it('queries by name only after typing settles, and clearing drops q', async () => {
+      const listServices = vi.fn().mockResolvedValue([makeService()]);
+      renderWithProviders(<ServicesPage />, { client: makeFakeClient({ listServices }) });
+      await screen.findByText('api');
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        const box = screen.getByRole('searchbox', { name: 'Search services' });
+        await user.type(box, 'pay');
+        expect(listServices).toHaveBeenCalledTimes(1);
+        await act(async () => void vi.advanceTimersByTime(300));
+        expect(listServices).toHaveBeenLastCalledWith({ archived: false, q: 'pay' });
+        await user.clear(box);
+        await act(async () => void vi.advanceTimersByTime(300));
+        expect(listServices).toHaveBeenLastCalledWith({ archived: false });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('pre-fills from ?q= and combines with the archived toggle', async () => {
+      const listServices = vi.fn().mockResolvedValue([makeService({ name: 'payments' })]);
+      renderWithProviders(<ServicesPage />, { client: makeFakeClient({ listServices }), route: '/services?q=pay' });
+      expect(screen.getByRole('searchbox', { name: 'Search services' })).toHaveValue('pay');
+      await screen.findByText('payments');
+      expect(listServices).toHaveBeenLastCalledWith({ archived: false, q: 'pay' });
+      await userEvent.setup().click(screen.getByLabelText('Show archived'));
+      await vi.waitFor(() => expect(listServices).toHaveBeenLastCalledWith({ archived: true, q: 'pay' }));
+    });
+
+    it('says when nothing matches the term', async () => {
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue([]) });
+      renderWithProviders(<ServicesPage />, { client, route: '/services?q=zzz' });
+      expect(await screen.findByText('No services match "zzz".')).toBeInTheDocument();
     });
   });
 });
