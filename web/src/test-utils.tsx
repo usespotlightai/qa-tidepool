@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import { TimeZoneProvider } from './TimeZoneContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Channel, EmailChannel, SlackChannel, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, SloReport, WebhookAttempt, WebhookDelivery, WebhookSubscription } from './api/types';
+import type { ActionItem, Channel, EmailChannel, SlackChannel, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, ServiceStats, SloReport, WebhookAttempt, WebhookDelivery, WebhookSubscription } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -17,6 +17,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     unarchiveService: notImplemented(),
     getServiceRotation: notImplemented(),
     getServiceOnCall: notImplemented(),
+    getServiceStats: notImplemented(),
     listIncidents: notImplemented(),
     listIncidentsPage: notImplemented(),
     getIncident: notImplemented(),
@@ -75,6 +76,16 @@ export function makeRotation(overrides: Partial<ServiceRotation> = {}): ServiceR
     ],
     handover_weekday: 'monday',
     start_date: '2026-11-02',
+    ...overrides,
+  };
+}
+
+export function makeServiceStats(overrides: Partial<ServiceStats> = {}): ServiceStats {
+  return {
+    service_id: 1,
+    open: { total: 3, by_severity: { SEV1: 0, SEV2: 1, SEV3: 2, SEV4: 0 } },
+    created: { last_7_days: 4, last_30_days: 9 },
+    last_resolved: { id: 7, resolved_at: '2026-12-01T10:00:00.000Z' },
     ...overrides,
   };
 }

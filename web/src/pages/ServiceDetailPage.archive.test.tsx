@@ -4,7 +4,7 @@ import { Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
-import { makeFakeClient, makeService, makeTestQueryClient, renderWithProviders } from '../test-utils';
+import { makeFakeClient, makeService, makeServiceStats, makeTestQueryClient, renderWithProviders } from '../test-utils';
 import { ServiceDetailPage } from './ServiceDetailPage';
 
 function setup(initial: ReturnType<typeof makeService>, overrides = {}) {
@@ -13,6 +13,7 @@ function setup(initial: ReturnType<typeof makeService>, overrides = {}) {
     getServiceRotation: vi.fn().mockRejectedValue(new ApiError(404, 'no rotation')),
     getServiceOnCall: vi.fn().mockRejectedValue(new ApiError(404, 'no rotation')),
     listMaintenance: vi.fn().mockResolvedValue([]),
+    getServiceStats: vi.fn().mockResolvedValue(makeServiceStats()),
     ...overrides,
   });
   const queryClient = makeTestQueryClient();

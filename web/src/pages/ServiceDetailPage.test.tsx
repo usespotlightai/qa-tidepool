@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../api/ApiContext';
 import { ApiError, type ApiClient } from '../api/client';
 import userEvent from '@testing-library/user-event';
-import { makeTestQueryClient, makeFakeClient, makeMaintenance, makeOnCall, makeRotation, makeService } from '../test-utils';
+import { makeTestQueryClient, makeFakeClient, makeMaintenance, makeOnCall, makeRotation, makeService, makeServiceStats } from '../test-utils';
 import { ServiceDetailPage } from './ServiceDetailPage';
 
 function setup(overrides: Partial<ApiClient> = {}, route = '/services/1') {
@@ -13,6 +13,7 @@ function setup(overrides: Partial<ApiClient> = {}, route = '/services/1') {
     getServiceRotation: vi.fn().mockRejectedValue(new ApiError(404, 'no rotation for service')),
     getServiceOnCall: vi.fn().mockRejectedValue(new ApiError(404, 'no rotation for service')),
     listMaintenance: vi.fn().mockResolvedValue([]),
+    getServiceStats: vi.fn().mockResolvedValue(makeServiceStats()),
     ...overrides });
   render(
     <QueryClientProvider client={makeTestQueryClient()}>
@@ -137,6 +138,7 @@ describe('ServiceDetailPage', () => {
           getServiceOnCall: vi.fn().mockRejectedValue(new ApiError(500, 'server down')),
         },
       ],
+      ['stats', { getServiceStats: vi.fn().mockRejectedValue(new ApiError(500, 'server down')) }],
     ])('shows an alert but keeps the page when the %s call fails', async (_name, overrides) => {
       setup(overrides);
       expect(await screen.findByRole('alert')).toBeInTheDocument();

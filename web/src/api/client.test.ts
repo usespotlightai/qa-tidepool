@@ -37,6 +37,12 @@ describe('api client', () => {
     expect(f.mock.calls[1]?.[0]).toBe('/api/services/5/on-call');
   });
 
+  it('requests service stats', async () => {
+    const f = stub(200, {});
+    await createApiClient({ fetch: f }).getServiceStats(3);
+    expect(f.mock.calls[0]?.[0]).toBe('/api/services/3/stats');
+  });
+
   it('surfaces a 404 from on-call as an ApiError with status', async () => {
     const client = createApiClient({ fetch: stub(404, { error: 'rotation has not started' }) });
     await expect(client.getServiceOnCall(5)).rejects.toMatchObject({

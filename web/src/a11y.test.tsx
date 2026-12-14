@@ -31,7 +31,7 @@ import { SloPage } from './pages/SloPage';
 import { StatusPage } from './pages/StatusPage';
 import { WebhookDeliveriesPage } from './pages/WebhookDeliveriesPage';
 import {
-  makeActionItem, makeAttempt, makeChannel, makeSlackChannel, makeDelivery, makeFakeClient, makeIncident, makeMaintenance, makeOnCall, makePostmortem,
+  makeActionItem, makeAttempt, makeChannel, makeSlackChannel, makeDelivery, makeFakeClient, makeIncident, makeMaintenance, makeOnCall, makePostmortem, makeServiceStats,
   makePublicIncident, makePublicService, makeRotation, makeService, makeSlo, makeUptime, makeWebhook, renderWithProviders,
 } from './test-utils';
 
@@ -79,6 +79,7 @@ const clientBase = (): Partial<ApiClient> => ({
   getService: vi.fn().mockResolvedValue(service),
   getServiceRotation: vi.fn().mockResolvedValue(makeRotation()),
   getServiceOnCall: vi.fn().mockResolvedValue(makeOnCall()),
+  getServiceStats: vi.fn().mockResolvedValue(makeServiceStats()),
   listMaintenance: vi.fn().mockResolvedValue([makeMaintenance(), makeMaintenance({ id: 2, title: 'Old', state: 'canceled', canceled_at: '2026-11-30T11:00:00.000Z' })]),
   listChannels: vi.fn().mockResolvedValue([makeChannel(), makeSlackChannel()]),
   getSlo: vi.fn().mockResolvedValue([makeSlo()]),

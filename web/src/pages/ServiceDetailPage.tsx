@@ -6,6 +6,7 @@ import type { Service } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { MaintenanceSection } from '../components/MaintenanceSection';
+import { ServiceStatsSection } from '../components/ServiceStatsSection';
 import { OnCallSection } from '../components/OnCallSection';
 import { useDocumentTitle } from '../useDocumentTitle';
 
@@ -85,6 +86,7 @@ export function ServiceDetailPage() {
               <dt>Escalation timeout</dt>
               <dd>{data.service.escalation_timeout_minutes} min</dd>
             </dl>
+            <ServiceStatsSection serviceId={data.service.id} />
             <OnCallSection serviceId={data.service.id} />
             <MaintenanceSection serviceId={data.service.id} />
           </section>

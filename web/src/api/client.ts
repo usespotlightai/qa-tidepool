@@ -1,4 +1,4 @@
-import type { Channel, ChannelKind, DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
+import type { Channel, ChannelKind, DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicStatus, PublicUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, ServiceStats, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -127,6 +127,7 @@ export interface ApiClient {
   unarchiveService(id: number): Promise<Service>;
   getServiceRotation(id: number): Promise<ServiceRotation>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
+  getServiceStats(id: number): Promise<ServiceStats>;
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   /** One page, newest first unless `order: 'asc'`; pass the previous page's `next_cursor` (and the same filters) for the next. */
   listIncidentsPage(options?: IncidentPageOptions): Promise<Page<Incident>>;
@@ -220,6 +221,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),
     getServiceRotation: (id) => request<ServiceRotation>(`/services/${id}/rotation`),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
+    getServiceStats: (id) => request<ServiceStats>(`/services/${id}/stats`),
     listIncidents: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {
