@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: alert status is matched case-insensitively (`Firing`, `RESOLVED`, `Acknowledged`), so those alerts are no longer dropped as `bad_status`; the `webhook.received` counts follow.
 docs: the README's `PATCH /incidents/:id` entry lists the accepted fields (`title`, `severity`, `responder`), the deprecated `assignee` alias, and that `status`, `id` and timestamps are rejected.
 docs: document `GET /healthz/ping` in the README endpoint list.
 docs: document `tidepool report` in the README (options, output and exit codes).
