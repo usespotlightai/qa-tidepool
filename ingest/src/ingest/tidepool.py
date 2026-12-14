@@ -40,7 +40,14 @@ class TidepoolClient:
         self._services: tuple[float, list[dict[str, Any]]] | None = None
         self._lock = threading.Lock()
 
-    def _request(self, op: str, method: str, path: str, body: object | None = None, headers: dict[str, str] | None = None) -> Any:
+    def _request(
+        self,
+        op: str,
+        method: str,
+        path: str,
+        body: object | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> Any:
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
         req.add_header("User-Agent", USER_AGENT)
@@ -105,8 +112,10 @@ class TidepoolClient:
         )
 
     def acknowledge(self, incident_id: int) -> None:
-        self._request("acknowledge", "POST", f"/incidents/{incident_id}/acknowledge", {}, {"X-Tidepool-User": ACTOR})
+        headers = {"X-Tidepool-User": ACTOR}
+        self._request("acknowledge", "POST", f"/incidents/{incident_id}/acknowledge", {}, headers)
 
     def resolve(self, incident_id: int, note: str | None = None) -> None:
         body = {} if note is None else {"note": note}
-        self._request("resolve", "POST", f"/incidents/{incident_id}/resolve", body, {"X-Tidepool-User": ACTOR})
+        headers = {"X-Tidepool-User": ACTOR}
+        self._request("resolve", "POST", f"/incidents/{incident_id}/resolve", body, headers)
