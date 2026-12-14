@@ -464,13 +464,13 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
         {incident.acknowledged_at && (
           <>
             <dt>Acknowledged</dt>
-            <dd>{formatTime(incident.acknowledged_at, tz)}</dd>
+            <dd>{formatTime(incident.acknowledged_at, tz)}{incident.acknowledged_by && ` by ${incident.acknowledged_by}`}</dd>
           </>
         )}
         {incident.resolved_at && (
           <>
             <dt>Resolved</dt>
-            <dd>{formatTime(incident.resolved_at, tz)}</dd>
+            <dd>{formatTime(incident.resolved_at, tz)}{incident.resolved_by && ` by ${incident.resolved_by}`}</dd>
           </>
         )}
       </dl>
