@@ -224,6 +224,7 @@ api: PATCH /postmortems/:id logs postmortem.edited postmortem_id=<id> fields=<fi
 docs: list every web route in the README (action items, postmortems, SLO, status page, enhanced service page and incident detail descriptions).
 cli: `action-items [--overdue] [--owner <email>] [--json]` lists open action items across all postmortems, ordered by due date; `--owner` is an exact, case-insensitive email match.
 probe: add `-dry-run` flag to run checks and log results (`probe.result reported=false`) without reporting them to the API.
+ingest: a `tidepool_service_id` label that is set but not a positive whole number now logs an `alert.service_id_invalid` warning (`source`, `fingerprint`, `value`); the service fallback is unchanged.
 
 ## Service archiving
 

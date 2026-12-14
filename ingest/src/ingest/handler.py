@@ -10,6 +10,7 @@ from typing import Any
 from .logging_ import log
 from .mapping import (
     TRANSITION_NOTE_LIMIT,
+    invalid_service_id,
     map_description,
     map_severity,
     map_title,
@@ -132,6 +133,15 @@ def _one(
     if status == "firing":
         if row and row.state == "open":
             return _ignore("duplicate", fingerprint=fp, incident_id=row.incident_id)
+        bad_id = invalid_service_id(labels)
+        if bad_id is not None:
+            log(
+                "alert.service_id_invalid",
+                logging.WARNING,
+                source=source,
+                fingerprint=fp,
+                value=bad_id[:200],
+            )
         services = client.list_services() if needs_services(labels) else None
         service_id = resolve_service(labels, services, default_service_id)
         if service_id is None:
