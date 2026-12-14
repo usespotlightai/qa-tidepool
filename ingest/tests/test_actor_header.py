@@ -5,8 +5,10 @@ from conftest import alert, payload, post
 
 def test_acknowledge_sends_actor_header(make_ingest, fake):
     base = make_ingest()
-    post(base, "/webhooks/alertmanager", payload(alert(fp="fp1", tidepool_service_id="", service="API")))
-    post(base, "/webhooks/alertmanager", payload(alert(fp="fp1", status="acknowledged")))
+    alert_payload = payload(alert(fp="fp1", tidepool_service_id="", service="API"))
+    post(base, "/webhooks/alertmanager", alert_payload)
+    alert_payload = payload(alert(fp="fp1", status="acknowledged"))
+    post(base, "/webhooks/alertmanager", alert_payload)
     # Pair each request with its actor header
     pairs = zip(fake.requests, fake.users, strict=True)
     # Filter to only acknowledge requests
@@ -17,8 +19,10 @@ def test_acknowledge_sends_actor_header(make_ingest, fake):
 
 def test_resolve_sends_actor_header(make_ingest, fake):
     base = make_ingest()
-    post(base, "/webhooks/alertmanager", payload(alert(fp="fp2", tidepool_service_id="", service="API")))
-    post(base, "/webhooks/alertmanager", payload(alert(fp="fp2", status="resolved")))
+    alert_payload = payload(alert(fp="fp2", tidepool_service_id="", service="API"))
+    post(base, "/webhooks/alertmanager", alert_payload)
+    alert_payload = payload(alert(fp="fp2", status="resolved"))
+    post(base, "/webhooks/alertmanager", alert_payload)
     # Pair each request with its actor header
     pairs = zip(fake.requests, fake.users, strict=True)
     # Filter to only resolve requests
@@ -29,8 +33,10 @@ def test_resolve_sends_actor_header(make_ingest, fake):
 
 def test_auto_ack_then_resolve_sends_actor_header(make_ingest, fake):
     base = make_ingest()
-    post(base, "/webhooks/alertmanager", payload(alert(fp="fp3", tidepool_service_id="", service="API")))
-    post(base, "/webhooks/alertmanager", payload(alert(fp="fp3", status="resolved")))
+    alert_payload = payload(alert(fp="fp3", tidepool_service_id="", service="API"))
+    post(base, "/webhooks/alertmanager", alert_payload)
+    alert_payload = payload(alert(fp="fp3", status="resolved"))
+    post(base, "/webhooks/alertmanager", alert_payload)
     # Pair each request with its actor header
     pairs = zip(fake.requests, fake.users, strict=True)
     # Filter to acknowledge and resolve requests (auto-ack happens on resolved status)
@@ -56,13 +62,13 @@ def test_create_note_does_not_send_actor_header(make_ingest, fake):
 
 def test_create_incident_does_not_send_actor_header(make_ingest, fake):
     base = make_ingest()
-    post(base, "/webhooks/alertmanager", payload(alert(fp="fp5", tidepool_service_id="", service="API")))
+    alert_payload = payload(alert(fp="fp5", tidepool_service_id="", service="API"))
+    post(base, "/webhooks/alertmanager", alert_payload)
     # Pair each request with its actor header
     pairs = zip(fake.requests, fake.users, strict=True)
     # Filter to incident create requests
-    create_pairs = [(r, u) for r in fake.requests for u in fake.users if r == ("POST", "/incidents")]
+    create_pairs = [(r, u) for r, u in pairs if r == ("POST", "/incidents")]
     # Create incidents should not have the actor header
-    assert len([p for p in fake.requests if p == ("POST", "/incidents")]) >= 1
-    for path in [r[1] for r in fake.requests if r == ("POST", "/incidents")]:
-        idx = [i for i, r in enumerate(fake.requests) if r[1] == path][0]
-        assert fake.users[idx] is None
+    assert len(create_pairs) >= 1
+    for _, user in create_pairs:
+        assert user is None
