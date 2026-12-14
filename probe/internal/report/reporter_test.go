@@ -189,6 +189,14 @@ func TestBufferCap(t *testing.T) {
 	}
 }
 
+func TestBufferCapSmall(t *testing.T) {
+	r := &Reporter{MaxBuffer: 5}
+	r.Add(results(8))
+	if r.Buffered() != 5 || r.buf[0].Probe != "p3" {
+		t.Fatalf("buffered %d first %s", r.Buffered(), r.buf[0].Probe)
+	}
+}
+
 func TestUnreachableKeepsBuffer(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	url := srv.URL

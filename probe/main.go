@@ -36,6 +36,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	retries := fs.Int("retries", 2, "retries after a failed check before reporting it down (0 disables)")
 	retryBase := fs.Duration("retry-base", 200*time.Millisecond, "base delay of the exponential backoff between retries (full jitter, capped at 10s)")
 	concurrency := fs.Int("concurrency", 10, "max checks running in parallel per cycle")
+	maxBuffer := fs.Int("max-buffer", report.DefaultMaxBuffer, "max results buffered while the API is unreachable; oldest dropped beyond it")
 	validate := fs.Bool("validate", false, "load and check the config, print any problems and exit (0 valid, 2 invalid); does not probe or report")
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
 	reportTimeout := fs.Duration("report-timeout", report.DefaultFlushTimeout, "time limit for reporting a batch to the API")
@@ -54,8 +55,8 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
 		return 2
 	}
-	if *retries < 0 || *retryBase <= 0 || *reportTimeout <= 0 || *concurrency < 1 {
-		fmt.Fprintln(os.Stderr, "probe: -retries/PROBE_RETRIES must be >= 0, -retry-base/PROBE_RETRY_BASE must be > 0, -report-timeout/PROBE_REPORT_TIMEOUT must be > 0, and -concurrency/PROBE_CONCURRENCY must be >= 1")
+	if *retries < 0 || *retryBase <= 0 || *reportTimeout <= 0 || *concurrency < 1 || *maxBuffer < 1 {
+		fmt.Fprintln(os.Stderr, "probe: -retries/PROBE_RETRIES must be >= 0, -retry-base/PROBE_RETRY_BASE must be > 0, -report-timeout/PROBE_REPORT_TIMEOUT must be > 0, -concurrency/PROBE_CONCURRENCY must be >= 1, and -max-buffer must be >= 1")
 		return 2
 	}
 	lvl, err := parseLogLevel(*logLevel)
@@ -85,7 +86,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	r := &runner.Runner{
 		Cfg:         cfg,
 		Checker:     &check.Checker{Client: check.NewClient(), Now: time.Now, Retries: *retries, RetryBase: *retryBase},
-		Reporter:    &report.Reporter{Client: &http.Client{Timeout: *reportTimeout}, APIURL: cfg.APIURL, BatchSize: cfg.BatchSize, MaxBuffer: report.DefaultMaxBuffer, FlushTimeout: *reportTimeout, Log: log},
+		Reporter:    &report.Reporter{Client: &http.Client{Timeout: *reportTimeout}, APIURL: cfg.APIURL, BatchSize: cfg.BatchSize, MaxBuffer: *maxBuffer, FlushTimeout: *reportTimeout, Log: log},
 		NewTicker:   runner.RealTicker,
 		Concurrency: *concurrency,
 		Log:         log,
@@ -130,7 +131,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 			}
 		}
 	}()
-	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "concurrency", *concurrency, "log_level", lvl, "version", version.Version)
+	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "concurrency", *concurrency, "max_buffer", *maxBuffer, "log_level", lvl, "version", version.Version)
 	for _, p := range cfg.Probes {
 		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod(), "max_redirects", p.EffectiveMaxRedirects(), "headers", p.HeaderNames())
 	}
