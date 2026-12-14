@@ -40,6 +40,9 @@ def test_duplicate_and_redelivery_are_idempotent(ingest, fake):
     assert len(fake.incidents) == 1
 
 
+RESOLVED_FP1 = {"body": "Resolved by Alertmanager alert fp1", "author": None}
+
+
 def test_resolve_acks_first_then_resolves(ingest, fake, store):
     post(ingest, AM, payload(alert()))
     code, out = post(ingest, AM, payload(alert(status="resolved")))
@@ -49,6 +52,7 @@ def test_resolve_acks_first_then_resolves(ingest, fake, store):
         ("POST", "/incidents/1/resolve"),
     ]
     assert fake.incidents[1]["status"] == "resolved"
+    assert fake.incidents[1]["timeline"] == [RESOLVED_FP1]
     assert store.get("fp1").state == "resolved"
 
 
@@ -56,6 +60,50 @@ def test_resolve_sev4(ingest, fake):
     post(ingest, AM, payload(alert(severity="info")))
     assert post(ingest, AM, payload(alert(status="resolved")))[1]["processed"] == 1
     assert fake.incidents[1]["status"] == "resolved"
+    assert fake.incidents[1]["timeline"] == [RESOLVED_FP1]
+
+
+def test_grafana_resolve_note_names_grafana_and_derived_fingerprint(ingest, fake, caplog):
+    a = alert(severity="warning")
+    del a["fingerprint"]
+    with caplog.at_level("WARNING", logger="ingest"):
+        post(ingest, GF, payload(a))
+    [fp] = [r.fields["fingerprint"] for r in caplog.records if r.getMessage().endswith("derived")]
+    assert fp.startswith("derived:")
+    assert post(ingest, GF, payload({**a, "status": "resolved"}))[1]["processed"] == 1
+    assert fake.incidents[1]["timeline"] == [
+        {"body": f"Resolved by Grafana alert {fp}", "author": None}
+    ]
+
+
+@pytest.mark.parametrize("char", ["x", "\U0001f525"])
+def test_long_fingerprint_note_is_cut_to_the_api_limit(ingest, fake, store, char):
+    fp = char * 1200
+    post(ingest, AM, payload(alert(fp)))
+    assert post(ingest, AM, payload(alert(fp, status="resolved")))[1]["processed"] == 1
+    assert fake.incidents[1]["status"] == "resolved"
+    assert store.get(fp).state == "resolved"
+    [note] = fake.incidents[1]["timeline"]
+    assert note["body"].startswith("Resolved by Alertmanager alert " + char * 10)
+    assert note["body"].endswith(char + "\u2026")
+    assert len(note["body"].encode("utf-16-le")) // 2 in (999, 1000)
+
+
+def test_resolve_already_resolved_adds_no_note(ingest, fake, store):
+    post(ingest, AM, payload(alert()))
+    fake.incidents[1]["status"] = "resolved"  # someone else closed it first
+    assert post(ingest, AM, payload(alert(status="resolved")))[1]["processed"] == 1
+    assert "timeline" not in fake.incidents[1]
+    assert store.get("fp1").state == "resolved"
+
+
+def test_duplicate_resolve_makes_no_call_and_adds_no_note(ingest, fake):
+    post(ingest, AM, payload(alert()))
+    post(ingest, AM, payload(alert(status="resolved")))
+    n = len(fake.requests)
+    assert post(ingest, AM, payload(alert(status="resolved")))[1] == {"processed": 0, "ignored": 1}
+    assert len(fake.requests) == n
+    assert fake.incidents[1]["timeline"] == [RESOLVED_FP1]
 
 
 def test_resolve_unknown_fingerprint_ignored(ingest, fake):
@@ -269,11 +317,11 @@ def test_no_description_posts_no_note(ingest, fake, text):
     assert fake.writes() == [("POST", "/incidents")]
 
 
-def test_duplicate_and_resolve_add_no_note_and_reopen_does(ingest, fake):
+def test_duplicate_and_resolve_add_no_description_note_and_reopen_does(ingest, fake):
     post(ingest, AM, payload(described()))
     post(ingest, AM, payload(described()))
     post(ingest, AM, payload(described(status="resolved")))
-    assert fake.incidents[1]["timeline"] == [NOTE]
+    assert fake.incidents[1]["timeline"] == [NOTE, RESOLVED_FP1]
     assert [w for w in fake.writes() if w[1].endswith("/timeline")] == [
         ("POST", "/incidents/1/timeline")
     ]

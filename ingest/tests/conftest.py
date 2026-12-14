@@ -55,6 +55,10 @@ class FakeTidepool:
                         return
                     self._route(raw)
 
+            def _note(self, inc: dict[str, Any], note: str | None) -> None:
+                if note is not None:
+                    inc.setdefault("timeline", []).append({"body": note.strip(), "author": None})
+
             def _route(self, raw: bytes) -> None:
                 parts = self.path.strip("/").split("/")
                 if self.command == "GET" and parts == ["services"]:
@@ -91,8 +95,22 @@ class FakeTidepool:
                     self._reply(201, note)
                 elif self.command == "POST" and len(parts) == 3 and parts[0] == "incidents":
                     inc = fake.incidents.get(int(parts[1]))
+                    body = json.loads(raw) if raw.strip() else {}
+                    note = body.get("note") if isinstance(body, dict) else None
                     if inc is None:
                         self._reply(404, {"error": "not found"})
+                    # Like the API: strict body, optional note trimmed to 1-1000 UTF-16 code units,
+                    # checked before the state; the note is recorded only with the transition.
+                    elif (
+                        not isinstance(body, dict)
+                        or set(body) - {"note"}
+                        or "note" in body
+                        and not (
+                            isinstance(note, str)
+                            and 1 <= len(note.strip().encode("utf-16-le")) // 2 <= 1000
+                        )
+                    ):
+                        self._reply(400, {"error": "invalid body"})
                     elif inc["status"] == "resolved":
                         self._reply(409, {"error": "incident already resolved"})
                     elif parts[2] == "acknowledge":
@@ -100,11 +118,13 @@ class FakeTidepool:
                             self._reply(409, {"error": "incident already acknowledged"})
                         else:
                             inc["status"] = "acknowledged"
+                            self._note(inc, note)
                             self._reply(200, inc)
                     elif inc["status"] == "triggered" and inc["severity"] != "SEV4":
                         self._reply(409, {"error": "cannot resolve a triggered incident"})
                     else:
                         inc["status"] = "resolved"
+                        self._note(inc, note)
                         self._reply(200, inc)
                 else:
                     self._reply(404, {"error": "not found"})

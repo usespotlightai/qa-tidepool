@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
@@ -8,6 +9,7 @@ from typing import Any
 
 from .logging_ import log
 from .mapping import (
+    TRANSITION_NOTE_LIMIT,
     map_description,
     map_severity,
     map_title,
@@ -88,6 +90,25 @@ def _fingerprint(source: str, alert: dict[str, Any], labels: dict[str, Any]) -> 
     return fp
 
 
+_SOURCE_NAMES = {"alertmanager": "Alertmanager", "grafana": "Grafana", "pagerduty": "PagerDuty"}
+
+
+def _resolved_note(source: str, fp: str) -> str:
+    """The timeline note sent with an auto-resolve, naming the source and the stored fingerprint.
+
+    Fingerprints are sender-controlled, so a long one is cut (with an ellipsis) to keep the note
+    within the API's transition-note limit; a 400 there would leave the incident open. The API
+    counts UTF-16 code units, so the cut is made in those and never splits a surrogate pair.
+    """
+    prefix = f"Resolved by {_SOURCE_NAMES.get(source, source.capitalize())} alert "
+    note = prefix + fp
+    if len(note.encode("utf-16-le")) // 2 <= TRANSITION_NOTE_LIMIT:
+        return note
+    room = TRANSITION_NOTE_LIMIT - len(prefix.encode("utf-16-le")) // 2 - 1
+    cut = fp.encode("utf-16-le")[: room * 2].decode("utf-16-le", errors="ignore")
+    return prefix + cut + "\u2026"
+
+
 def _ignore(reason: str, **fields: object) -> bool:
     log("alert.ignored", reason=reason, **fields)
     return False
@@ -155,7 +176,9 @@ def _one(
         if row is None or row.state != "open":
             return _ignore("unknown_fingerprint", fingerprint=fp)
         try:
-            for step in (client.acknowledge, client.resolve):
+            note = _resolved_note(source, fp)
+            # The note rides on the resolve, so the API records it only if this call resolved it.
+            for step in (client.acknowledge, functools.partial(client.resolve, note=note)):
                 try:
                     step(row.incident_id)
                 except AlreadyDone:
