@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /oncall sends a weak ETag and answers a matching If-None-Match with a bodiless 304 (Cache-Control: no-store on both).
 web: the services list links each owner team to its channels page.
 web: load errors show a Retry button that re-runs the failed request.
 web: the incidents page has a New incident button that opens a form (service, title, severity) to create an incident; on success it opens the new incident.
