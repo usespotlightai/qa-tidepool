@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import socket
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -271,7 +272,28 @@ def test_invalid_content_length_gets_400(ingest, path, value):
 def test_healthz_and_unknown_routes(ingest):
     with urllib.request.urlopen(ingest + "/healthz") as r:
         assert r.status == 200
+        assert json.load(r) == {"status": "ok", "open_fingerprints": 0}
     assert post(ingest, "/nope", {})[0] == 404
+
+
+def _healthz(base):
+    try:
+        with urllib.request.urlopen(base + "/healthz") as r:
+            return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        return e.code, json.load(e)
+
+
+def test_healthz_counts_open_fingerprints_only(ingest):
+    post(ingest, AM, payload(alert("a"), alert("b")))
+    assert _healthz(ingest) == (200, {"status": "ok", "open_fingerprints": 2})
+    post(ingest, AM, payload(alert("a", status="resolved")))
+    assert _healthz(ingest) == (200, {"status": "ok", "open_fingerprints": 1})
+
+
+def test_healthz_503_has_no_count_when_db_unusable(ingest, store):
+    store.close()
+    assert _healthz(ingest) == (503, {"status": "db unavailable"})
 
 
 def _age_all(store, days):

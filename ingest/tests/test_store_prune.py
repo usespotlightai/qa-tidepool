@@ -111,3 +111,11 @@ def test_other_thread_can_read_between_batches(store):
     t.join(5)
     assert got and got[0] is not None
     assert deletes_at_read == [1]  # read completed while 3 batches were still to run
+
+
+def test_count_open_ignores_resolved(store):
+    assert store.count_open() == 0
+    store.record_open("a", 1, 1, "grafana")
+    store.record_open("b", 2, 1, "grafana")
+    store.mark_resolved("b")
+    assert store.count_open() == 1

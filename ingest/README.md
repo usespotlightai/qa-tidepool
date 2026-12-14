@@ -8,7 +8,7 @@ incidents through the existing API. Python 3.11, standard library only (no runti
 | `POST /webhooks/alertmanager` | Alertmanager v4 webhook payload |
 | `POST /webhooks/grafana` | Grafana unified alerting webhook payload |
 | `POST /webhooks/pagerduty` | PagerDuty Webhooks V3 event (`incident.triggered`, `incident.acknowledged`, `incident.resolved`) |
-| `GET /healthz` | `{"status":"ok"}`, 503 if the local SQLite file is unusable |
+| `GET /healthz` | `{"status":"ok","open_fingerprints":<n>}` (`n` is the number of fingerprints in state open), `{"status":"db unavailable"}` with 503 if the local SQLite file is unusable |
 | `GET /metrics` | Prometheus text format (`text/plain; version=0.0.4`): alert counters per source (see Metrics). `POST` is 405 |
 
 Query strings in URLs are ignored when routing (e.g., `/webhooks/alertmanager?team=pay` matches `/webhooks/alertmanager`).
