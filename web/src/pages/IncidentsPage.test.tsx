@@ -30,6 +30,44 @@ describe('IncidentsPage', () => {
     expect(screen.getByRole('cell', { name: 'Service #99' })).toBeInTheDocument();
   });
 
+  describe('total count', () => {
+    function setupTotal(first: number | null) {
+      const listIncidentsPage = vi
+        .fn()
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 1 })], next_cursor: 'c1', total: first })
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 2, title: 'Second' })], next_cursor: null, total: 7 })
+        .mockResolvedValue({ items: [makeIncident({ id: 9, title: 'Filtered' })], next_cursor: null, total: 3 });
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidentsPage });
+      renderWithProviders(<IncidentsPage />, { client });
+    }
+
+    it('shows the total, and keeps it after Load more', async () => {
+      setupTotal(42);
+      expect(await screen.findByText('42 incidents')).toBeInTheDocument();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Load more' }));
+      await screen.findByRole('link', { name: 'Second' });
+      expect(screen.getByText('42 incidents')).toBeInTheDocument();
+    });
+
+    it('uses the singular for one', async () => {
+      setupTotal(1);
+      expect(await screen.findByText('1 incident')).toBeInTheDocument();
+    });
+
+    it('shows nothing when the total is unknown', async () => {
+      setupTotal(null);
+      await screen.findByRole('link', { name: /./ });
+      expect(screen.queryByText(/\d+ incidents?$/)).not.toBeInTheDocument();
+    });
+
+    it('shows the new total when a filter changes', async () => {
+      setupTotal(42);
+      await screen.findByText('42 incidents');
+      await userEvent.setup().selectOptions(screen.getByLabelText('Status'), 'triggered');
+      expect(await screen.findByText('7 incidents')).toBeInTheDocument();
+    });
+  });
+
   it('shows the owner name with the email as a tooltip, after Responder', async () => {
     setup('/incidents', [
       makeIncident({ responder: 'sam', owner_name: 'Ada Lovelace', owner_email: 'ada@example.com' }),
