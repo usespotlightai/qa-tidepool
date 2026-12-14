@@ -457,9 +457,12 @@ describe('api client', () => {
       ['/api/teams/data%20eng/channels?kind=slack', undefined],
       ['/api/teams/data%20eng/channels', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'email', address: 'a@example.com' }) }],
     ]);
-    const g = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
-    await expect(createApiClient({ fetch: g }).deleteChannel('platform', 3)).resolves.toBeUndefined();
-    expect(g.mock.calls[0]).toEqual(['/api/teams/platform/channels/3', { method: 'DELETE' }]);
+    const g = vi.fn<typeof fetch>(async () => new Response('{"id":1,"name":"new"}', { status: 200 }));
+    await expect(createApiClient({ fetch: g }).updateChannel('platform', 1, { name: 'new' })).resolves.toEqual({ id: 1, name: 'new' });
+    expect(g.mock.calls[0]).toEqual(['/api/teams/platform/channels/1', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'new' }) }]);
+    const h = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    await expect(createApiClient({ fetch: h }).deleteChannel('platform', 3)).resolves.toBeUndefined();
+    expect(h.mock.calls[0]).toEqual(['/api/teams/platform/channels/3', { method: 'DELETE' }]);
   });
 
   it('exposes issues with their path on a 400', async () => {

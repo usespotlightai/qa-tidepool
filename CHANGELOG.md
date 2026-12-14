@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 web: the incidents page has a New incident button that opens a form (service, title, severity) to create an incident; on success it opens the new incident.
 web: the action items page has an Owner filter (dropdown of owners, kept in the URL as ?owner=; an invalid value is ignored and still sent to the API).
+web: channels can be renamed in place on the Channels page.
 web: the incident detail page has a Reopen button for resolved incidents, which reopens them to triggered status.
 web: the incident detail page shows who acknowledged and resolved each incident, next to the timestamps (when the information is available).
 ingest: add INGEST_LOG_LEVEL (debug, info, warning, error) to control log verbosity; default info.
