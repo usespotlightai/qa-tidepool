@@ -20,6 +20,7 @@ import (
 	"github.com/usespotlightai/qa-tidepool/probe/internal/config"
 	"github.com/usespotlightai/qa-tidepool/probe/internal/report"
 	"github.com/usespotlightai/qa-tidepool/probe/internal/runner"
+	"github.com/usespotlightai/qa-tidepool/probe/internal/version"
 )
 
 func main() {
@@ -33,8 +34,13 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	jsonOut := fs.Bool("json", false, "print each probe result as one JSON object per line on stdout")
 	retries := fs.Int("retries", 2, "retries after a failed check before reporting it down (0 disables)")
 	retryBase := fs.Duration("retry-base", 200*time.Millisecond, "base delay of the exponential backoff between retries (full jitter, capped at 10s)")
+	showVersion := fs.Bool("version", false, "print the probe version and exit")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *showVersion {
+		fmt.Fprintf(stdout, "tidepool-probe %s\n", version.Version)
+		return 0
 	}
 	explicit := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
@@ -105,7 +111,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 			}
 		}
 	}()
-	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase)
+	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "version", version.Version)
 	for _, p := range cfg.Probes {
 		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod())
 	}
