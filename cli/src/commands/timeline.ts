@@ -4,7 +4,7 @@ import { createClient } from '../client.js';
 import type { Command } from '../commands.js';
 import { ApiError, UsageError } from '../errors.js';
 
-const USAGE_LINE = 'tidepool timeline <id> [--since <duration>] [--limit <n>]';
+const USAGE_LINE = 'tidepool timeline <id> [--since <duration>] [--limit <n>] [--json]';
 const UNIT_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 
 /** Parses `30m`, `2h`, `1d` or `1w` into milliseconds. */
@@ -39,6 +39,7 @@ export const timelineCommand: Command = {
           limit: { type: 'string' },
           url: { type: 'string' },
           tz: { type: 'string' },
+          json: { type: 'boolean' },
           help: { type: 'boolean', short: 'h' },
         },
         allowPositionals: true,
@@ -80,6 +81,11 @@ export const timelineCommand: Command = {
       if (entries.length < total) {
         ctx.err(`showing first ${limit} of ${total} entries\n`);
       }
+    }
+
+    if (values.json === true) {
+      ctx.out(JSON.stringify(entries, null, 2) + '\n');
+      return 0;
     }
 
     if (entries.length === 0) return 0;

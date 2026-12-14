@@ -192,3 +192,43 @@ describe('timeline with --tz', () => {
     expect(t.out()).toBe('2026-01-01 01:09:00 CET  note  hi\n');
   });
 });
+
+describe('timeline --json', () => {
+  const entries = [
+    tl(1, '2026-01-01T00:00:00Z', null, 'line one\nline two'),
+    tl(2, '2026-01-01T00:09:00Z', 'ann', 'second'),
+    tl(3, iso(NOW), 'bob', 'third'),
+  ];
+  it('prints the raw entries as JSON', async () => {
+    const t = setup({ tl: entries });
+    expect(await t.run(['12', '--json'])).toBe(0);
+    expect(t.out()).toBe(JSON.stringify(entries, null, 2) + '\n');
+    expect(JSON.parse(t.out())).toEqual(entries);
+  });
+  it('combines with --since and --limit, notice on stderr', async () => {
+    const t = setup({ tl: entries });
+    expect(await t.run(['12', '--json', '--since', '1d', '--limit', '1'])).toBe(0);
+    expect(JSON.parse(t.out())).toEqual([entries[2]]);
+    expect(t.err()).toBe('');
+    const u = setup({ tl: entries });
+    await u.run(['12', '--json', '--limit', '2']);
+    expect(JSON.parse(u.out())).toEqual(entries.slice(0, 2));
+    expect(u.err()).toBe('showing first 2 of 3 entries\n');
+  });
+  it('prints [] when empty', async () => {
+    const t = setup();
+    expect(await t.run(['12', '--json'])).toBe(0);
+    expect(t.out()).toBe('[]\n');
+  });
+  it('404 prints the error on stderr only', async () => {
+    const t = setup({ notFound: true });
+    expect(await t.run(['12', '--json'])).toBe(1);
+    expect(t.out()).toBe('');
+    expect(t.err()).toContain('error:');
+  });
+  it('ignores --tz', async () => {
+    const t = setup({ tl: entries });
+    await t.run(['12', '--json', '--tz', 'Europe/Berlin']);
+    expect(JSON.parse(t.out())).toEqual(entries);
+  });
+});

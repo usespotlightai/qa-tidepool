@@ -8,6 +8,7 @@ terraform: add optional `api_retention_days` variable (default 365) passed to th
 cli: `webhooks ping <id> [--json]` sends a test ping and prints the status code and duration; exits 1 if the delivery fails.
 probe: each probe can set `method` to `GET` (default) or `HEAD`.
 cli: tidepool oncall --all lists every team's current on-call person and shift end.
+cli: `timeline <id> --json` prints the timeline entries as JSON.
 cli: unit tests for the date parser (parseWhen, parseOptionalWhen).
 terraform: new `enable_execute_command` variable (default false) turns on ECS Exec for all services and adds ssmmessages permissions to the task roles.
 cli: services list --team <name> shows only that team's services (exact, case-sensitive match).
