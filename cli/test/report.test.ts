@@ -137,6 +137,16 @@ describe('tidepool report', () => {
     ]);
   });
 
+  it('--week sends the ISO week unchanged', async () => {
+    const { run, urls } = setup();
+    await run('report', '--week', '2026-W49');
+    await run('report', '--week', '2026-W49', '--team', 'core', '--include-loadtest');
+    expect(urls).toEqual([
+      '/reports/weekly?week=2026-W49',
+      '/reports/weekly?week=2026-W49&team=core&include_loadtest=true',
+    ]);
+  });
+
   it('--json prints the response unchanged', async () => {
     expect((await setup().run('report', '--json')).out).toBe(JSON.stringify(report, null, 2) + '\n');
   });
@@ -146,6 +156,10 @@ describe('tidepool report', () => {
     [['--to', '2026-13-45'], '--to'],
     [['--from', '2026-02-01', '--to', '2026-01-01'], '--from must not be after --to'],
     [['--team', ' '], '--team'],
+    [['--week', '2026-W49', '--from', '2026-01-01'], '--week cannot be combined'],
+    [['--week', '2026-W49', '--to', '2026-01-07'], '--week cannot be combined'],
+    [['--week', '2026-W49', '--from', '2026-01-01', '--to', '2026-01-07'], '--week cannot be combined'],
+    [['--week', ' '], '--week must not be empty'],
     [['--include-loadtest=false'], 'include-loadtest'],
     [['--bogus'], 'bogus'],
     [['extra'], 'extra'],
