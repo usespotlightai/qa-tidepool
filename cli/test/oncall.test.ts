@@ -15,15 +15,22 @@ const onCall = {
 
 const next = { team: 'platform', person: 'Grace', week_start: '2026-01-12', week_end: '2026-01-19' };
 
+const all = [
+  { team: 'platform', person: 'Grace', week_start: '2026-01-05', week_end: '2026-01-12' },
+  { team: 'payments-core', person: 'Ada Lovelace', week_start: '2026-01-05', week_end: '2026-01-12' },
+];
+
 function setup(
   onCallRes: () => Response = () => new Response(JSON.stringify(onCall)),
   nextRes: (path: string) => Response = () => new Response(JSON.stringify(next)),
+  allRes: () => Response = () => new Response(JSON.stringify(all)),
 ) {
   const urls: string[] = [];
   const f = (async (url: string) => {
     const path = url.replace('http://api', '');
     urls.push(path);
     if (path === '/services') return new Response(JSON.stringify(services));
+    if (path === '/oncall') return allRes();
     if (path.startsWith('/oncall/')) return nextRes(path);
     if (path === '/services/1/on-call') return onCallRes();
     return new Response('{}', { status: 404 });
@@ -86,6 +93,48 @@ describe('tidepool oncall', () => {
     const r = await setup(() => new Response(JSON.stringify({ error: 'boom' }), { status: 500 })).run('oncall', '1');
     expect(r.code).toBe(1);
     expect(r.err).toBe('error: boom (HTTP 500)\n');
+  });
+
+  describe('--all', () => {
+    it('prints a table with shift end in UTC', async () => {
+      const { run, urls } = setup();
+      expect(await run('oncall', '--all')).toEqual({
+        code: 0,
+        out:
+          'TEAM           ON CALL       SHIFT END\n' +
+          'platform       Grace         2026-01-12 00:00:00Z\n' +
+          'payments-core  Ada Lovelace  2026-01-12 00:00:00Z\n',
+        err: '',
+      });
+      expect(urls).toEqual(['/oncall']);
+    });
+
+    it('shows shift end in --tz', async () => {
+      const r = await setup().run('oncall', '--all', '--tz', 'Europe/Berlin');
+      expect(r.out).toContain('2026-01-12 01:00:00 CET');
+    });
+
+    it('--json prints the raw array', async () => {
+      expect(JSON.parse((await setup().run('oncall', '--all', '--json')).out)).toEqual(all);
+    });
+
+    it('empty list prints a message, or [] with --json', async () => {
+      const empty = () => setup(undefined, undefined, () => new Response('[]'));
+      expect(await empty().run('oncall', '--all')).toEqual({ code: 0, out: 'No on-call rotations.\n', err: '' });
+      expect(JSON.parse((await empty().run('oncall', '--all', '--json')).out)).toEqual([]);
+    });
+
+    it.each([['billing'], ['next', 'platform']])('with %s is a usage error and makes no request', async (...args) => {
+      const { run, urls } = setup();
+      expect((await run('oncall', '--all', ...args)).code).toBe(2);
+      expect(urls).toEqual([]);
+    });
+
+    it('a 500 exits 1', async () => {
+      const r = await setup(undefined, undefined, () => new Response(JSON.stringify({ error: 'boom' }), { status: 500 })).run('oncall', '--all');
+      expect(r.code).toBe(1);
+      expect(r.err).toBe('error: boom (HTTP 500)\n');
+    });
   });
 
   describe('next <team>', () => {
