@@ -93,7 +93,11 @@ def map_description(annotations: Mapping[str, Any]) -> str | None:
     return units.decode("utf-16-le", errors="ignore").strip()
 
 
-_PD_STATUS = {"incident.triggered": "firing", "incident.resolved": "resolved"}
+_PD_STATUS = {
+    "incident.triggered": "firing",
+    "incident.acknowledged": "acknowledged",
+    "incident.resolved": "resolved",
+}
 _PD_PRIORITY = {"p1": "critical", "p2": "error", "p3": "warning", "p4": "info", "p5": "info"}
 _PD_URGENCY = {"high": "error", "low": "warning"}
 

@@ -93,7 +93,7 @@ def pd_ingest(make_ingest):
 
 
 def test_pagerduty_unsupported_event_counts_ignored(pd_ingest):
-    assert pd_post(pd_ingest, PD_PATH, pd("incident.acknowledged"))[0] == 202
+    assert pd_post(pd_ingest, PD_PATH, pd("incident.annotated"))[0] == 202
     assert nonzero(pd_ingest) == {("ignored", "pagerduty"): 1}
 
 
@@ -146,3 +146,10 @@ def test_get_unknown_path_still_404(ingest):
     with pytest.raises(urllib.error.HTTPError) as e:
         urllib.request.urlopen(ingest + "/metricz", timeout=5)
     assert e.value.code == 404
+
+
+def test_pagerduty_ack_counts_processed(pd_ingest, fake):
+    body = pd(service={"summary": "API"})
+    assert pd_post(pd_ingest, PD_PATH, body)[0] == 200
+    assert pd_post(pd_ingest, PD_PATH, pd("incident.acknowledged"))[0] == 200
+    assert nonzero(pd_ingest) == {("processed", "pagerduty"): 2}

@@ -7,7 +7,7 @@ incidents through the existing API. Python 3.11, standard library only (no runti
 | --- | --- |
 | `POST /webhooks/alertmanager` | Alertmanager v4 webhook payload |
 | `POST /webhooks/grafana` | Grafana unified alerting webhook payload |
-| `POST /webhooks/pagerduty` | PagerDuty Webhooks V3 event (`incident.triggered`, `incident.resolved`) |
+| `POST /webhooks/pagerduty` | PagerDuty Webhooks V3 event (`incident.triggered`, `incident.acknowledged`, `incident.resolved`) |
 | `GET /healthz` | `{"status":"ok"}`, 503 if the local SQLite file is unusable |
 | `GET /metrics` | Prometheus text format (`text/plain; version=0.0.4`): alert counters per source (see Metrics). `POST` is 405 |
 
@@ -62,6 +62,7 @@ Tests run a fake Tidepool API in-process and never use a real network.
   resolved the incident. 409 "already acknowledged" / "already resolved" are tolerated. A
   resolved alert for an unknown fingerprint is ignored. A later firing of the same fingerprint opens a
   new incident.
+- An `acknowledged` alert (PagerDuty `incident.acknowledged`) acknowledges the open incident; 409 is tolerated and the mapping stays open. It never opens an incident: an unknown or already-resolved fingerprint is ignored (`unknown_fingerprint`), and a 404 from the API is ignored (`incident_missing`) with the mapping left open.
 - An alert whose `fingerprint` is missing, empty or not a string gets a derived one,
   `derived:<sha256 of source + sorted-key JSON of labels and generatorURL>` (annotations and timestamps
   are not used, and generatorURL tells rules with equal labels apart, so redeliveries and the later `resolved` map to the same incident), and an `alert.fingerprint_derived`
@@ -81,7 +82,7 @@ Tests run a fake Tidepool API in-process and never use a real network.
 
 The body is converted into the alert shape above, so dedupe, ack-then-resolve and retries behave the same.
 
-- `incident.triggered` is `firing`, `incident.resolved` is `resolved`; the fingerprint is `pagerduty:<data.id>`. A blank or missing `data.id` is ignored (`no_fingerprint`).
+- `incident.triggered` is `firing`, `incident.acknowledged` is `acknowledged`, `incident.resolved` is `resolved`; the fingerprint is `pagerduty:<data.id>`. A blank or missing `data.id` is ignored (`no_fingerprint`).
 - Any other `event_type` answers `202 {"processed": 0, "ignored": 1}` and logs `alert.ignored` with `reason=unsupported_event` and the `event_type`.
 - Severity: `data.priority.summary` P1 SEV1, P2 SEV2, P3 SEV3, P4/P5 SEV4; otherwise `urgency` high SEV2, low SEV3; anything else SEV3.
 - Title is `data.title` (else `PagerDuty incident <id>`). `data.service.summary` is used as the `service` label: matched against `GET /services` names, else `INGEST_DEFAULT_SERVICE_ID`.
@@ -123,12 +124,12 @@ receivers:
 Grafana: add a contact point of type Webhook with URL `http://ingest:8080/webhooks/grafana`
 (POST, JSON).
 
-PagerDuty: add a Webhooks V3 subscription to URL `http://ingest:8080/webhooks/pagerduty` for the `incident.triggered` and `incident.resolved` events, and put the subscription's signing secret in `PAGERDUTY_WEBHOOK_SECRET`.
+PagerDuty: add a Webhooks V3 subscription to URL `http://ingest:8080/webhooks/pagerduty` for the `incident.triggered`, `incident.acknowledged` and `incident.resolved` events (an existing subscription must be edited to add `incident.acknowledged`, or no acknowledge events arrive), and put the subscription's signing secret in `PAGERDUTY_WEBHOOK_SECRET`.
 
 ## Logs
 
 One JSON object per line on stdout: `startup`, `webhook.received`, `incident.opened`,
-`incident.resolved`, `incident.note_failed` (warning; `incident_id`, `fingerprint`, `op`, `status`, `retryable`), `alert.ignored` (`reason`), `webhook.rejected` (warning; `source`, `reason`), `pagerduty.secret_missing` (startup warning), `pagerduty.sync_disabled` (startup warning), `pagerduty.service_created` (`name`, `owner_team`, `teams`, `tidepool_id`), `pagerduty.service_failed` (warning), `pagerduty.sync_done` (`seen`, `created`, `existing`, `failed`, `duration_ms`), `pagerduty.sync_failed` (warning), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `config.services_cache` (`seconds`; at startup), `http.request`, `shutdown`. SIGTERM and
+`incident.acknowledged` (`fingerprint`, `incident_id`), `incident.resolved`, `incident.note_failed` (warning; `incident_id`, `fingerprint`, `op`, `status`, `retryable`), `alert.ignored` (`reason`), `webhook.rejected` (warning; `source`, `reason`), `pagerduty.secret_missing` (startup warning), `pagerduty.sync_disabled` (startup warning), `pagerduty.service_created` (`name`, `owner_team`, `teams`, `tidepool_id`), `pagerduty.service_failed` (warning), `pagerduty.sync_done` (`seen`, `created`, `existing`, `failed`, `duration_ms`), `pagerduty.sync_failed` (warning), `api.error`, `store.pruned` (`deleted`, `remaining`, `retention_days`, `duration_ms`; every run), `store.prune_failed` (warning), `store.prune_disabled`, `config.services_cache` (`seconds`; at startup), `http.request`, `shutdown`. SIGTERM and
 SIGINT stop the server gracefully and exit 0. No alerts exist yet; watch for `api.error`,
 502s and `alert.ignored` with `reason=no_service`, or the counters below.
 
