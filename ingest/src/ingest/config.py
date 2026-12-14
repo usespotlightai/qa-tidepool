@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -26,6 +27,23 @@ def _int(
     return value
 
 
+def _log_level(env: Mapping[str, str]) -> int:
+    raw = env.get("INGEST_LOG_LEVEL")
+    if raw is None or raw.strip() == "":
+        return logging.INFO
+    value = raw.strip().lower()
+    level_map = {
+        "debug": logging.DEBUG,
+        "info": logging.INFO,
+        "warning": logging.WARNING,
+        "error": logging.ERROR,
+    }
+    if value not in level_map:
+        msg = f"INGEST_LOG_LEVEL must be one of debug, info, warning, error, got {raw!r}"
+        raise ConfigError(msg)
+    return level_map[value]
+
+
 @dataclass(frozen=True)
 class Config:
     api_url: str
@@ -40,6 +58,7 @@ class Config:
     pagerduty_api_url: str = "https://api.pagerduty.com"
     services_cache_s: int = 60
     api_timeout_s: int = 10
+    log_level: int = logging.INFO
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -67,6 +86,7 @@ class Config:
         assert services_cache_s is not None
         api_timeout_s = _int(env, "INGEST_API_TIMEOUT_SECONDS", 10)
         assert api_timeout_s is not None
+        log_level = _log_level(env)
         return cls(
             api_url=api_url,
             port=port,
@@ -81,4 +101,5 @@ class Config:
             or "https://api.pagerduty.com",
             services_cache_s=services_cache_s,
             api_timeout_s=api_timeout_s,
+            log_level=log_level,
         )

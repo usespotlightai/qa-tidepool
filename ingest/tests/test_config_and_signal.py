@@ -34,6 +34,9 @@ def test_defaults():
         {"TIDEPOOL_API_URL": "http://x", "INGEST_DEFAULT_SERVICE_ID": "0"},
         {"TIDEPOOL_API_URL": "http://x", "INGEST_PORT": "70000"},
         {"TIDEPOOL_API_URL": "http://x", "INGEST_PORT": "65536"},
+        {"TIDEPOOL_API_URL": "http://x", "INGEST_LOG_LEVEL": "loud"},
+        {"TIDEPOOL_API_URL": "http://x", "INGEST_LOG_LEVEL": "warn"},
+        {"TIDEPOOL_API_URL": "http://x", "INGEST_LOG_LEVEL": "10"},
     ],
 )
 def test_bad_config(env):
@@ -227,3 +230,25 @@ def test_pagerduty_secret_env(value, expected):
     if value is not None:
         env["PAGERDUTY_WEBHOOK_SECRET"] = value
     assert Config.from_env(env).pagerduty_webhook_secret == expected
+
+
+def test_startup_failed_on_invalid_log_level(tmp_path, fake):
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    env = {
+        **os.environ,
+        "PYTHONPATH": src,
+        "TIDEPOOL_API_URL": fake.url,
+        "INGEST_PORT": str(_free_port()),
+        "INGEST_DB_PATH": str(tmp_path / "s.sqlite"),
+        "INGEST_LOG_LEVEL": "bogus",
+    }
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "ingest"], env=env, stdout=subprocess.PIPE, bufsize=0
+    )
+    try:
+        assert _read_event(proc, "startup.failed")
+        assert proc.wait(timeout=10) == 2
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.stdout.close()

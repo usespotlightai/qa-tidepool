@@ -22,6 +22,7 @@ def main() -> int:
     except ConfigError as e:
         log("startup.failed", level=logging.ERROR, error=str(e))
         return 2
+    setup_logging(config.log_level)
     store = Store(config.db_path)
     stop_pruner: threading.Event | None = None
     if config.retention_days:
@@ -61,13 +62,15 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    log(
-        "startup",
-        port=server.server_address[1],
-        api_url=config.api_url,
-        retention_days=config.retention_days,
-        pagerduty_sync_hour_utc=config.pagerduty_sync_hour_utc if stop_sync else None,
-    )
+    startup_fields = {
+        "port": server.server_address[1],
+        "api_url": config.api_url,
+        "retention_days": config.retention_days,
+        "pagerduty_sync_hour_utc": config.pagerduty_sync_hour_utc if stop_sync else None,
+    }
+    if config.log_level <= logging.INFO:
+        startup_fields["log_level"] = logging.getLevelName(config.log_level).lower()
+    log("startup", **startup_fields)
     server.serve_forever()
     server.server_close()
     if stop_pruner is not None:
