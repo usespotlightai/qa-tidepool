@@ -12,8 +12,11 @@ from ingest.tidepool import TidepoolClient
 TOKEN = "s3cret-token"
 
 
-def svc(name, *teams):
-    return {"name": name, "teams": [{"summary": t} for t in teams]}
+def svc(name, *teams, status="__unset__"):
+    d = {"name": name, "teams": [{"summary": t} for t in teams]}
+    if status != "__unset__":
+        d["status"] = status
+    return d
 
 
 @pytest.fixture
@@ -33,7 +36,7 @@ def names(fake):
 def test_creates_only_missing_with_team(fake, fake_pd, pd, tp):
     fake_pd.services = [svc("API", "Core"), svc("Billing", "Payments")]
     counts = sync_once(pd, tp)
-    assert counts == {"seen": 2, "created": 1, "existing": 1, "failed": 0}
+    assert counts == {"seen": 2, "created": 1, "existing": 1, "failed": 0, "skipped_disabled": 0}
     assert names(fake)["Billing"] == "Payments"
     assert len(fake.services) == 3
 
@@ -135,3 +138,33 @@ def test_start_sync_runs_at_startup_and_stops(fake, fake_pd, pd, tp):
         time.sleep(0.01)
     stop.set()
     assert "Boot" in names(fake)
+
+
+def test_disabled_skipped_and_counted(fake, fake_pd, pd, tp, caplog):
+    fake_pd.services = [
+        svc("Off", "T", status="disabled"),
+        svc("Off2", "T", status="Disabled"),
+        svc("Off3", "T", status=" disabled "),
+        svc("On", "T", status="active"),
+    ]
+    caplog.set_level("INFO", logger="ingest")
+    counts = sync_once(pd, tp)
+    assert counts == {"seen": 4, "created": 1, "existing": 0, "failed": 0, "skipped_disabled": 3}
+    assert "On" in names(fake) and not {"Off", "Off2", "Off3"} & set(names(fake))
+    done = [r for r in caplog.records if r.getMessage() == "pagerduty.sync_done"]
+    assert done and done[0].fields["skipped_disabled"] == 3
+
+
+def test_disabled_already_in_tidepool_counts_as_skipped(fake, fake_pd, pd, tp):
+    fake_pd.services = [svc("Old", "T")]
+    sync_once(pd, tp)
+    fake_pd.services = [svc("Old", "T", status="disabled")]
+    counts = sync_once(pd, tp)
+    assert counts["skipped_disabled"] == 1 and counts["existing"] == 0 and counts["seen"] == 1
+
+
+@pytest.mark.parametrize("status", [None, 5, "active", "warning", ""])
+def test_missing_or_odd_status_is_created(fake, fake_pd, pd, tp, status):
+    fake_pd.services = [svc("Odd", "T", status=status), svc("NoStatus", "T")]
+    counts = sync_once(pd, tp)
+    assert counts["created"] == 2 and counts["skipped_disabled"] == 0

@@ -59,6 +59,11 @@ def _key(name: str) -> str:
     return name.strip().casefold()
 
 
+def _is_disabled(svc: dict[str, Any]) -> bool:
+    status = svc.get("status")
+    return isinstance(status, str) and status.strip().casefold() == "disabled"
+
+
 def _owner_team(svc: dict[str, Any]) -> tuple[str, int]:
     teams = svc.get("teams")
     teams = teams if isinstance(teams, list) else []
@@ -78,12 +83,15 @@ def sync_once(pd: PagerDutyClient, tp: TidepoolClient) -> dict[str, int] | None:
     except Exception as e:  # must not kill the sync thread
         log("pagerduty.sync_failed", level=logging.WARNING, error=f"{type(e).__name__}: {e}")
         return None
-    counts = {"seen": 0, "created": 0, "existing": 0, "failed": 0}
+    counts = {"seen": 0, "created": 0, "existing": 0, "failed": 0, "skipped_disabled": 0}
     for svc in pd_services:
         name = svc.get("name")
         if not isinstance(name, str) or not name.strip():
             continue
         counts["seen"] += 1
+        if _is_disabled(svc):
+            counts["skipped_disabled"] += 1
+            continue
         key = _key(name)
         if key in existing:
             counts["existing"] += 1
