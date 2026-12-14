@@ -201,7 +201,7 @@ The api prunes resolved incidents older than `TIDEPOOL_RETENTION_DAYS` (default 
 Before an upgrade:
 1. Take a file-copy backup of the db (plus `-wal` and `-shm`). This is the only way back.
 2. To lengthen: set `TIDEPOOL_RETENTION_DAYS` to a larger positive integer. To turn off: set `RETENTION_TICK_MS=0`. No `TIDEPOOL_RETENTION_DAYS` value disables it: 0, negative, non-integer or blank means 365 and logs `{"event":"retention_days_invalid","value":..,"using":365}`.
-3. Compose: add the variable under the api `environment:` in `docker-compose.yml`. ECS: `deploy/terraform/ecs.tf` sets only `PORT` and `DB_PATH` for the api and has no input for more, so the task definition needs a change first (unverified: not applied).
+3. Compose: add the variable under the api `environment:` in `docker-compose.yml`. ECS: set `api_retention_days` in the module call (default 365; passed as `TIDEPOOL_RETENTION_DAYS`; must be a positive integer, checked at plan time).
 4. Deploy, and check `docker compose logs api | grep retention`: the startup line is `retention worker started (retention N days, interval Mms)` or `retention worker disabled`.
 
 Reading the logs (`docker compose logs api | grep retention_`):
