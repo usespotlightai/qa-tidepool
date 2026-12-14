@@ -11,6 +11,11 @@ import { useTimeZone } from '../TimeZoneContext';
 import { postmortemApplies } from '../transitions';
 import { useDocumentTitle } from '../useDocumentTitle';
 
+// Mirrors SUMMARY_MAX in api/src/domain/postmortem.ts, which caps summary, impact and root_cause.
+const POSTMORTEM_FIELD_MAX = 10000;
+// Announce the count to screen readers only near the cap, so typing does not read out every keystroke.
+const COUNTER_ANNOUNCE_AT = 100;
+
 type Loaded =
   | { kind: 'not-found' }
   | { kind: 'ok'; incident: Incident; postmortem: Postmortem | null };
@@ -86,6 +91,15 @@ export function PostmortemPage() {
         )
       }
     </AsyncView>
+  );
+}
+
+function CharCounter({ id, length }: { id: string; length: number }) {
+  const remaining = POSTMORTEM_FIELD_MAX - length;
+  return (
+    <small id={id} className="char-counter" aria-live={remaining <= COUNTER_ANNOUNCE_AT ? 'polite' : 'off'}>
+      {remaining} characters remaining
+    </small>
   );
 }
 
@@ -201,16 +215,34 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
       <form noValidate onSubmit={(e) => e.preventDefault()}>
         <label>
           Summary
-          <textarea value={summary} onChange={(e) => setSummary(e.target.value)} />
+          <textarea
+            value={summary}
+            onChange={(e) => setSummary(e.target.value)}
+            maxLength={POSTMORTEM_FIELD_MAX}
+            aria-describedby="summary-count"
+          />
         </label>
+        <CharCounter id="summary-count" length={summary.length} />
         <label>
           Impact
-          <textarea value={impact} onChange={(e) => setImpact(e.target.value)} />
+          <textarea
+            value={impact}
+            onChange={(e) => setImpact(e.target.value)}
+            maxLength={POSTMORTEM_FIELD_MAX}
+            aria-describedby="impact-count"
+          />
         </label>
+        <CharCounter id="impact-count" length={impact.length} />
         <label>
           Root cause
-          <textarea value={rootCause} onChange={(e) => setRootCause(e.target.value)} />
+          <textarea
+            value={rootCause}
+            onChange={(e) => setRootCause(e.target.value)}
+            maxLength={POSTMORTEM_FIELD_MAX}
+            aria-describedby="root_cause-count"
+          />
         </label>
+        <CharCounter id="root_cause-count" length={rootCause.length} />
         <h2>Timeline</h2>
         {timeline}
         {error && <p role="alert">{error}</p>}
