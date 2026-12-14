@@ -20,7 +20,7 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-validate`, `-log-level`, `-version`.
+Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-max-buffer`, `-validate`, `-log-level`, `-version`.
 
 `-version` prints `tidepool-probe <version>` and exits 0.
 
@@ -51,7 +51,9 @@ When a flag is not given, `PROBE_CONCURRENCY` sets it instead: flag beats env be
 an unparseable value exits 2 with `probe: PROBE_CONCURRENCY: invalid value "..."`, and a value below 1 fails the same check as the flag.
 A check holds its slot for up to `(retries+1) * timeout`, so with a large config a cycle can take longer than `interval_seconds`.
 The `probe cycle` log line has `concurrency` and `duration`.
-The effective values are on the `probe started` log line as `retries`, `retry_base`, `report_timeout`, `concurrency` and `version`.
+
+`-max-buffer N` (default 1000) caps how many results are buffered in memory while the API is unreachable; the oldest are dropped beyond it. It must be >= 1. Larger values use more memory, and the buffer is lost on restart.
+The effective values are on the `probe started` log line as `retries`, `retry_base`, `report_timeout`, `concurrency`, `max_buffer` and `version`.
 Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`, `PROBE_CONCURRENCY`.
 
 Config source, first match wins:
@@ -153,7 +155,7 @@ Every interval (and once at start) each probe is fetched with GET concurrently (
   On SIGINT/SIGTERM mid-cycle, results already collected are buffered and flushed once
   (3s limit).
 - API unreachable or 5xx: logged, kept in an in-memory buffer (oldest dropped beyond
-  1000) and retried next tick. The buffer is lost on restart.
+  `-max-buffer`, default 1000) and retried next tick. The buffer is lost on restart.
 - API 4xx: logged and the batch is dropped (not retried). This does **not** make `-once`
   exit non-zero.
 

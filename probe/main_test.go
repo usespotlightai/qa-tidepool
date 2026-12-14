@@ -378,8 +378,22 @@ func TestRetryEnvLogged(t *testing.T) {
 		t.Fatalf("exit %d", c)
 	}
 	w.Close()
-	if !strings.Contains(line, "log_level=INFO") || !strings.Contains(line, "retries=5") || !strings.Contains(line, "retry_base=75ms") || !strings.Contains(line, "concurrency=4") {
+	if !strings.Contains(line, "log_level=INFO") || !strings.Contains(line, "retries=5") || !strings.Contains(line, "retry_base=75ms") || !strings.Contains(line, "concurrency=4") || !strings.Contains(line, "max_buffer=1000") {
 		t.Fatalf("probe started line %q lacks env retry settings", line)
+	}
+}
+
+func TestMaxBufferFlag(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	ok := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+api.URL+`"}]}`)
+	for _, tc := range []struct {
+		arg  string
+		code int
+	}{{"0", 2}, {"-1", 2}, {"5", 0}} {
+		if c := run([]string{"-once", "-config", ok, "-max-buffer", tc.arg}, func(string) string { return "" }, io.Discard); c != tc.code {
+			t.Fatalf("-max-buffer %s: exit %d, want %d", tc.arg, c, tc.code)
+		}
 	}
 }
 
