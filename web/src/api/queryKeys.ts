@@ -1,4 +1,4 @@
-import type { ActionItemFilters, DeliveryFilters, IncidentFilters, ReportFilters } from './client';
+import type { ActionItemFilters, ChannelFilters, DeliveryFilters, IncidentFilters, ReportFilters } from './client';
 
 /** One key factory per resource; keys are hierarchical so invalidating `all` covers every variant. */
 export const queryKeys = {
@@ -41,7 +41,7 @@ export const queryKeys = {
   },
   channels: {
     all: ['channels'] as const,
-    list: (team: string) => ['channels', 'list', team] as const,
+    list: (team: string, filters: ChannelFilters) => ['channels', 'list', team, filters] as const,
   },
   reports: {
     all: ['reports'] as const,

@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
-import { ApiError, type ChannelInput } from '../api/client';
+import { ApiError, type ChannelFilters, type ChannelInput } from '../api/client';
 import type { Channel, ChannelKind } from '../api/types';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { queryKeys } from '../api/queryKeys';
@@ -11,6 +11,11 @@ import { useDocumentTitle } from '../useDocumentTitle';
 const SLACK_URL_MESSAGE = 'must be an https://hooks.slack.com/services/ URL';
 const FIELDS = ['address', 'webhook_url', 'name'] as const;
 type Field = (typeof FIELDS)[number];
+const KINDS: readonly ChannelKind[] = ['email', 'slack'];
+
+function parseKind(value: string | null): ChannelKind | undefined {
+  return KINDS.find((k) => k === value);
+}
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -149,12 +154,23 @@ export function ChannelsPage() {
   const api = useApi();
   const { team = '' } = useParams();
   useDocumentTitle(team ? `Channels · ${team}` : 'Channels');
+  const [params, setParams] = useSearchParams();
+  const kind = parseKind(params.get('kind'));
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
 
-  const channels = toAsyncState(useQuery({ queryKey: queryKeys.channels.list(team), queryFn: () => api.listChannels(team) }));
-  const reload = () => void queryClient.invalidateQueries({ queryKey: queryKeys.channels.list(team) });
+  const filters: ChannelFilters = {};
+  if (kind) filters.kind = kind;
+  const channels = toAsyncState(useQuery({ queryKey: queryKeys.channels.list(team, filters), queryFn: () => api.listChannels(team, filters) }));
+  const reload = () => void queryClient.invalidateQueries({ queryKey: queryKeys.channels.all });
+
+  function setFilter(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value === '') next.delete(key);
+    else next.set(key, value);
+    setParams(next);
+  }
 
   async function remove(channel: Channel) {
     if (!window.confirm(`Remove channel ${label(channel)}?`)) return;
@@ -177,7 +193,17 @@ export function ChannelsPage() {
         <Link to="/services">Back to services</Link>
       </p>
       <h1 id="channels-heading">Channels for {team}</h1>
-      <AsyncView state={channels} isEmpty={(list) => list.length === 0} emptyText="No channels yet.">
+      <div className="filters">
+        <label>
+          Filter by kind
+          <select value={kind ?? ''} onChange={(e) => setFilter('kind', e.target.value)}>
+            <option value="">All</option>
+            <option value="email">Email</option>
+            <option value="slack">Slack</option>
+          </select>
+        </label>
+      </div>
+      <AsyncView state={channels} isEmpty={(list) => list.length === 0} emptyText={kind ? 'No channels of this kind.' : 'No channels yet.'}>
         {(list) => (
           <table>
             <thead>

@@ -86,7 +86,7 @@ Web routes (`web/src/App.tsx`):
 - `/incidents/:id/postmortem`: postmortem page for an incident (creates one if none exists and applicable); sections for summary, impact, root cause, and timeline; states are draft, in_review, and published (read-only); submit for review, return to draft, or publish
 - `/services`: list of services, each linked to its detail page
 - `/services/:id`: service detail with name, Archived marker and archive/unarchive button, owner team (linked to its channels page), priority, SLO target (`N%`), escalation timeout (`N min`), On-call section (who is on call now, rotation), and Maintenance section (list and schedule maintenance; edit the title, description and times of a scheduled window inline)
-- `/teams/:team/channels`: list, add and remove a team's notification channels (email or Slack); reached from the owner team on the service detail page
+- `/teams/:team/channels`: list, add and remove a team's notification channels (email or Slack); filter by All/Email/Slack via `?kind=` (sent to the API as `kind`); reached from the owner team on the service detail page
 - `/notifications`: manage webhook subscriptions (list, filter by All/Active/Paused via `?status=`, create with one-time secret, edit, pause/resume, delete); each row links to its deliveries
 - `/notifications/:id`: webhook delivery log (status and event type filters, load more, attempts), redeliver, and send test ping
 - `/slo`: per-service SLO report for the last 30 days with Target, Availability, Error budget, Burn 1h, Burn 6h, and Alert
