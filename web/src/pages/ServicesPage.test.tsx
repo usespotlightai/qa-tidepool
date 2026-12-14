@@ -31,6 +31,21 @@ describe('ServicesPage', () => {
     expect(await screen.findByRole('link', { name: 'db' })).toHaveAttribute('href', '/services/2');
   });
 
+  it('links each owner team to its channels page', async () => {
+    const client = makeFakeClient({
+      listServices: vi.fn().mockResolvedValue([makeService(), makeService({ id: 2, name: 'db', owner_team: 'data' })]),
+    });
+    renderWithProviders(<ServicesPage />, { client });
+    expect(await screen.findByRole('link', { name: 'platform' })).toHaveAttribute('href', '/teams/platform/channels');
+    expect(screen.getByRole('link', { name: 'data' })).toHaveAttribute('href', '/teams/data/channels');
+  });
+
+  it('encodes the team name in the channels link', async () => {
+    const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue([makeService({ owner_team: 'data eng' })]) });
+    renderWithProviders(<ServicesPage />, { client });
+    expect(await screen.findByRole('link', { name: 'data eng' })).toHaveAttribute('href', '/teams/data%20eng/channels');
+  });
+
   it('hides archived services by default and shows them, badged, when toggled on', async () => {
     const listServices = vi
       .fn()
@@ -71,13 +86,24 @@ describe('ServicesPage', () => {
     }
     const select = () => screen.getByRole('combobox', { name: 'Owner team' });
     const optionLabels = () => within(select()).getAllByRole('option').map((o) => o.textContent);
-    const rowNames = () => within(screen.getByRole('table')).getAllByRole('link').map((l) => l.textContent);
+    const rowNames = () =>
+      within(screen.getByRole('table'))
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => within(within(r).getAllByRole('cell')[0] as HTMLElement).getByRole('link').textContent);
 
     it('lists All teams plus the distinct teams, sorted case-insensitively', async () => {
       setup();
       await screen.findByText('db');
       expect(optionLabels()).toEqual(['All teams', 'data', 'Frontend', 'platform']);
       expect(select()).toHaveValue('');
+    });
+
+    it('team links in the table do not change the filter options', async () => {
+      setup();
+      await screen.findByRole('link', { name: 'Frontend' });
+      expect(optionLabels()).toEqual(['All teams', 'data', 'Frontend', 'platform']);
+      expect(within(select()).queryAllByRole('link')).toEqual([]);
     });
 
     it('choosing a team hides the other rows and puts it in the URL', async () => {

@@ -104,7 +104,9 @@ export function ServicesPage() {
                       <Link to={`/services/${s.id}`}>{s.name}</Link>
                       {s.archived_at ? <> <span>Archived</span></> : null}
                     </td>
-                    <td>{s.owner_team}</td>
+                    <td>
+                      <Link to={`/teams/${encodeURIComponent(s.owner_team)}/channels`}>{s.owner_team}</Link>
+                    </td>
                     <td>{s.priority}</td>
                   </tr>
                 ))}
