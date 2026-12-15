@@ -81,8 +81,8 @@ func (r *Reporter) Add(results []check.Result) {
 	}
 }
 
-// Flush sends the buffer in chunks. A network error or 5xx keeps that chunk
-// and everything after it and returns an error; a 4xx drops the chunk. The
+// Flush sends the buffer in chunks. A network error, 5xx or 429 keeps that chunk
+// and everything after it and returns an error; any other 4xx drops the chunk. The
 // buffer lock is held only to copy and trim, never across a network call, and
 // the whole flush is bounded by FlushTimeout. Only one Flush runs at a time.
 func (r *Reporter) Flush(ctx context.Context) error {
@@ -115,9 +115,9 @@ func (r *Reporter) Flush(ctx context.Context) error {
 		case err != nil:
 			r.logger().Warn("report failed", "retry", true, "buffered", buffered, "err", err)
 			return err
-		case status >= 500:
+		case status >= 500 || status == http.StatusTooManyRequests:
 			err := fmt.Errorf("api returned %d", status)
-			r.logger().Warn("report failed", "retry", true, "buffered", buffered, "err", err, "body", body)
+			r.logger().Warn("report failed", "retry", true, "status", status, "buffered", buffered, "err", err, "body", body)
 			return err
 		case status >= 400:
 			r.logger().Error("report rejected", "dropped", n, "status", status, "body", body)

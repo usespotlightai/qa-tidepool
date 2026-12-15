@@ -172,10 +172,10 @@ Every interval (and once at start) each probe is fetched with GET concurrently (
 - Each flush is bounded by `-report-timeout` (default 10s), and the buffer is never locked during the network call.
   On SIGINT/SIGTERM mid-cycle, results already collected are buffered and flushed once
   (3s limit).
-- API unreachable or 5xx: logged, kept in an in-memory buffer (oldest dropped beyond
+- API unreachable, 5xx or 429 (rate limit): logged, kept in an in-memory buffer (oldest dropped beyond
   `-max-buffer`, default 1000) and retried next tick. The buffer is lost on restart.
-- API 4xx: logged and the batch is dropped (not retried). This does **not** make `-once`
-  exit non-zero.
+- Other API 4xx: logged and the batch is dropped (not retried). This does **not** make `-once`
+  exit non-zero; a 429 does, like a 5xx. A 429 logs `report failed retry=true status=429`.
 
 There is no authentication on the API; call it over the private network.
 
@@ -197,7 +197,7 @@ lines on stderr. When the flag is not given, `PROBE_LOG_FORMAT` sets it instead:
 `event` will not match probe lines. Alerts matching the text form of `probe.down` or `probe.up` need rewriting
 for deployments that switch to JSON. The `probe started` line shows the effective `log_format`.
 
-Logs go to stderr: `probe cycle`, `config reloaded` (counts `added`, `removed`, `changed` plus `added_names`, `removed_names`, `changed_names` lists), `config reload failed`, `duplicate probe url`, `SIGHUP ignored`, `probe.down`, `probe.up`, `probe.slow`, `report ok accepted=N`, `report failed retry=true`,
+Logs go to stderr: `probe cycle`, `config reloaded` (counts `added`, `removed`, `changed` plus `added_names`, `removed_names`, `changed_names` lists), `config reload failed`, `duplicate probe url`, `SIGHUP ignored`, `probe.down`, `probe.up`, `probe.slow`, `report ok accepted=N`, `report failed retry=true` (also `status=429`),
 `report rejected dropped=N status=...`, `buffer overflow dropped=N`. The probe has no
 listener or metrics. To alert on a dead probe, alert API-side on no results for a
 (probe, service_id) for more than 3 intervals. `probe.down` is a Warn-level log when a probe fails (after retries), and `probe.up` is an Info-level log when it recovers; use `docker compose logs probe | grep -e probe.down -e probe.up` to find when an endpoint started failing. `probe.slow` is a Warn-level log (so it survives `-log-level warn`) for a check that passed but took more than 80% of its timeout, with `probe`, `latency_ms` and `timeout_seconds`; it logs every cycle while the endpoint stays slow and does not change the result.
