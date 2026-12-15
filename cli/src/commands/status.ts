@@ -6,7 +6,7 @@ import { formatPercent, formatTime, table } from '../format.js';
 import { resolveService } from '../resolve.js';
 import type { PublicMaintenance, PublicStatus, PublicUptime } from '../types.js';
 
-const USAGE = 'tidepool status [service] [--json]';
+const USAGE = 'tidepool status [service] [--days <n>] [--json]';
 
 /** Equal-weighted mean of the daily uptime values; `n/a` when the service has no uptime days. */
 function average(uptime: PublicUptime, id: number): string {
@@ -20,7 +20,7 @@ const window = (m: PublicMaintenance | null, tz: string): string =>
 
 export const statusCommand: Command = {
   name: 'status',
-  summary: 'Show public service status and 90-day uptime',
+  summary: 'Show public service status and uptime (default 90 days)',
   usage: USAGE,
   async run(ctx) {
     // main parses leniently and drops unknown options, so check them in our own strict parse of argv.
@@ -30,6 +30,7 @@ export const statusCommand: Command = {
         args: ctx.argv,
         options: {
           json: { type: 'boolean' },
+          days: { type: 'string' },
           url: { type: 'string' },
           tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
@@ -40,8 +41,15 @@ export const statusCommand: Command = {
     } catch (e) {
       throw new UsageError(`${e instanceof Error ? e.message : String(e)}\nusage: ${USAGE}`);
     }
-    const rest = ctx.args;
+    // positionals[0] is the command name itself; ctx.args would hold the value of --days.
+    const rest = parsed.positionals.slice(1);
     if (rest.length > 1) throw new UsageError(`usage: ${USAGE}`);
+    let days: number | undefined;
+    const rawDays = parsed.values.days;
+    if (rawDays !== undefined) {
+      days = /^[1-9]\d*$/.test(rawDays) ? Number(rawDays) : NaN;
+      if (!(days <= 90)) throw new UsageError(`--days must be an integer from 1 to 90\nusage: ${USAGE}`);
+    }
     const json = parsed.values.json === true;
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
 
@@ -60,7 +68,7 @@ export const statusCommand: Command = {
 
     const [status, uptime]: [PublicStatus, PublicUptime] = await Promise.all([
       client.getPublicStatus(),
-      client.getPublicUptime(),
+      client.getPublicUptime(days),
     ]);
     if (json) {
       ctx.out(JSON.stringify({ status, uptime }, null, 2) + '\n');
@@ -76,7 +84,7 @@ export const statusCommand: Command = {
       ctx.out(
         `Service      ${s.name} (#${s.id})\n` +
           `Status       ${s.status}\n` +
-          `Uptime 90d   ${average(uptime, s.id)}\n` +
+          `${`Uptime ${uptime.days}d`.padEnd(13)}${average(uptime, s.id)}\n` +
           `Maintenance  ${window(s.active_maintenance, ctx.tz)}\n` +
           `Next         ${window(s.next_maintenance, ctx.tz)}\n`,
       );
@@ -100,7 +108,7 @@ export const statusCommand: Command = {
         { header: 'SERVICE', key: 'service' },
         { header: 'STATUS', key: 'status' },
         { header: 'MAINTENANCE', key: 'maintenance' },
-        { header: 'UPTIME 90D', key: 'uptime' },
+        { header: `UPTIME ${uptime.days}D`, key: 'uptime' },
       ]),
     );
     return 0;
