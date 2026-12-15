@@ -103,7 +103,7 @@ def _utf16_len(value: str) -> int:
 
 
 def _cut_utf16(value: str, limit: int) -> str:
-    """Cut to `limit` UTF-16 code units without splitting a surrogate pair; trailing space dropped."""
+    """Cut to `limit` UTF-16 units without splitting a surrogate pair; trailing space dropped."""
     units = value.encode("utf-16-le")[: limit * 2]
     return units.decode("utf-16-le", errors="ignore").strip()
 
