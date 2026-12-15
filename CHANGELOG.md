@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /oncall, /oncall/:team and /oncall/:team/next send X-Content-Type-Options: nosniff on every response (200, 304, 404).
 api: GET /webhooks and GET /webhooks/:id send X-Content-Type-Options: nosniff on every response (200, 400, 404).
 api: POST /teams/:team/channels sends `Location: /teams/<team>/channels/<id>` (team URL-encoded) with the 201.
 api: PUT /services/:id/rotation rejects a person name over 100 characters and an email over 254 (after trimming) with 400 `invalid request`.
