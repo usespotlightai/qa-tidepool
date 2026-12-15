@@ -185,6 +185,8 @@ On startup the api renames duplicate service names (ignoring case and surroundin
 
 **Before deploying**, stop the api and copy the SQLite file together with its `-wal` and `-shm` files, if they exist. `DB_PATH` is the api's database path: `/data/tidepool.sqlite` on ECS (`deploy/terraform/ecs.tf`), and the file on the `api-data` volume under compose. The default is `tidepool.sqlite`.
 
+On ECS, EFS automatic backups exist when `efs_enable_backup` is true, but they do not replace this pre-migration copy. Restore is through AWS Backup and has not been verified.
+
 ```bash
 DB_PATH=/data/tidepool.sqlite   # use the value your api runs with
 for f in "$DB_PATH" "$DB_PATH-wal" "$DB_PATH-shm"; do [ -e "$f" ] && cp "$f" "$f.pre-name-unique"; done

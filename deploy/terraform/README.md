@@ -17,7 +17,7 @@ A root-callable module that runs the four Tidepool containers (`api`, `web`, `in
 
 ## Required inputs
 
-`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `api_rate_limit_max` (default `100`), `api_retention_days` (default `365`; lowering it prunes resolved incidents irreversibly at api startup, see RUNBOOK "Incident retention"), `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `log_kms_key_id`, `enable_alarms`, `enable_execute_command` (default `false`), `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alarm_api_cpu_percent` (default `80`), `alarm_api_memory_percent` (default `80`), `alb_deletion_protection` (default `true`), `alb_idle_timeout` (default `60`, seconds, 1-4000), `alb_access_logs_bucket`, `alb_access_logs_prefix`, `secret_key_secret_arn`, `pagerduty_webhook_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
+`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `api_rate_limit_max` (default `100`), `api_retention_days` (default `365`; lowering it prunes resolved incidents irreversibly at api startup, see RUNBOOK "Incident retention"), `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `log_kms_key_id`, `enable_alarms`, `enable_execute_command` (default `false`), `efs_enable_backup` (default `true`), `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alarm_api_cpu_percent` (default `80`), `alarm_api_memory_percent` (default `80`), `alb_deletion_protection` (default `true`), `alb_idle_timeout` (default `60`, seconds, 1-4000), `alb_access_logs_bucket`, `alb_access_logs_prefix`, `secret_key_secret_arn`, `pagerduty_webhook_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
 
 `alb_idle_timeout` only raises the ALB limit. The web nginx `/api/` proxy has its own 60 second read timeout, so requests longer than that, such as large CSV exports, are still cut off there.
 
@@ -32,6 +32,10 @@ The module does not create the bucket or its policy. The bucket must be in the A
 ## SQLite / EFS: single writer
 
 SQLite is single-writer, so `api` and `ingest` run with `desired_count = 1`. Do not add autoscaling or raise the count. The services use `deployment_minimum_healthy_percent = 0` and `deployment_maximum_percent = 100`, so a deploy stops the old task before starting the new one. Never two writers share a file, and each deploy has a short outage.
+
+### EFS backups
+
+`efs_enable_backup` (default `true`) creates an `aws_efs_backup_policy` with status `ENABLED`. Existing deployments get automatic backups on their next apply, which adds AWS Backup storage cost. Backups are crash-consistent file copies, not application-aware SQLite snapshots: the `-wal`/`-shm` files may be mid-transaction. Restore is through AWS Backup and has not been verified. Setting it to `false` removes the policy and disables automatic backups. The module has no alert for failed backup jobs; that needs an EventBridge or SNS rule on AWS Backup job state. To check after an apply: `aws efs describe-backup-policy --file-system-id <id>` returns `ENABLED`.
 
 ## Probe config
 
