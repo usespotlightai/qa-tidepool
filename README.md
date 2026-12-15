@@ -89,7 +89,7 @@ Web routes (`web/src/App.tsx`):
 - `/teams/:team/channels`: list, add and remove a team's notification channels (email or Slack); filter by All/Email/Slack via `?kind=` (sent to the API as `kind`); reached from the owner team on the services list and on the service detail page
 - `/notifications`: manage webhook subscriptions (list, filter by All/Active/Paused via `?status=`, create with one-time secret, edit, pause/resume, delete); each row links to its deliveries
 - `/notifications/:id`: webhook delivery log (status and event type filters, load more, attempts), redeliver, and send test ping
-- `/slo`: per-service SLO report for the last 30 days with Target, Availability, Error budget, Burn 1h, Burn 6h, and Alert
+- `/slo`: per-service SLO report for the last 30 days with Target, Availability, Error budget, Burn 1h, Burn 6h, and Alert; a "Sort by" select (Name, Least budget left) is kept in the URL as `?sort=budget` (name order is the default and leaves `sort` out; an unknown value means name order; ties by name)
 - `/reports`: MTTA/MTTR per service and team (median, p90), weekly incident volume by severity (SVG chart), and CSV download for a UTC date range (default last 30 days, optional team and severity); a Service select (single service, ANDed with team) filters response times, volume and the CSV via `service_id`
 - `/status`: public status page (unauthenticated, no nav bar); shows status banner, per-service status list with uptime and maintenance, public incidents section, and time-zone select; reads from `/public/status` and `/public/uptime` API endpoints
 - `*` (unknown URLs): 'Page not found' message with a link back to incidents (inside the layout with the nav bar)
