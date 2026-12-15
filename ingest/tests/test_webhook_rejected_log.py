@@ -6,6 +6,7 @@ import logging
 
 import pytest
 from conftest import post
+from test_webhooks import DEFAULT_MAX_BODY, _raw_post
 
 SECRET = "s3cret"
 
@@ -63,3 +64,26 @@ def test_valid_payload_not_rejected(ingest, caplog):
     with caplog.at_level("INFO", logger="ingest"):
         post(ingest, "/webhooks/grafana", {"alerts": []})
     assert rejected(caplog) == []
+
+
+@pytest.mark.parametrize("source", ["alertmanager", "grafana", "pagerduty"])
+def test_body_too_large_logged(ingest, caplog, source):
+    with caplog.at_level("INFO", logger="ingest"):
+        status, _ = _raw_post(ingest, f"/webhooks/{source}", str(DEFAULT_MAX_BODY + 1))
+    assert status == 413
+    recs = rejected(caplog)
+    assert len(recs) == 1
+    assert recs[0].levelno == logging.WARNING
+    assert recs[0].fields == {"source": source, "reason": "body_too_large"}
+
+
+@pytest.mark.parametrize("source", ["alertmanager", "grafana", "pagerduty"])
+@pytest.mark.parametrize("value", ["abc", "-1", "1.5"])
+def test_invalid_content_length_logged(ingest, caplog, source, value):
+    with caplog.at_level("INFO", logger="ingest"):
+        status, _ = _raw_post(ingest, f"/webhooks/{source}", value)
+    assert status == 400
+    recs = rejected(caplog)
+    assert len(recs) == 1
+    assert recs[0].levelno == logging.WARNING
+    assert recs[0].fields == {"source": source, "reason": "invalid_content_length"}

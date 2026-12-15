@@ -135,9 +135,21 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             except ValueError:
                 length = -1
             if length < 0:
+                log(
+                    "webhook.rejected",
+                    level=logging.WARNING,
+                    source=source,
+                    reason="invalid_content_length",
+                )
                 self._send(400, {"error": "invalid content length"})
                 return
             if length > config.max_body_bytes:
+                log(
+                    "webhook.rejected",
+                    level=logging.WARNING,
+                    source=source,
+                    reason="body_too_large",
+                )
                 self._send(413, {"error": "body too large"})
                 return
             raw = self.rfile.read(length)
