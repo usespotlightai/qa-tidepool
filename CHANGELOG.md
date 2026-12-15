@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 api: GET /services/:id sends Cache-Control: no-store on every response (200, 404).
+cli: add unit tests for parseDuration and formatDuration (the ms parser/formatter behind --timeout); test-only, no behaviour change.
 docs: CONTRIBUTING lists the local commands for the terraform and docs CI checks (terraform fmt/init/validate in deploy/terraform and examples/basic; bash scripts/docs-lint.sh).
 docs: add a glossary entry for severity (SEV1 to SEV4: what each level does and the endpoints and fields that carry it).
 docs: RUNBOOK gains failure mode 7, Budget alert firing (confirm with /services/:id/alerts and /slo, check maintenance windows and open incidents, how the alert resolves).
