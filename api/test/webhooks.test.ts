@@ -87,6 +87,27 @@ describe('POST /webhooks', () => {
     const res = await call('POST', '/webhooks', { event_types: ['budget.alert'] });
     expect(res.status).toBe(400);
   });
+
+  it('trims description whitespace', async () => {
+    const body = await create({ description: '  hi  ' });
+    expect(body.description).toBe('hi');
+  });
+
+  it('trims spaces-only description to empty string', async () => {
+    const body = await create({ description: '   ' });
+    expect(body.description).toBe('');
+  });
+
+  it('allows 200 characters after trimming', async () => {
+    const body = await create({ description: ' ' + 'x'.repeat(200) + ' ' });
+    expect(body.description).toBe('x'.repeat(200));
+  });
+
+  it('shows trimmed description in GET', async () => {
+    const created = await create({ description: '  test description  ' });
+    const fetched = (await (await call('GET', `/webhooks/${created.id}`)).json()) as Sub;
+    expect(fetched.description).toBe('test description');
+  });
 });
 
 describe('GET /webhooks', () => {
@@ -202,6 +223,25 @@ describe('PATCH /webhooks/:id', () => {
   ])('400 on %j', async (payload) => {
     const s = await create();
     expect((await call('PATCH', `/webhooks/${s.id}`, payload)).status).toBe(400);
+  });
+
+  it('trims description whitespace on PATCH', async () => {
+    const s = await create({ description: 'old' });
+    const body = (await (await call('PATCH', `/webhooks/${s.id}`, { description: '  new  ' })).json()) as Sub;
+    expect(body.description).toBe('new');
+  });
+
+  it('clears description to empty string on PATCH with spaces-only', async () => {
+    const s = await create({ description: 'old description' });
+    const body = (await (await call('PATCH', `/webhooks/${s.id}`, { description: '   ' })).json()) as Sub;
+    expect(body.description).toBe('');
+  });
+
+  it('shows trimmed description in GET after PATCH', async () => {
+    const s = await create({ description: 'old' });
+    await call('PATCH', `/webhooks/${s.id}`, { description: '  patched description  ' });
+    const fetched = (await (await call('GET', `/webhooks/${s.id}`)).json()) as Sub;
+    expect(fetched.description).toBe('patched description');
   });
 });
 

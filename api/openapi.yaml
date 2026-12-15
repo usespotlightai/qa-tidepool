@@ -3690,6 +3690,7 @@ paths:
                 description:
                   type: string
                   maxLength: 200
+                  description: Trimmed. The 200-character limit applies after trimming.
                 paused: *a18
                 secret:
                   type: string
