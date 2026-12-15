@@ -150,6 +150,8 @@ every series starts at 0):
 | `ingest_alerts_ignored_total` | were ignored: duplicate firing, unknown fingerprint, no service, no fingerprint, bad status, rejected by the API with a non-retryable 4xx (including archived service), or an unsupported PagerDuty event (202). No `reason` label; the `alert.ignored` log has it |
 | `ingest_alerts_failed_total` | were not recorded because the API failed in a retryable way (the 502 case, see Retries) |
 
+`ingest_build_info{version="…"}` is a gauge that is always 1; `version` is the running ingest package version.
+
 Counters live in memory and reset when ingest restarts (`rate()`/`increase()` handle that). Rejected
 requests (bad signature, bad JSON, unset PagerDuty secret, oversized body) are not counted; see
 `webhook.rejected` and `http.request` in the logs. `/metrics` has no authentication, like `/healthz`;

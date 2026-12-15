@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import threading
 
+from . import __version__
+
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 SOURCES = ("alertmanager", "grafana", "pagerduty")
 COUNTERS = (
@@ -14,10 +16,15 @@ COUNTERS = (
 )
 
 
+def _escape_label(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
 class Metrics:
     """In-memory per-source alert counters; they reset when the process restarts."""
 
-    def __init__(self) -> None:
+    def __init__(self, version: str = __version__) -> None:
+        self._version = version
         self._lock = threading.Lock()
         self._counts = {(name, s): 0 for name, _ in COUNTERS for s in SOURCES}
 
@@ -37,4 +44,10 @@ class Metrics:
             for (n, source), value in sorted(counts.items()):
                 if n == name:
                     lines.append(f'{metric}{{source="{source}"}} {value}')
+        lines.append(
+            "# HELP ingest_build_info Build information about the running ingest;"
+            " the value is always 1."
+        )
+        lines.append("# TYPE ingest_build_info gauge")
+        lines.append(f'ingest_build_info{{version="{_escape_label(self._version)}"}} 1')
         return "\n".join(lines) + "\n"
