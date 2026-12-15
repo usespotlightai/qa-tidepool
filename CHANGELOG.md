@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /metrics sends Cache-Control: no-store on every response (200, 400, 404).
 api: GET /reports/incidents.csv sends Cache-Control: no-store on every response (200, 400).
 api: GET /oncall, /oncall/:team and /oncall/:team/next send X-Content-Type-Options: nosniff on every response (200, 304, 404).
 api: POST /webhooks sends Location: /webhooks/<id> with the 201.

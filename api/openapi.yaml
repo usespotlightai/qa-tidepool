@@ -2895,6 +2895,7 @@ paths:
         - Reports
       summary: Per-service incident metrics
       operationId: getMetrics
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       parameters:
         - &a14
           name: from
