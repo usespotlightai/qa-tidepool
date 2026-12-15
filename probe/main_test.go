@@ -892,6 +892,70 @@ func TestValidateFlag(t *testing.T) {
 	}
 }
 
+func TestListFlag(t *testing.T) {
+	var targetHits, apiHits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { targetHits.Add(1) }))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { apiHits.Add(1); w.WriteHeader(201) }))
+	defer api.Close()
+	noenv := func(string) string { return "" }
+	good := writeCfg(t, `{"api_url":"`+api.URL+`","interval_seconds":30,"probes":[`+
+		`{"name":"a","service_id":1,"url":"`+target.URL+`/a","headers":{"Authorization":"s3cret"}},`+
+		`{"name":"b","service_id":2,"method":"HEAD","url":"`+target.URL+`/b","interval_seconds":10,"timeout_seconds":3}]}`)
+	want := "a\t1\tGET\t" + target.URL + "/a\t30s\t5s\n" + "b\t2\tHEAD\t" + target.URL + "/b\t10s\t3s\n"
+	envJSON := func(k string) string {
+		if k == "PROBE_CONFIG_JSON" {
+			return `{"api_url":"` + api.URL + `","probes":[{"name":"a","service_id":1,"url":"` + target.URL + `/a"}]}`
+		}
+		return ""
+	}
+
+	cases := []struct {
+		name   string
+		args   []string
+		env    func(string) string
+		code   int
+		stdout string
+		stderr string
+	}{
+		{name: "valid", args: []string{"-list", "-config", good}, env: noenv, code: 0, stdout: want},
+		{name: "with -validate", args: []string{"-list", "-validate", "-config", good}, env: noenv, code: 0, stdout: want},
+		{name: "invalid config", args: []string{"-list", "-config", writeCfg(t, `{}`)}, env: noenv, code: 2, stderr: "invalid config"},
+		{name: "env json", args: []string{"-list"}, env: envJSON, code: 0, stdout: "a\t1\tGET\t" + target.URL + "/a\t30s\t5s\n"},
+		{name: "env json invalid does not fall back", args: []string{"-list"}, env: func(k string) string {
+			switch k {
+			case "PROBE_CONFIG_JSON":
+				return `{bad`
+			case "PROBE_CONFIG":
+				return good
+			}
+			return ""
+		}, code: 2, stderr: "PROBE_CONFIG_JSON"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var out bytes.Buffer
+			var code int
+			errOut := captureStderr(t, func() { code = run(c.args, c.env, &out) })
+			if code != c.code {
+				t.Fatalf("exit %d, want %d; stderr: %s", code, c.code, errOut)
+			}
+			if out.String() != c.stdout {
+				t.Fatalf("stdout %q, want %q", out.String(), c.stdout)
+			}
+			if !strings.Contains(errOut, c.stderr) {
+				t.Fatalf("stderr: %s, want %q", errOut, c.stderr)
+			}
+			if strings.Contains(out.String()+errOut, "s3cret") || strings.Contains(out.String()+errOut, "Authorization") {
+				t.Fatalf("header leaked: %q %q", out.String(), errOut)
+			}
+		})
+	}
+	if targetHits.Load() != 0 || apiHits.Load() != 0 {
+		t.Fatalf("-list made requests: target=%d api=%d", targetHits.Load(), apiHits.Load())
+	}
+}
+
 func TestLogFormat(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer up.Close()

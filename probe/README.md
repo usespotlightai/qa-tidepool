@@ -20,7 +20,7 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
 ```
 
-Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-max-buffer`, `-validate`, `-log-level`, `-log-format`, `-dry-run`, `-version`.
+Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-max-buffer`, `-validate`, `-list`, `-log-level`, `-log-format`, `-dry-run`, `-version`.
 
 `-dry-run` runs the checks and logs each result as `probe.result ... reported=false`, but never
 reports to the API (the results `POST /probes/results` is the probe's only API call), so a config can be
@@ -36,6 +36,12 @@ without probing or reporting. Valid: prints `config ok: source=<config_source> p
 Invalid: prints every problem on stderr as `probe: invalid config:` plus one `- ...` line each, and exits 2.
 Warnings (duplicate probe URLs, interval above the API freshness window, retries that may overrun the interval)
 go to stderr and do not change the exit code. It beats `-once` and `-json` (no result lines); `-version` beats it.
+
+`-list` loads the config exactly as `-validate` does (same sources, defaults and checks; a bad config exits 2
+with the same stderr message), prints one line per probe on stdout in config order and exits 0 without probing or
+reporting. Fields are tab-separated, no header: `name`, `service_id`, `method`, `url`, `interval`, `timeout`, where
+interval (the probe's own or the config default) and timeout are in seconds, e.g. `api\t3\tGET\thttps://x/h\t30s\t5s`.
+Header names and values are never printed. With `-validate`, `-list` wins; warnings are not logged.
 
 `-retries N` (default 2) retries a failed check N times after the first try, so up to N+1
 attempts; `0` disables retrying. Before retry n the probe sleeps a random time in

@@ -37,6 +37,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	retryBase := fs.Duration("retry-base", 200*time.Millisecond, "base delay of the exponential backoff between retries (full jitter, capped at 10s)")
 	concurrency := fs.Int("concurrency", 10, "max checks running in parallel per cycle")
 	maxBuffer := fs.Int("max-buffer", report.DefaultMaxBuffer, "max results buffered while the API is unreachable; oldest dropped beyond it")
+	list := fs.Bool("list", false, "print one line per probe (name, service_id, method, url, interval, timeout) and exit 0; does not probe or report")
 	validate := fs.Bool("validate", false, "load and check the config, print any problems and exit (0 valid, 2 invalid); does not probe or report")
 	dryRun := fs.Bool("dry-run", false, "run checks and log results, but never report them to the API")
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
@@ -87,6 +88,11 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
 		return 2
+	}
+
+	if *list {
+		listProbes(stdout, cfg)
+		return 0
 	}
 
 	if *validate {
@@ -238,4 +244,12 @@ func envOverride(explicit map[string]bool, retries int, retryBase, reportTimeout
 		maxBuffer = n
 	}
 	return retries, retryBase, reportTimeout, concurrency, maxBuffer, nil
+}
+
+// listProbes prints one tab-separated line per probe: name, service_id,
+// method, url, interval, timeout. Headers are never printed.
+func listProbes(w io.Writer, cfg *config.Config) {
+	for _, p := range cfg.Probes {
+		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%ds\t%ds\n", p.Name, p.ServiceID, p.EffectiveMethod(), p.URL, cfg.EffectiveInterval(p), p.TimeoutSeconds)
+	}
 }
