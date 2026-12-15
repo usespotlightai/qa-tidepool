@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 web: the incidents page has a Clear filters button (shown when any filter is active) to reset all filters and return to the full list.
 web: load errors show a Retry button that re-runs the failed request.
 web: the services list links each owner team to its channels page.
+cli: `action-items done <id>` and `action-items reopen <id>` set an action item's status through PATCH /action-items/:id and print `#<id> done|reopened — <title>` (`--json` prints the item); an unknown id exits 1 naming it.
 web: the incidents list has From and To UTC-day inputs, kept in the URL as ?from= and ?to= and sent as created_after and created_before.
 cli: `services update <name|id>` changes a service's name, team, priority, SLO or escalation timeout (`--name`, `--team`, `--priority`, `--slo`, `--escalation-timeout`, `--json`); at least one option is required.
 web: the incident detail timeline has a "Notes only" checkbox that hides entries that are not notes; it is not kept in the URL.
