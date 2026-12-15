@@ -72,6 +72,7 @@ describe('POST /probes/results', () => {
       [result(id, { checked_at: '2026-01-10T09:59:00' })],
       [result(id, { checked_at: 'yesterday' })],
       [result(id, { latency_ms: -1 })],
+      [result(id, { latency_ms: 600001 })],
       [result(id, { probe: '   ' })],
       [result(id, { service_id: 0 })],
       ...[0, 99, 600, 9999, -1, 200.5].map((status_code) => [result(id, { status_code })]),
@@ -93,6 +94,30 @@ describe('POST /probes/results', () => {
     const res = await post([result(id, { status_code: 100 }), result(id, { status_code: 599 })]);
     expect(res.status).toBe(201);
     expect(count()).toBe(2);
+  });
+
+  it('accepts latency_ms exactly 600000', async () => {
+    const id = await mkService();
+    const res = await post([result(id, { latency_ms: 600000 })]);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ accepted: 1 });
+    expect(count()).toBe(1);
+  });
+
+  it('rejects latency_ms above 600000 and stores nothing', async () => {
+    const id = await mkService();
+    const good = result(id, { probe: 'good' });
+    const bad = result(id, { probe: 'bad', latency_ms: 5_000_000_000 });
+    const res = await post([good, bad]);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: { path: (string | number)[]; message: string }[] };
+    expect(body.error).toBe('invalid request');
+    expect(body.issues).toHaveLength(1);
+    expect(body.issues[0]?.path).toEqual(['results', 1, 'latency_ms']);
+    expect(body.issues[0]?.message).toMatch(/latency_ms must be at most 600000/);
+    expect(body.issues[0]?.message).toMatch(/probe bad/);
+    expect(body.issues[0]?.message).toMatch(new RegExp(`service ${id}`));
+    expect(count()).toBe(0);
   });
 
   it('allows ok:false with a null error', async () => {

@@ -3173,6 +3173,7 @@ paths:
                       latency_ms:
                         type: integer
                         minimum: 0
+                        maximum: 600000
                       error: *a19
                       checked_at:
                         type: string
