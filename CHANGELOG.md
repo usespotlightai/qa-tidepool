@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: GET /healthz includes the ingest version (the package __version__) in the body, on 200 and 503.
 probe: read PROBE_LOG_FORMAT from the environment when -log-format is not given (flag beats env beats default text); an invalid value exits 2 with "probe: PROBE_LOG_FORMAT: invalid value".
 probe: `-list` prints one tab-separated line per probe (name, service_id, method, url, interval, timeout) and exits 0 without probing; header values are never printed and a bad config exits 2 as with `-validate`.
 probe: read PROBE_MAX_BUFFER from the environment when -max-buffer is not given (flag beats env beats default); an unparseable value exits 2 with "probe: PROBE_MAX_BUFFER: invalid value", and a value below 1 fails the same >= 1 check as the flag.
