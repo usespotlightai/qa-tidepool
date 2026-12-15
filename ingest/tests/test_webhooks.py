@@ -507,3 +507,54 @@ def test_configured_max_body_limit(make_ingest, fake):
     code, out = post(base, AM, b" " * 100, raw=True)
     assert (code, out) == (400, {"error": "body is not valid JSON"})
     assert fake.incidents == {}
+
+
+def _utf16(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _with_url(url, text=None) -> dict:
+    a = described(text=text) if text is not None else alert()
+    a["generatorURL"] = url
+    return a
+
+
+URL = "https://grafana.example/alerting/grafana/abc/view"
+
+
+def test_generator_url_is_appended_to_the_description_note(ingest, fake):
+    post(ingest, AM, payload(_with_url(f"  {URL} ", "Disk is full")))
+    assert fake.incidents[1]["timeline"] == [{**NOTE, "body": f"Disk is full\nSource: {URL}"}]
+
+
+@pytest.mark.parametrize("text", [None, "   "])
+def test_generator_url_alone_makes_a_note(ingest, fake, text):
+    post(ingest, AM, payload(_with_url(URL, text)))
+    assert fake.incidents[1]["timeline"] == [{**NOTE, "body": f"Source: {URL}"}]
+
+
+@pytest.mark.parametrize("url", ["", "  ", 5, f"{URL}\nSource: evil"])
+def test_unusable_generator_url_leaves_note_as_before(ingest, fake, url):
+    post(ingest, AM, payload(_with_url(url, "Disk /var is 95% full")))
+    assert fake.incidents[1]["timeline"] == [NOTE]
+    post(ingest, AM, payload(_with_url(url) | {"fingerprint": "fp2"}))
+    assert "timeline" not in fake.incidents[2]
+
+
+@pytest.mark.parametrize("char", ["x", "\U0001f525"])
+def test_long_description_is_shortened_so_source_line_survives(ingest, fake, char):
+    post(ingest, AM, payload(_with_url(URL, char * 2500)))
+    body = fake.incidents[1]["timeline"][0]["body"]
+    assert body.endswith(f"\nSource: {URL}")
+    assert _utf16(body) <= 2000
+    assert _utf16(body) >= 1998
+    body.encode("utf-16-le")
+
+
+def test_oversize_generator_url_is_dropped_and_logged(ingest, fake, caplog):
+    with caplog.at_level("WARNING", logger="ingest"):
+        post(ingest, AM, payload(_with_url("https://x/" + "a" * 2000, "Disk /var is 95% full")))
+    assert fake.incidents[1]["timeline"] == [NOTE]
+    messages = [r.getMessage() for r in caplog.records]
+    assert "incident.source_url_too_long" in messages
+    assert "incident.note_failed" not in messages
