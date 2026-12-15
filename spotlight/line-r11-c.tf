@@ -101,7 +101,7 @@ resource "spotlight_line" "r11_c" {
     diffs       = true
     decisions   = true
     memories    = true
-    tools       = ["checks"]
+    tools       = []
     skills      = []
     passes_to   = ["spec", "code-review"]
     ends        = false
