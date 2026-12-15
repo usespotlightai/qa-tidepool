@@ -3074,7 +3074,7 @@ paths:
         - Probes
       summary: Latest result per probe
       operationId: listProbes
-      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store` and the header `X-Content-Type-Options` set to `nosniff`.
       responses:
         "200":
           description: Results
