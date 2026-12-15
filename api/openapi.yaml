@@ -2756,10 +2756,20 @@ paths:
             minimum: 1
             maximum: 90
             default: 90
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "400": *a4
         "200":
-          description: Uptime
+          description: Uptime. Carries a weak `ETag` hashed from the body
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Weak ETag hashed from the body
           content:
             application/json:
               schema:
@@ -2769,6 +2779,13 @@ paths:
                   services:
                     type: array
                     items: *a6
+        "304":
+          description: Not modified; `If-None-Match` matched the `ETag`. No body (never on a 400)
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Weak ETag hashed from the body
         "429": *a2
   /metrics:
     get:

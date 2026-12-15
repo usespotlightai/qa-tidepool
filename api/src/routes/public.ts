@@ -10,6 +10,7 @@ import { latestProbeResults } from './probes.js';
 import { listPublicUpdatesFor } from '../public-updates.js';
 import type { RegisterFn } from './deps.js';
 import { corpSameOrigin, noStore } from '../http.js';
+import { etagMatches, weakEtag } from '../etag.js';
 
 const DAY_MS = 86_400_000;
 const incidentsQuerySchema = z.object({ service_id: z.coerce.number().int().positive().optional() });
@@ -179,16 +180,20 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
         days,
       }),
     }));
+    const payload = JSON.stringify({ days, services: body });
+    const etag = weakEtag(payload);
+    const notModified = etagMatches(c.req.header('if-none-match'), etag);
     console.log(
       JSON.stringify({
-        event: 'public.uptime',
+        event: notModified ? 'public.uptime.not_modified' : 'public.uptime',
         services: body.length,
         days,
         incidents: incidents.length,
         duration_ms: Math.round(performance.now() - t0),
       }),
     );
-    return c.json({ days, services: body });
+    if (notModified) return c.body(null, 304, { ETag: etag });
+    return c.body(payload, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   return app;
