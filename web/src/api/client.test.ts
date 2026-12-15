@@ -129,6 +129,19 @@ describe('api client', () => {
     expect(f.mock.calls[2]?.[0]).toBe('/api/incidents');
   });
 
+  it('sends created_after and created_before URL-encoded, and omits empty ones', async () => {
+    const f = stub(200, { items: [], next_cursor: null });
+    const client = createApiClient({ fetch: f });
+    const range = { created_after: '2026-12-01T00:00:00.000Z', created_before: '2026-12-07T23:59:59.999Z' };
+    await client.listIncidents(range);
+    await client.listIncidentsPage(range);
+    await client.listIncidentsPage({ created_after: '', created_before: '' });
+    const qs = 'created_after=2026-12-01T00%3A00%3A00.000Z&created_before=2026-12-07T23%3A59%3A59.999Z';
+    expect(f.mock.calls[0]?.[0]).toBe(`/api/incidents?${qs}`);
+    expect(f.mock.calls[1]?.[0]).toBe(`/api/incidents?${qs}&paged=true`);
+    expect(f.mock.calls[2]?.[0]).toBe('/api/incidents?paged=true');
+  });
+
   it('requests a page with paged=true, limit and cursor', async () => {
     const f = stub(200, { items: [], next_cursor: null });
     const client = createApiClient({ fetch: f });
