@@ -11,7 +11,7 @@ from .logging_ import log
 from .mapping import (
     TRANSITION_NOTE_LIMIT,
     invalid_service_id,
-    map_description,
+    map_first_note,
     map_severity,
     map_title,
     needs_services,
@@ -177,11 +177,19 @@ def _one(
             log("api.error", logging.ERROR, op=e.op, status=e.status, retryable=False)
             return _ignore("api_rejected", fingerprint=fp, status=e.status)
         store.record_open(fp, incident_id, service_id, source)
-        description = map_description(annotations)
-        if description:
+        note, url_dropped = map_first_note(annotations, alert.get("generatorURL"))
+        if url_dropped:
+            log(
+                "incident.source_url_too_long",
+                logging.WARNING,
+                incident_id=incident_id,
+                fingerprint=fp,
+                length=len(str(alert.get("generatorURL")).strip()),
+            )
+        if note:
             # Best-effort: the row is already open, so a redelivery would not retry the note.
             try:
-                client.add_note(incident_id, description)
+                client.add_note(incident_id, note)
             except ApiError as e:
                 log(
                     "incident.note_failed",
