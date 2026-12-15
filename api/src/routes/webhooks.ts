@@ -66,6 +66,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
       .run(body.url, secrets.encrypt(secret), JSON.stringify(body.event_types), body.service_id, body.paused ? 1 : 0, body.description, ts, ts);
     const row = find(Number(info.lastInsertRowid)) as SubscriptionRow;
     log('webhook.created', row);
+    c.header('Location', `/webhooks/${row.id}`);
     return c.json({ ...toApi(row), secret }, 201);
   });
 
