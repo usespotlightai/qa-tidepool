@@ -4,7 +4,7 @@ import type { Db } from '../db.js';
 import { echoRequestId, noSniff, noStore, varyAcceptEncoding } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import { timestamp } from '../domain/timestamp.js';
-import { addTimelineEntry, countTimeline, listTimeline } from '../timeline.js';
+import { addTimelineEntry, countTimeline, listTimeline, TIMELINE_KINDS } from '../timeline.js';
 import { actorHeader, invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
@@ -13,7 +13,7 @@ const noteSchema = z.strictObject({
   author: z.string().trim().min(1).max(100, 'author must be at most 100 characters').optional(),
 });
 
-// Strict, so any key but `limit`, `offset`, `order` and `since` is rejected and named. Digits only: z.coerce alone would accept " 5" or "1e1".
+// Strict, so any key but `limit`, `offset`, `order`, `since` and `kind` is rejected and named. Digits only: z.coerce alone would accept " 5" or "1e1".
 const LIMIT_MSG = 'limit must be an integer between 1 and 100';
 const OFFSET_MSG = 'offset must be an integer between 0 and 10000';
 const listQuerySchema = z.strictObject({
@@ -32,6 +32,7 @@ const listQuerySchema = z.strictObject({
   order: z.enum(['asc', 'desc']).optional(),
   // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
   since: timestamp('since').optional(),
+  kind: z.enum(TIMELINE_KINDS).optional(),
 });
 
 export function timelineRoutes(db: Db): Hono {
@@ -76,19 +77,19 @@ export function timelineRoutes(db: Db): Hono {
       );
       return invalidRequest(c, parsed.error.issues);
     }
-    const { limit, offset, order, since } = parsed.data;
+    const { limit, offset, order, since, kind } = parsed.data;
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
-    const entries = listTimeline(db, id, limit, order, sinceIso, offset);
-    const total = countTimeline(db, id, sinceIso);
+    const entries = listTimeline(db, id, limit, order, sinceIso, offset, kind);
+    const total = countTimeline(db, id, sinceIso, kind);
     const body = JSON.stringify(entries);
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.log(`incident.timeline_not_modified incident_id=${id} count=${entries.length}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     }
-    if (limit !== undefined || offset !== undefined || sinceIso !== undefined) {
+    if (limit !== undefined || offset !== undefined || sinceIso !== undefined || kind !== undefined) {
       console.log(
-        `incident.timeline_listed incident_id=${id} limit=${limit ?? '-'} offset=${offset ?? '-'} since=${sinceIso ?? '-'} returned=${entries.length} total=${total}`,
+        `incident.timeline_listed incident_id=${id} limit=${limit ?? '-'} offset=${offset ?? '-'} since=${sinceIso ?? '-'} kind=${kind ?? '-'} returned=${entries.length} total=${total}`,
       );
     }
     console.info(`incident.timeline_list incident_id=${id} count=${entries.length} ms=${Math.round(performance.now() - startedAt)}`);

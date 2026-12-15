@@ -1201,6 +1201,17 @@ paths:
             enum:
               - asc
               - desc
+        - name: kind
+          in: query
+          required: false
+          description: Filter by entry kind. Unknown values are rejected with a 400. `X-Total-Count` counts filtered entries. A repeated value is rejected.
+          schema:
+            type: string
+            enum:
+              - note
+              - status_change
+              - escalation
+              - notification
       responses:
         "200":
           description: Entries
