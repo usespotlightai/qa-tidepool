@@ -162,7 +162,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     return row ? c.json(row) : c.json({ error: `service ${c.req.param('id')} not found` }, 404);
   });
 
-  app.get('/:id/stats', (c) => {
+  app.get('/:id/stats', noStore, (c) => {
     const id = parseId(c.req.param('id'));
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
