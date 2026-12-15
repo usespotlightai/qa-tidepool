@@ -22,6 +22,8 @@ export interface IncidentFilters {
   status?: IncidentStatus | '';
   severity?: Severity | '';
   owner?: string;
+  /** Exact responder name, case-insensitive; the API rejects it together with `unassigned`. */
+  responder?: string;
   tag?: string[];
   /** Also list incidents resolved more than 30 days ago; the API hides them by default. */
   include_old?: boolean;
