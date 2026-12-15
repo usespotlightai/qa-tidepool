@@ -27,6 +27,10 @@ export const TITLE_LIMIT = 200;
 // Responder names longer than this are refused, like other free-text fields.
 export const RESPONDER_MAX = 100;
 
+// Owner name and email length limits (after trimming).
+export const OWNER_NAME_LIMIT = 100;
+export const OWNER_EMAIL_LIMIT = 254;
+
 const createSchema = z.object({
   service_id: z.number().int().positive(),
   title: z.string().trim().min(1).max(TITLE_LIMIT),
@@ -61,8 +65,8 @@ export const MAX_PAGE_LIMIT = 200;
 // Owner is a both-or-neither pair; `null` clears it.
 const ownerSchema = z
   .strictObject({
-    name: z.string().trim().min(1),
-    email: z.string().trim().email(),
+    name: z.string().trim().min(1).max(OWNER_NAME_LIMIT),
+    email: z.string().trim().email().max(OWNER_EMAIL_LIMIT),
   })
   .nullable();
 

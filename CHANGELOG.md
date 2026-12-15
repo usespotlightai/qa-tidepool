@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: PATCH /incidents/:id/owner caps owner name at 100 characters and email at 254 characters (after trimming); a name or email over the limit is a 400 `invalid request`.
 api: GET /metrics accepts ?days= (1-90) as the window length when from is absent, default 30; days with from is a 400.
 api: GET /maintenance/overlaps sends X-Total-Count with the number of overlapping windows on 200, absent on 400.
 ingest: unit tests for the Store (record_open, get, mark_resolved, count, count_open, re-opening a resolved fingerprint, a second Store on the same file).
