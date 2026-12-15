@@ -1,14 +1,14 @@
 import { parseArgs } from 'node:util';
 import { createClient } from '../client.js';
 import type { Command } from '../commands.js';
-import { UsageError } from '../errors.js';
+import { ApiError, UsageError } from '../errors.js';
 import { table } from '../format.js';
 
-const USAGE = 'tidepool action-items [--overdue] [--owner <email>] [--json]';
+const USAGE = 'tidepool action-items [--overdue] [--owner <email>] [--json]\n       tidepool action-items done <id> [--json]\n       tidepool action-items reopen <id> [--json]';
 
 export const actionItemsCommand: Command = {
   name: 'action-items',
-  summary: 'List open action items across postmortems',
+  summary: 'List open action items across postmortems, or mark one done or reopen it',
   usage: USAGE,
   async run(ctx) {
     let parsed;
@@ -31,6 +31,27 @@ export const actionItemsCommand: Command = {
     }
     const { values } = parsed;
     // positionals[0] is "action-items".
+    const sub = parsed.positionals[1];
+    if (sub === 'done' || sub === 'reopen') {
+      const raw = parsed.positionals[2];
+      if (parsed.positionals.length !== 3 || raw === undefined || !/^[1-9]\d*$/.test(raw) || values.overdue !== undefined || values.owner !== undefined) {
+        throw new UsageError(`usage: ${USAGE}`);
+      }
+      const id = Number(raw);
+      const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
+      try {
+        const item = await client.setActionItemStatus(id, sub === 'done' ? 'done' : 'open');
+        ctx.out(values.json === true ? JSON.stringify(item, null, 2) + '\n' : `#${item.id} ${sub === 'done' ? 'done' : 'reopened'} — ${item.title}\n`);
+        return 0;
+      } catch (e) {
+        // Status 0 is a network failure; leave that to the shared handler.
+        if (e instanceof ApiError && e.status > 0) {
+          ctx.err(`error: ${e.status === 404 ? `action item ${id} not found` : e.message}\n`);
+          return 1;
+        }
+        throw e;
+      }
+    }
     if (parsed.positionals.length !== 1) throw new UsageError(`usage: ${USAGE}`);
     const owner = values.owner?.trim();
     if (owner === '') throw new UsageError(`--owner must not be empty\nusage: ${USAGE}`);
