@@ -1948,6 +1948,11 @@ paths:
       responses:
         "201":
           description: Created
+          headers:
+            Location:
+              schema:
+                type: string
+              description: "Path of the created action item, `/action-items/{id}`"
           content:
             application/json:
               schema:
