@@ -66,7 +66,7 @@ function SubscriptionForm({ mode, initial, services, onSubmit, onCancel }: FormP
 
   return (
     <form className="note-form" onSubmit={(e) => void submit(e)}>
-      <h3>{mode === 'create' ? 'Create subscription' : 'Edit subscription'}</h3>
+      <h2>{mode === 'create' ? 'Create subscription' : 'Edit subscription'}</h2>
       <label>
         URL
         <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} required maxLength={2000} />

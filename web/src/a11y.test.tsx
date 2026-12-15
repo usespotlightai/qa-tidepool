@@ -39,8 +39,6 @@ import {
 type Counts = Record<string, number>;
 
 const KNOWN_VIOLATIONS: Record<string, Counts> = {
-  // Notifications: a <h3> follows the page <h1> with no <h2> in between.
-  Notifications: { 'heading-order': 1 },
 };
 
 // axe probes canvas for icon ligatures; jsdom has no canvas and logs "not implemented" noise.
