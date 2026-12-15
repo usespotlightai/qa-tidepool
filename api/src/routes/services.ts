@@ -17,9 +17,10 @@ const SERVICE_COLUMNS = 'id, name, owner_team, priority, escalation_timeout_minu
 
 const NAME_MAX = 100;
 const OWNER_TEAM_MAX = 64;
+const NAME_NO_LINE_BREAKS = new RegExp('^[^\\r\\n\\u2028\\u2029]*$', 'u');
 
 const createSchema = z.object({
-  name: z.string().trim().min(1).max(NAME_MAX),
+  name: z.string().regex(NAME_NO_LINE_BREAKS, 'must not contain line breaks').trim().min(1).max(NAME_MAX),
   owner_team: z.string().trim().min(1).max(OWNER_TEAM_MAX),
 });
 
