@@ -422,6 +422,15 @@ describe('api client', () => {
     expect(f.mock.calls[3]).toEqual(['/api/maintenance/9/cancel', { method: 'POST' }]);
   });
 
+  it('updateService sends a JSON PATCH', async () => {
+    const f = stub(200, { id: 5 });
+    await createApiClient({ fetch: f }).updateService(5, { priority: 2 });
+    expect(f.mock.calls[0]).toEqual([
+      '/api/services/5',
+      { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ priority: 2 }) },
+    ]);
+  });
+
   it('includes zod issue messages in a 400 error', async () => {
     const client = createApiClient({
       fetch: stub(400, { error: 'invalid request', issues: [{ message: 'a is bad' }, { message: 'b is bad' }] }),

@@ -141,6 +141,9 @@ export function incidentExportMarkdownUrl(id: number, baseUrl = '/api'): string 
 export interface ServicePatch {
   name?: string;
   owner_team?: string;
+  priority?: number;
+  slo_target?: number;
+  escalation_timeout_minutes?: number;
 }
 
 export interface ApiClient {
