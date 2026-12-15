@@ -70,12 +70,23 @@ describe('GET /healthz', () => {
   });
 });
 
+describe('GET /healthz/ping', () => {
+  it('answers pong with Cache-Control: no-store', async () => {
+    const app = createApp(openDb(':memory:'));
+    const res = await app.request('/healthz/ping');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('pong');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
 describe('HEAD /healthz/ping', () => {
   it('answers 200 with no body', async () => {
     const app = createApp(openDb(':memory:'));
     const res = await app.request('/healthz/ping', { method: 'HEAD' });
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toMatch(/text\/plain/);
+    expect(res.headers.get('cache-control')).toBe('no-store');
     expect(await res.text()).toBe('');
   });
 });
