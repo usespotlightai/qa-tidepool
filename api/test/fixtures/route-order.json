@@ -204,6 +204,7 @@
  "GET /probes",
  "GET /probes",
  "GET /probes",
+ "GET /probes",
  "POST /oncall/:team/rotation",
  "POST /oncall/:team/rotation",
  "DELETE /oncall/:team/rotation",

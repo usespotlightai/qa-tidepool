@@ -309,3 +309,30 @@ describe('GET /probes Cache-Control', () => {
     expect(res.headers.get('cache-control')).toBeNull();
   });
 });
+
+describe('GET /probes nosniff', () => {
+  it('is sent on a 200', async () => {
+    const res = await send('GET', '/probes');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('is sent on a filtered 200', async () => {
+    const res = await send('GET', '/probes?service_id=1');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it.each(['service_id=abc', 'service_id=1&service_id=2'])('is sent on the 400 for %s', async (q) => {
+    const res = await send('GET', `/probes?${q}`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('is not sent on POST /probes/results', async () => {
+    const id = await mkService();
+    const res = await post([result(id)]);
+    expect(res.status).toBe(201);
+    expect(res.headers.get('x-content-type-options')).toBeNull();
+  });
+});
