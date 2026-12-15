@@ -93,6 +93,7 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     console.log(
       `postmortem.created incident_id=${incident.id} postmortem_id=${row.id} timeline_entries=${(body.timeline as unknown[]).length}`,
     );
+    c.header('Location', `/postmortems/${row.id}`);
     return c.json(body, 201);
   });
 
