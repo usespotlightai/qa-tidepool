@@ -1286,6 +1286,10 @@ paths:
                     type: array
                     items:
                       type: string
+                  watchers:
+                    type: array
+                    items:
+                      type: string
                   timeline:
                     type: array
                     items: *a6
@@ -1330,6 +1334,7 @@ paths:
                   - exported_at
                   - incident
                   - tags
+                  - watchers
                   - timeline
                   - public_updates
                   - escalations

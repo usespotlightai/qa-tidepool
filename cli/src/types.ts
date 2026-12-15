@@ -159,7 +159,11 @@ export interface IncidentExport {
   version: 1;
   exported_at: string;
   incident: Incident;
+  tags: string[];
+  watchers: string[];
   timeline: TimelineEntry[];
+  public_updates: Array<{ id: number; incident_id: number; status: string; message: string; created_at: string }>;
+  escalations: Escalation[];
   postmortem: Postmortem | null;
   action_items: ActionItem[];
 }

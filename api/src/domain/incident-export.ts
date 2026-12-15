@@ -11,6 +11,7 @@ export type IncidentExport = {
   exported_at: string;
   incident: IncidentRow;
   tags: string[];
+  watchers: string[];
   timeline: TimelineRow[];
   public_updates: PublicUpdateRow[];
   escalations: EscalationRow[];
@@ -55,7 +56,8 @@ export function renderIncidentMarkdown(data: IncidentExport, serviceName: string
   out.push(`- Resolved: ${dash(i.resolved_at)}`);
   out.push(`- Responder: ${dash(i.responder)}`);
   out.push(`- Owner: ${i.owner_name === null ? '—' : `${oneLine(i.owner_name)} <${dash(i.owner_email)}>`}`);
-  out.push(`- Tags: ${data.tags.length === 0 ? '—' : data.tags.map(oneLine).join(', ')}`, '');
+  out.push(`- Tags: ${data.tags.length === 0 ? '—' : data.tags.map(oneLine).join(', ')}`);
+  out.push(`- Watchers: ${data.watchers.length === 0 ? '—' : data.watchers.map(oneLine).join(', ')}`, '');
 
   out.push('## Timeline', '');
   if (data.timeline.length === 0) out.push('_No entries._');
