@@ -13,7 +13,7 @@ import type { Resolver } from '../webhook-url-guard.js';
 import { sendDeliveryNow } from '../webhook-delivery.js';
 import type { SecretBox } from '../webhook-secrets.js';
 import { invalidRequest, parseId, validateJson, validateQuery } from '../validation.js';
-import { noStore } from '../http.js';
+import { noSniff, noStore } from '../http.js';
 import type { RegisterFn } from './deps.js';
 
 const PING_TIMEOUT_MS = 10_000;
@@ -69,7 +69,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
     return c.json({ ...toApi(row), secret }, 201);
   });
 
-  app.get('/', noStore, validateQuery(listQuery), (c) => {
+  app.get('/', noStore, noSniff, validateQuery(listQuery), (c) => {
     const q = c.req.valid('query');
     const where: string[] = [];
     const args: (string | number)[] = [];
@@ -90,7 +90,7 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
     return c.json(rows.map(toApi), 200, { 'X-Total-Count': String(rows.length) });
   });
 
-  app.get('/:id', noStore, (c) => {
+  app.get('/:id', noStore, noSniff, (c) => {
     const row = findParam(c.req.param('id'));
     return row ? c.json(toApi(row)) : c.json(notFound(c.req.param('id')), 404);
   });

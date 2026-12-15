@@ -228,6 +228,8 @@
  "GET /webhooks",
  "GET /webhooks",
  "GET /webhooks",
+ "GET /webhooks",
+ "GET /webhooks/:id",
  "GET /webhooks/:id",
  "GET /webhooks/:id",
  "PATCH /webhooks/:id",
