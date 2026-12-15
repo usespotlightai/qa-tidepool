@@ -6,6 +6,7 @@ import { ApiError, incidentExportMarkdownUrl, type NoteInput, type PublicUpdateI
 import { queryKeys } from '../api/queryKeys';
 import { PUBLIC_UPDATE_STATUSES, type Escalation, type Incident, type PublicIncidentStatus, type PublicUpdate, type Service, type TimelineEntry } from '../api/types';
 import { AsyncView, toAsyncState, type AsyncState } from '../components/AsyncView';
+import { IncidentEditForm } from '../components/IncidentEditForm';
 import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
 import { CharCounter } from '../components/CharCounter';
 import { formatTime } from '../format';
@@ -423,6 +424,7 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
   const api = useApi();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const [notesOnly, setNotesOnly] = useState(false);
   const [body, setBody] = useState('');
   const [author, setAuthor] = useState('');
@@ -504,11 +506,19 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
       <p>
         <Link to={backTo}>Back to incidents</Link>
       </p>
-      <h1>{incident.title}</h1>
-      <p>
-        <SeverityBadge severity={incident.severity} /> <StatusBadge status={incident.status} />
-      </p>
-      <TagChips tags={incident.tags} />
+      {editing ? (
+        <IncidentEditForm key={`${incident.title}\n${incident.severity}`} incident={incident} onClose={() => setEditing(false)} />
+      ) : (
+        <>
+          <h1>{incident.title}</h1>
+          <p>
+            <SeverityBadge severity={incident.severity} /> <StatusBadge status={incident.status} />
+            {' '}
+            <button type="button" onClick={() => setEditing(true)}>Edit</button>
+          </p>
+          <TagChips tags={incident.tags} />
+        </>
+      )}
       <TagsSection key={incident.tags.join(',')} id={id} incident={incident} />
       <p>
         Service:{' '}
