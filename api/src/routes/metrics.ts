@@ -16,6 +16,7 @@ const querySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   service_id: z.coerce.number().int().positive().optional(),
+  days: z.coerce.number().int().min(1).max(90).optional(),
 });
 
 export function metricsRoutes(db: Db, now: () => Date): Hono {
@@ -24,8 +25,11 @@ export function metricsRoutes(db: Db, now: () => Date): Hono {
   app.get('/', noStore, validateQuery(querySchema), (c) => {
     const startedAt = performance.now();
     const q = c.req.valid('query');
+    if (q.days !== undefined && q.from !== undefined) {
+      return invalidRequest(c, [{ code: 'custom', path: ['days'], message: 'days must not be combined with from' }]);
+    }
     const toMs = q.to === undefined ? now().getTime() : Date.parse(q.to);
-    const fromMs = q.from === undefined ? toMs - 30 * DAY_MS : Date.parse(q.from);
+    const fromMs = q.from === undefined ? toMs - (q.days ?? 30) * DAY_MS : Date.parse(q.from);
     if (fromMs > toMs) return invalidRequest(c, [{ code: 'custom', path: ['from'], message: 'from must not be after to' }]);
     // Stored created_at is toISOString() (UTC, Z, ms), so compare normalised strings.
     const from = new Date(fromMs).toISOString();
@@ -55,7 +59,7 @@ export function metricsRoutes(db: Db, now: () => Date): Hono {
       .all(...params) as MetricsIncident[];
 
     console.log(
-      `metrics.listed from=${from} to=${to} service_id=${q.service_id ?? '-'} services=${services.length} ms=${Math.round(performance.now() - startedAt)}`,
+      `metrics.listed from=${from} to=${to} service_id=${q.service_id ?? '-'} days=${q.days ?? '-'} services=${services.length} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.json({
       uptime_seconds: Math.floor(process.uptime()),

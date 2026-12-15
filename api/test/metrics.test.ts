@@ -157,4 +157,83 @@ describe('GET /metrics', () => {
     const res = await get(query);
     expect(res.status).toBe(400);
   });
+
+  it('days=7 gives a 7-day window', async () => {
+    const ago = (days: number): string => new Date(FIXED_NOW.getTime() - days * DAY_MS).toISOString();
+    addIncident(a, ago(6)); // Inside
+    addIncident(a, ago(7)); // On boundary
+    addIncident(a, ago(8)); // Outside
+    const res = await metrics('?days=7');
+    expect(res[0]?.incident_count).toBe(2);
+  });
+
+  it('days=1 is accepted', async () => {
+    const ago = (days: number): string => new Date(FIXED_NOW.getTime() - days * DAY_MS).toISOString();
+    addIncident(a, ago(0.5));
+    addIncident(a, ago(1.5));
+    const res = await metrics('?days=1');
+    expect(res[0]?.incident_count).toBe(1);
+  });
+
+  it('days=90 is accepted', async () => {
+    const ago = (days: number): string => new Date(FIXED_NOW.getTime() - days * DAY_MS).toISOString();
+    addIncident(a, ago(89));
+    addIncident(a, ago(91));
+    const res = await metrics('?days=90');
+    expect(res[0]?.incident_count).toBe(1);
+  });
+
+  it.each([
+    ['days=0', '?days=0'],
+    ['days=91', '?days=91'],
+    ['days=-1', '?days=-1'],
+    ['days=1.5', '?days=1.5'],
+    ['days=abc', '?days=abc'],
+    ['days repeated', '?days=1&days=2'],
+  ])('returns 400 for %s', async (_name, query) => {
+    const res = await get(query);
+    expect(res.status).toBe(400);
+  });
+
+  it('days with from is 400', async () => {
+    const res = await get('?days=7&from=2026-03-01T00:00:00Z');
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.issues).toBeDefined();
+    const issues = body.issues as Array<Record<string, unknown>>;
+    expect(issues.some((i) => Array.isArray(i.path) && i.path[0] === 'days')).toBe(true);
+  });
+
+  it('days with from and to is 400', async () => {
+    const res = await get('?days=7&from=2026-03-01T00:00:00Z&to=2026-03-31T00:00:00Z');
+    expect(res.status).toBe(400);
+  });
+
+  it('days with to alone is allowed', async () => {
+    const res = await metrics('?days=7&to=2026-06-10T00:00:00Z');
+    expect(res).toBeDefined();
+  });
+
+  it('days=7 with to creates window ending at to', async () => {
+    const ago = (days: number): string => new Date(FIXED_NOW.getTime() - days * DAY_MS).toISOString();
+    // Create incidents at various times
+    addIncident(a, ago(13)); // 2026-06-02, outside the 7-day window ending at 2026-06-10
+    addIncident(a, ago(5)); // 2026-06-10, inside the 7-day window ending at 2026-06-10
+    const to = new Date(FIXED_NOW.getTime() - 5 * DAY_MS).toISOString();
+    const res = await metrics(`?days=7&to=${to}`);
+    expect(res[0]?.incident_count).toBe(1);
+  });
+
+  it('defaults to 30 days when neither from nor days is provided', async () => {
+    const ago = (days: number): string => new Date(FIXED_NOW.getTime() - days * DAY_MS).toISOString();
+    addIncident(a, ago(29));
+    addIncident(a, ago(31));
+    expect((await metrics())[0]?.incident_count).toBe(1);
+  });
+
+  it('returns no-store for 400 on days validation', async () => {
+    const res = await get('?days=0');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
 });

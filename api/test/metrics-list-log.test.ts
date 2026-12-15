@@ -28,7 +28,7 @@ describe('GET /metrics metrics.listed log', () => {
     expect((await app.request('/metrics')).status).toBe(200);
     const l = lines('metrics.listed ');
     expect(l).toHaveLength(1);
-    expect(l[0]).toMatch(/^metrics\.listed from=\S+ to=\S+ service_id=- services=2 ms=\d+$/);
+    expect(l[0]).toMatch(/^metrics\.listed from=\S+ to=\S+ service_id=- days=- services=2 ms=\d+$/);
     expect(l[0]).toContain('from=2026-05-16T00:00:00.000Z to=2026-06-15T00:00:00.000Z');
   });
 
@@ -38,7 +38,7 @@ describe('GET /metrics metrics.listed log', () => {
     const l = lines('metrics.listed ');
     expect(l).toHaveLength(1);
     expect(l[0]).toMatch(
-      /^metrics\.listed from=2026-06-01T00:00:00\.000Z to=2026-06-10T00:00:00\.000Z service_id=1 services=1 ms=\d+$/,
+      /^metrics\.listed from=2026-06-01T00:00:00\.000Z to=2026-06-10T00:00:00\.000Z service_id=1 days=- services=1 ms=\d+$/,
     );
   });
 
@@ -50,6 +50,24 @@ describe('GET /metrics metrics.listed log', () => {
 
   it('logs no metrics.listed line on a 400', async () => {
     expect((await app.request('/metrics?from=2026-06-10T00:00:00Z&to=2026-06-01T00:00:00Z')).status).toBe(400);
+    expect(lines('metrics.listed ')).toHaveLength(0);
+  });
+
+  it('logs the days parameter when provided', async () => {
+    const res = await app.request('/metrics?days=7');
+    expect(res.status).toBe(200);
+    const l = lines('metrics.listed ');
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatch(/^metrics\.listed from=\S+ to=\S+ service_id=- days=7 services=2 ms=\d+$/);
+  });
+
+  it('logs no metrics.listed line on a 400 for invalid days', async () => {
+    expect((await app.request('/metrics?days=0')).status).toBe(400);
+    expect(lines('metrics.listed ')).toHaveLength(0);
+  });
+
+  it('logs no metrics.listed line on a 400 for days with from', async () => {
+    expect((await app.request('/metrics?days=7&from=2026-06-01T00:00:00Z')).status).toBe(400);
     expect(lines('metrics.listed ')).toHaveLength(0);
   });
 });
