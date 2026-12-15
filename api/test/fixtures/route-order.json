@@ -196,6 +196,8 @@
  "GET /metrics",
  "GET /reports/response-times",
  "GET /reports/response-times",
+ "GET /reports/response-times",
+ "GET /reports/volume",
  "GET /reports/volume",
  "GET /reports/volume",
  "GET /reports/incidents.csv",
