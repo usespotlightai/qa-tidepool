@@ -306,6 +306,50 @@ describe('IncidentDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Add note' })).toBeEnabled();
   });
 
+  it('note textarea has maxLength 2000', async () => {
+    setup();
+    const textarea = await screen.findByLabelText('Note');
+    expect(textarea).toHaveAttribute('maxLength', '2000');
+  });
+
+  it('note counter shows 2000 characters remaining when empty', async () => {
+    setup();
+    await screen.findByLabelText('Note');
+    expect(screen.getByText('2000 characters remaining')).toBeInTheDocument();
+  });
+
+  it('note counter updates as text is typed', async () => {
+    setup();
+    const user = userEvent.setup();
+    const textarea = await screen.findByLabelText('Note');
+    await user.type(textarea, 'hello');
+    expect(screen.getByText('1995 characters remaining')).toBeInTheDocument();
+  });
+
+  it('note counter aria-live is off when above 100 remaining', async () => {
+    setup();
+    const textarea = await screen.findByLabelText('Note');
+    const counter = screen.getByText('2000 characters remaining');
+    expect(counter).toHaveAttribute('aria-live', 'off');
+  });
+
+  it('note textarea has aria-describedby pointing to counter', async () => {
+    setup();
+    const textarea = await screen.findByLabelText('Note');
+    expect(textarea).toHaveAttribute('aria-describedby', 'note-count');
+  });
+
+  it('note counter resets after successful submit', async () => {
+    const addNote = vi.fn().mockResolvedValue(entry({ id: 9, body: 'hello' }));
+    setup({ addNote });
+    const user = userEvent.setup();
+    const textarea = await screen.findByLabelText('Note');
+    await user.type(textarea, 'hello');
+    expect(screen.getByText('1995 characters remaining')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(await screen.findByText('2000 characters remaining')).toBeInTheDocument();
+  });
+
   it('shows not-found on API 404', async () => {
     setup({ getIncident: vi.fn().mockRejectedValue(new ApiError(404, 'Incident not found')) });
     expect(await screen.findByRole('heading', { name: 'Incident not found' })).toBeInTheDocument();
