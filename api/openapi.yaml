@@ -3014,6 +3014,7 @@ paths:
       summary: Weekly digest
       description: "`service_id` limits response times, volume, SLO rows and action items to one service and combines with `team` (ANDed); 404 `service <id> not found` for an unknown id (an archived service counts as existing)."
       operationId: getWeeklyReport
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       parameters:
         - *a14
         - *a15

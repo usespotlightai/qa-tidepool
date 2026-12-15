@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isoWeekRange } from '../domain/iso-week.js';
 import type { Db } from '../db.js';
 import { loadResponseTimes, loadSloRows, loadVolume, parseRange, queryActionItems } from '../reports.js';
+import { noStore } from '../http.js';
 import { invalidRequest, validateQuery } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
@@ -21,7 +22,7 @@ const querySchema = z.object({
 export function reportsWeeklyRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
-  app.get('/', validateQuery(querySchema), (c) => {
+  app.get('/', noStore, validateQuery(querySchema), (c) => {
     const startedAt = performance.now();
     const q = c.req.valid('query');
     const includeLoadtest = q.include_loadtest === true;

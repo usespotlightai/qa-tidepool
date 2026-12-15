@@ -209,6 +209,7 @@
  "GET /reports/incidents.csv",
  "GET /reports/weekly",
  "GET /reports/weekly",
+ "GET /reports/weekly",
  "POST /probes/results",
  "POST /probes/results",
  "GET /probes",
