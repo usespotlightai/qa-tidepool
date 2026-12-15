@@ -590,3 +590,62 @@ func TestTLSUnknownAuthorityEndToEnd(t *testing.T) {
 		t.Fatalf("detail leaked into JSON: %s", b)
 	}
 }
+
+// certChecker trusts the TLS test server and sets the clock so its leaf
+// certificate expires `left` from now.
+func certChecker(t *testing.T, srv *httptest.Server, left time.Duration) *Checker {
+	t.Helper()
+	notAfter := srv.Certificate().NotAfter
+	return &Checker{Client: srv.Client(), Now: func() time.Time { return notAfter.Add(-left) }}
+}
+
+func TestMinCertDays(t *testing.T) {
+	status := 200
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+	defer srv.Close()
+	day := 24 * time.Hour
+	for name, tc := range map[string]struct {
+		left   time.Duration
+		min    *int
+		method string
+		status int
+		want   string
+	}{
+		"expiring":      {10*day + time.Hour, ptr(30), "", 200, "tls: certificate expires in 10 days"},
+		"floor":         {10*day - time.Hour, ptr(30), "", 200, "tls: certificate expires in 9 days"},
+		"enough":        {10 * day, ptr(5), "", 200, ""},
+		"hours":         {3 * time.Hour, ptr(1), "", 200, "tls: certificate expires in 0 days"},
+		"boundary":      {5 * day, ptr(5), "", 200, ""},
+		"expired":       {-2 * day, ptr(1), "", 200, "tls: certificate expires in 0 days"},
+		"no setting":    {time.Hour, nil, "", 200, ""},
+		"bad status":    {day, ptr(30), "", 500, "tls: certificate expires in 1 days"},
+		"head":          {day, ptr(30), "HEAD", 200, "tls: certificate expires in 1 days"},
+		"head ok":       {40 * day, ptr(30), "HEAD", 200, ""},
+		"bad status ok": {40 * day, ptr(30), "", 500, "unexpected status 500 Internal Server Error"},
+	} {
+		status = tc.status
+		p := probe(srv.URL)
+		p.MinCertDays = tc.min
+		p.Method = tc.method
+		r := certChecker(t, srv, tc.left).Check(context.Background(), p)
+		if tc.want == "" {
+			if !r.OK || r.Error != nil {
+				t.Errorf("%s: %+v", name, r)
+			}
+		} else if r.OK || r.Error == nil || *r.Error != tc.want {
+			t.Errorf("%s: ok=%v err=%v want %q", name, r.OK, r.Error, tc.want)
+		}
+	}
+}
+
+func TestMinCertDaysPlainHTTPUnaffected(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
+	defer srv.Close()
+	p := probe(srv.URL)
+	p.MinCertDays = ptr(30)
+	if r := checker().Check(context.Background(), p); !r.OK {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func ptr(n int) *int { return &n }
