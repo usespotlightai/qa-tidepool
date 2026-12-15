@@ -309,11 +309,11 @@ describe("POST /webhooks", () => {
   });
   it("extra field", async () => {
     // DIVERGES: unknown field/param is silently ignored (201), not rejected.
-    const res = await send(app, "POST", "/webhooks", { json: {"url":"http://localhost:9/h","event_types":["incident.created"],"bogus":1} });
+    const res = await send(app, "POST", "/webhooks", { json: {"url":"http://localhost:9/h2","event_types":["incident.created"],"bogus":1} });
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
       "id": 2,
-      "url": "http://localhost:9/h",
+      "url": "http://localhost:9/h2",
       "event_types": [
         "incident.created"
       ],

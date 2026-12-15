@@ -132,7 +132,7 @@ describe('GET /webhooks?event_type=', () => {
   it('filters by event type, combined with other filters', async () => {
     const a = await create({ event_types: ['incident.escalated', 'budget.alert'] });
     const b = await create({ event_types: ['incident.created'], service_id: svc });
-    const c = await create({ event_types: ['incident.escalated'], service_id: svc });
+    const c = await create({ url: 'https://example.com/c', event_types: ['incident.escalated'], service_id: svc });
     await call('POST', `/webhooks/${c.id}/pause`);
     const list = async (q: string) =>
       ((await (await call('GET', `/webhooks${q}`)).json()) as Sub[]).map((s) => s.id);
@@ -261,5 +261,79 @@ describe('service deletion', () => {
     db.prepare('DELETE FROM services WHERE id = ?').run(svc);
     expect((await call('GET', `/webhooks/${scoped.id}`)).status).toBe(404);
     expect((await call('GET', `/webhooks/${global.id}`)).status).toBe(200);
+  });
+});
+
+describe('duplicate subscriptions', () => {
+  const count = () => (db.prepare('SELECT COUNT(*) AS n FROM webhook_subscriptions').get() as { n: number }).n;
+
+  it('POST of the same url and service is 409 with the existing id', async () => {
+    const first = await create({ service_id: svc });
+    const res = await call('POST', '/webhooks', { ...valid, service_id: svc });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'subscription already exists', id: first.id });
+    expect(count()).toBe(1);
+  });
+
+  it('allows the same url for a different service or null versus a service', async () => {
+    await create({ service_id: svc });
+    expect((await call('POST', '/webhooks', { ...valid, service_id: svc2 })).status).toBe(201);
+    expect((await call('POST', '/webhooks', valid)).status).toBe(201);
+  });
+
+  it('treats null and null as a duplicate', async () => {
+    const first = await create();
+    const res = await call('POST', '/webhooks', valid);
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as Sub).id).toBe(first.id);
+  });
+
+  it('is 409, not 503, without a secret key', async () => {
+    await create();
+    const noKey = createApp(db, { now: () => now });
+    const res = await noKey.request('/webhooks', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(valid),
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it('PATCH of url onto another row is 409 with that row id', async () => {
+    const a = await create({ url: 'https://example.com/a' });
+    const b = await create({ url: 'https://example.com/b' });
+    const res = await call('PATCH', `/webhooks/${b.id}`, { url: 'https://example.com/a' });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'subscription already exists', id: a.id });
+    expect(((await (await call('GET', `/webhooks/${b.id}`)).json()) as Sub).url).toBe('https://example.com/b');
+  });
+
+  it('PATCH of service_id into a conflicting pair is 409', async () => {
+    const a = await create({ service_id: svc });
+    const b = await create();
+    const res = await call('PATCH', `/webhooks/${b.id}`, { service_id: svc });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as Sub).id).toBe(a.id);
+  });
+
+  it('PATCH keeping its own url, or editing other fields, is 200', async () => {
+    const a = await create({ service_id: svc });
+    expect((await call('PATCH', `/webhooks/${a.id}`, { url: valid.url })).status).toBe(200);
+    expect((await call('PATCH', `/webhooks/${a.id}`, { paused: true })).status).toBe(200);
+    expect((await call('PATCH', `/webhooks/${a.id}`, { description: 'x' })).status).toBe(200);
+  });
+
+  it('an already duplicated pair can still be paused', async () => {
+    const a = await create();
+    const ts = now.toISOString();
+    const id = Number(
+      db
+        .prepare(
+          "INSERT INTO webhook_subscriptions (url, secret, event_types, service_id, paused, description, created_at, updated_at) VALUES (?, 'x', '[]', NULL, 0, '', ?, ?)",
+        )
+        .run(valid.url, ts, ts).lastInsertRowid,
+    );
+    expect(id).not.toBe(a.id);
+    expect((await call('PATCH', `/webhooks/${id}`, { paused: true })).status).toBe(200);
   });
 });
