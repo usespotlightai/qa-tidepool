@@ -11,6 +11,7 @@ cli: `postmortem create <incident id>` creates a postmortem through POST /incide
 cli: `action-items --service <name|id>` limits the list to one service (sent as `service_id`); an unknown service exits 1.
 probe: optional per-probe `max_latency_ms` (1 up to the timeout in ms) fails an up response slower than the limit with `latency <n>ms exceeds max_latency_ms <m>`, retried like any failure.
 probe: optional per-probe `min_cert_days` (1-365, https URLs only) fails the check with `tls: certificate expires in <n> days` when the leaf certificate expires sooner; retried like any failure; rejected at config load on non-https URLs.
+probe: PROBE_DRY_RUN (true or false) sets -dry-run when the flag is not given; any other value exits 2.
 cli: `incidents resolve --note <text>` adds a timeline note (1-1000 characters after trimming) when resolving; a blank note is a usage error.
 web: the incident timeline note field caps text to 2000 characters with a live counter showing characters remaining.
 cli: `status --days <n>` (1-90) sends ?days= to GET /public/uptime; the UPTIME heading and the detail line show the returned window, and an out-of-range or non-integer value is a usage error (exit 2).
