@@ -9,12 +9,12 @@ import urllib.request
 import pytest
 from conftest import alert, payload, post
 
-from ingest.server import MAX_BODY
 from ingest.tidepool import TidepoolClient
 
 AM = "/webhooks/alertmanager"
 GF = "/webhooks/grafana"
 PD = "/webhooks/pagerduty"
+DEFAULT_MAX_BODY = 1024 * 1024
 
 
 def test_alertmanager_opens_incident(ingest, fake, store):
@@ -252,13 +252,13 @@ def _raw_post(base: str, path: str, content_length: str) -> tuple[int, dict]:
 
 
 def test_oversized_body_gets_413(ingest, fake):
-    out = _raw_post(ingest, AM, str(MAX_BODY + 1))
+    out = _raw_post(ingest, AM, str(DEFAULT_MAX_BODY + 1))
     assert out == (413, {"error": "body too large"})
     assert fake.incidents == {}
 
 
 def test_body_at_limit_is_not_413(ingest):
-    code, out = post(ingest, AM, b" " * MAX_BODY, raw=True)
+    code, out = post(ingest, AM, b" " * DEFAULT_MAX_BODY, raw=True)
     assert (code, out) == (400, {"error": "body is not valid JSON"})
 
 
@@ -499,3 +499,11 @@ def test_multiline_summary_collapsed_in_title(ingest, fake):
     a["annotations"]["summary"] = "Disk\nfull\t on  db1"
     assert post(ingest, AM, payload(a))[1]["processed"] == 1
     assert fake.incidents[1]["title"] == "Disk full on db1"
+
+
+def test_configured_max_body_limit(make_ingest, fake):
+    base = make_ingest(max_body_bytes=100)
+    assert _raw_post(base, AM, "101") == (413, {"error": "body too large"})
+    code, out = post(base, AM, b" " * 100, raw=True)
+    assert (code, out) == (400, {"error": "body is not valid JSON"})
+    assert fake.incidents == {}
