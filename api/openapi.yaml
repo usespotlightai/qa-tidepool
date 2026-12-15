@@ -2739,6 +2739,11 @@ paths:
                 type: string
                 const: same-origin
               description: Always `same-origin`
+            X-Content-Type-Options:
+              schema:
+                type: string
+                const: nosniff
+              description: Always `nosniff`, also sent on 304 and 400 responses
           content:
             application/json:
               schema:
@@ -2769,6 +2774,12 @@ paths:
       responses:
         "200":
           description: Incidents
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                const: nosniff
+              description: Always `nosniff`, also sent on 304 and 400 responses
           content:
             application/json:
               schema:
@@ -2809,6 +2820,11 @@ paths:
               schema:
                 type: string
               description: Weak ETag hashed from the body
+            X-Content-Type-Options:
+              schema:
+                type: string
+                const: nosniff
+              description: Always `nosniff`, also sent on 304 and 400 responses
           content:
             application/json:
               schema:

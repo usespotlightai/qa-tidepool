@@ -9,7 +9,7 @@ import { validateQuery } from '../validation.js';
 import { latestProbeResults } from './probes.js';
 import { listPublicUpdatesFor } from '../public-updates.js';
 import type { RegisterFn } from './deps.js';
-import { corpSameOrigin, noStore } from '../http.js';
+import { corpSameOrigin, noSniff, noStore } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 
 const DAY_MS = 86_400_000;
@@ -34,7 +34,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
   // GET /status: derived per-service status. Archived services are omitted. Five queries regardless of the number of services.
-  app.get('/status', noStore, corpSameOrigin, validateQuery(incidentsQuerySchema), (c) => {
+  app.get('/status', noStore, noSniff, corpSameOrigin, validateQuery(incidentsQuerySchema), (c) => {
     const { service_id } = c.req.valid('query');
     const at = now();
     const services = db
@@ -110,7 +110,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
   // GET /incidents: incidents with a public update that are open or resolved within 90 days.
   // Two queries regardless of the number of incidents. Visibility follows the internal status;
   // the latest public status is only displayed.
-  app.get('/incidents', noStore, validateQuery(incidentsQuerySchema), (c) => {
+  app.get('/incidents', noStore, noSniff, validateQuery(incidentsQuerySchema), (c) => {
     const { service_id } = c.req.valid('query');
     const t0 = performance.now();
     const cutoff = new Date(now().getTime() - 90 * DAY_MS).toISOString();
@@ -153,7 +153,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
   });
 
   // GET /uptime: daily uptime for the last ?days= (1-90, default 90) UTC days. Incidents and windows load once for the range.
-  app.get('/uptime', noStore, validateQuery(uptimeQuerySchema), (c) => {
+  app.get('/uptime', noStore, noSniff, validateQuery(uptimeQuerySchema), (c) => {
     const days = c.req.valid('query').days ?? MAX_UPTIME_DAYS;
     const t0 = performance.now();
     const at = now();
