@@ -270,7 +270,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     return c.json(saved ? rotationToApi(saved) : undefined);
   });
 
-  app.get('/:id/rotation', (c) => {
+  app.get('/:id/rotation', noStore, (c) => {
     const id = parseId(c.req.param('id'));
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
@@ -290,7 +290,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     return c.body(null, 204);
   });
 
-  app.get('/:id/on-call', (c) => {
+  app.get('/:id/on-call', noStore, (c) => {
     const id = parseId(c.req.param('id'));
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);

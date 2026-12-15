@@ -403,6 +403,7 @@ paths:
         - Services
       summary: Get the service rotation
       operationId: getServiceRotation
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       parameters:
         - *a3
       responses:
@@ -486,6 +487,7 @@ paths:
         - Services
       summary: Who is on call for the service now
       operationId: getServiceOnCall
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       parameters:
         - *a3
       responses:
