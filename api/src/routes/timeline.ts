@@ -5,7 +5,7 @@ import { echoRequestId, noSniff, noStore, varyAcceptEncoding } from '../http.js'
 import { etagMatches, weakEtag } from '../etag.js';
 import { timestamp } from '../domain/timestamp.js';
 import { addTimelineEntry, countTimeline, listTimeline } from '../timeline.js';
-import { invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
+import { actorHeader, invalidRequest, parseId, parseJson, requireJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const noteSchema = z.strictObject({
@@ -52,7 +52,9 @@ export function timelineRoutes(db: Db): Hono {
     if (unsupported) return unsupported;
     const parsed = await parseJson(c, noteSchema);
     if (!parsed.ok) return parsed.response;
-    const entry = addTimelineEntry(db, id, 'note', parsed.data.body, parsed.data.author);
+    const header = actorHeader(c);
+    if (!header.ok) return header.response;
+    const entry = addTimelineEntry(db, id, 'note', parsed.data.body, parsed.data.author ?? header.value);
     console.info(`incident.timeline_note_added incident_id=${id} length=${parsed.data.body.length}`);
     return c.json(entry, 201);
   });

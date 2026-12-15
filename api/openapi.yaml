@@ -1058,8 +1058,10 @@ paths:
         - Incidents
       summary: Add a timeline note
       operationId: addTimelineNote
+      description: A missing `author` defaults to the trimmed `X-Tidepool-User` header; an `author` in the body wins. A header over 100 characters is a 400.
       parameters:
         - *a3
+        - $ref: "#/components/parameters/XTidepoolUser"
       requestBody:
         required: true
         content:
@@ -3965,7 +3967,7 @@ components:
       name: X-Tidepool-User
       in: header
       required: false
-      description: Who is acting. Trimmed; blank counts as absent; more than 100 characters is a 400 `invalid request` (issue path `X-Tidepool-User`), checked before the 409 state check. If absent, the incident's `responder` is used, else null.
+      description: Who is acting. Trimmed; blank counts as absent; more than 100 characters is a 400 `invalid request` (issue path `X-Tidepool-User`), checked before the 409 state check where there is one. On acknowledge and resolve, if absent, the incident's `responder` is used, else null. On POST timeline it is the default `author` when the body has none.
       schema:
         type: string
         maxLength: 100
