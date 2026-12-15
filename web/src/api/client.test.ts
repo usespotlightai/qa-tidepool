@@ -156,6 +156,19 @@ describe('api client', () => {
     expect(f.mock.calls[3]?.[0]).toBe('/api/incidents?paged=true');
   });
 
+  it('sends responder when set and omits it when empty', async () => {
+    const f = stub(200, []);
+    const client = createApiClient({ fetch: f });
+    await client.listIncidents({ responder: 'sam' });
+    await client.listIncidents({ responder: '' });
+    await client.listIncidentsPage({ responder: 'sam' });
+    await client.listIncidentsPage({ responder: '' });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/incidents?responder=sam');
+    expect(f.mock.calls[1]?.[0]).toBe('/api/incidents');
+    expect(f.mock.calls[2]?.[0]).toBe('/api/incidents?responder=sam&paged=true');
+    expect(f.mock.calls[3]?.[0]).toBe('/api/incidents?paged=true');
+  });
+
   it('sends unassigned=true only when truthy', async () => {
     const f = stub(200, []);
     const client = createApiClient({ fetch: f });

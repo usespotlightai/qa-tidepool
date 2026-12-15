@@ -185,6 +185,61 @@ describe('IncidentsPage', () => {
     expect(screen.getByRole('checkbox', { name: 'Unassigned only' })).not.toBeChecked();
   });
 
+  describe('responder filter', () => {
+    it('lists All plus distinct responders, case-insensitively and without nulls', async () => {
+      setup('/incidents', [
+        makeIncident({ id: 1, responder: 'sam' }),
+        makeIncident({ id: 2, responder: 'Sam' }),
+        makeIncident({ id: 3, responder: 'alex' }),
+        makeIncident({ id: 4, responder: null }),
+      ]);
+      await screen.findAllByRole('link');
+      const options = within(screen.getByLabelText('Responder')).getAllByRole('option');
+      expect(options.map((o) => o.textContent)).toEqual(['All', 'alex', 'sam']);
+    });
+
+    it('selecting a responder refetches with responder and updates the URL', async () => {
+      const { listIncidentsPage } = setup('/incidents', [makeIncident({ responder: 'sam' })]);
+      await screen.findByRole('link');
+      await userEvent.setup().selectOptions(screen.getByLabelText('Responder'), 'sam');
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ responder: 'sam' }));
+      expect(screen.getByTestId('location')).toHaveTextContent('/incidents?responder=sam');
+    });
+
+    it('reads responder from the URL, selects it and combines it with other filters', async () => {
+      const { listIncidentsPage } = setup('/incidents?status=triggered&responder=sam', [makeIncident({ responder: 'sam' })]);
+      await screen.findByRole('link');
+      expect(listIncidentsPage).toHaveBeenCalledWith({ status: 'triggered', responder: 'sam' });
+      expect(screen.getByLabelText('Responder')).toHaveValue('sam');
+    });
+
+    it('keeps an unknown responder from the URL as a selected option', async () => {
+      setup('/incidents?responder=zed', [makeIncident({ responder: 'sam' })]);
+      await screen.findByRole('link');
+      expect(screen.getByLabelText('Responder')).toHaveValue('zed');
+    });
+
+    it('choosing a responder clears unassigned, and ticking Unassigned only clears responder', async () => {
+      const { listIncidentsPage } = setup('/incidents?unassigned=true', [makeIncident({ responder: 'sam' })]);
+      await screen.findByRole('link');
+      const user = userEvent.setup();
+      await user.selectOptions(screen.getByLabelText('Responder'), 'sam');
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ responder: 'sam' }));
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/incidents\?responder=sam$/);
+      await user.click(screen.getByLabelText('Unassigned only'));
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ unassigned: true }));
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/incidents\?unassigned=true$/);
+    });
+
+    it('sends only responder when the URL has both', async () => {
+      const { listIncidentsPage } = setup('/incidents?responder=sam&unassigned=true', [makeIncident({ responder: 'sam' })]);
+      await screen.findByRole('link');
+      expect(listIncidentsPage).toHaveBeenCalledWith({ responder: 'sam' });
+      expect(listIncidentsPage).not.toHaveBeenCalledWith(expect.objectContaining({ unassigned: true }));
+      expect(screen.getByLabelText('Unassigned only')).not.toBeChecked();
+    });
+  });
+
   describe('owner filter', () => {
     const ada = { owner_name: 'Ada Lovelace', owner_email: 'ada@example.com' };
     const bob = { owner_name: 'Bob Ray', owner_email: 'bob@example.com' };

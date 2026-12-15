@@ -32,6 +32,11 @@ function parseOwner(value: string | null): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+function parseResponder(value: string | null): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 function parseTag(value: string | null): string | undefined {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
@@ -174,6 +179,7 @@ export function IncidentsPage() {
   const severity = parseSeverity(params.get('severity'));
   const serviceId = parseServiceId(params.get('service_id'));
   const owner = parseOwner(params.get('owner'));
+  const responder = parseResponder(params.get('responder'));
   const tag = parseTag(params.get('tag'));
   const order = parseOrder(params.get('order'));
 
@@ -182,10 +188,12 @@ export function IncidentsPage() {
   if (severity) filters.severity = severity;
   if (serviceId !== undefined) filters.service_id = serviceId;
   if (owner) filters.owner = owner;
+  if (responder) filters.responder = responder;
   if (tag) filters.tag = [tag];
   const includeOld = params.get('include_old') === 'true';
   if (includeOld) filters.include_old = true;
-  const unassigned = params.get('unassigned') === 'true';
+  // The API rejects responder together with unassigned, so a responder wins.
+  const unassigned = params.get('unassigned') === 'true' && !responder;
   if (unassigned) filters.unassigned = true;
   if (order) filters.order = order;
 
@@ -236,6 +244,19 @@ export function IncidentsPage() {
     if (owner && !byEmail.has(owner.toLowerCase())) byEmail.set(owner.toLowerCase(), { email: owner, name: owner });
     return [...byEmail.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [loaded, owner]);
+  const responderOptions = useMemo(() => {
+    const byName = new Map<string, string>();
+    for (const i of loaded ?? []) {
+      if (i.responder === null) continue;
+      const key = i.responder.toLowerCase();
+      if (!byName.has(key)) byName.set(key, i.responder);
+    }
+    if (responder && !byName.has(responder.toLowerCase())) byName.set(responder.toLowerCase(), responder);
+    return [...byName.values()].sort((a, b) => a.localeCompare(b));
+  }, [loaded, responder]);
+  const selectedResponder = responder
+    ? (responderOptions.find((r) => r.toLowerCase() === responder.toLowerCase()) ?? '')
+    : '';
   const tagOptions = useMemo(() => {
     const all = new Set<string>();
     for (const i of loaded ?? []) for (const t of i.tags) all.add(t);
@@ -249,6 +270,9 @@ export function IncidentsPage() {
     const next = new URLSearchParams(params);
     if (value === '') next.delete(key);
     else next.set(key, value);
+    // responder and unassigned are mutually exclusive in the API (400).
+    if (key === 'responder' && value !== '') next.delete('unassigned');
+    if (key === 'unassigned' && value !== '') next.delete('responder');
     setParams(next);
   }
 
@@ -302,6 +326,17 @@ export function IncidentsPage() {
             {ownerOptions.map((o) => (
               <option key={o.email} value={o.email}>
                 {o.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Responder
+          <select value={selectedResponder} onChange={(e) => setFilter('responder', e.target.value)}>
+            <option value="">All</option>
+            {responderOptions.map((r) => (
+              <option key={r} value={r}>
+                {r}
               </option>
             ))}
           </select>
