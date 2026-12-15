@@ -193,7 +193,7 @@ Archiving is enforced in five places only: `GET /services` and `GET /public/stat
 - **Webhooks:** events for its existing incidents are still emitted. Subscriptions scoped to it are not paused or removed, and a new subscription for it is still accepted. To stop traffic, pause the subscription: `tidepool webhooks pause <id>`.
 - **Escalation and paging:** escalation still runs for its open `triggered` incidents, so pages and Slack notices continue until they are acked or resolved. To stop them, ack or resolve those incidents.
 - **Rotation:** the service's rotation is kept and can still be read and edited (`/services/:id/rotation`). Team on-call (`/oncall`) is per team and unaffected.
-- **Public status:** it is omitted from `GET /public/status` (the `public.status` log line reports `archived_hidden`). Its public incidents still show in `/public/incidents`.
+- **Public status:** it is omitted from `GET /public/status` (the `public.status` log line reports `archived_hidden`; a conditional request answered with 304 logs `public.status_not_modified` instead). Its public incidents still show in `/public/incidents`.
 - **New incidents:** refused with 409, so once the open incidents are closed there are no new webhooks, escalations or pages. Spot refusals in the API log: `incident.create refused service=<id> reason=archived`. New maintenance windows are refused the same way (`maintenance.create refused service=<id> reason=archived`); existing windows can still be edited and canceled. Archive and unarchive log `service.archived id=…` and `service.unarchived id=…`; service create, edit and delete log `service.created id=…`, `service.updated id=… fields=<names>` and `service.deleted id=…`.
 
 ## Incident retention

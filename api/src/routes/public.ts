@@ -87,6 +87,12 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
     const { n: archivedHidden } = db.prepare('SELECT count(*) AS n FROM services WHERE archived_at IS NOT NULL').get() as {
       n: number;
     };
+    // generated_at is the request clock, so the validator covers the services only.
+    const etag = weakEtag(JSON.stringify(body));
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.log(JSON.stringify({ event: 'public.status_not_modified', services: body.length, service_id: service_id ?? null }));
+      return c.body(null, 304, { ETag: etag });
+    }
     console.log(
       JSON.stringify({
         event: 'public.status',
@@ -97,6 +103,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
         archived_hidden: archivedHidden,
       }),
     );
+    c.header('ETag', etag);
     return c.json({ generated_at: at.toISOString(), services: body });
   });
 
