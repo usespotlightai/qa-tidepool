@@ -102,7 +102,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     }
   });
 
-  app.get('/', referrerPolicy, (c) => {
+  app.get('/', noStore, referrerPolicy, (c) => {
     // Only limit and offset are strict about repeats; a repeated q or team keeps today's behaviour.
     for (const name of ['limit', 'offset']) {
       if ((c.req.queries(name)?.length ?? 0) > 1) {

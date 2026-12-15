@@ -17,6 +17,7 @@ api: GET /services accepts ?limit= (1-100) and ?offset= (0-10000) and sends X-To
 api: POST /webhooks and PATCH /webhooks/:id answer 409 `subscription already exists` (with the existing id) when another subscription has the same url and service_id.
 api: POST /incidents answers 415 unsupported media type for a non-JSON Content-Type.
 api: GET /services/:id/incidents sends Cache-Control: no-store on every response (200, 400, 404).
+api: GET /services sends Cache-Control: no-store on every response (200, 304, 400).
 api: GET /healthz/ping sends Cache-Control: no-store (GET and HEAD).
 api: GET /tags accepts ?q=, a case-insensitive prefix filter (blank ignored, repeated is a 400).
 api: GET /webhooks sends X-Total-Count, the number of subscriptions matching the filters.
