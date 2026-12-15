@@ -13,6 +13,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   return {
     listServices: notImplemented(),
     getService: notImplemented(),
+    updateService: notImplemented(),
     archiveService: notImplemented(),
     unarchiveService: notImplemented(),
     getServiceRotation: notImplemented(),

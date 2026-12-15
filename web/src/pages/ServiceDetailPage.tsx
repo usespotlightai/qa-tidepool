@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import type { Service } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
+import { ServiceEditForm } from '../components/ServiceEditForm';
 import { MaintenanceSection } from '../components/MaintenanceSection';
 import { ServiceStatsSection } from '../components/ServiceStatsSection';
 import { OnCallSection } from '../components/OnCallSection';
@@ -22,6 +24,7 @@ export function ServiceDetailPage() {
   const { id: rawId } = useParams();
   const id = parseId(rawId);
   const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
 
   const toggleArchive = useMutation({
     mutationFn: ({ serviceId, archive }: { serviceId: number; archive: boolean }) =>
@@ -72,6 +75,13 @@ export function ServiceDetailPage() {
             >
               {data.service.archived_at ? 'Unarchive service' : 'Archive service'}
             </button>
+            {editing ? (
+              <ServiceEditForm service={data.service} onClose={() => setEditing(false)} />
+            ) : (
+              <button type="button" onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            )}
             {toggleArchive.isError ? <p role="alert">{toggleArchive.error.message}</p> : null}
             <dl>
               <dt>Owner team</dt>

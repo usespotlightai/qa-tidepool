@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 api: GET /oncall, /oncall/:team and /oncall/:team/next send X-Content-Type-Options: nosniff on every response (200, 304, 404).
 api: POST /webhooks sends Location: /webhooks/<id> with the 201.
+web: the service page has an Edit form to rename a service and change its owner team; a taken name shows "service name already in use".
 api: GET /webhooks and GET /webhooks/:id send X-Content-Type-Options: nosniff on every response (200, 400, 404).
 api: POST /teams/:team/channels sends `Location: /teams/<team>/channels/<id>` (team URL-encoded) with the 201.
 api: GET /public/incidents accepts ?limit= (1-100), returning only the newest N incidents; anything else, or a repeat, is a 400 `invalid request` naming `limit`.
