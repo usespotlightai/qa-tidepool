@@ -52,6 +52,12 @@ describe('GET /reports/incidents.csv Cache-Control', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
+  it('sends no-store on an unknown-status 400', async () => {
+    const res = await app.request(`${path}?from=2026-06-01T00:00:00Z&to=2026-06-02T00:00:00Z&status=bogus`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('sends no-store on a range-too-long 400', async () => {
     const res = await app.request(`${path}?from=2025-01-01T00:00:00Z&to=2026-06-01T00:00:00Z`);
     expect(res.status).toBe(400);

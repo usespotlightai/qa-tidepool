@@ -140,6 +140,42 @@ describe('GET /reports/incidents.csv', () => {
     expect(body.issues[0]?.path[0]).toBe('severity');
   });
 
+  it('filters by repeatable status, ordered, deduped, and ANDed with team/service_id/severity', async () => {
+    const a = addIncident(svcA, '2026-03-01T00:00:03Z', { status: 'triggered' });
+    const b = addIncident(svcA, '2026-03-01T00:00:01Z', { status: 'acknowledged', severity: 'SEV1' });
+    const c = addIncident(svcA, '2026-03-01T00:00:02Z', { status: 'resolved' });
+    const d = addIncident(svcB, '2026-03-01T00:00:00Z', { status: 'triggered' });
+    expect(await idsOf(`${RANGE}&status=triggered`)).toEqual([d, a]);
+    expect(await idsOf(`${RANGE}&status=triggered&status=resolved`)).toEqual([d, c, a]);
+    expect(await idsOf(`${RANGE}&status=triggered&status=triggered`)).toEqual([d, a]);
+    expect(await idsOf(`${RANGE}&status=triggered&status=acknowledged&team=payments`)).toEqual([b, a]);
+    expect(await idsOf(`${RANGE}&status=triggered&service_id=${svcB}`)).toEqual([d]);
+    expect(await idsOf(`${RANGE}&status=triggered&status=acknowledged&severity=SEV1`)).toEqual([b]);
+    expect(await idsOf(RANGE)).toHaveLength(4);
+  });
+
+  it('returns only the header row when no incident has the status', async () => {
+    addIncident(svcA, '2026-03-05T00:00:00Z', { status: 'triggered' });
+    expect(await (await get(`${RANGE}&status=resolved`)).text()).toBe(`${HEADER}\r\n`);
+  });
+
+  it.each(['paused', 'Resolved', 'triggered,resolved', ''])('rejects status=%s with 400 naming status', async (v) => {
+    const res = await get(`${RANGE}&status=${v}`);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { issues: { path: unknown[] }[] };
+    expect(body.issues[0]?.path[0]).toBe('status');
+  });
+
+  it('logs the status filter before ms, and - without one', async () => {
+    await get(`${RANGE}&status=triggered&status=resolved`);
+    await get(RANGE);
+    const calls = (console.log as ReturnType<typeof vi.spyOn>).mock.calls
+      .map((c: unknown[]) => String(c[0]))
+      .filter((l: string) => l.startsWith('reports.incidents_csv '));
+    expect(calls[0]).toMatch(/ severity=- include_loadtest=false status=triggered\|resolved ms=\d+$/);
+    expect(calls[1]).toMatch(/ status=- ms=\d+$/);
+  });
+
   it('logs the severity filter', async () => {
     await get(`${RANGE}&severity=SEV1&severity=SEV2`);
     expect(console.log).toHaveBeenCalledWith(expect.stringContaining('severity=SEV1|SEV2'));

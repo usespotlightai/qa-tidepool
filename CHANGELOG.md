@@ -4,8 +4,10 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 ingest: GET /healthz includes the ingest version (the package __version__) in the body, on 200 and 503.
+api: GET /reports/incidents.csv accepts a repeatable ?status= filter (triggered, acknowledged, resolved; values ORed; unknown value is a 400), and its log line gains status= before ms=.
 probe: an API 429 keeps the buffered batch and retries next tick (logs `report failed retry=true status=429`, and `-once` counts it as a reporting failure like 5xx); other 4xx still drop the batch.
 ingest: INGEST_MAX_BODY_BYTES sets the request-body limit above which webhooks get 413 (default 1048576); a zero, negative or non-numeric value exits 2 at startup.
+ingest: add the alert's generatorURL as a `Source: <url>` line to the first timeline note (also when there is no description); the 2000-character limit covers the whole note and the description is shortened to keep the link.
 probe: read PROBE_LOG_FORMAT from the environment when -log-format is not given (flag beats env beats default text); an invalid value exits 2 with "probe: PROBE_LOG_FORMAT: invalid value".
 probe: `-list` prints one tab-separated line per probe (name, service_id, method, url, interval, timeout) and exits 0 without probing; header values are never printed and a bad config exits 2 as with `-validate`.
 probe: read PROBE_MAX_BUFFER from the environment when -max-buffer is not given (flag beats env beats default); an unparseable value exits 2 with "probe: PROBE_MAX_BUFFER: invalid value", and a value below 1 fails the same >= 1 check as the flag.

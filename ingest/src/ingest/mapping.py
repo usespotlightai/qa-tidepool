@@ -98,6 +98,16 @@ def map_title(labels: Mapping[str, Any], annotations: Mapping[str, Any], fingerp
     return _one_line(f"Alert {fingerprint}")[:TITLE_LIMIT].strip()
 
 
+def _utf16_len(value: str) -> int:
+    return len(value.encode("utf-16-le")) // 2
+
+
+def _cut_utf16(value: str, limit: int) -> str:
+    """Cut to `limit` UTF-16 units without splitting a surrogate pair; trailing space dropped."""
+    units = value.encode("utf-16-le")[: limit * 2]
+    return units.decode("utf-16-le", errors="ignore").strip()
+
+
 def map_description(annotations: Mapping[str, Any]) -> str | None:
     """The `description` annotation, trimmed and cut to the API's note limit; None if empty.
 
@@ -106,8 +116,35 @@ def map_description(annotations: Mapping[str, Any]) -> str | None:
     value = annotations.get("description")
     if not isinstance(value, str) or not value.strip():
         return None
-    units = value.strip().encode("utf-16-le")[: NOTE_LIMIT * 2]
-    return units.decode("utf-16-le", errors="ignore").strip()
+    return _cut_utf16(value.strip(), NOTE_LIMIT)
+
+
+def source_url(generator_url: Any) -> str | None:
+    """The trimmed `generatorURL` when it is a one-line string, else None."""
+    if not isinstance(generator_url, str):
+        return None
+    url = generator_url.strip()
+    return url if url and len(url.splitlines()) == 1 else None
+
+
+def map_first_note(annotations: Mapping[str, Any], generator_url: Any) -> tuple[str | None, bool]:
+    """The first timeline note: the description, then `Source: <url>` on its own line.
+
+    The whole note stays within NOTE_LIMIT: the description is shortened, never the Source line.
+    Returns (note or None, whether a usable URL was dropped because it alone exceeds the limit).
+    """
+    description = map_description(annotations)
+    url = source_url(generator_url)
+    if url is None:
+        return description, False
+    source = f"Source: {url}"
+    room = NOTE_LIMIT - _utf16_len(source) - 1
+    if room < 0:
+        return description, True
+    if description is None:
+        return source, False
+    description = _cut_utf16(description, room)
+    return (f"{description}\n{source}" if description else source), False
 
 
 _PD_STATUS = {
