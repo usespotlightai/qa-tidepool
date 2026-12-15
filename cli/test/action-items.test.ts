@@ -12,6 +12,7 @@ function setup(rows: unknown[] = [late, soon], status = 200) {
   const f = (async (url: string, init?: RequestInit) => {
     calls.push(url.replace('http://api', ''));
     inits.push(init);
+    if (url.startsWith('http://api/services')) return new Response(JSON.stringify([{ id: 1, name: 'Billing' }, { id: 2, name: 'Search' }]), { status: 200 });
     return new Response(JSON.stringify(status === 200 ? rows : { error: 'boom' }), { status });
   }) as unknown as typeof fetch;
   const run = async (...argv: string[]) => {
@@ -46,6 +47,37 @@ describe('action-items', () => {
     const { run, calls } = setup();
     await run('action-items', '--overdue', '--owner', 'a@x.io');
     expect(calls).toEqual(['/action-items?status=open&overdue=true&owner=a%40x.io']);
+  });
+
+  it('--service resolves a name (case-insensitive) or id and sends service_id', async () => {
+    for (const ref of ['billing', '1']) {
+      const { run, calls } = setup();
+      expect((await run('action-items', '--service', ref)).code).toBe(0);
+      expect(calls).toEqual(['/services', '/action-items?status=open&service_id=1']);
+    }
+  });
+
+  it('combines --service with --overdue and --owner', async () => {
+    const { run, calls } = setup();
+    await run('action-items', '--overdue', '--owner', 'a@x.io', '--service', 'Billing');
+    expect(calls).toEqual(['/services', '/action-items?status=open&overdue=true&owner=a%40x.io&service_id=1']);
+  });
+
+  it('an unknown --service exits 1 without listing items', async () => {
+    const { run, calls } = setup();
+    const r = await run('action-items', '--service', 'nope');
+    expect(r).toEqual({ code: 1, out: '', err: 'error: unknown service "nope"; available: Billing, Search\n' });
+    expect(calls).toEqual(['/services']);
+  });
+
+  it('rejects a blank --service without a request', async () => {
+    const { run, calls } = setup();
+    expect((await run('action-items', '--service', ' ')).code).toBe(2);
+    expect(calls).toEqual([]);
+  });
+
+  it('the empty-state message names the service', async () => {
+    expect((await setup([]).run('action-items', '--service', 'Billing', '--owner', 'a@x.io', '--overdue')).out).toBe('no open action items for a@x.io in Billing (overdue)\n');
   });
 
   it('--json prints the API rows, [] when empty', async () => {
@@ -122,7 +154,7 @@ describe('action-items', () => {
       expect(out).toBe('');
     });
 
-    it.each([['done'], ['done', '0'], ['done', 'abc'], ['done', '1.5'], ['done', '4', '5'], ['done', '4', '--overdue'], ['reopen', '4', '--owner', 'a@x.io'], ['foo'], ['foo', '4']])('rejects %j without a request', async (...args) => {
+    it.each([['done'], ['done', '0'], ['done', 'abc'], ['done', '1.5'], ['done', '4', '5'], ['done', '4', '--overdue'], ['reopen', '4', '--owner', 'a@x.io'], ['done', '4', '--service', 'x'], ['foo'], ['foo', '4']])('rejects %j without a request', async (...args) => {
       const { run, calls } = setup();
       expect((await run('action-items', ...args)).code).toBe(2);
       expect(calls).toEqual([]);
