@@ -648,4 +648,3 @@ func TestMinCertDaysPlainHTTPUnaffected(t *testing.T) {
 	}
 }
 
-func ptr(n int) *int { return &n }
