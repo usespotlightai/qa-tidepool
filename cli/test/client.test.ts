@@ -33,6 +33,7 @@ describe('requests', () => {
     ['listTimeline', (c) => c.listTimeline(4), 'GET', '/incidents/4/timeline'],
     ['listEscalations', (c) => c.listEscalations(4), 'GET', '/incidents/4/escalations'],
     ['getIncidentPostmortem', (c) => c.getIncidentPostmortem(4), 'GET', '/incidents/4/postmortem'],
+    ['createIncidentPostmortem', (c) => c.createIncidentPostmortem(4), 'POST', '/incidents/4/postmortem'],
     ['listActionItems', (c) => c.listActionItems(7), 'GET', '/postmortems/7/action-items'],
     ['addNote', (c) => c.addNote(4, { body: 'hi', author: 'me' }), 'POST', '/incidents/4/timeline'],
     ['listMaintenanceOverlaps', (c) => c.listMaintenanceOverlaps({ from: '2026-01-07T00:00:00.000Z', to: '2026-01-08T23:59:59.999Z' }), 'GET', '/maintenance/overlaps?from=2026-01-07T00%3A00%3A00.000Z&to=2026-01-08T23%3A59%3A59.999Z'],
