@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../db.js';
+import { noStore } from '../http.js';
 import { invalidRequest, validateQuery } from '../validation.js';
 import { INCIDENT_CSV_COLUMNS, INCIDENT_CSV_TEXT_COLUMNS, toCsv } from '../domain/csv.js';
 import { timestamp } from '../domain/timestamp.js';
@@ -23,7 +24,7 @@ type CsvRow = Record<(typeof INCIDENT_CSV_COLUMNS)[number], string | number | nu
 export function reportsIncidentsCsvRoutes(db: Db): Hono {
   const app = new Hono();
 
-  app.get('/', validateQuery(querySchema), (c) => {
+  app.get('/', noStore, validateQuery(querySchema), (c) => {
     const q = c.req.valid('query');
     const from = new Date(q.from);
     const to = new Date(q.to);
