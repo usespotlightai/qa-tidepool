@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /services/:id sends Cache-Control: no-store on every response (200, 404).
 docs: CONTRIBUTING lists the local commands for the terraform and docs CI checks (terraform fmt/init/validate in deploy/terraform and examples/basic; bash scripts/docs-lint.sh).
 ingest: GET /healthz includes the ingest version (the package __version__) in the body, on 200 and 503.
 api: GET /reports/incidents.csv accepts a repeatable ?status= filter (triggered, acknowledged, resolved; values ORed; unknown value is a 400), and its log line gains status= before ms=.

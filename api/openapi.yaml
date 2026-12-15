@@ -198,6 +198,7 @@ paths:
       tags:
         - Services
       summary: Get a service
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       operationId: getService
       parameters:
         - &a3
