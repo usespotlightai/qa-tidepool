@@ -1,5 +1,6 @@
 # SQLite needs a persistent volume. api and ingest each get an access point
 # (own directory, fixed posix user) on one encrypted file system.
+# Automatic backups (aws_efs_backup_policy) are on unless efs_enable_backup is false.
 resource "aws_efs_file_system" "this" {
   encrypted = true
   tags      = merge(var.tags, { Name = var.name })
