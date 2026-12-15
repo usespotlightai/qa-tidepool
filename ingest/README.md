@@ -14,7 +14,7 @@ incidents through the existing API. Python 3.11, standard library only (no runti
 Query strings in URLs are ignored when routing (e.g., `/webhooks/alertmanager?team=pay` matches `/webhooks/alertmanager`).
 
 Webhook responses: `200 {"processed": n, "ignored": n}`; `202` for an unsupported PagerDuty event type; `400` for a body that is not a JSON object
-with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty when `PAGERDUTY_WEBHOOK_SECRET` is unset; `413` above 1 MiB; `405` for any other method, with `Allow: POST` (`Allow: GET` on `/healthz` and `/metrics`, empty `Allow` on unknown paths); `502` when the Tidepool API failed in a retryable way
+with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty when `PAGERDUTY_WEBHOOK_SECRET` is unset; `413` above `INGEST_MAX_BODY_BYTES` (default 1 MiB); `405` for any other method, with `Allow: POST` (`Allow: GET` on `/healthz` and `/metrics`, empty `Allow` on unknown paths); `502` when the Tidepool API failed in a retryable way
 (see Retries).
 
 ## Configuration
@@ -34,6 +34,7 @@ with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty
 | `INGEST_SERVICES_CACHE_SECONDS` | `60` | How long the `GET /services` list is cached for matching the `service` label by name; a service created in Tidepool is not matched until it expires. `0` turns the cache off: every alert matched by name then calls the API, which counts against its 100 req/min per-IP limit (a 429 is retried via 502). Negative or non-numeric: ingest exits at startup |
 | `INGEST_API_TIMEOUT_SECONDS` | `10` | Timeout, in whole seconds, for each call to the Tidepool API (`TIDEPOOL_API_URL`); it does not apply to PagerDuty calls, which keep their own 10 s. It is urllib's per-socket-operation timeout, not a total deadline. A timeout is retried via a 502 on the webhook. Zero, negative or non-numeric (including decimals): ingest exits at startup |
 | `INGEST_DEFAULT_SEVERITY` | `SEV3` | Severity used when an alert's `severity` label is missing or not recognised (SEV1-SEV4), case-insensitive. An invalid value makes ingest exit 2 at startup |
+| `INGEST_MAX_BODY_BYTES` | `1048576` | Largest accepted request body in bytes; a larger `Content-Length` gets `413`. Must be a positive integer; zero, negative or non-numeric (including decimals): ingest exits at startup |
 | `INGEST_LOG_LEVEL` | `info` | Log level (debug, info, warning, error), case-insensitive. An invalid value makes ingest exit at startup |
 
 ## Run and test
@@ -148,6 +149,8 @@ every series starts at 0):
 | `ingest_alerts_processed_total` | opened or resolved an incident |
 | `ingest_alerts_ignored_total` | were ignored: duplicate firing, unknown fingerprint, no service, no fingerprint, bad status, rejected by the API with a non-retryable 4xx (including archived service), or an unsupported PagerDuty event (202). No `reason` label; the `alert.ignored` log has it |
 | `ingest_alerts_failed_total` | were not recorded because the API failed in a retryable way (the 502 case, see Retries) |
+
+`ingest_build_info{version="…"}` is a gauge that is always 1; `version` is the running ingest package version.
 
 Counters live in memory and reset when ingest restarts (`rate()`/`increase()` handle that). Rejected
 requests (bad signature, bad JSON, unset PagerDuty secret, oversized body) are not counted; see

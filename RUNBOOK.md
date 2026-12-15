@@ -78,7 +78,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 ### 3. Probe cannot report; buffer grows
 - **Symptom:** `report failed retry=true buffered=N` repeating, then `buffer overflow dropped=N`.
 - **Confirm:** `docker compose logs probe | grep -E 'report (failed|rejected)|buffer overflow'`; check the api (`/healthz`).
-- **Do:** fix the api. The probe buffers in memory up to 1000 results, drops the oldest beyond that, retries each tick, and loses the buffer on restart (so do not restart it needlessly). `report rejected dropped=N status=4xx` is not retried: 404 means the `service_id` does not exist (`curl -s localhost:3000/services`), 400 a bad payload. Fix `service_id` in the probe config.
+- **Do:** fix the api. The probe buffers in memory up to 1000 results, drops the oldest beyond that, retries each tick, and loses the buffer on restart (so do not restart it needlessly). `report failed retry=true status=429` means the api rate limit (100 req/min per IP) was hit: the batch is kept and retried next tick. Other `report rejected dropped=N status=4xx` is not retried: 404 means the `service_id` does not exist (`curl -s localhost:3000/services`), 400 a bad payload. Fix `service_id` in the probe config.
 - **Escalate:** api owner if the api is down.
 
 ### 4. A probed endpoint is down or timing out, or the probe won't start

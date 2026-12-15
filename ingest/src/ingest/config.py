@@ -71,6 +71,7 @@ class Config:
     api_timeout_s: int = 10
     log_level: int = logging.INFO
     default_severity: str = "SEV3"
+    max_body_bytes: int = 1048576
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -98,6 +99,8 @@ class Config:
         assert services_cache_s is not None
         api_timeout_s = _int(env, "INGEST_API_TIMEOUT_SECONDS", 10)
         assert api_timeout_s is not None
+        max_body = _int(env, "INGEST_MAX_BODY_BYTES", 1048576)
+        assert max_body is not None
         log_level = _log_level(env)
         default_severity = _default_severity(env)
         return cls(
@@ -116,4 +119,5 @@ class Config:
             api_timeout_s=api_timeout_s,
             log_level=log_level,
             default_severity=default_severity,
+            max_body_bytes=max_body,
         )

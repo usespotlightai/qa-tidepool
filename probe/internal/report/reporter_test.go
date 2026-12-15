@@ -1,13 +1,16 @@
 package report
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -174,6 +177,55 @@ func TestClientErrorDrops(t *testing.T) {
 	}
 	if err := r.Flush(context.Background()); err != nil || len(f.batches) != 1 {
 		t.Fatalf("second flush sent again: %d", len(f.batches))
+	}
+}
+
+func TestTooManyRequestsKeepsBuffer(t *testing.T) {
+	f, srv := setup(429, 201)
+	defer srv.Close()
+	var logs bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	r := &Reporter{Client: srv.Client(), APIURL: srv.URL, BatchSize: 100, Log: log}
+	r.Add(results(3))
+	if err := r.Flush(context.Background()); err == nil {
+		t.Fatal("429 should be a reporting failure")
+	}
+	if r.Buffered() != 3 {
+		t.Fatalf("buffered = %d, want 3", r.Buffered())
+	}
+	if out := logs.String(); !strings.Contains(out, "report failed") || !strings.Contains(out, "retry=true") || !strings.Contains(out, "status=429") {
+		t.Fatalf("log = %s", out)
+	}
+	if err := r.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r.Buffered() != 0 || len(f.batches) != 2 || len(f.batches[1]) != 3 {
+		t.Fatalf("retry did not resend the same 3 results: %d batches, buffered %d", len(f.batches), r.Buffered())
+	}
+}
+
+func TestTooManyRequestsKeepsLaterChunks(t *testing.T) {
+	f, srv := setup(201, 429)
+	defer srv.Close()
+	r := &Reporter{Client: srv.Client(), APIURL: srv.URL, BatchSize: 2}
+	r.Add(results(5))
+	if err := r.Flush(context.Background()); err == nil {
+		t.Fatal("429 should be a reporting failure")
+	}
+	if r.Buffered() != 3 || len(f.batches) != 2 {
+		t.Fatalf("buffered %d, requests %d; want 3 and 2", r.Buffered(), len(f.batches))
+	}
+}
+
+func TestOtherClientErrorsDrop(t *testing.T) {
+	for _, code := range []int{404, 413} {
+		_, srv := setup(code)
+		r := &Reporter{Client: srv.Client(), APIURL: srv.URL, BatchSize: 100}
+		r.Add(results(3))
+		if err := r.Flush(context.Background()); err != nil || r.Buffered() != 0 {
+			t.Fatalf("%d: err=%v buffered=%d", code, err, r.Buffered())
+		}
+		srv.Close()
 	}
 }
 
