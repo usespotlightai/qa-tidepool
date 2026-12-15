@@ -517,3 +517,34 @@ func TestEffectiveRetries(t *testing.T) {
 		t.Errorf("five: %d", got)
 	}
 }
+
+func TestMaxLatencyMS(t *testing.T) {
+	cfg := func(v string) string {
+		return `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x"` + v + `}]}`
+	}
+	for name, tc := range map[string]struct {
+		in   string
+		want *int
+	}{"absent": {"", nil}, "one": {`,"max_latency_ms":1`, ptr(1)}, "default timeout max": {`,"max_latency_ms":5000`, ptr(5000)}, "custom timeout max": {`,"timeout_seconds":2,"max_latency_ms":2000`, ptr(2000)}} {
+		c, err := Parse([]byte(cfg(tc.in)), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got := c.Probes[0].MaxLatencyMS
+		if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+			t.Errorf("%s: got %v want %v", name, got, tc.want)
+		}
+	}
+	for name, tc := range map[string]struct{ in, want string }{
+		"zero":                {`,"max_latency_ms":0`, "max_latency_ms must be 1-5000, got 0"},
+		"negative":            {`,"max_latency_ms":-1`, "max_latency_ms must be 1-5000, got -1"},
+		"too big":             {`,"max_latency_ms":5001`, "max_latency_ms must be 1-5000, got 5001"},
+		"over custom timeout": {`,"timeout_seconds":2,"max_latency_ms":2001`, "(a): max_latency_ms must be 1-2000, got 2001"},
+		"string":              {`,"max_latency_ms":"9"`, "cannot unmarshal"},
+	} {
+		_, err := Parse([]byte(cfg(tc.in)), nil)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err %v, want %q", name, err, tc.want)
+		}
+	}
+}

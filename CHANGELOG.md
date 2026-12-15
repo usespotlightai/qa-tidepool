@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 probe: read PROBE_MAX_BUFFER from the environment when -max-buffer is not given (flag beats env beats default); an unparseable value exits 2 with "probe: PROBE_MAX_BUFFER: invalid value", and a value below 1 fails the same >= 1 check as the flag.
 cli: `postmortem create <incident id>` creates a postmortem through POST /incidents/:id/postmortem and prints `Created postmortem #<id> for incident #<n> (draft)` (`--json` prints the postmortem); a 404 or 409 exits 1 with the API message, including the SEV3/SEV4 409.
 cli: `action-items --service <name|id>` limits the list to one service (sent as `service_id`); an unknown service exits 1.
+probe: optional per-probe `max_latency_ms` (1 up to the timeout in ms) fails an up response slower than the limit with `latency <n>ms exceeds max_latency_ms <m>`, retried like any failure.
 cli: `incidents resolve --note <text>` adds a timeline note (1-1000 characters after trimming) when resolving; a blank note is a usage error.
 web: the incident timeline note field caps text to 2000 characters with a live counter showing characters remaining.
 web: the incidents page has a Clear filters button (shown when any filter is active) to reset all filters and return to the full list.
