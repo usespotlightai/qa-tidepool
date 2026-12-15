@@ -92,6 +92,7 @@ export interface Client {
   archiveService(id: number): Promise<Service>;
   unarchiveService(id: number): Promise<Service>;
   updateService(id: number, patch: ServiceUpdate): Promise<Service>;
+  setActionItemStatus(id: number, status: 'open' | 'done'): Promise<ActionItem>;
   getServiceStats(id: number): Promise<ServiceStats>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   getTeamNextOnCall(team: string): Promise<TeamNextOnCall>;
@@ -258,6 +259,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(patch),
+      }),
+    setActionItemStatus: (id, status) =>
+      request<ActionItem>(`/action-items/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ status }),
       }),
     getServiceStats: (id) => request<ServiceStats>(`/services/${id}/stats`),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),

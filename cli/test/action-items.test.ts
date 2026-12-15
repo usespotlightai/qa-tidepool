@@ -8,8 +8,10 @@ const soon = { ...base, id: 9, title: 'Write runbook', owner_email: 'b@x.io', du
 
 function setup(rows: unknown[] = [late, soon], status = 200) {
   const calls: string[] = [];
-  const f = (async (url: string) => {
+  const inits: (RequestInit | undefined)[] = [];
+  const f = (async (url: string, init?: RequestInit) => {
     calls.push(url.replace('http://api', ''));
+    inits.push(init);
     return new Response(JSON.stringify(status === 200 ? rows : { error: 'boom' }), { status });
   }) as unknown as typeof fetch;
   const run = async (...argv: string[]) => {
@@ -18,7 +20,7 @@ function setup(rows: unknown[] = [late, soon], status = 200) {
     const code = await main([...argv, '--url', 'http://api', '--tz', 'UTC'], {}, { commands: [actionItemsCommand], fetch: f, out: (s) => (out += s), err: (s) => (err += s) });
     return { code, out, err };
   };
-  return { run, calls };
+  return { run, calls, inits };
 }
 
 describe('action-items', () => {
@@ -84,5 +86,46 @@ describe('action-items', () => {
     const r = await setup([], 500).run('action-items');
     expect(r.code).toBe(1);
     expect(r.err).toContain('error');
+  });
+
+  describe('done / reopen', () => {
+    const item = { id: 4, postmortem_id: 1, title: 'Add alert', owner_email: 'a@x.io', due_date: '2026-05-02', status: 'done', created_at: base.created_at, updated_at: base.updated_at, completed_at: base.updated_at };
+
+    it('done PATCHes status=done and prints a line', async () => {
+      const { run, calls, inits } = setup(item as unknown as unknown[]);
+      const f = await run('action-items', 'done', '4');
+      expect(f).toEqual({ code: 0, out: '#4 done — Add alert\n', err: '' });
+      expect(calls).toEqual(['/action-items/4']);
+      expect(inits[0]?.method).toBe('PATCH');
+      expect(new Headers(inits[0]?.headers).get('content-type')).toBe('application/json');
+      expect(inits[0]?.body).toBe('{"status":"done"}');
+    });
+
+    it('reopen PATCHes status=open', async () => {
+      const { run, inits } = setup({ ...item, status: 'open' } as unknown as unknown[]);
+      const r = await run('action-items', 'reopen', '4');
+      expect(r.out).toBe('#4 reopened — Add alert\n');
+      expect(inits[0]?.body).toBe('{"status":"open"}');
+    });
+
+    it('--json prints the item', async () => {
+      expect(JSON.parse((await setup(item as unknown as unknown[]).run('action-items', 'done', '4', '--json')).out)).toEqual(item);
+    });
+
+    it('an unknown id exits 1 naming it', async () => {
+      const f = (async () => new Response(JSON.stringify({ error: 'action item 99 not found' }), { status: 404 })) as unknown as typeof fetch;
+      let out = '';
+      let err = '';
+      const code = await main(['action-items', 'done', '99', '--url', 'http://api'], {}, { commands: [actionItemsCommand], fetch: f, out: (s) => (out += s), err: (s) => (err += s) });
+      expect(code).toBe(1);
+      expect(err).toContain('action item 99 not found');
+      expect(out).toBe('');
+    });
+
+    it.each([['done'], ['done', '0'], ['done', 'abc'], ['done', '1.5'], ['done', '4', '5'], ['done', '4', '--overdue'], ['reopen', '4', '--owner', 'a@x.io'], ['foo'], ['foo', '4']])('rejects %j without a request', async (...args) => {
+      const { run, calls } = setup();
+      expect((await run('action-items', ...args)).code).toBe(2);
+      expect(calls).toEqual([]);
+    });
   });
 });
