@@ -262,6 +262,7 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       excludeCanceled: true,
     });
     console.log(`maintenance.overlaps from=${canon(from)} to=${canon(to)} count=${rows.length} service_id=${service_id ?? '-'}`);
+    c.header('X-Total-Count', String(rows.length));
     return c.json(rows.map((r) => toApi(r, now())));
   });
 

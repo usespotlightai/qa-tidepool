@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /maintenance/overlaps sends X-Total-Count with the number of overlapping windows on 200, absent on 400.
 ingest: unit tests for the Store (record_open, get, mark_resolved, count, count_open, re-opening a resolved fingerprint, a second Store on the same file).
 terraform: efs_enable_backup (default true) enables EFS automatic backups via aws_efs_backup_policy; set false to skip.
 api: GET /health sends Cache-Control: no-store on every response (200).
