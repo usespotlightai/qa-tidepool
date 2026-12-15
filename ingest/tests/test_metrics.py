@@ -187,3 +187,22 @@ def test_webhook_with_query_logs_path_without_query(ingest, caplog):
     while not logged_path() and time.monotonic() < deadline:
         time.sleep(0.01)
     assert logged_path()
+
+
+def test_build_info_gauge(ingest):
+    import ingest as pkg
+
+    text = scrape(ingest)[2]
+    assert "# HELP ingest_build_info " in text
+    assert "# TYPE ingest_build_info gauge" in text
+    line = f'ingest_build_info{{version="{pkg.__version__}"}} 1'
+    assert line in text.splitlines()
+    assert post(ingest, "/webhooks/alertmanager", payload(alert()))[0] == 200
+    assert line in scrape(ingest)[2].splitlines()
+
+
+def test_build_info_escapes_version():
+    from ingest.metrics import Metrics
+
+    out = Metrics(version='a"b\\c\nd').render()
+    assert 'ingest_build_info{version="a\\"b\\\\c\\nd"} 1' in out.splitlines()
