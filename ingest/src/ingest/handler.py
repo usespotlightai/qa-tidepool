@@ -44,9 +44,7 @@ def process_payload(
     for alert in body["alerts"]:
         with lock:
             try:
-                outcome = _one(
-                    source, alert, store, client, default_service_id, default_severity
-                )
+                outcome = _one(source, alert, store, client, default_service_id, default_severity)
             except Retryable as e:
                 log(
                     "api.error",
