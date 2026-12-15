@@ -2908,7 +2908,7 @@ paths:
       tags:
         - Public
       summary: Daily uptime for the last N days (default 90)
-      description: Archived services are omitted.
+      description: Archived services are omitted. Optionally filtered to a single service.
       operationId: getPublicUptime
       parameters:
         - name: days
@@ -2919,6 +2919,11 @@ paths:
             minimum: 1
             maximum: 90
             default: 90
+        - name: service_id
+          in: query
+          required: false
+          description: Return only this service; an unknown or archived id gives an empty `services` array
+          schema: *a5
         - name: If-None-Match
           in: header
           required: false
