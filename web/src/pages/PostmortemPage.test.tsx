@@ -284,7 +284,7 @@ describe('PostmortemPage', () => {
       expect(screen.getByText('Cause')).toBeInTheDocument();
       expect(screen.getByText('first entry')).toBeInTheDocument();
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument(); // no action items, so no Delete
       expect(screen.getByRole('link', { name: 'Back to incident' })).toBeInTheDocument();
     });
   });
@@ -330,6 +330,66 @@ describe('PostmortemPage', () => {
       await waitFor(() => expect(updatePostmortem).toHaveBeenCalled());
       await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
       expect(screen.getByRole('row', { name: /Add alert/ })).toBeInTheDocument();
+    });
+
+    describe('delete', () => {
+      const load = (extra: Partial<ApiClient> = {}, state: 'draft' | 'published' = 'draft') =>
+        setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ state, action_items: items() })), ...extra });
+      const del = (name: string) => screen.findByRole('button', { name: `Delete action item ${name}` });
+
+      it('does nothing when the confirm is cancelled', async () => {
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+        const deleteActionItem = vi.fn().mockResolvedValue(undefined);
+        load({ deleteActionItem });
+        await userEvent.setup().click(await del('Add alert'));
+        expect(confirm).toHaveBeenCalled();
+        expect(deleteActionItem).not.toHaveBeenCalled();
+        expect(screen.getByRole('row', { name: /Add alert/ })).toBeInTheDocument();
+        confirm.mockRestore();
+      });
+
+      it('deletes the item and keeps the others, on a published postmortem too', async () => {
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        const deleteActionItem = vi.fn().mockResolvedValue(undefined);
+        load({ deleteActionItem }, 'published');
+        await userEvent.setup().click(await del('Add alert'));
+        await waitFor(() => expect(screen.queryByRole('row', { name: /Add alert/ })).not.toBeInTheDocument());
+        expect(deleteActionItem).toHaveBeenCalledWith(1);
+        expect(screen.getByRole('row', { name: /Fix runbook/ })).toBeInTheDocument();
+        confirm.mockRestore();
+      });
+
+      it('drops the row without an alert on 404', async () => {
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        load({ deleteActionItem: vi.fn().mockRejectedValue(new ApiError(404, 'gone')) });
+        await userEvent.setup().click(await del('Add alert'));
+        await waitFor(() => expect(screen.queryByRole('row', { name: /Add alert/ })).not.toBeInTheDocument());
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        confirm.mockRestore();
+      });
+
+      it('keeps the row and shows the error on another failure', async () => {
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        load({ deleteActionItem: vi.fn().mockRejectedValue(new ApiError(500, 'boom')) });
+        await userEvent.setup().click(await del('Add alert'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+        expect(screen.getByRole('row', { name: /Add alert/ })).toBeInTheDocument();
+        confirm.mockRestore();
+      });
+
+      it('keeps the item gone after Save', async () => {
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        const updatePostmortem = vi.fn().mockResolvedValue(makePostmortem({ summary: 'new' }));
+        load({ updatePostmortem, deleteActionItem: vi.fn().mockResolvedValue(undefined) });
+        const user = userEvent.setup();
+        await user.click(await del('Add alert'));
+        await waitFor(() => expect(screen.queryByRole('row', { name: /Add alert/ })).not.toBeInTheDocument());
+        await user.click(await button('Save'));
+        await waitFor(() => expect(updatePostmortem).toHaveBeenCalled());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+        expect(screen.queryByRole('row', { name: /Add alert/ })).not.toBeInTheDocument();
+        confirm.mockRestore();
+      });
     });
   });
 });
