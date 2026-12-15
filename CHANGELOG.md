@@ -8,6 +8,7 @@ cli: `postmortem create <incident id>` creates a postmortem through POST /incide
 cli: `action-items --service <name|id>` limits the list to one service (sent as `service_id`); an unknown service exits 1.
 cli: `incidents resolve --note <text>` adds a timeline note (1-1000 characters after trimming) when resolving; a blank note is a usage error.
 web: the incident timeline note field caps text to 2000 characters with a live counter showing characters remaining.
+cli: `status --days <n>` (1-90) sends ?days= to GET /public/uptime; the UPTIME heading and the detail line show the returned window, and an out-of-range or non-integer value is a usage error (exit 2).
 web: the incidents page has a Clear filters button (shown when any filter is active) to reset all filters and return to the full list.
 web: load errors show a Retry button that re-runs the failed request.
 web: the services list links each owner team to its channels page.

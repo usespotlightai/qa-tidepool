@@ -103,7 +103,7 @@ export interface Client {
   /** The service's budget alerts, open and resolved, newest first (the API default order). */
   getServiceAlerts(id: number): Promise<BudgetAlert[]>;
   getPublicStatus(): Promise<PublicStatus>;
-  getPublicUptime(): Promise<PublicUptime>;
+  getPublicUptime(days?: number): Promise<PublicUptime>;
   /** Every matching incident (or the first `max`): follows `next_cursor` through the paged API, 200 rows a request. */
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   getIncident(id: number): Promise<Incident>;
@@ -279,7 +279,8 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     getServiceSlo: (id) => request<SloReport>(`/services/${id}/slo`),
     getServiceAlerts: (id) => request<BudgetAlert[]>(`/services/${id}/alerts`),
     getPublicStatus: () => request<PublicStatus>('/public/status'),
-    getPublicUptime: () => request<PublicUptime>('/public/uptime'),
+    getPublicUptime: (days) =>
+      request<PublicUptime>(days === undefined ? '/public/uptime' : `/public/uptime?days=${days}`),
     listIncidents: async (filters = {}) => {
       const { max } = filters;
       const incidents: Incident[] = [];
