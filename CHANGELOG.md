@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 api: GET /metrics accepts ?days= (1-90) as the window length when from is absent, default 30; days with from is a 400.
+api: POST /webhooks and PATCH /webhooks/:id trim leading and trailing whitespace from `description`; the 200-character limit applies after trimming.
 api: GET /maintenance/overlaps sends X-Total-Count with the number of overlapping windows on 200, absent on 400.
 ingest: unit tests for the Store (record_open, get, mark_resolved, count, count_open, re-opening a resolved fingerprint, a second Store on the same file).
 terraform: efs_enable_backup (default true) enables EFS automatic backups via aws_efs_backup_policy; set false to skip.
