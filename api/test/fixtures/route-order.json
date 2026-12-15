@@ -56,6 +56,7 @@
  "GET /tags",
  "GET /tags",
  "GET /tags",
+  "GET /tags",
  "POST /incidents/:id/timeline",
  "GET /incidents/:id/timeline",
  "GET /incidents/:id/timeline",

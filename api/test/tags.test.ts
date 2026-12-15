@@ -84,4 +84,60 @@ describe('GET /tags', () => {
     expect(res.headers.get('x-request-id')).toBe('req-1');
     expect(res.headers.get('etag')).toBeNull();
   });
+
+  describe('?q= prefix filter', () => {
+    const seed = async () => {
+      const a = await open();
+      const b = await open();
+      await put(a, ['pay', 'paging', 'a_b']);
+      await put(b, ['pay', 'axb']);
+    };
+    const q = async (qs: string) => (await app.request(`/tags${qs}`)).json();
+
+    it('keeps tags starting with q, with counts and order unchanged', async () => {
+      await seed();
+      expect(await q('?q=pa')).toEqual([
+        { tag: 'paging', count: 1 },
+        { tag: 'pay', count: 2 },
+      ]);
+    });
+
+    it('trims and ignores case', async () => {
+      await seed();
+      const expected = await q('?q=pa');
+      expect(await q('?q=PA')).toEqual(expected);
+      expect(await q('?q=%20pa%20')).toEqual(expected);
+    });
+
+    it('ignores a blank q', async () => {
+      await seed();
+      const all = await list();
+      expect(await q('?q=')).toEqual(all);
+      expect(await q('?q=%20%20')).toEqual(all);
+    });
+
+    it('matches a prefix, not a substring', async () => {
+      await seed();
+      expect(await q('?q=ay')).toEqual([]);
+    });
+
+    it('treats _ and % as literal text', async () => {
+      await seed();
+      expect(await q('?q=a_b')).toEqual([{ tag: 'a_b', count: 1 }]);
+      expect(await q('?q=%25')).toEqual([]);
+    });
+
+    it('400s naming q when repeated', async () => {
+      const res = await app.request('/tags?q=a&q=b');
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { issues: { path: string[]; message: string }[] };
+      expect(body.issues[0]?.path).toEqual(['q']);
+      expect(body.issues[0]?.message).toBe('q must not be repeated');
+    });
+
+    it('keeps the headers', async () => {
+      const res = await app.request('/tags?q=pa');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    });
+  });
 });

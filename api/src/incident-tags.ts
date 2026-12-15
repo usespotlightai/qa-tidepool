@@ -64,9 +64,20 @@ export function replaceTags(
   })();
 }
 
-/** Every tag in use with the number of incidents carrying it, any status, sorted by tag. */
-export function loadTagCounts(db: Db): { tag: string; count: number }[] {
+/**
+ * Every tag in use with the number of incidents carrying it, any status, sorted by tag.
+ * A non-blank `prefix` (trimmed, lower-cased) keeps only tags starting with it; `%` and `_` are literal.
+ */
+export function loadTagCounts(db: Db, prefix?: string): { tag: string; count: number }[] {
+  const p = prefix?.trim().toLowerCase() ?? '';
+  if (p === '') {
+    return db
+      .prepare('SELECT tag, COUNT(*) AS count FROM incident_tags GROUP BY tag ORDER BY tag')
+      .all() as { tag: string; count: number }[];
+  }
   return db
-    .prepare('SELECT tag, COUNT(*) AS count FROM incident_tags GROUP BY tag ORDER BY tag')
-    .all() as { tag: string; count: number }[];
+    .prepare(
+      'SELECT tag, COUNT(*) AS count FROM incident_tags WHERE substr(tag, 1, length(?)) = ? GROUP BY tag ORDER BY tag',
+    )
+    .all(p, p) as { tag: string; count: number }[];
 }
