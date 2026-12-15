@@ -11,6 +11,8 @@ web: the incidents list has From and To UTC-day inputs, kept in the URL as ?from
 cli: `services update <name|id>` changes a service's name, team, priority, SLO or escalation timeout (`--name`, `--team`, `--priority`, `--slo`, `--escalation-timeout`, `--json`); at least one option is required.
 web: the incident detail timeline has a "Notes only" checkbox that hides entries that are not notes; it is not kept in the URL.
 web: the service page has a Recent incidents section listing its newest 5 incidents (title link, severity, status).
+api: GET /reports/incidents.csv takes include_loadtest (true/false, else 400) and now leaves out `loadtest-` services by default, like the other reports; pass include_loadtest=true to keep them (the default output changed, including for `tidepool export incidents`).
+web: the Reports page has an "Include load-test services" checkbox that sends include_loadtest=true on the response-times and volume requests and the CSV link.
 api: GET /metrics sends Cache-Control: no-store on every response (200, 400, 404).
 web: the incidents list has a Responder select, kept in the URL as ?responder= and sent to the API; it excludes "Unassigned only".
 web: Delete button per action item on the postmortem page (confirm, then DELETE /action-items/:id).

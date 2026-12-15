@@ -587,6 +587,8 @@ describe('api client', () => {
     expect(incidentsCsvUrl('a', 'b', 'x y', undefined, '/base')).toBe('/base/reports/incidents.csv?from=a&to=b&team=x+y');
     expect(incidentsCsvUrl('a', 'b', 'x', '7')).toBe('/api/reports/incidents.csv?from=a&to=b&team=x&service_id=7');
     expect(incidentsCsvUrl('a', 'b', '', '')).toBe('/api/reports/incidents.csv?from=a&to=b');
+    expect(incidentsCsvUrl('a', 'b', undefined, undefined, '/api', true)).toBe('/api/reports/incidents.csv?from=a&to=b&include_loadtest=true');
+    expect(incidentsCsvUrl('a', 'b', undefined, undefined, '/api', false)).toBe('/api/reports/incidents.csv?from=a&to=b');
   });
 
   it('builds the incident Markdown export url', () => {

@@ -5,6 +5,7 @@ import { noStore } from '../http.js';
 import { invalidRequest, validateQuery } from '../validation.js';
 import { INCIDENT_CSV_COLUMNS, INCIDENT_CSV_TEXT_COLUMNS, toCsv } from '../domain/csv.js';
 import { timestamp } from '../domain/timestamp.js';
+import { NOT_LOADTEST } from '../reports.js';
 import { severitySchema } from '../domain/types.js';
 import type { RegisterFn } from './deps.js';
 
@@ -15,6 +16,10 @@ const querySchema = z.object({
   to: timestamp('to'),
   team: z.string().min(1).optional(),
   service_id: z.coerce.number().int().positive().optional(),
+  include_loadtest: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   // Repeatable (OR), same as GET /incidents; a lone value arrives as a string. An invalid value is a 400.
   severity: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(severitySchema).min(1)).optional(),
 });
@@ -48,6 +53,8 @@ export function reportsIncidentsCsvRoutes(db: Db): Hono {
       where.push('i.service_id = ?');
       params.push(q.service_id);
     }
+    const includeLoadtest = q.include_loadtest === true;
+    if (!includeLoadtest) where.push(NOT_LOADTEST('s.name'));
     if (q.severity !== undefined) {
       const severities = [...new Set(q.severity)];
       where.push(`i.severity IN (${severities.map(() => '?').join(',')})`);
@@ -68,7 +75,7 @@ export function reportsIncidentsCsvRoutes(db: Db): Hono {
     );
     const csv = toCsv(INCIDENT_CSV_COLUMNS, cells, INCIDENT_CSV_TEXT_COLUMNS);
     console.log(
-      `reports.incidents_csv count=${rows.length} from=${fromIso} to=${toIso} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} severity=${q.severity?.join('|') ?? '-'} ms=${Math.round(performance.now() - startedAt)}`,
+      `reports.incidents_csv count=${rows.length} from=${fromIso} to=${toIso} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} severity=${q.severity?.join('|') ?? '-'} include_loadtest=${includeLoadtest} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.body(csv, 200, {
       'Content-Type': 'text/csv; charset=utf-8',

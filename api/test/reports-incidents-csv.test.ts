@@ -72,6 +72,27 @@ describe('GET /reports/incidents.csv', () => {
     expect(body).toContain(",'@bob,");
   });
 
+  it('hides loadtest- services by default and includes them with include_loadtest=true', async () => {
+    const lt = addService('loadtest-api', 'payments');
+    const upper = addService('Loadtest-x', 'payments');
+    const suffix = addService('xloadtest-', 'payments');
+    const a = addIncident(svcA, '2026-03-05T00:00:00.000Z');
+    const l = addIncident(lt, '2026-03-06T00:00:00.000Z');
+    const u = addIncident(upper, '2026-03-07T00:00:00.000Z');
+    const s = addIncident(suffix, '2026-03-08T00:00:00.000Z');
+    expect(await idsOf(RANGE)).toEqual([a, u, s]);
+    expect(await idsOf(`${RANGE}&include_loadtest=false`)).toEqual([a, u, s]);
+    expect(await idsOf(`${RANGE}&include_loadtest=true`)).toEqual([a, l, u, s]);
+  });
+
+  it('rejects other include_loadtest values with 400 and no-store', async () => {
+    for (const v of ['yes', 'TRUE', '']) {
+      const res = await get(`${RANGE}&include_loadtest=${v}`);
+      expect(res.status).toBe(400);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    }
+  });
+
   it('orders by created_at then id', async () => {
     const late = addIncident(svcA, '2026-03-09T00:00:00.000Z');
     const t1 = addIncident(svcA, '2026-03-05T00:00:00.000Z');
