@@ -31,6 +31,10 @@ export interface IncidentFilters {
   unassigned?: boolean;
   /** Created-time order; the API defaults to newest first (`desc`). */
   order?: 'asc' | 'desc';
+  /** Only incidents created at or after this time (ISO-8601 with offset, inclusive). */
+  created_after?: string;
+  /** Only incidents created at or before this time (ISO-8601 with offset, inclusive). */
+  created_before?: string;
 }
 
 export interface Page<T> {

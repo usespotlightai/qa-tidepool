@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
@@ -579,6 +579,71 @@ describe('IncidentsPage', () => {
       expect(createIncident).toHaveBeenCalledTimes(1);
       resolve({ ...makeIncident({ id: 7 }), severity_capped_from: null });
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/incidents/7'));
+    });
+  });
+
+  describe('created date range', () => {
+    const range = { created_after: '2026-12-01T00:00:00.000Z', created_before: '2026-12-07T23:59:59.999Z' };
+
+    it('reads from and to from the URL, sends the UTC day bounds and shows the dates', async () => {
+      const { listIncidentsPage } = setup('/incidents?from=2026-12-01&to=2026-12-07');
+      await screen.findByRole('link');
+      expect(listIncidentsPage).toHaveBeenCalledWith(range);
+      expect(screen.getByLabelText('From')).toHaveValue('2026-12-01');
+      expect(screen.getByLabelText('To')).toHaveValue('2026-12-07');
+    });
+
+    it('typing a date sets the URL and clearing it removes the param', async () => {
+      const { listIncidentsPage } = setup();
+      await screen.findByRole('link');
+      const user = userEvent.setup();
+      await user.type(screen.getByLabelText('From'), '2026-12-01');
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ created_after: range.created_after }));
+      expect(screen.getByTestId('location')).toHaveTextContent('/incidents?from=2026-12-01');
+      await user.clear(screen.getByLabelText('From'));
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({}));
+      expect(screen.getByTestId('location')).not.toHaveTextContent('from=');
+    });
+
+    it('shows a message and sends no request when From is after To, then requests once fixed', async () => {
+      const { listIncidentsPage } = setup('/incidents?from=2026-12-08&to=2026-12-07');
+      expect(await screen.findByRole('alert')).toHaveTextContent('From must not be after To.');
+      expect(listIncidentsPage).not.toHaveBeenCalled();
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-09' } });
+      await screen.findByRole('link');
+      expect(listIncidentsPage).toHaveBeenCalledWith({
+        created_after: '2026-12-08T00:00:00.000Z',
+        created_before: '2026-12-09T23:59:59.999Z',
+      });
+    });
+
+    it('requests when From equals To', async () => {
+      const { listIncidentsPage } = setup('/incidents?from=2026-12-07&to=2026-12-07');
+      await screen.findByRole('link');
+      expect(listIncidentsPage).toHaveBeenCalledWith({
+        created_after: '2026-12-07T00:00:00.000Z',
+        created_before: '2026-12-07T23:59:59.999Z',
+      });
+    });
+
+    it('ignores malformed and impossible dates', async () => {
+      const { listIncidentsPage } = setup('/incidents?from=abc&to=2026-02-30');
+      await screen.findByRole('link');
+      expect(listIncidentsPage).toHaveBeenCalledWith({});
+      expect(screen.getByLabelText('From')).toHaveValue('');
+      expect(screen.getByLabelText('To')).toHaveValue('');
+    });
+
+    it('combines with other filters and persists when one changes', async () => {
+      const { listIncidentsPage } = setup('/incidents?status=triggered&from=2026-12-01&to=2026-12-07');
+      await screen.findByRole('link');
+      expect(listIncidentsPage).toHaveBeenCalledWith({ status: 'triggered', ...range });
+      await userEvent.setup().selectOptions(screen.getByLabelText('Severity'), 'SEV1');
+      await waitFor(() =>
+        expect(listIncidentsPage).toHaveBeenLastCalledWith({ status: 'triggered', severity: 'SEV1', ...range }),
+      );
+      expect(screen.getByTestId('location')).toHaveTextContent('from=2026-12-01');
     });
   });
 });

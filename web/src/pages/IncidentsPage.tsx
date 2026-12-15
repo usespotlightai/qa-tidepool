@@ -46,6 +46,13 @@ function parseOrder(value: string | null): 'asc' | undefined {
   return value === 'asc' ? 'asc' : undefined;
 }
 
+function parseDay(value: string | null): string | undefined {
+  if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? value : undefined;
+}
+
 interface OwnerOption {
   email: string;
   name: string;
@@ -182,6 +189,10 @@ export function IncidentsPage() {
   const responder = parseResponder(params.get('responder'));
   const tag = parseTag(params.get('tag'));
   const order = parseOrder(params.get('order'));
+  const from = parseDay(params.get('from'));
+  const to = parseDay(params.get('to'));
+  // From and To are UTC days; To runs to the last millisecond of its day (created_before is inclusive).
+  const rangeInvalid = from !== undefined && to !== undefined && from > to;
 
   const filters: IncidentFilters = {};
   if (status) filters.status = status;
@@ -196,10 +207,14 @@ export function IncidentsPage() {
   const unassigned = params.get('unassigned') === 'true' && !responder;
   if (unassigned) filters.unassigned = true;
   if (order) filters.order = order;
+  if (from) filters.created_after = `${from}T00:00:00.000Z`;
+  if (to) filters.created_before = `${to}T23:59:59.999Z`;
 
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const incidents = toAsyncState(
-    useQuery({ queryKey: queryKeys.incidents.page(filters), queryFn: () => api.listIncidentsPage(filters) }),
+    useQuery({ queryKey: queryKeys.incidents.page(filters), queryFn: () => api.listIncidentsPage(filters),
+      enabled: !rangeInvalid,
+    }),
   );
 
   // Pages after the first. Tied to the first page they continue, so a filter change (which
@@ -375,7 +390,19 @@ export function IncidentsPage() {
             <option value="asc">Oldest first</option>
           </select>
         </label>
+        <label>
+          From
+          <input type="date" value={from ?? ''} onChange={(e) => setFilter('from', e.target.value)} />
+        </label>
+        <label>
+          To
+          <input type="date" value={to ?? ''} onChange={(e) => setFilter('to', e.target.value)} />
+        </label>
       </div>
+      <p>Dates are UTC days.</p>
+      {rangeInvalid ? (
+        <p role="alert">From must not be after To.</p>
+      ) : (
       <AsyncView state={incidents} isEmpty={(p) => p.items.length === 0} emptyText="No incidents found.">
         {() => (
           <>
@@ -431,6 +458,7 @@ export function IncidentsPage() {
           </>
         )}
       </AsyncView>
+      )}
     </section>
   );
 }
