@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+cli: `postmortem create <incident id>` creates a postmortem through POST /incidents/:id/postmortem and prints `Created postmortem #<id> for incident #<n> (draft)` (`--json` prints the postmortem); a 404 or 409 exits 1 with the API message, including the SEV3/SEV4 409.
 cli: `incidents resolve --note <text>` adds a timeline note (1-1000 characters after trimming) when resolving; a blank note is a usage error.
 web: the incidents page has a Clear filters button (shown when any filter is active) to reset all filters and return to the full list.
 web: load errors show a Retry button that re-runs the failed request.
