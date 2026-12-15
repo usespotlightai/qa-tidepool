@@ -548,3 +548,34 @@ func TestMaxLatencyMS(t *testing.T) {
 		}
 	}
 }
+
+func TestMinCertDays(t *testing.T) {
+	cfg := func(url, v string) string {
+		return `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"` + url + `"` + v + `}]}`
+	}
+	for name, tc := range map[string]struct {
+		url, in string
+		want    *int
+	}{"absent": {"https://x", "", nil}, "one": {"https://x", `,"min_cert_days":1`, ptr(1)}, "max": {"https://x", `,"min_cert_days":365`, ptr(365)}, "upper scheme": {"HTTPS://x", `,"min_cert_days":7`, ptr(7)}} {
+		c, err := Parse([]byte(cfg(tc.url, tc.in)), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got := c.Probes[0].MinCertDays
+		if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+			t.Errorf("%s: got %v want %v", name, got, tc.want)
+		}
+	}
+	for name, tc := range map[string]struct{ url, in, want string }{
+		"zero":     {"https://x", `,"min_cert_days":0`, "min_cert_days must be 1-365, got 0"},
+		"negative": {"https://x", `,"min_cert_days":-1`, "min_cert_days must be 1-365, got -1"},
+		"too big":  {"https://x", `,"min_cert_days":366`, "min_cert_days must be 1-365, got 366"},
+		"http":     {"http://x", `,"min_cert_days":30`, "min_cert_days requires an https url"},
+		"string":   {"https://x", `,"min_cert_days":"3"`, "cannot unmarshal"},
+	} {
+		_, err := Parse([]byte(cfg(tc.url, tc.in)), nil)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err %v, want %q", name, err, tc.want)
+		}
+	}
+}

@@ -189,6 +189,23 @@ func NewClient() *http.Client {
 	}
 }
 
+// certExpiryError returns the failure text when the probe has min_cert_days
+// and the leaf certificate expires sooner, in whole days (floored); else "".
+func certExpiryError(p config.Probe, st *tls.ConnectionState, now time.Time) string {
+	if p.MinCertDays == nil || st == nil || len(st.PeerCertificates) == 0 {
+		return ""
+	}
+	remaining := st.PeerCertificates[0].NotAfter.Sub(now)
+	if remaining >= time.Duration(*p.MinCertDays)*24*time.Hour {
+		return ""
+	}
+	days := int(remaining / (24 * time.Hour))
+	if days < 0 {
+		days = 0
+	}
+	return fmt.Sprintf("tls: certificate expires in %d days", days)
+}
+
 // Check runs one probe with its timeout.
 func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 	start := c.Now()
@@ -239,6 +256,8 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 		code := resp.StatusCode
 		res.StatusCode = &code
 		switch {
+		case certExpiryError(p, resp.TLS, start) != "":
+			errText = certExpiryError(p, resp.TLS, start)
 		case !matches(p.ExpectedStatus, code):
 			errText = fmt.Sprintf("unexpected status %d %s", code, http.StatusText(code))
 			errText = strings.TrimSpace(errText)

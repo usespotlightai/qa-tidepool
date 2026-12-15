@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -269,3 +270,17 @@ func TestMaxLatencyRetried(t *testing.T) {
 }
 
 func ptr(n int) *int { return &n }
+
+func TestRetryCertExpiry(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer srv.Close()
+	var calls int
+	notAfter := srv.Certificate().NotAfter
+	c := &Checker{Client: srv.Client(), Now: func() time.Time { calls++; return notAfter.Add(-48 * time.Hour) }, Retries: 2, RetryBase: 200 * time.Millisecond, Sleep: (&sleeps{}).sleep, Rand: maxRand}
+	p := probe(srv.URL)
+	p.MinCertDays = ptr(30)
+	r := c.CheckWithRetry(context.Background(), p)
+	if r.OK || r.Error == nil || *r.Error != "tls: certificate expires in 2 days (after 3 attempts)" {
+		t.Fatalf("%+v %v", r, r.Error)
+	}
+}

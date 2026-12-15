@@ -31,6 +31,8 @@ const (
 	MethodHEAD          = "HEAD"
 	// MaxRetries is the largest per-probe retries value.
 	MaxRetries = 10
+	// MaxMinCertDays is the largest per-probe min_cert_days value.
+	MaxMinCertDays = 365
 )
 
 // Probe is one HTTP endpoint to check.
@@ -60,6 +62,9 @@ type Probe struct {
 	// MaxLatencyMS fails an otherwise-up check that took longer than this many
 	// milliseconds: 1 up to timeout_seconds*1000. nil means no limit.
 	MaxLatencyMS *int `json:"max_latency_ms"`
+	// MinCertDays fails the check when the leaf TLS certificate expires in
+	// fewer days: 1-365, https URLs only. nil (absent) means no check.
+	MinCertDays *int `json:"min_cert_days"`
 }
 
 // StatusSet is the accepted HTTP status codes. In JSON it is one code or a
@@ -434,6 +439,14 @@ func (c *Config) validate() error {
 		}
 		if p.MaxLatencyMS != nil && (*p.MaxLatencyMS < 1 || *p.MaxLatencyMS > p.TimeoutSeconds*1000) {
 			add("%s: max_latency_ms must be 1-%d, got %d", label, p.TimeoutSeconds*1000, *p.MaxLatencyMS)
+		}
+		if p.MinCertDays != nil {
+			if *p.MinCertDays < 1 || *p.MinCertDays > MaxMinCertDays {
+				add("%s: min_cert_days must be 1-%d, got %d", label, MaxMinCertDays, *p.MinCertDays)
+			}
+			if u, err := url.Parse(p.URL); err == nil && !strings.EqualFold(u.Scheme, "https") && validHTTPURL(p.URL) {
+				add("%s: min_cert_days requires an https url", label)
+			}
 		}
 		if p.EffectiveMethod() == MethodHEAD && p.BodyContains != "" {
 			add("%s: body_contains cannot be used with method HEAD (a HEAD response has no body)", label)
