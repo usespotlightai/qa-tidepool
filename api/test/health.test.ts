@@ -12,4 +12,16 @@ describe('GET /health', () => {
     expect(await res.json()).toEqual({ ok: true, status: 'ok', version: pkg.version });
     expect(pkg.version).toBe('0.1.0');
   });
+
+  it('sends no-store cache control header', async () => {
+    const app = createApp(openDb(':memory:'));
+    const res = await app.request('/health');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store cache control header on HEAD request', async () => {
+    const app = createApp(openDb(':memory:'));
+    const res = await app.request('/health', { method: 'HEAD' });
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
 });
