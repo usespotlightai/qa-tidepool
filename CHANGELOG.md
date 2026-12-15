@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /webhooks and GET /webhooks/:id send X-Content-Type-Options: nosniff on every response (200, 400, 404).
 api: PUT /services/:id/rotation rejects a person name over 100 characters and an email over 254 (after trimming) with 400 `invalid request`.
 api: POST /services and PATCH /services/:id answer 415 unsupported media type for a non-JSON Content-Type.
 api: GET /reports/weekly accepts ?service_id= (positive integer) limiting response times, volume, SLO rows and action items, ANDed with team; an unknown service is a 404 `service <id> not found`, and the response echoes `service_id`.
