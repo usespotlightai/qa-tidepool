@@ -235,6 +235,40 @@ def test_pagerduty_secret_env(value, expected):
     assert Config.from_env(env).pagerduty_webhook_secret == expected
 
 
+def test_max_body_default_and_override():
+    assert Config.from_env(_env()).max_body_bytes == 1048576
+    assert Config.from_env(_env(INGEST_MAX_BODY_BYTES=" ")).max_body_bytes == 1048576
+    assert Config.from_env(_env(INGEST_MAX_BODY_BYTES="100")).max_body_bytes == 100
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "-1", "1.5"])
+def test_bad_max_body(value):
+    with pytest.raises(ConfigError, match="INGEST_MAX_BODY_BYTES"):
+        Config.from_env(_env(INGEST_MAX_BODY_BYTES=value))
+
+
+def test_startup_failed_on_invalid_max_body(tmp_path, fake):
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    env = {
+        **os.environ,
+        "PYTHONPATH": src,
+        "TIDEPOOL_API_URL": fake.url,
+        "INGEST_PORT": str(_free_port()),
+        "INGEST_DB_PATH": str(tmp_path / "s.sqlite"),
+        "INGEST_MAX_BODY_BYTES": "0",
+    }
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "ingest"], env=env, stdout=subprocess.PIPE, bufsize=0
+    )
+    try:
+        assert _read_event(proc, "startup.failed")
+        assert proc.wait(timeout=10) == 2
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.stdout.close()
+
+
 def test_startup_failed_on_invalid_log_level(tmp_path, fake):
     src = str(Path(__file__).resolve().parents[1] / "src")
     env = {

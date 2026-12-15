@@ -40,6 +40,7 @@ def main() -> int:
     )
     log("config.services_cache", seconds=config.services_cache_s)
     log("config.api_timeout", seconds=config.api_timeout_s)
+    log("config.max_body", bytes=config.max_body_bytes)
     stop_sync: threading.Event | None = None
     if config.pagerduty_api_token:
         stop_sync = start_sync(

@@ -232,6 +232,7 @@ def make_ingest(fake, store):
         pagerduty_secret: str | None = None,
         services_ttl: float = 60,
         default_severity: str = "SEV3",
+        max_body_bytes: int = 1048576,
     ):
         cfg = Config(
             fake.url,
@@ -240,6 +241,7 @@ def make_ingest(fake, store):
             default_service_id,
             pagerduty_webhook_secret=pagerduty_secret,
             default_severity=default_severity,
+            max_body_bytes=max_body_bytes,
         )
         client = TidepoolClient(fake.url, timeout=2, services_ttl=services_ttl)
         srv = make_server(cfg, store, client)

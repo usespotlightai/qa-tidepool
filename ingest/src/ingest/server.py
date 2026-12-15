@@ -18,7 +18,6 @@ from .signature import verify_pagerduty
 from .store import Store
 from .tidepool import TidepoolClient
 
-MAX_BODY = 1024 * 1024
 SOURCES = {
     "/webhooks/alertmanager": "alertmanager",
     "/webhooks/grafana": "grafana",
@@ -130,7 +129,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             if length < 0:
                 self._send(400, {"error": "invalid content length"})
                 return
-            if length > MAX_BODY:
+            if length > config.max_body_bytes:
                 self._send(413, {"error": "body too large"})
                 return
             raw = self.rfile.read(length)
