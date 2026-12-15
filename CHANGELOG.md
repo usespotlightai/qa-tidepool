@@ -12,6 +12,7 @@ api: GET /reports/volume and GET /reports/response-times send Cache-Control: no-
 api: GET /incidents accepts ?q=, a trimmed, case-insensitive title substring search that combines with the other filters; X-Total-Count counts the matches and a blank q is a 400.
 api: GET /probes sends X-Content-Type-Options: nosniff on every response (200, 400).
 api: action item owner_email is capped at 254 characters after trimming on create and edit (400 invalid request naming owner_email).
+api: POST /oncall/:team/rotation caps each person name at 100 characters after trimming (400 invalid request naming the people index).
 api: GET /public/uptime sends a weak ETag and answers a matching If-None-Match with a bodiless 304 (Cache-Control: no-store on both).
 api: GET /services accepts ?limit= (1-100) and ?offset= (0-10000) and sends X-Total-Count, the count before paging.
 api: POST /webhooks and PATCH /webhooks/:id answer 409 `subscription already exists` (with the existing id) when another subscription has the same url and service_id.
