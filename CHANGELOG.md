@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 api: GET /incidents accepts ?q=, a trimmed, case-insensitive title substring search that combines with the other filters; X-Total-Count counts the matches and a blank q is a 400.
 api: GET /public/uptime sends a weak ETag and answers a matching If-None-Match with a bodiless 304 (Cache-Control: no-store on both).
 api: GET /services accepts ?limit= (1-100) and ?offset= (0-10000) and sends X-Total-Count, the count before paging.
+api: POST /webhooks and PATCH /webhooks/:id answer 409 `subscription already exists` (with the existing id) when another subscription has the same url and service_id.
 api: GET /services/:id/incidents sends Cache-Control: no-store on every response (200, 400, 404).
 api: GET /healthz/ping sends Cache-Control: no-store (GET and HEAD).
 api: GET /tags accepts ?q=, a case-insensitive prefix filter (blank ignored, repeated is a 400).

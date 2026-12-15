@@ -3535,6 +3535,12 @@ paths:
                     required:
                       - secret
         "400": *a4
+        "409":
+          description: "`subscription already exists`: another subscription has the same `url` and `service_id` (exact url match; a null `service_id` matches null). `id` is the existing subscription"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionConflictError"
         "429": *a2
     get:
       tags:
@@ -3632,6 +3638,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "409":
+          description: "`subscription already exists`: another subscription has the same `url` and `service_id` (exact url match; a null `service_id` matches null). `id` is the existing subscription"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionConflictError"
         "429": *a2
     delete:
       tags:
@@ -3968,6 +3980,15 @@ components:
         error: *a1
       required:
         - error
+    SubscriptionConflictError:
+      type: object
+      properties:
+        error: *a1
+        id:
+          type: integer
+      required:
+        - error
+        - id
     MaintenanceOverlapError:
       type: object
       properties:

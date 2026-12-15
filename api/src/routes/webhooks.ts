@@ -37,6 +37,16 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
     db.prepare('SELECT 1 FROM services WHERE id = ?').get(id) !== undefined;
   const unknownService = (c: Context, id: number) =>
     invalidRequest(c, [{ code: 'custom', path: ['service_id'], message: `service ${id} not found` }]);
+  const findDuplicate = (url: string, serviceId: number | null, excludeId: number): number | undefined =>
+    (
+      db
+        .prepare('SELECT id FROM webhook_subscriptions WHERE url = ? AND service_id IS ? AND id <> ? ORDER BY id LIMIT 1')
+        .get(url, serviceId, excludeId) as { id: number } | undefined
+    )?.id;
+  const conflict = (c: Context, op: 'create' | 'update', serviceId: number | null, id: number) => {
+    console.log(JSON.stringify({ event: 'webhook.conflict', op, service_id: serviceId }));
+    return c.json({ error: 'subscription already exists', id }, 409);
+  };
   const log = (event: string, row: SubscriptionRow) =>
     console.log(JSON.stringify({ event, id: row.id, service_id: row.service_id }));
 
@@ -45,6 +55,8 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
     if (body.service_id !== null && !serviceExists(body.service_id)) {
       return unknownService(c, body.service_id);
     }
+    const dup = findDuplicate(body.url, body.service_id, -1);
+    if (dup !== undefined) return conflict(c, 'create', body.service_id, dup);
     const secret = body.secret ?? generateSecret();
     const ts = now().toISOString();
     const info = db
@@ -89,6 +101,11 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
     const body = c.get('body');
     if (body.service_id !== undefined && body.service_id !== null && !serviceExists(body.service_id)) {
       return unknownService(c, body.service_id);
+    }
+    if (body.url !== undefined || body.service_id !== undefined) {
+      const serviceId = body.service_id !== undefined ? body.service_id : row.service_id;
+      const dup = findDuplicate(body.url ?? row.url, serviceId, row.id);
+      if (dup !== undefined) return conflict(c, 'update', serviceId, dup);
     }
     const secret = body.secret !== undefined ? secrets.encrypt(body.secret) : row.secret;
     db.prepare(
