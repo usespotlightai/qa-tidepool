@@ -37,13 +37,14 @@ def process_payload(
     client: TidepoolClient,
     lock: threading.Lock,
     default_service_id: int | None = None,
+    default_severity: str = "SEV3",
 ) -> tuple[int, int, int]:
     """Returns (processed, ignored, retryable_failures)."""
     processed = ignored = failures = 0
     for alert in body["alerts"]:
         with lock:
             try:
-                outcome = _one(source, alert, store, client, default_service_id)
+                outcome = _one(source, alert, store, client, default_service_id, default_severity)
             except Retryable as e:
                 log(
                     "api.error",
@@ -125,6 +126,7 @@ def _one(
     store: Store,
     client: TidepoolClient,
     default_service_id: int | None,
+    default_severity: str = "SEV3",
 ) -> bool:
     labels = _dict(alert.get("labels"))
     fp = _fingerprint(source, alert, labels)
@@ -156,7 +158,7 @@ def _one(
                 service=labels.get("service"),
                 tidepool_service_id=labels.get("tidepool_service_id"),
             )
-        severity = map_severity(labels)
+        severity = map_severity(labels, default_severity)
         label = unmapped_severity(labels)
         if label is not None:
             log("alert.severity_unmapped", logging.WARNING, source=source, label=label)

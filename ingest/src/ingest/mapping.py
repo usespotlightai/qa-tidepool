@@ -70,15 +70,15 @@ def needs_services(labels: Mapping[str, Any]) -> bool:
     return isinstance(name, str) and bool(name.strip())
 
 
-def map_severity(labels: Mapping[str, Any]) -> str:
+def map_severity(labels: Mapping[str, Any], default: str = "SEV3") -> str:
     raw = labels.get("severity")
     if isinstance(raw, str):
-        return _SEVERITY.get(raw.strip().lower(), "SEV3")
-    return "SEV3"
+        return _SEVERITY.get(raw.strip().lower(), default)
+    return default
 
 
 def unmapped_severity(labels: Mapping[str, Any]) -> str | None:
-    """The raw `severity` label when it is present but not recognised (so it maps to SEV3)."""
+    """The raw `severity` label when present but not recognised (so it maps to the default)."""
     raw = labels.get("severity")
     if isinstance(raw, str) and raw.strip().lower() not in _SEVERITY:
         return raw

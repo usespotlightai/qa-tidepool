@@ -44,6 +44,17 @@ def _log_level(env: Mapping[str, str]) -> int:
     return level_map[value]
 
 
+def _default_severity(env: Mapping[str, str]) -> str:
+    raw = env.get("INGEST_DEFAULT_SEVERITY")
+    if raw is None or raw.strip() == "":
+        return "SEV3"
+    value = raw.strip().upper()
+    if value not in ("SEV1", "SEV2", "SEV3", "SEV4"):
+        msg = f"INGEST_DEFAULT_SEVERITY must be one of SEV1, SEV2, SEV3, SEV4, got {raw!r}"
+        raise ConfigError(msg)
+    return value
+
+
 @dataclass(frozen=True)
 class Config:
     api_url: str
@@ -59,6 +70,7 @@ class Config:
     services_cache_s: int = 60
     api_timeout_s: int = 10
     log_level: int = logging.INFO
+    default_severity: str = "SEV3"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -87,6 +99,7 @@ class Config:
         api_timeout_s = _int(env, "INGEST_API_TIMEOUT_SECONDS", 10)
         assert api_timeout_s is not None
         log_level = _log_level(env)
+        default_severity = _default_severity(env)
         return cls(
             api_url=api_url,
             port=port,
@@ -102,4 +115,5 @@ class Config:
             services_cache_s=services_cache_s,
             api_timeout_s=api_timeout_s,
             log_level=log_level,
+            default_severity=default_severity,
         )

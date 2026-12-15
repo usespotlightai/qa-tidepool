@@ -70,6 +70,8 @@ def main() -> int:
     }
     if config.log_level <= logging.INFO:
         startup_fields["log_level"] = logging.getLevelName(config.log_level).lower()
+    if config.default_severity != "SEV3":
+        startup_fields["default_severity"] = config.default_severity
     log("startup", **startup_fields)
     server.serve_forever()
     server.server_close()

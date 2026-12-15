@@ -33,6 +33,7 @@ with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty
 | `INGEST_PRUNE_INTERVAL_SECONDS` | `3600` | How often the pruner runs (it also runs once at startup) |
 | `INGEST_SERVICES_CACHE_SECONDS` | `60` | How long the `GET /services` list is cached for matching the `service` label by name; a service created in Tidepool is not matched until it expires. `0` turns the cache off: every alert matched by name then calls the API, which counts against its 100 req/min per-IP limit (a 429 is retried via 502). Negative or non-numeric: ingest exits at startup |
 | `INGEST_API_TIMEOUT_SECONDS` | `10` | Timeout, in whole seconds, for each call to the Tidepool API (`TIDEPOOL_API_URL`); it does not apply to PagerDuty calls, which keep their own 10 s. It is urllib's per-socket-operation timeout, not a total deadline. A timeout is retried via a 502 on the webhook. Zero, negative or non-numeric (including decimals): ingest exits at startup |
+| `INGEST_DEFAULT_SEVERITY` | `SEV3` | Severity used when an alert's `severity` label is missing or not recognised (SEV1-SEV4), case-insensitive. An invalid value makes ingest exit 2 at startup |
 | `INGEST_LOG_LEVEL` | `info` | Log level (debug, info, warning, error), case-insensitive. An invalid value makes ingest exit at startup |
 
 ## Run and test
@@ -88,7 +89,7 @@ The body is converted into the alert shape above, so dedupe, ack-then-resolve an
 
 - `incident.triggered` is `firing`, `incident.acknowledged` is `acknowledged`, `incident.resolved` is `resolved`; the fingerprint is `pagerduty:<data.id>`. A blank or missing `data.id` is ignored (`no_fingerprint`).
 - Any other `event_type` answers `202 {"processed": 0, "ignored": 1}` and logs `alert.ignored` with `reason=unsupported_event` and the `event_type`.
-- Severity: `data.priority.summary` P1 SEV1, P2 SEV2, P3 SEV3, P4/P5 SEV4; otherwise `urgency` high SEV2, low SEV3; anything else SEV3.
+- Severity: `data.priority.summary` P1 SEV1, P2 SEV2, P3 SEV3, P4/P5 SEV4; otherwise `urgency` high SEV2, low SEV3; anything else (including no priority or urgency) the default severity (SEV3 unless `INGEST_DEFAULT_SEVERITY` is set).
 - Title is `data.title` (else `PagerDuty incident <id>`). `data.service.summary` is used as the `service` label: matched against `GET /services` names, else `INGEST_DEFAULT_SERVICE_ID`.
 - A body that is not an object with an `event` object (string `event_type`, object `data`) is `400 {"error": "body must be a PagerDuty v3 webhook event"}`.
 - `X-PagerDuty-Signature` is verified against the raw body (HMAC-SHA256 with `PAGERDUTY_WEBHOOK_SECRET`; any listed `v1=` value may match, other versions are ignored) before the body is parsed. A missing or bad signature is `401 {"error": "invalid signature"}`; an unset secret is `503` (fail closed).
@@ -98,7 +99,7 @@ The body is converted into the alert shape above, so dedupe, ack-then-resolve an
 | Incident field | Source |
 | --- | --- |
 | service | label `tidepool_service_id` (positive int; a non-empty value that is not one is skipped and logs an `alert.service_id_invalid` warning with `source`, `fingerprint` and `value`), else label `service` matched case-insensitively against `GET /services` names, else `INGEST_DEFAULT_SERVICE_ID`, else the alert is ignored and logged (`alert.ignored`, `reason=no_service`; the line carries the alert's raw `service` and `tidepool_service_id` label values, `null` when absent) |
-| severity | label `severity`: `critical` SEV1; `error`/`high` SEV2; `warning` SEV3; `info`/`low` SEV4; `sev1`–`sev4` and `p1`–`p4` SEV1–SEV4; matching is case-insensitive; anything else (including `p5`) SEV3 and logs `alert.severity_unmapped` |
+| severity | label `severity`: `critical` SEV1; `error`/`high` SEV2; `warning` SEV3; `info`/`low` SEV4; `sev1`–`sev4` and `p1`–`p4` SEV1–SEV4; matching is case-insensitive; a missing label or anything else (including `p5`) the default severity (SEV3 unless `INGEST_DEFAULT_SEVERITY` is set); an unrecognised label logs `alert.severity_unmapped` |
 | title | annotation `summary`, else label `alertname`, else `Alert <fingerprint>`; trimmed, cut to 200 characters |
 
 > **Keep summaries public-safe.** The incident title is shown publicly on the status page once an
