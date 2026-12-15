@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 ingest: unit tests for the Store (record_open, get, mark_resolved, count, count_open, re-opening a resolved fingerprint, a second Store on the same file).
 terraform: efs_enable_backup (default true) enables EFS automatic backups via aws_efs_backup_policy; set false to skip.
+api: GET /health sends Cache-Control: no-store on every response (200).
 api: GET /services/:id sends Cache-Control: no-store on every response (200, 404).
 cli: add unit tests for parseDuration and formatDuration (the ms parser/formatter behind --timeout); test-only, no behaviour change.
 api: GET /tags sends a weak ETag and answers a matching If-None-Match with 304 (never on a 400).

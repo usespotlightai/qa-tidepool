@@ -10,6 +10,7 @@ paths:
       tags:
         - Health
       summary: Liveness check
+      description: "Exempt from rate limiting. Sends Cache-Control: no-store."
       operationId: getHealth
       responses:
         "200":

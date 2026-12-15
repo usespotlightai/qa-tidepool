@@ -1,6 +1,7 @@
 [
  "ALL /*",
  "GET /health",
+ "GET /health",
  "GET /healthz",
  "GET /healthz",
  "GET /healthz/ping",

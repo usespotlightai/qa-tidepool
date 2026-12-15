@@ -8,6 +8,7 @@ import type { RouteDeps } from './routes/deps.js';
 import { routeModules } from './routes/index.js';
 import { createSecretBox, SecretKeyMissingError } from './webhook-secrets.js';
 import { rateLimit, type TrustedProxies } from './rate-limit.js';
+import { noStore } from './http.js';
 import { version } from './version.js';
 
 export function createApp(
@@ -18,7 +19,7 @@ export function createApp(
   const now = opts.now ?? (() => new Date());
   const secrets = createSecretBox(opts.secretKey ?? null, opts.previousSecretKey ?? null);
   if (opts.rateLimit) app.use('*', rateLimit({ ...opts.rateLimit, now }));
-  app.get('/health', (c) => c.json({ ok: true, status: 'ok', version }));
+  app.get('/health', noStore, (c) => c.json({ ok: true, status: 'ok', version }));
   const deps: RouteDeps = {
     db,
     now,
