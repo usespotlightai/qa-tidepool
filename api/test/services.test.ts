@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
@@ -363,6 +363,60 @@ describe('GET /services?sort=', () => {
         issues: [{ code: 'custom', path: ['sort'], message: "sort must be 'name'" }],
       });
     }
+  });
+});
+
+describe('GET /services?archived=', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const names = async (path: string) =>
+    ((await (await send('GET', path)).json()) as Service[]).map((x) => x.name);
+
+  const ARCHIVED_ISSUE = { code: 'custom', path: ['archived'], message: "archived must be 'true' or 'false'" };
+
+  it.each(['yes', '1', '0', 'True', 'TRUE', 'False', '', '%20true'])(
+    'rejects archived=%s with the standard 400, no X-Total-Count and no ETag',
+    async (v) => {
+      await create('a', 't');
+      const res = await send('GET', `/services?archived=${v}`);
+      expect(res.status).toBe(400);
+      expect(res.headers.get('x-total-count')).toBeNull();
+      expect(res.headers.get('etag')).toBeNull();
+      expect(await res.json()).toEqual({ error: 'invalid request', issues: [ARCHIVED_ISSUE] });
+    },
+  );
+
+  it('logs a warning naming the param and value', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await send('GET', '/services?archived=yes');
+    await send('GET', `/services?archived=${'x'.repeat(100)}`);
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      'services.invalid_query param=archived value="yes"',
+      `services.invalid_query param=archived value="${'x'.repeat(31)}`,
+    ]);
+  });
+
+  it('keeps true, false and absent working, alone and with team, q and sort', async () => {
+    await create('pay-b', 'x');
+    await create('Pay-a', 'x');
+    await create('pay-c', 'y');
+    const old = await create('pay-old', 'x');
+    await send('POST', `/services/${old.id}/archive`);
+    expect(await names('/services')).toEqual(['pay-b', 'Pay-a', 'pay-c']);
+    expect(await names('/services?archived=false')).toEqual(['pay-b', 'Pay-a', 'pay-c']);
+    expect(await names('/services?archived=true')).toEqual(['pay-b', 'Pay-a', 'pay-c', 'pay-old']);
+    expect(await names('/services?archived=false&team=x&q=pay&sort=name')).toEqual(['Pay-a', 'pay-b']);
+    expect(await names('/services?archived=true&team=x&q=pay&sort=name')).toEqual(['Pay-a', 'pay-b', 'pay-old']);
+  });
+
+  it('rejects a bad archived alongside a valid limit, and a bad limit still reports its own issue', async () => {
+    const withLimit = await send('GET', '/services?archived=yes&limit=1');
+    expect(withLimit.status).toBe(400);
+    expect(await withLimit.json()).toEqual({ error: 'invalid request', issues: [ARCHIVED_ISSUE] });
+    const badLimit = await send('GET', '/services?archived=true&limit=0');
+    expect(badLimit.status).toBe(400);
+    const body = (await badLimit.json()) as { issues: { path: string[] }[] };
+    expect(body.issues.map((i) => i.path)).toEqual([['limit']]);
   });
 });
 

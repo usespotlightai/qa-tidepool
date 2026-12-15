@@ -36,6 +36,8 @@ const incidentsQuerySchema = z.object({ status: statusSchema.optional(), severit
 
 const pagingQuerySchema = z.object({ ...limitQuerySchema.shape, offset: offsetQuerySchema.optional() });
 
+const archivedQuerySchema = z.enum(['true', 'false']);
+
 const NAME_TAKEN = { error: 'service name already in use' };
 
 const isUniqueViolation = (err: unknown): boolean =>
@@ -113,10 +115,16 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const team = c.req.query('team');
     const sort = c.req.query('sort');
     if (sort !== undefined && sort !== 'name') return invalidRequest(c, [{ code: 'custom', path: ['sort'], message: "sort must be 'name'" }]);
+    // Exact match only: an empty, 'yes', '1' or 'True' archived is a 400, not a silent false.
+    const archivedRaw = c.req.query('archived');
+    if (archivedRaw !== undefined && !archivedQuerySchema.safeParse(archivedRaw).success) {
+      console.warn(`services.invalid_query param=archived value=${JSON.stringify(archivedRaw).slice(0, 32)}`);
+      return invalidRequest(c, [{ code: 'custom', path: ['archived'], message: "archived must be 'true' or 'false'" }]);
+    }
     const orderBy = sort === 'name' ? 'LOWER(name), id' : 'id';
     const clauses: string[] = [];
     const params: string[] = [];
-    if (c.req.query('archived') !== 'true') clauses.push('archived_at IS NULL');
+    if (archivedRaw !== 'true') clauses.push('archived_at IS NULL');
     if (team) {
       clauses.push('owner_team = ?');
       params.push(team);

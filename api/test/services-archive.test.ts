@@ -50,7 +50,7 @@ describe('POST /services/:id/archive', () => {
       ['b', null],
     ]);
     expect(await list('?archived=false')).toHaveLength(1);
-    expect(await list('?archived=1')).toHaveLength(1);
+    expect((await send('GET', '/services?archived=1')).status).toBe(400);
   });
 
   it('combines with ?team=', async () => {
