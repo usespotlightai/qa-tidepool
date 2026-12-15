@@ -176,6 +176,7 @@ resource "aws_ecs_task_definition" "ingest" {
         { name = "INGEST_DEFAULT_SERVICE_ID", value = tostring(var.ingest_default_service_id) },
       ],
     )
+    secrets          = var.pagerduty_webhook_secret_arn == null ? [] : [{ name = "PAGERDUTY_WEBHOOK_SECRET", valueFrom = var.pagerduty_webhook_secret_arn }]
     mountPoints      = [{ sourceVolume = "data", containerPath = "/data" }]
     logConfiguration = local.log_options.ingest
   }])

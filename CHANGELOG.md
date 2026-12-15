@@ -218,6 +218,7 @@ terraform: add optional api_rate_limit_max variable for configurable API rate li
 terraform: add configurable web health check path variable (web_health_check_path, default `/`) to match ingest health check path.
 terraform: add CloudWatch alarm for web target group TargetResponseTime
 terraform: add optional secret_key_secret_arn variable to pass TIDEPOOL_SECRET_KEY to api from Secrets Manager.
+terraform: add optional pagerduty_webhook_secret_arn variable to pass PAGERDUTY_WEBHOOK_SECRET to ingest from Secrets Manager.
 deploy: add alb_deletion_protection terraform variable (default true) to prevent accidental ALB deletion.
 deploy: add optional log_kms_key_id variable for encrypting CloudWatch log groups with customer-managed KMS keys.
 api: add unit tests for weak ETag helpers (etagMatches, weakEtag) covering format, determinism, weak vs strong tag comparison, comma-separated lists, empty entries, and round-trip verification.
