@@ -28,14 +28,18 @@ const item = (id: number, title: string, status: ActionItem['status']): ActionIt
 });
 const items = [item(1, 'Add alert', 'open'), item(2, 'Fix runbook', 'done')];
 
-function setup(o: { pm?: Postmortem; items?: ActionItem[]; error?: string } = {}) {
+function setup(o: { pm?: Postmortem; items?: ActionItem[]; error?: string; status?: number } = {}) {
   const urls: string[] = [];
   const outs: string[] = [];
   const errs: string[] = [];
-  const fakeFetch = (async (input: string | URL | Request) => {
+  const methods: string[] = [];
+  const bodies: unknown[] = [];
+  const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    methods.push(init?.method ?? 'GET');
+    bodies.push(init?.body);
     const path = new URL(String(input)).pathname;
     urls.push(path);
-    if (o.error !== undefined) return new Response(JSON.stringify({ error: o.error }), { status: 404 });
+    if (o.error !== undefined) return new Response(JSON.stringify({ error: o.error }), { status: o.status ?? 404 });
     if (path.endsWith('/action-items')) return new Response(JSON.stringify(o.items ?? items));
     return new Response(JSON.stringify(o.pm ?? draft));
   }) as typeof fetch;
@@ -46,7 +50,7 @@ function setup(o: { pm?: Postmortem; items?: ActionItem[]; error?: string } = {}
       err: (s) => errs.push(s),
       now: () => 0,
     });
-  return { run, urls, out: () => outs.join(''), err: () => errs.join('') };
+  return { run, urls, methods, bodies, out: () => outs.join(''), err: () => errs.join('') };
 }
 
 describe('postmortem', () => {
@@ -108,5 +112,45 @@ Action items
     expect(await t.run(args)).toBe(2);
     expect(t.err()).toContain('tidepool postmortem <incident id>');
     expect(t.urls).toEqual([]);
+  });
+
+  describe('create', () => {
+    it('prints a one-line summary and POSTs without a body', async () => {
+      const t = setup();
+      expect(await t.run(['create', '12'])).toBe(0);
+      expect(t.out()).toBe('Created postmortem #5 for incident #12 (draft)\n');
+      expect(t.urls).toEqual(['/incidents/12/postmortem']);
+      expect(t.methods).toEqual(['POST']);
+      expect(t.bodies[0]).toBeUndefined();
+    });
+
+    it('--json prints the bare postmortem, also before the id', async () => {
+      const t = setup();
+      expect(await t.run(['create', '--json', '12'])).toBe(0);
+      expect(JSON.parse(t.out())).toEqual(draft);
+    });
+
+    it.each(['incident is not resolved', 'postmortem already exists', 'postmortems are only for SEV1 and SEV2 incidents'])(
+      'exits 1 with the API message on 409 %s',
+      async (message) => {
+        const t = setup({ error: message, status: 409 });
+        expect(await t.run(['create', '12'])).toBe(1);
+        expect(t.err()).toBe(`error: ${message}\n`);
+        expect(t.out()).toBe('');
+      },
+    );
+
+    it('exits 1 with the API message on 404', async () => {
+      const t = setup({ error: 'incident 99 not found' });
+      expect(await t.run(['create', '99'])).toBe(1);
+      expect(t.err()).toBe('error: incident 99 not found\n');
+    });
+
+    it.each([[[]], [['abc']], [['0']], [['-1']], [['1.5']], [['1', '2']]])('rejects bad id %j with exit 2', async (args) => {
+      const t = setup();
+      expect(await t.run(['create', ...args])).toBe(2);
+      expect(t.err()).toContain('postmortem create <incident id>');
+      expect(t.urls).toEqual([]);
+    });
   });
 });
