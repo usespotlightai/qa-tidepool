@@ -9,6 +9,7 @@ api: GET /probes sends X-Total-Count on a 200, the number of latest results retu
 api: GET /public/status, /public/incidents and /public/uptime send X-Content-Type-Options: nosniff on every response (200, 304, 400).
 api: POST /incidents/:id/timeline stores X-Tidepool-User as the author when the body has none (a body author wins; over 100 characters is a 400).
 api: GET /reports/volume and GET /reports/response-times send Cache-Control: no-store on every response (200, 400).
+api: GET /metrics logs one `metrics.listed` line per 200 with the window, service_id (or -), services count and ms.
 api: GET /incidents accepts ?q=, a trimmed, case-insensitive title substring search that combines with the other filters; X-Total-Count counts the matches and a blank q is a 400.
 api: GET /probes sends X-Content-Type-Options: nosniff on every response (200, 400).
 api: action item owner_email is capped at 254 characters after trimming on create and edit (400 invalid request naming owner_email).

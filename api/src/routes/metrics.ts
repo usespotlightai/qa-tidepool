@@ -21,6 +21,7 @@ export function metricsRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
   app.get('/', validateQuery(querySchema), (c) => {
+    const startedAt = performance.now();
     const q = c.req.valid('query');
     const toMs = q.to === undefined ? now().getTime() : Date.parse(q.to);
     const fromMs = q.from === undefined ? toMs - 30 * DAY_MS : Date.parse(q.from);
@@ -52,6 +53,9 @@ export function metricsRoutes(db: Db, now: () => Date): Hono {
       )
       .all(...params) as MetricsIncident[];
 
+    console.log(
+      `metrics.listed from=${from} to=${to} service_id=${q.service_id ?? '-'} services=${services.length} ms=${Math.round(performance.now() - startedAt)}`,
+    );
     return c.json({
       uptime_seconds: Math.floor(process.uptime()),
       services: computeServiceMetrics(services, incidents),
