@@ -8,6 +8,7 @@ ingest: unit tests for the Store (record_open, get, mark_resolved, count, count_
 terraform: efs_enable_backup (default true) enables EFS automatic backups via aws_efs_backup_policy; set false to skip.
 api: GET /health sends Cache-Control: no-store on every response (200).
 api: GET /services/:id sends Cache-Control: no-store on every response (200, 404).
+api: GET /services/:id/incidents takes an optional ?offset= (0-10000).
 cli: add unit tests for parseDuration and formatDuration (the ms parser/formatter behind --timeout); test-only, no behaviour change.
 api: GET /tags sends a weak ETag and answers a matching If-None-Match with 304 (never on a 400).
 web: add unit tests for SeverityBadge, StatusBadge (incident and service), MaintenanceStateBadge, DeliveryStatusBadge and TagChips (text, class names, TagChips renders nothing for an empty list).
