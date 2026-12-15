@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: GET /healthz includes the ingest version (the package __version__) in the body, on 200 and 503.
 api: GET /reports/incidents.csv accepts a repeatable ?status= filter (triggered, acknowledged, resolved; values ORed; unknown value is a 400), and its log line gains status= before ms=.
 probe: an API 429 keeps the buffered batch and retries next tick (logs `report failed retry=true status=429`, and `-once` counts it as a reporting failure like 5xx); other 4xx still drop the batch.
 ingest: INGEST_MAX_BODY_BYTES sets the request-body limit above which webhooks get 413 (default 1048576); a zero, negative or non-numeric value exits 2 at startup.

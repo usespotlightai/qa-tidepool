@@ -9,6 +9,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+from . import __version__
 from .config import Config
 from .handler import normalize_status, process_payload
 from .logging_ import log
@@ -104,9 +105,16 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 try:
                     open_fingerprints = store.count_open()
                 except sqlite3.Error:
-                    self._send(503, {"status": "db unavailable"})
+                    self._send(503, {"status": "db unavailable", "version": __version__})
                 else:
-                    self._send(200, {"status": "ok", "open_fingerprints": open_fingerprints})
+                    self._send(
+                        200,
+                        {
+                            "status": "ok",
+                            "open_fingerprints": open_fingerprints,
+                            "version": __version__,
+                        },
+                    )
             elif self.route == "/metrics":
                 self._send_text(200, metrics.render(), CONTENT_TYPE)
             elif self.route in SOURCES:

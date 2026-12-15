@@ -9,6 +9,7 @@ import urllib.request
 import pytest
 from conftest import alert, payload, post
 
+from ingest import __version__
 from ingest.tidepool import TidepoolClient
 
 AM = "/webhooks/alertmanager"
@@ -272,7 +273,7 @@ def test_invalid_content_length_gets_400(ingest, path, value):
 def test_healthz_and_unknown_routes(ingest):
     with urllib.request.urlopen(ingest + "/healthz") as r:
         assert r.status == 200
-        assert json.load(r) == {"status": "ok", "open_fingerprints": 0}
+        assert json.load(r) == {"status": "ok", "open_fingerprints": 0, "version": __version__}
     assert post(ingest, "/nope", {})[0] == 404
 
 
@@ -286,14 +287,20 @@ def _healthz(base):
 
 def test_healthz_counts_open_fingerprints_only(ingest):
     post(ingest, AM, payload(alert("a"), alert("b")))
-    assert _healthz(ingest) == (200, {"status": "ok", "open_fingerprints": 2})
+    assert _healthz(ingest) == (
+        200,
+        {"status": "ok", "open_fingerprints": 2, "version": __version__},
+    )
     post(ingest, AM, payload(alert("a", status="resolved")))
-    assert _healthz(ingest) == (200, {"status": "ok", "open_fingerprints": 1})
+    assert _healthz(ingest) == (
+        200,
+        {"status": "ok", "open_fingerprints": 1, "version": __version__},
+    )
 
 
 def test_healthz_503_has_no_count_when_db_unusable(ingest, store):
     store.close()
-    assert _healthz(ingest) == (503, {"status": "db unavailable"})
+    assert _healthz(ingest) == (503, {"status": "db unavailable", "version": __version__})
 
 
 def _age_all(store, days):
