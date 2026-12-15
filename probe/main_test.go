@@ -760,6 +760,11 @@ func TestParseLogLevel(t *testing.T) {
 // runCaptured runs the probe with stderr captured and returns exit code, stdout and stderr.
 func runCaptured(t *testing.T, args []string) (int, string, string) {
 	t.Helper()
+	return runCapturedEnv(t, args, nil)
+}
+
+func runCapturedEnv(t *testing.T, args []string, env map[string]string) (int, string, string) {
+	t.Helper()
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -770,7 +775,7 @@ func runCaptured(t *testing.T, args []string) (int, string, string) {
 	var out strings.Builder
 	got := make(chan string)
 	go func() { b, _ := io.ReadAll(r); got <- string(b) }()
-	code := run(args, func(string) string { return "" }, &out)
+	code := run(args, func(k string) string { return env[k] }, &out)
 	w.Close()
 	return code, out.String(), <-got
 }
@@ -935,6 +940,45 @@ func TestLogFormat(t *testing.T) {
 		}
 		if !down || cycle != tc.up {
 			t.Errorf("%v: down=%v cycle=%v\n%s", tc.args, down, cycle, stderr)
+		}
+	}
+}
+
+func TestLogFormatEnv(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer up.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	cfg := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+up.URL+`"}]}`)
+	base := []string{"-once", "-retries", "0", "-config", cfg}
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		env      string
+		code     int
+		wantJSON bool
+		errHas   string
+	}{
+		{"env json", nil, "json", 0, true, ""},
+		{"env JSON padded", nil, "  JSON ", 0, true, ""},
+		{"env blank", nil, "  ", 0, false, ""},
+		{"env bogus", nil, "bogus", 2, false, `probe: PROBE_LOG_FORMAT: invalid value "bogus"`},
+		{"flag text beats env json", []string{"-log-format", "text"}, "json", 0, false, ""},
+		{"flag json beats bad env", []string{"-log-format", "json"}, "bogus", 0, true, ""},
+		{"bad flag with valid env", []string{"-log-format", "bogus"}, "json", 2, false, `probe: -log-format: invalid value "bogus"`},
+	} {
+		code, _, stderr := runCapturedEnv(t, append(append([]string{}, tc.args...), base...), map[string]string{"PROBE_LOG_FORMAT": tc.env})
+		if code != tc.code || !strings.Contains(stderr, tc.errHas) {
+			t.Errorf("%s: exit %d stderr %q", tc.name, code, stderr)
+			continue
+		}
+		if tc.code != 0 {
+			continue
+		}
+		for _, l := range strings.Split(strings.TrimSpace(stderr), "\n") {
+			if json.Valid([]byte(l)) != tc.wantJSON {
+				t.Errorf("%s: wantJSON=%v line %q", tc.name, tc.wantJSON, l)
+			}
 		}
 	}
 }

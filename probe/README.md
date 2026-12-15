@@ -61,7 +61,7 @@ The `probe cycle` log line has `concurrency` and `duration`.
 
 `-max-buffer N` (default 1000) caps how many results are buffered in memory while the API is unreachable; the oldest are dropped beyond it. When the flag is not given, `PROBE_MAX_BUFFER` sets it instead: flag beats env beats default. A blank value counts as unset; an unparseable value exits 2 with `probe: PROBE_MAX_BUFFER: invalid value "..."`, and a value below 1 fails the same check as the flag. It must be >= 1. Larger values use more memory, and the buffer is lost on restart.
 The effective values are on the `probe started` log line as `retries`, `retry_base`, `report_timeout`, `concurrency`, `max_buffer` and `version`.
-Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`, `PROBE_CONCURRENCY`, `PROBE_MAX_BUFFER`.
+Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`, `PROBE_CONCURRENCY`, `PROBE_MAX_BUFFER`, `PROBE_LOG_FORMAT`.
 
 Config source, first match wins:
 1. `-config <path>` given on the command line (the file).
@@ -182,7 +182,7 @@ stops working; `probe.down` stays. At `error` `probe.down` is hidden too. There 
 The `probe started` line shows the effective `log_level`.
 
 `-log-format text|json` (default `text`, case-insensitive; anything else exits 2) picks slog text or JSON
-lines on stderr. There is no env var for the format. The JSON uses the standard slog keys `time`, `level` and
+lines on stderr. When the flag is not given, `PROBE_LOG_FORMAT` sets it instead: flag beats env beats default. A blank value counts as unset, the value is case-insensitive, and an invalid one exits 2 with `probe: PROBE_LOG_FORMAT: invalid value "..."`. The JSON uses the standard slog keys `time`, `level` and
 `msg`, so the event name (`probe.down`) is in `msg`, not in an `event` key as in the API's logs; a shared query on
 `event` will not match probe lines. Alerts matching the text form of `probe.down` or `probe.up` need rewriting
 for deployments that switch to JSON. The `probe started` line shows the effective `log_format`.

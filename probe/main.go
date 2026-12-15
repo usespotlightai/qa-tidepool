@@ -66,8 +66,13 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		fmt.Fprintf(os.Stderr, "probe: -log-level: %v\n", err)
 		return 2
 	}
-	format, err := parseLogFormat(*logFormat)
-	if err != nil {
+	var format string
+	if v := strings.TrimSpace(getenv("PROBE_LOG_FORMAT")); !explicit["log-format"] && v != "" {
+		if format, err = parseLogFormat(v); err != nil {
+			fmt.Fprintf(os.Stderr, "probe: PROBE_LOG_FORMAT: %v\n", err)
+			return 2
+		}
+	} else if format, err = parseLogFormat(*logFormat); err != nil {
 		fmt.Fprintf(os.Stderr, "probe: -log-format: %v\n", err)
 		return 2
 	}

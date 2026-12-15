@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+probe: read PROBE_LOG_FORMAT from the environment when -log-format is not given (flag beats env beats default text); an invalid value exits 2 with "probe: PROBE_LOG_FORMAT: invalid value".
 probe: read PROBE_MAX_BUFFER from the environment when -max-buffer is not given (flag beats env beats default); an unparseable value exits 2 with "probe: PROBE_MAX_BUFFER: invalid value", and a value below 1 fails the same >= 1 check as the flag.
 cli: `postmortem create <incident id>` creates a postmortem through POST /incidents/:id/postmortem and prints `Created postmortem #<id> for incident #<n> (draft)` (`--json` prints the postmortem); a 404 or 409 exits 1 with the API message, including the SEV3/SEV4 409.
 cli: `action-items --service <name|id>` limits the list to one service (sent as `service_id`); an unknown service exits 1.
