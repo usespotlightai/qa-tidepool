@@ -14,6 +14,12 @@ variable "secret_key_secret_arn" {
   default     = null
 }
 
+variable "pagerduty_webhook_secret_arn" {
+  type        = string
+  description = "Secrets Manager ARN for PAGERDUTY_WEBHOOK_SECRET (PagerDuty Webhooks V3 signing secret, null = omitted)."
+  default     = null
+}
+
 variable "log_kms_key_id" {
   type        = string
   description = "KMS key ARN for encrypting CloudWatch log groups (null = use AWS-managed encryption)."
@@ -43,6 +49,9 @@ module "tidepool" {
 
   # Secret key for webhook and Slack channel creation.
   secret_key_secret_arn = var.secret_key_secret_arn
+
+  # PagerDuty webhook signing secret for ingest.
+  pagerduty_webhook_secret_arn = var.pagerduty_webhook_secret_arn
 
   # Encrypt CloudWatch log groups with a customer-managed KMS key (key ARN, not key ID).
   # The key policy must allow logs.<region>.amazonaws.com to use kms:Encrypt*, kms:Decrypt*, etc.

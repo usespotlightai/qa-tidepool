@@ -17,7 +17,7 @@ A root-callable module that runs the four Tidepool containers (`api`, `web`, `in
 
 ## Required inputs
 
-`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `api_rate_limit_max` (default `100`), `api_retention_days` (default `365`; lowering it prunes resolved incidents irreversibly at api startup, see RUNBOOK "Incident retention"), `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `log_kms_key_id`, `enable_alarms`, `enable_execute_command` (default `false`), `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alarm_api_cpu_percent` (default `80`), `alarm_api_memory_percent` (default `80`), `alb_deletion_protection` (default `true`), `alb_idle_timeout` (default `60`, seconds, 1-4000), `alb_access_logs_bucket`, `alb_access_logs_prefix`, `secret_key_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
+`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `api_rate_limit_max` (default `100`), `api_retention_days` (default `365`; lowering it prunes resolved incidents irreversibly at api startup, see RUNBOOK "Incident retention"), `ingest_default_service_id`, `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `log_kms_key_id`, `enable_alarms`, `enable_execute_command` (default `false`), `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alarm_api_cpu_percent` (default `80`), `alarm_api_memory_percent` (default `80`), `alb_deletion_protection` (default `true`), `alb_idle_timeout` (default `60`, seconds, 1-4000), `alb_access_logs_bucket`, `alb_access_logs_prefix`, `secret_key_secret_arn`, `pagerduty_webhook_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
 
 `alb_idle_timeout` only raises the ALB limit. The web nginx `/api/` proxy has its own 60 second read timeout, so requests longer than that, such as large CSV exports, are still cut off there.
 
@@ -85,6 +85,10 @@ openssl rand -base64 32 | aws secretsmanager create-secret --name tidepool-secre
 Then pass its ARN to the module. The execution role is granted `secretsmanager:GetSecretValue` for that ARN only. If a customer-managed KMS key encrypts the secret, add `kms:Decrypt` to the execution role policy.
 
 Removing the key after webhooks or Slack channels exist stops the api task at startup (`ResourceInitializationError`). See RUNBOOK "Rotating TIDEPOOL_SECRET_KEY" for rotation.
+
+## PagerDuty webhook secret
+
+`pagerduty_webhook_secret_arn` (optional) is the ARN of a Secrets Manager secret containing the PagerDuty Webhooks V3 signing secret as a plain string. It is injected into the ingest task as `PAGERDUTY_WEBHOOK_SECRET`. The execution role gets `secretsmanager:GetSecretValue` on that ARN only. If the secret is encrypted with a customer-managed KMS key, grant `kms:Decrypt` on that key to the execution role. If not set, `PAGERDUTY_WEBHOOK_SECRET` is omitted and ingest answers 503 on PagerDuty webhooks. The secret is injected into ingest only, not the api.
 
 ## CloudWatch Logs encryption
 

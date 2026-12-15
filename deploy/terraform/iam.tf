@@ -51,6 +51,15 @@ data "aws_iam_policy_document" "execution" {
       resources = [var.secret_key_secret_arn]
     }
   }
+
+  dynamic "statement" {
+    for_each = var.pagerduty_webhook_secret_arn == null ? [] : [1]
+    content {
+      sid       = "PagerDutyWebhookSecretRead"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = [var.pagerduty_webhook_secret_arn]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "execution" {
