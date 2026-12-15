@@ -2986,11 +2986,13 @@ paths:
       tags:
         - Reports
       summary: Weekly digest
+      description: "`service_id` limits response times, volume, SLO rows and action items to one service and combines with `team` (ANDed); 404 `service <id> not found` for an unknown id (an archived service counts as existing)."
       operationId: getWeeklyReport
       parameters:
         - *a14
         - *a15
         - *a17
+        - *a16
       responses:
         "200":
           description: Report
@@ -2998,6 +3000,12 @@ paths:
             application/json:
               schema: *a6
         "400": *a4
+        "404":
+          description: "`service <id> not found`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429": *a2
   /reports/incidents.csv:
     get:

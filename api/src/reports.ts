@@ -112,12 +112,16 @@ export type SloRow = {
 };
 
 // Current 30-day SLO window as of `at`, same numbers per service as GET /slo (archived services included). Read-only: no alert evaluation.
-export function loadSloRows(db: Db, at: Date, team?: string, includeLoadtest = false): SloRow[] {
+export function loadSloRows(db: Db, at: Date, team?: string, includeLoadtest = false, serviceId?: number): SloRow[] {
   const where: string[] = [];
-  const params: string[] = [];
+  const params: (string | number)[] = [];
   if (team !== undefined) {
     where.push('owner_team = ?');
     params.push(team);
+  }
+  if (serviceId !== undefined) {
+    where.push('id = ?');
+    params.push(serviceId);
   }
   if (!includeLoadtest) where.push(NOT_LOADTEST('name'));
   const services = db

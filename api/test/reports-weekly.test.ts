@@ -18,6 +18,7 @@ type Body = {
   from: string;
   to: string;
   team: string | null;
+  service_id: number | null;
   response_times: { services: unknown[]; teams: unknown[] };
   volume: { weeks: { total: number }[] };
   slo: { service_id: number; service_name: string; owner_team: string; slo_target: number; availability_percent: number; budget_remaining_seconds: number }[];
@@ -91,10 +92,51 @@ beforeEach(() => {
 });
 
 describe('GET /reports/weekly', () => {
+  it('limits every section to ?service_id=', async () => {
+    addIncident(a, '2026-11-25T00:00:00.000Z');
+    addIncident(b, '2026-11-25T00:00:00.000Z');
+    addIncident(b, '2026-11-26T00:00:00.000Z');
+    await addItem(a, '2026-11-01');
+    await addItem(b, '2026-12-30');
+    const body = await ok('/reports/weekly', `?service_id=${b}`);
+    expect(body.service_id).toBe(b);
+    expect(body.slo.map((s) => s.service_id)).toEqual([b]);
+    expect(body.volume.weeks.reduce((n, w) => n + w.total, 0)).toBe(3);
+    expect(body.action_items.open_count).toBe(1);
+    expect(body.action_items.overdue_count).toBe(0);
+    expect(body.action_items.items.map((i) => i.service_id)).toEqual([b]);
+    const range = '&from=2026-11-23T12:00:00.000Z&to=2026-11-30T12:00:00.000Z';
+    const vol = await ok<{ weeks: unknown[] }>('/reports/volume', `?service_id=${b}${range}`);
+    expect(body.volume.weeks).toEqual(vol.weeks);
+    const rt = await ok<{ services: unknown[] }>('/reports/response-times', `?service_id=${b}${range}`);
+    expect(body.response_times.services).toEqual(rt.services);
+  });
+
+  it('404s naming an unknown service and 400s a bad service_id', async () => {
+    const res = await get('/reports/weekly', '?service_id=9999');
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { error: string }).error).toBe('service 9999 not found');
+    for (const v of ['0', '-1', 'abc', '1.5']) {
+      const r = await get('/reports/weekly', `?service_id=${v}`);
+      expect(r.status).toBe(400);
+      expect(JSON.stringify(await r.json())).toContain('service_id');
+    }
+  });
+
+  it('combines service_id with team and keeps an empty or archived service a 200', async () => {
+    const mismatch = await ok('/reports/weekly', `?service_id=${a}&team=blue`);
+    expect(mismatch.slo).toEqual([]);
+    expect((await ok('/reports/weekly', `?service_id=${a}&team=red`)).slo.map((s) => s.service_id)).toEqual([a]);
+    const empty = await ok('/reports/weekly', `?service_id=${a}`);
+    expect(empty.action_items).toEqual({ open_count: 0, overdue_count: 0, items: [] });
+    db.prepare("UPDATE services SET archived_at = '2026-11-01T00:00:00.000Z' WHERE id = ?").run(a);
+    expect((await ok('/reports/weekly', `?service_id=${a}`)).slo.map((s) => s.service_id)).toEqual([a]);
+  });
+
   it('returns the combined shape with defaults from the injected clock', async () => {
     const body = await ok('/reports/weekly');
     expect(Object.keys(body).sort()).toEqual(
-      ['action_items', 'from', 'response_times', 'slo', 'team', 'to', 'volume'].sort(),
+      ['action_items', 'from', 'response_times', 'service_id', 'slo', 'team', 'to', 'volume'].sort(),
     );
     expect(body.team).toBeNull();
     expect(body.to).toBe('2026-11-30T12:00:00.000Z');

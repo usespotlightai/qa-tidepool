@@ -11,6 +11,7 @@ const querySchema = z.object({
   to: z.string().datetime({ offset: true }).optional(),
   week: z.string().optional(),
   team: z.string().min(1).optional(),
+  service_id: z.coerce.number().int().positive().optional(),
   include_loadtest: z
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
@@ -44,13 +45,18 @@ export function reportsWeeklyRoutes(db: Db, now: () => Date): Hono {
     }
     if ('issues' in range) return invalidRequest(c, range.issues);
     const { from, to } = range;
+    if (q.service_id !== undefined && db.prepare('SELECT 1 FROM services WHERE id = ?').get(q.service_id) === undefined) {
+      console.log(`reports.weekly_rejected reason=unknown_service service_id=${q.service_id}`);
+      return c.json({ error: `service ${q.service_id} not found` }, 404);
+    }
 
-    const rt = loadResponseTimes(db, at, range, { team: q.team, includeLoadtest });
-    const { weeks } = loadVolume(db, range, { team: q.team, includeLoadtest });
-    const slo = loadSloRows(db, at, q.team, includeLoadtest);
+    const rt = loadResponseTimes(db, at, range, { team: q.team, serviceId: q.service_id, includeLoadtest });
+    const { weeks } = loadVolume(db, range, { team: q.team, serviceId: q.service_id, includeLoadtest });
+    const slo = loadSloRows(db, at, q.team, includeLoadtest, q.service_id);
     const items = queryActionItems(db, at.toISOString().slice(0, 10), {
       status: 'open',
       team: q.team,
+      serviceId: q.service_id,
       includeLoadtest,
     }).map(
       (r) => ({
@@ -66,12 +72,13 @@ export function reportsWeeklyRoutes(db: Db, now: () => Date): Hono {
     );
     const overdueCount = items.filter((i) => i.overdue).length;
     console.log(
-      `reports.weekly from=${from} to=${to} week=${q.week ?? ''} team=${q.team ?? ''} include_loadtest=${includeLoadtest} services=${slo.length} open_items=${items.length} overdue_items=${overdueCount} ms=${Math.round(performance.now() - startedAt)}`,
+      `reports.weekly from=${from} to=${to} week=${q.week ?? ''} team=${q.team ?? ''} service_id=${q.service_id ?? ''} include_loadtest=${includeLoadtest} services=${slo.length} open_items=${items.length} overdue_items=${overdueCount} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.json({
       from,
       to,
       team: q.team ?? null,
+      service_id: q.service_id ?? null,
       response_times: rt.report,
       volume: { weeks },
       slo,
