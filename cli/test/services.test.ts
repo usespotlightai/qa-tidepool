@@ -8,10 +8,17 @@ const other = { ...base, owner_team: 'payments', id: 3, name: 'Ledger', archived
 const old = { ...base, id: 2, name: 'Legacy', archived_at: '2026-03-04T10:00:00.000Z' };
 
 function setup() {
-  const calls: { method: string; path: string }[] = [];
+  const calls: { method: string; path: string; body?: unknown }[] = [];
+  let reject: { status: number; error: string } | undefined;
   const f = (async (url: string, init?: RequestInit) => {
     const path = url.replace('http://api', '');
     const method = init?.method ?? 'GET';
+    if (method === 'PATCH') {
+      const body = JSON.parse(String(init?.body));
+      calls.push({ method, path, body });
+      if (reject) return new Response(JSON.stringify({ error: reject.error }), { status: reject.status });
+      return new Response(JSON.stringify({ ...(path === '/services/2' ? old : active), slo_target: 99.9, ...body }));
+    }
     calls.push({ method, path });
     if (method === 'POST') {
       const id = Number(path.split('/')[2]);
@@ -45,7 +52,7 @@ function setup() {
     });
     return { code, out, err };
   };
-  return { run, calls };
+  return { run, calls, setReject: (r: { status: number; error: string }) => (reject = r) };
 }
 
 describe('tidepool services list --team', () => {
@@ -270,11 +277,18 @@ describe('tidepool services show', () => {
   });
 
   it('shows last_resolved as dash when no incidents resolved', async () => {
-    const calls: { method: string; path: string }[] = [];
+    const calls: { method: string; path: string; body?: unknown }[] = [];
+  let reject: { status: number; error: string } | undefined;
     const f = (async (url: string, init?: RequestInit) => {
       const path = url.replace('http://api', '');
       const method = init?.method ?? 'GET';
-      calls.push({ method, path });
+      if (method === 'PATCH') {
+      const body = JSON.parse(String(init?.body));
+      calls.push({ method, path, body });
+      if (reject) return new Response(JSON.stringify({ error: reject.error }), { status: reject.status });
+      return new Response(JSON.stringify({ ...(path === '/services/2' ? old : active), slo_target: 99.9, ...body }));
+    }
+    calls.push({ method, path });
       if (path.endsWith('/stats')) {
         return new Response(JSON.stringify({
           service_id: 1,
@@ -311,5 +325,76 @@ describe('tidepool services show', () => {
     const r = await run('services', 'show', 'nope');
     expect(r.code).toBe(2);
     expect(r.err).toContain('error:');
+  });
+});
+
+describe('tidepool services update', () => {
+  const patches = <T extends { method: string }>(calls: T[]) => calls.filter((c) => c.method === 'PATCH');
+
+  it('sends only the given fields and prints the service', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'update', 'Billing', '--priority', '2', '--slo', '99.9');
+    expect(r.code).toBe(0);
+    expect(r.out).toBe('updated Billing (id 1)\n');
+    expect(patches(calls)).toEqual([{ method: 'PATCH', path: '/services/1', body: { priority: 2, slo_target: 99.9 } }]);
+  });
+
+  it('maps each option to its field and trims text', async () => {
+    const { run, calls } = setup();
+    await run('services', 'update', 'Billing', '--name', ' Pay ', '--team', ' core ', '--escalation-timeout', '30');
+    expect(patches(calls)[0]?.body).toEqual({ name: 'Pay', owner_team: 'core', escalation_timeout_minutes: 30 });
+  });
+
+  it('resolves by id and finds archived services', async () => {
+    const { run, calls } = setup();
+    expect((await run('services', 'update', '1', '--priority', '3')).code).toBe(0);
+    expect((await run('services', 'update', 'Legacy', '--priority', '3')).out).toBe('updated Legacy (id 2)\n');
+    expect(patches(calls).map((c) => c.path)).toEqual(['/services/1', '/services/2']);
+  });
+
+  it('prints the returned service with --json', async () => {
+    const { run } = setup();
+    const r = await run('services', 'update', 'Billing', '--priority', '4', '--json');
+    expect(JSON.parse(r.out)).toMatchObject({ id: 1, priority: 4, slo_target: 99.9 });
+  });
+
+  it('needs at least one option and sends nothing', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'update', 'Billing');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('at least one of');
+    expect(patches(calls)).toEqual([]);
+  });
+
+  it('rejects bad values and positionals with exit 2', async () => {
+    const { run, calls } = setup();
+    expect((await run('services', 'update', 'Billing', '--priority', 'abc')).code).toBe(2);
+    expect((await run('services', 'update', 'Billing', '--slo', '')).code).toBe(2);
+    expect((await run('services', 'update', 'Billing', '--name', '')).code).toBe(2);
+    expect((await run('services', 'update', '--priority', '2')).code).toBe(2);
+    expect((await run('services', 'update', 'a', 'b', '--priority', '2')).code).toBe(2);
+    expect((await run('services', 'update', 'Nope', '--priority', '2')).code).toBe(2);
+    expect(patches(calls)).toEqual([]);
+  });
+
+  it('passes API errors through with exit 1', async () => {
+    const { run, setReject } = setup();
+    setReject({ status: 400, error: 'priority must be between 1 and 5' });
+    const r = await run('services', 'update', 'Billing', '--priority', '9');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('priority must be between 1 and 5');
+    setReject({ status: 409, error: 'service name already in use' });
+    const c = await run('services', 'update', 'Billing', '--name', 'Ledger');
+    expect(c.code).toBe(1);
+    expect(c.err).toContain('service name already in use');
+  });
+
+  it('rejects the update options on other subcommands, but --team still works on list', async () => {
+    const { run } = setup();
+    for (const sub of ['list', 'show Billing', 'archive Billing'])
+      for (const flag of ['--name', '--priority', '--slo', '--escalation-timeout'])
+        expect((await run('services', ...sub.split(' '), flag, '1')).code).toBe(2);
+    expect((await run('services', 'show', 'Billing', '--team', 'x')).code).toBe(2);
+    expect((await run('services', 'list', '--team', 'platform')).code).toBe(0);
   });
 });

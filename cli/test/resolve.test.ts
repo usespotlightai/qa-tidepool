@@ -10,6 +10,7 @@ const svc = (id: number, name: string): Service => ({
   owner_team: 't',
   priority: 1,
   escalation_timeout_minutes: 5,
+  slo_target: 99.9,
   archived_at: null,
 });
 

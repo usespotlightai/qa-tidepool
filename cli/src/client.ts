@@ -29,6 +29,7 @@ export interface MaintenanceInput {
   description?: string;
 }
 
+export type ServiceUpdate = { name?: string; owner_team?: string; priority?: number; slo_target?: number; escalation_timeout_minutes?: number };
 export type MaintenancePatch = Partial<MaintenanceInput>;
 
 export interface WebhookFilters {
@@ -90,6 +91,7 @@ export interface Client {
   listAllActionItems(filters?: { overdue?: boolean; owner?: string; status?: 'open' | 'done' }): Promise<ActionItemListItem[]>;
   archiveService(id: number): Promise<Service>;
   unarchiveService(id: number): Promise<Service>;
+  updateService(id: number, patch: ServiceUpdate): Promise<Service>;
   getServiceStats(id: number): Promise<ServiceStats>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   getTeamNextOnCall(team: string): Promise<TeamNextOnCall>;
@@ -251,6 +253,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     },
     archiveService: (id) => request<Service>(`/services/${id}/archive`, { method: 'POST' }),
     unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),
+    updateService: (id, patch) =>
+      request<Service>(`/services/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
+      }),
     getServiceStats: (id) => request<ServiceStats>(`/services/${id}/stats`),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
     getAllOnCall: () => request<TeamOnCall[]>('/oncall'),
