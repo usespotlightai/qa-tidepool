@@ -17,7 +17,7 @@ export function healthzRoutes(db: Db): Hono {
     }
   });
 
-  app.get('/ping', (c) => c.text('pong'));
+  app.get('/ping', noStore, (c) => c.text('pong'));
 
   return app;
 }

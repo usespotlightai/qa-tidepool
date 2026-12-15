@@ -4,6 +4,7 @@
  "GET /healthz",
  "GET /healthz",
  "GET /healthz/ping",
+ "GET /healthz/ping",
  "POST /services",
  "POST /services",
  "GET /services",
