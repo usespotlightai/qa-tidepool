@@ -115,6 +115,28 @@ resource "aws_cloudwatch_metric_alarm" "target_5xx" {
   }
 }
 
+resource "aws_cloudwatch_metric_alarm" "elb_5xx" {
+  count = var.enable_alarms ? 1 : 0
+
+  alarm_name          = "${var.name}-elb-5xx"
+  alarm_description   = "The ALB itself returned at least ${var.alarm_5xx_threshold} 5xx responses in 5 minutes (e.g. no reachable target)."
+  namespace           = "AWS/ApplicationELB"
+  metric_name         = "HTTPCode_ELB_5XX_Count"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = var.alarm_5xx_threshold
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching" # ELB 5xx is only published when non-zero
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+  tags                = var.tags
+
+  dimensions = {
+    LoadBalancer = aws_lb.this.arn_suffix
+  }
+}
+
 # Web p95 response time alarm, 5-minute ride-out like other alarms.
 resource "aws_cloudwatch_metric_alarm" "web_response_time" {
   count = var.enable_alarms ? 1 : 0

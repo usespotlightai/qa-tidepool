@@ -291,7 +291,7 @@ variable "alb_access_logs_prefix" {
 
 variable "alarm_5xx_threshold" {
   type        = number
-  description = "Number of 5xx responses from targets in 5 minutes that triggers the ALB 5xx alarm."
+  description = "Number of 5xx responses in 5 minutes, from targets and from the ALB itself, that triggers the 5xx alarms."
   default     = 5
 }
 

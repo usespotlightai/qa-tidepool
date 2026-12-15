@@ -11,6 +11,7 @@ cli: add unit tests for parseDuration and formatDuration (the ms parser/formatte
 api: GET /tags sends a weak ETag and answers a matching If-None-Match with 304 (never on a 400).
 web: add unit tests for SeverityBadge, StatusBadge (incident and service), MaintenanceStateBadge, DeliveryStatusBadge and TagChips (text, class names, TagChips renders nothing for an empty list).
 terraform: add ingest_log_level (debug, info, warning, error; default info), passed to ingest as INGEST_LOG_LEVEL.
+terraform: alarm <name>-elb-5xx fires on HTTPCode_ELB_5XX_Count >= alarm_5xx_threshold in 5 minutes (ALB-generated 5xx, e.g. no reachable target); alarm count is now eleven.
 docs: CONTRIBUTING lists the local commands for the terraform and docs CI checks (terraform fmt/init/validate in deploy/terraform and examples/basic; bash scripts/docs-lint.sh).
 docs: add a glossary entry for severity (SEV1 to SEV4: what each level does and the endpoints and fields that carry it).
 docs: RUNBOOK gains failure mode 7, Budget alert firing (confirm with /services/:id/alerts and /slo, check maintenance windows and open incidents, how the alert resolves).
