@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+cli: `services update <name|id>` changes a service's name, team, priority, SLO or escalation timeout (`--name`, `--team`, `--priority`, `--slo`, `--escalation-timeout`, `--json`); at least one option is required.
 web: the incidents list has From and To UTC-day inputs, kept in the URL as ?from= and ?to= and sent as created_after and created_before.
 web: the incident detail timeline has a "Notes only" checkbox that hides entries that are not notes; it is not kept in the URL.
 web: the service page has a Recent incidents section listing its newest 5 incidents (title link, severity, status).
