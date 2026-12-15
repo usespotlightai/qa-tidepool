@@ -39,7 +39,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	maxBuffer := fs.Int("max-buffer", report.DefaultMaxBuffer, "max results buffered while the API is unreachable; oldest dropped beyond it")
 	list := fs.Bool("list", false, "print one line per probe (name, service_id, method, url, interval, timeout) and exit 0; does not probe or report")
 	validate := fs.Bool("validate", false, "load and check the config, print any problems and exit (0 valid, 2 invalid); does not probe or report")
-	dryRun := fs.Bool("dry-run", false, "run checks and log results, but never report them to the API")
+	dryRun := fs.Bool("dry-run", false, "run checks and log results, but never report them to the API (default $PROBE_DRY_RUN: true or false)")
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
 	reportTimeout := fs.Duration("report-timeout", report.DefaultFlushTimeout, "time limit for reporting a batch to the API")
 	logLevel := fs.String("log-level", "info", "log level: debug, info, warn or error")
@@ -55,6 +55,10 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	var err error
 	if *retries, *retryBase, *reportTimeout, *concurrency, *maxBuffer, err = envOverride(explicit, *retries, *retryBase, *reportTimeout, *concurrency, *maxBuffer, getenv); err != nil {
+		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
+		return 2
+	}
+	if *dryRun, err = envDryRun(explicit, *dryRun, getenv); err != nil {
 		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
 		return 2
 	}
@@ -252,4 +256,20 @@ func listProbes(w io.Writer, cfg *config.Config) {
 	for _, p := range cfg.Probes {
 		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%ds\t%ds\n", p.Name, p.ServiceID, p.EffectiveMethod(), p.URL, cfg.EffectiveInterval(p), p.TimeoutSeconds)
 	}
+}
+
+// envDryRun applies PROBE_DRY_RUN ("true" or "false", case-sensitive) when -dry-run was not given
+// (explicit, by flag name). A blank value counts as unset; anything else is an error.
+func envDryRun(explicit map[string]bool, dryRun bool, getenv func(string) string) (bool, error) {
+	v := strings.TrimSpace(getenv("PROBE_DRY_RUN"))
+	if v == "" || explicit["dry-run"] {
+		return dryRun, nil
+	}
+	switch v {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	}
+	return false, fmt.Errorf("PROBE_DRY_RUN: invalid value %q", v)
 }

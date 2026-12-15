@@ -28,6 +28,10 @@ tried against production endpoints. It works with `-once` and the loop; `-json` 
 `probe started` shows `dry_run=true`. Nothing is flushed, so `-once -dry-run` exits 0 even if the API
 is down. `TIDEPOOL_API_URL`/`api_url` is still required.
 
+`PROBE_DRY_RUN` (`true` or `false`, case-sensitive, surrounding whitespace ignored) sets `-dry-run` when the
+flag is not given; a given flag always wins, and a blank value counts as unset. Any other value prints
+`probe: PROBE_DRY_RUN: invalid value "<v>"` and exits 2.
+
 `-version` prints `tidepool-probe <version>` and exits 0.
 
 `-validate` loads the config exactly as a normal start does (config source, `TIDEPOOL_API_URL`, and the

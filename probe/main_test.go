@@ -1121,3 +1121,67 @@ func TestPerProbeRetriesOverrunWarning(t *testing.T) {
 		t.Fatalf("per-probe line lacks effective retries: %s", b)
 	}
 }
+
+func TestEnvDryRun(t *testing.T) {
+	mk := func(v string) func(string) string { return func(string) string { return v } }
+	for _, tc := range []struct {
+		name     string
+		explicit map[string]bool
+		cur      bool
+		env      string
+		want     bool
+		err      string
+	}{
+		{"unset", nil, false, "", false, ""},
+		{"blank", nil, false, "  ", false, ""},
+		{"true", nil, false, "true", true, ""},
+		{"false", nil, true, "false", false, ""},
+		{"trimmed", nil, false, " true ", true, ""},
+		{"flag true wins", map[string]bool{"dry-run": true}, true, "false", true, ""},
+		{"flag false wins", map[string]bool{"dry-run": true}, false, "true", false, ""},
+		{"bad ignored under flag", map[string]bool{"dry-run": true}, true, "x", true, ""},
+		{"TRUE", nil, false, "TRUE", false, `PROBE_DRY_RUN: invalid value "TRUE"`},
+		{"1", nil, false, "1", false, `PROBE_DRY_RUN: invalid value "1"`},
+		{"yes", nil, false, "yes", false, `PROBE_DRY_RUN: invalid value "yes"`},
+	} {
+		got, err := envDryRun(tc.explicit, tc.cur, mk(tc.env))
+		if tc.err != "" {
+			if err == nil || err.Error() != tc.err {
+				t.Fatalf("%s: err %v, want %q", tc.name, err, tc.err)
+			}
+			continue
+		}
+		if err != nil || got != tc.want {
+			t.Fatalf("%s: got %v, %v; want %v", tc.name, got, err, tc.want)
+		}
+	}
+}
+
+func TestDryRunEnv(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer target.Close()
+	var posts atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { posts.Add(1); w.WriteHeader(201) }))
+	defer api.Close()
+	cfg := writeCfg(t, `{"api_url":"http://unused","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`"}]}`)
+	env := func(dry string) func(string) string {
+		return func(k string) string {
+			switch k {
+			case "TIDEPOOL_API_URL":
+				return api.URL
+			case "PROBE_DRY_RUN":
+				return dry
+			}
+			return ""
+		}
+	}
+	if c := run([]string{"-once", "-config", cfg}, env("true"), io.Discard); c != 0 || posts.Load() != 0 {
+		t.Fatalf("env true: exit %d, posts %d", c, posts.Load())
+	}
+	if c := run([]string{"-once", "-config", cfg}, env("false"), io.Discard); c != 0 || posts.Load() == 0 {
+		t.Fatalf("env false: exit %d, posts %d", c, posts.Load())
+	}
+	if c := run([]string{"-once", "-config", cfg}, env("bogus"), io.Discard); c != 2 {
+		t.Fatalf("env bogus: exit %d, want 2", c)
+	}
+}
