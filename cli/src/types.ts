@@ -327,3 +327,5 @@ export type ChannelKind = 'email' | 'slack';
 export type Channel =
   | { id: number; team: string; kind: 'email'; name: string; address: string; created_at: string; updated_at: string }
   | { id: number; team: string; kind: 'slack'; name: string; webhook_url_set: true; created_at: string; updated_at: string };
+
+export type TagCount = { tag: string; count: number };

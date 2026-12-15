@@ -1,5 +1,5 @@
 import { ApiError, TimeoutError } from './errors.js';
-import type { ActionItem, ActionItemListItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TeamNextOnCall, TeamOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
+import type { ActionItem, ActionItemListItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TagCount, TeamNextOnCall, TeamOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -120,6 +120,7 @@ export interface Client {
   updateIncident(id: number, patch: IncidentPatch, opts?: { actor?: string }): Promise<Incident>;
   getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
   listActionItems(postmortemId: number): Promise<ActionItem[]>;
+  listTags(): Promise<TagCount[]>;
   listMaintenance(filters?: MaintenanceFilters): Promise<MaintenanceWindow[]>;
   listMaintenanceOverlaps(filters: MaintenanceOverlapFilters): Promise<MaintenanceWindow[]>;
   createMaintenance(serviceId: number, input: MaintenanceInput): Promise<MaintenanceWindow>;
@@ -335,6 +336,7 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
     getIncidentPostmortem: (id) => request<Postmortem>(`/incidents/${id}/postmortem`),
     listActionItems: (id) => request<ActionItem[]>(`/postmortems/${id}/action-items`),
+    listTags: () => request<TagCount[]>('/tags'),
     listMaintenance: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {
