@@ -32,7 +32,7 @@ const patchSchema = createSchema
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
-const incidentsQuerySchema = z.object({ status: statusSchema.optional(), severity: severityQuerySchema, ...limitQuerySchema.shape });
+const incidentsQuerySchema = z.object({ status: statusSchema.optional(), severity: severityQuerySchema, offset: offsetQuerySchema.optional(), ...limitQuerySchema.shape });
 
 const pagingQuerySchema = z.object({ ...limitQuerySchema.shape, offset: offsetQuerySchema.optional() });
 
@@ -226,9 +226,9 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     // queries() keeps every value of a repeated key; status stays first-value-wins as before.
     const raw = c.req.queries();
-    const parsed = incidentsQuerySchema.safeParse({ status: raw.status?.[0], severity: raw.severity, limit: raw.limit?.[0] });
+    const parsed = incidentsQuerySchema.safeParse({ status: raw.status?.[0], severity: raw.severity, limit: raw.limit?.[0], offset: raw.offset?.[0] });
     if (!parsed.success) return invalidRequest(c, parsed.error.issues);
-    const { status, limit } = parsed.data;
+    const { status, limit, offset } = parsed.data;
     const severity = [...new Set(parsed.data.severity ?? [])];
     const clauses = ['service_id = ?'];
     const params: (string | number)[] = [existing.id];
@@ -241,11 +241,14 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       params.push(...severity);
     }
     const { total } = db.prepare(`SELECT COUNT(*) AS total FROM incidents WHERE ${clauses.join(' AND ')}`).get(...params) as { total: number };
+    const limitSql = limit === undefined ? '' : ' LIMIT ?';
+    const offsetSql = offset !== undefined ? `${limitSql === '' ? ' LIMIT -1' : ''} OFFSET ?` : '';
+    const sqlParams = [...params, ...(limit === undefined ? [] : [limit]), ...(offset === undefined ? [] : [offset])];
     const rows = db
-      .prepare(`SELECT ${INCIDENT_COLUMNS} FROM incidents WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC, id DESC${limit === undefined ? '' : ' LIMIT ?'}`)
-      .all(...params, ...(limit === undefined ? [] : [limit])) as IncidentRow[];
+      .prepare(`SELECT ${INCIDENT_COLUMNS} FROM incidents WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC, id DESC${limitSql}${offsetSql}`)
+      .all(...sqlParams) as IncidentRow[];
     const tags = loadTagsFor(db, rows.map((r) => r.id));
-    console.log(`services.incidents.list service=${existing.id} status=${status ?? '-'} severity=${severity.length > 0 ? severity.join(',') : '-'} limit=${limit ?? '-'} count=${rows.length} total=${total}`);
+    console.log(`services.incidents.list service=${existing.id} status=${status ?? '-'} severity=${severity.length > 0 ? severity.join(',') : '-'} limit=${limit ?? '-'} offset=${offset ?? '-'} count=${rows.length} total=${total}`);
     return c.json(rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] })), 200, { 'X-Total-Count': String(total) });
   });
 

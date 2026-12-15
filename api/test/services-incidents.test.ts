@@ -146,6 +146,71 @@ describe('GET /services/:id/incidents', () => {
     });
   });
 
+  describe('?offset=', () => {
+    const ids = async (qs: string) => ((await (await get(qs)).json()) as Item[]).map((i) => i.id);
+
+    it('offset=0 equals no offset', async () => {
+      const a = await mk(sid);
+      const b = await mk(sid);
+      const c = await mk(sid);
+      expect(await ids('?offset=0')).toEqual(await ids(''));
+      expect(await ids('')).toEqual([c, b, a]);
+    });
+
+    it('skips the newest N after ordering', async () => {
+      const a = await mk(sid);
+      const b = await mk(sid);
+      const c = await mk(sid);
+      expect(await ids('?offset=1')).toEqual([b, a]);
+      expect(await ids('?offset=2')).toEqual([a]);
+    });
+
+    it('applies after the status and severity filters', async () => {
+      const s1a = await mk(sid, 'SEV1');
+      const s1b = await mk(sid, 'SEV1');
+      const s2 = await mk(sid, 'SEV2');
+      expect(await ids('?severity=SEV1&offset=1')).toEqual([s1a]);
+      expect(await ids('?severity=SEV1&severity=SEV2&offset=1')).toEqual([s1b, s1a]);
+    });
+
+    it('with limit gives a window', async () => {
+      const a = await mk(sid);
+      const b = await mk(sid);
+      const c = await mk(sid);
+      const d = await mk(sid);
+      expect(await ids('?offset=1&limit=2')).toEqual([c, b]);
+    });
+
+    it('past the end gives an empty list', async () => {
+      await mk(sid);
+      await mk(sid);
+      const res = await get('?offset=10000');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual([]);
+      expect(res.headers.get('x-total-count')).toBe('2');
+    });
+
+    it('first offset wins when repeated', async () => {
+      const a = await mk(sid);
+      const b = await mk(sid);
+      expect(await ids('?offset=1&offset=2')).toEqual(await ids('?offset=1'));
+      expect(await ids('?offset=1&offset=2')).toEqual([a]);
+    });
+
+    it.each(['10001', '-1', 'abc', '1.5', ''])('rejects offset=%s with a 400 naming the bounds', async (v) => {
+      const res = await get(`?offset=${v}`);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { issues: { path: string[]; message: string }[] };
+      const issue = body.issues.find((i) => i.path[0] === 'offset');
+      expect(issue?.message).toContain('0');
+      expect(issue?.message).toContain('10000');
+    });
+
+    it('404 comes before offset validation', async () => {
+      expect((await get('?offset=10001', 9999)).status).toBe(404);
+    });
+  });
+
   describe('X-Total-Count', () => {
     it('counts only the service incidents, 0 when empty', async () => {
       expect((await get()).headers.get('x-total-count')).toBe('0');
@@ -164,11 +229,21 @@ describe('GET /services/:id/incidents', () => {
       expect((await get('?status=triggered')).headers.get('x-total-count')).toBe('2');
     });
 
-    it('counts before limit', async () => {
+    it('counts before limit and offset', async () => {
       for (let i = 0; i < 5; i++) await mk(sid);
       const res = await get('?limit=2');
       expect(((await res.json()) as Item[]).length).toBe(2);
       expect(res.headers.get('x-total-count')).toBe('5');
+      const offsetRes = await get('?offset=1&limit=2');
+      expect(((await offsetRes.json()) as Item[]).length).toBe(2);
+      expect(offsetRes.headers.get('x-total-count')).toBe('5');
+    });
+
+    it('is identical with and without offset', async () => {
+      for (let i = 0; i < 3; i++) await mk(sid);
+      const noOffset = (await get()).headers.get('x-total-count');
+      const withOffset = (await get('?offset=1')).headers.get('x-total-count');
+      expect(noOffset).toBe(withOffset);
     });
 
     it('is absent on 404 and 400', async () => {

@@ -316,7 +316,7 @@ paths:
       tags:
         - Services
       summary: List a service's incidents
-      description: Newest first, bare array. Not paged (`limit` is a cap, not a page); old resolved incidents are not hidden. `X-Total-Count` is the number of matching incidents, before `limit`.
+      description: Newest first, bare array. Not paged (`limit` is a cap, not a page); old resolved incidents are not hidden. `X-Total-Count` is the number of matching incidents, before `limit` and `offset`.
       operationId: listServiceIncidents
       parameters:
         - *a3
@@ -325,6 +325,12 @@ paths:
           required: false
           schema:
             $ref: "#/components/schemas/IncidentStatus"
+        - name: severity
+          in: query
+          required: false
+          description: Severity filter, repeatable, values are OR-ed
+          schema:
+            $ref: "#/components/schemas/Severity"
         - name: limit
           in: query
           required: false
@@ -333,12 +339,20 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - name: offset
+          in: query
+          required: false
+          description: Number of incidents to skip after ordering and before `limit`
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
       responses:
         "200":
           description: The service's incidents, with tags
           headers:
             X-Total-Count:
-              description: Number of the service's incidents matching the filters, before any limit
+              description: Number of the service's incidents matching the filters, before `limit` and `offset`
               schema:
                 type: integer
           content:
