@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { createClient, type Client } from '../client.js';
+import { createClient, type Client, type ServiceUpdate } from '../client.js';
 import type { Command, Context } from '../commands.js';
 import { UsageError } from '../errors.js';
 import { formatTime, table } from '../format.js';
@@ -11,14 +11,17 @@ const USAGES = {
   archive: 'tidepool services archive <name|id> [--json]',
   unarchive: 'tidepool services unarchive <name|id> [--json]',
   show: 'tidepool services show <name|id> [--json]',
+  update: 'tidepool services update <name|id> [--name <n>] [--team <t>] [--priority 1-5] [--slo <90-99.999>] [--escalation-timeout <minutes>] [--json]',
 };
 type Sub = keyof typeof USAGES;
 
 const USAGE = ['Usage: tidepool services <subcommand> [options]', '', ...Object.values(USAGES), ''].join('\n');
 
-type Handler = (ctx: Context, client: Client, positionals: string[], json: boolean, filters: ListFilters) => Promise<number>;
+type Handler = (ctx: Context, client: Client, positionals: string[], json: boolean, filters: ListFilters, updates: Updates) => Promise<number>;
 
 type ListFilters = { archived: boolean; team: string | undefined; search: string | undefined };
+
+type Updates = { name?: string; team?: string; priority?: string; slo?: string; escalationTimeout?: string };
 
 const show = (s: Service) => `${s.name} (id ${s.id})`;
 
@@ -94,14 +97,48 @@ const showCmd: Handler = async (ctx, client, positionals, json) => {
   return 0;
 };
 
-const handlers: Record<Sub, Handler> = { list, archive: toggle('archive'), unarchive: toggle('unarchive'), show: showCmd };
+const OPTION_NAMES = ['--name', '--team', '--priority', '--slo', '--escalation-timeout'];
+
+const update: Handler = async (ctx, client, positionals, json, _filters, updates) => {
+  const [ref] = positionals;
+  if (positionals.length !== 1 || ref === undefined) throw new UsageError(`usage: ${USAGES.update}`);
+  const usage = `usage: ${USAGES.update}`;
+  const patch: ServiceUpdate = {};
+  const text = (flag: string, value: string | undefined) => {
+    const v = value?.trim();
+    if (v === '') throw new UsageError(`${flag} must not be empty\n${usage}`);
+    return v;
+  };
+  // The API owns the limits; only reject values that cannot be sent as numbers.
+  const num = (flag: string, value: string | undefined) => {
+    if (value === undefined) return undefined;
+    const n = value.trim() === '' ? NaN : Number(value);
+    if (!Number.isFinite(n)) throw new UsageError(`${flag} must be a number\n${usage}`);
+    return n;
+  };
+  const fields = {
+    name: text('--name', updates.name),
+    owner_team: text('--team', updates.team),
+    priority: num('--priority', updates.priority),
+    slo_target: num('--slo', updates.slo),
+    escalation_timeout_minutes: num('--escalation-timeout', updates.escalationTimeout),
+  };
+  for (const [k, v] of Object.entries(fields)) if (v !== undefined) Object.assign(patch, { [k]: v });
+  if (Object.keys(patch).length === 0) throw new UsageError(`at least one of ${OPTION_NAMES.join(', ')} is required\n${usage}`);
+  const service = await resolveService(client, ref, { includeArchived: true });
+  const updated = await client.updateService(service.id, patch);
+  ctx.out(json ? JSON.stringify(updated, null, 2) + '\n' : `updated ${show(updated)}\n`);
+  return 0;
+};
+
+const handlers: Record<Sub, Handler> = { list, archive: toggle('archive'), unarchive: toggle('unarchive'), show: showCmd, update };
 
 const isSub = (s: string): s is Sub => Object.hasOwn(handlers, s);
 
 export const servicesCommand: Command = {
   name: 'services',
-  summary: 'List services, show details, and archive or unarchive one',
-  usage: 'tidepool services <list|show|archive|unarchive>',
+  summary: 'List services, show details, update, and archive or unarchive one',
+  usage: 'tidepool services <list|show|update|archive|unarchive>',
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({
@@ -131,6 +168,10 @@ export const servicesCommand: Command = {
           archived: { type: 'boolean' },
           team: { type: 'string' },
           search: { type: 'string' },
+          name: { type: 'string' },
+          priority: { type: 'string' },
+          slo: { type: 'string' },
+          'escalation-timeout': { type: 'string' },
         },
         allowPositionals: true,
       });
@@ -139,11 +180,21 @@ export const servicesCommand: Command = {
     }
     const { values } = parsed;
     if (sub !== 'list' && values.archived !== undefined) throw new UsageError(`unknown option --archived\nusage: ${USAGES[sub]}`);
-    if (sub !== 'list' && values.team !== undefined) throw new UsageError(`unknown option --team\nusage: ${USAGES[sub]}`);
+    if (sub !== 'list' && sub !== 'update' && values.team !== undefined) throw new UsageError(`unknown option --team\nusage: ${USAGES[sub]}`);
     if (sub !== 'list' && values.search !== undefined) throw new UsageError(`unknown option --search\nusage: ${USAGES[sub]}`);
+    if (sub !== 'update') {
+      for (const [flag, v] of [['name', values.name], ['priority', values.priority], ['slo', values.slo], ['escalation-timeout', values['escalation-timeout']]])
+        if (v !== undefined) throw new UsageError(`unknown option --${flag}\nusage: ${USAGES[sub]}`);
+    }
     // positionals[0] is "services", [1] the subcommand.
     const rest = parsed.positionals.slice(2);
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
-    return handlers[sub](ctx, client, rest, values.json === true, { archived: values.archived === true, team: values.team, search: values.search });
+    return handlers[sub](ctx, client, rest, values.json === true, { archived: values.archived === true, team: values.team, search: values.search }, {
+      name: values.name,
+      team: values.team,
+      priority: values.priority,
+      slo: values.slo,
+      escalationTimeout: values['escalation-timeout'],
+    });
   },
 };
