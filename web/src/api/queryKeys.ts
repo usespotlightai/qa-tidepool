@@ -56,6 +56,6 @@ export const queryKeys = {
     all: ['public'] as const,
     status: () => ['public', 'status'] as const,
     incidents: () => ['public', 'incidents'] as const,
-    uptime: () => ['public', 'uptime'] as const,
+    uptime: (days?: number) => ['public', 'uptime', days] as const,
   },
 };

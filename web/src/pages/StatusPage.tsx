@@ -1,9 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { PublicIncidentsSection } from '../components/status/PublicIncidentsSection';
 import { ServiceStatusList } from '../components/status/ServiceStatusList';
+import { UptimeRangeSelect } from '../components/status/UptimeRangeSelect';
 import { UptimeNotice } from '../components/status/UptimeSection';
 import { StatusBanner } from '../components/status/StatusBanner';
 import { formatUtc } from '../format';
@@ -15,7 +17,17 @@ export function StatusPage() {
   const api = useApi();
   const { tz } = useTimeZone();
   const state = toAsyncState(useQuery({ queryKey: queryKeys.public.status(), queryFn: () => api.getPublicStatus() }));
-  const uptime = toAsyncState(useQuery({ queryKey: queryKeys.public.uptime(), queryFn: () => api.getPublicUptime() }));
+  const [params, setParams] = useSearchParams();
+  const days = params.get('days') === '30' ? 30 : 90;
+  const uptime = toAsyncState(
+    useQuery({ queryKey: queryKeys.public.uptime(days), queryFn: () => api.getPublicUptime(days), placeholderData: keepPreviousData }),
+  );
+  const setDays = (next: number) => {
+    const p = new URLSearchParams(params);
+    if (next === 90) p.delete('days');
+    else p.set('days', String(next));
+    setParams(p, { replace: true });
+  };
 
   return (
     <div className="status-page">
@@ -33,6 +45,7 @@ export function StatusPage() {
                 </p>
               )}
               <StatusBanner services={status.services} />
+              <UptimeRangeSelect days={days} onChange={setDays} />
               <UptimeNotice state={uptime} />
               <ServiceStatusList services={status.services} uptime={uptime} />
             </>

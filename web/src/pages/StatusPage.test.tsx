@@ -190,6 +190,45 @@ describe('StatusPage', () => {
       expect(screen.getAllByText(/Solid = 100%/)).toHaveLength(2);
     });
 
+    it('defaults to 90 days, switches to 30 and back, and ignores invalid values', async () => {
+      const getPublicUptime = vi.fn().mockImplementation((d: number) => Promise.resolve({ days: d, services: [makeUptime(1, {}, 'api', d)] }));
+      const mk = () =>
+        makeFakeClient({
+          getPublicStatus: vi.fn().mockResolvedValue({ generated_at: '2026-11-30T10:00:00.000Z', services: [svc(1, 'operational')] }),
+          getPublicUptime,
+          getPublicIncidents: vi.fn().mockResolvedValue([]),
+        });
+      const { unmount } = renderWithProviders(<StatusPage />, { client: mk(), route: '/status' });
+      expect(await screen.findByText(/90-day uptime/)).toBeInTheDocument();
+      expect(getPublicUptime).toHaveBeenLastCalledWith(90);
+      await userEvent.selectOptions(screen.getByLabelText('Uptime range'), '30');
+      expect(await screen.findByText(/30-day uptime/)).toBeInTheDocument();
+      expect(getPublicUptime).toHaveBeenLastCalledWith(30);
+      expect(screen.getAllByTestId('uptime-bar')).toHaveLength(30);
+      await userEvent.selectOptions(screen.getByLabelText('Uptime range'), '90');
+      expect(await screen.findByText(/90-day uptime/)).toBeInTheDocument();
+      expect(getPublicUptime).toHaveBeenLastCalledWith(90);
+      unmount();
+      getPublicUptime.mockClear();
+      renderWithProviders(<StatusPage />, { client: mk(), route: '/status?days=30' });
+      expect(await screen.findByText(/30-day uptime/)).toBeInTheDocument();
+      expect(getPublicUptime).toHaveBeenCalledWith(30);
+    });
+
+    it.each(['7', 'abc'])('falls back to 90 days for ?days=%s', async (v) => {
+      const getPublicUptime = vi.fn().mockResolvedValue({ days: 90, services: [makeUptime(1)] });
+      renderWithProviders(<StatusPage />, {
+        client: makeFakeClient({
+          getPublicStatus: vi.fn().mockResolvedValue({ generated_at: '2026-11-30T10:00:00.000Z', services: [svc(1, 'operational')] }),
+          getPublicUptime,
+          getPublicIncidents: vi.fn().mockResolvedValue([]),
+        }),
+        route: `/status?days=${v}`,
+      });
+      await screen.findByText(/90-day uptime/);
+      expect(getPublicUptime).toHaveBeenCalledWith(90);
+    });
+
     it('shows statuses while uptime is loading', async () => {
       renderWithUptime(new Promise(() => {}));
       expect(await screen.findByText('operational')).toBeInTheDocument();
