@@ -647,4 +647,3 @@ func TestMinCertDaysPlainHTTPUnaffected(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
-
