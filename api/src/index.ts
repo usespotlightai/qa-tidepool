@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { openDb } from './db.js';
+import { version } from './version.js';
 import { startEscalationWorker } from './escalation-worker.js';
 import { logSmsSender } from './sms.js';
 import { logEmailSender } from './email.js';
@@ -55,7 +56,7 @@ const rateLimit = {
 const burnThreshold = positiveNumber(process.env.SLO_BURN_THRESHOLD, DEFAULT_BURN_THRESHOLD);
 
 const server = serve({ fetch: createApp(db, { secretKey: secretKey ?? undefined, previousSecretKey: previousKey ?? undefined, rateLimit, sloBurnThreshold: burnThreshold, webhookTimeoutMs: positiveInt(process.env.WEBHOOK_TIMEOUT_MS, 10000) }).fetch, port }, (info) => {
-  console.log(`tidepool api listening on :${info.port}`);
+  console.log(`tidepool api listening on :${info.port} version=${version}`);
 });
 
 const tickMs = nonNegativeInt(process.env.ESCALATION_TICK_MS, 30000);
