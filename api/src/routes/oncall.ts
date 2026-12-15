@@ -4,7 +4,7 @@ import { validateJson } from '../validation.js';
 import type { Db } from '../db.js';
 import { currentOnCall, nextOnCall, isValidIsoDate, type Rotation } from '../domain/oncall.js';
 import type { RegisterFn } from './deps.js';
-import { noStore } from '../http.js';
+import { noSniff, noStore } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 
 type OncallRow = { person: string; rotation_start: string };
@@ -74,7 +74,7 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
   });
 
   // Current on-call for every team; teams whose rotation has not started are omitted.
-  app.get('/', noStore, (c) => {
+  app.get('/', noStore, noSniff, (c) => {
     const at = now();
     const result = [...loadAllRotations(db)].flatMap(([team, rotation]) => {
       const onCall = currentOnCall(rotation, at);
@@ -90,7 +90,7 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
-  app.get('/:team/next', noStore, (c) => {
+  app.get('/:team/next', noStore, noSniff, (c) => {
     const team = c.req.param('team');
     const rotation = loadRotation(db, team);
     if (!rotation) return c.json({ error: `no rotation for team: ${team}` }, 404);
@@ -99,7 +99,7 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
     return c.json({ team, ...next });
   });
 
-  app.get('/:team', noStore, (c) => {
+  app.get('/:team', noStore, noSniff, (c) => {
     const team = c.req.param('team');
     const rotation = loadRotation(db, team);
     if (!rotation) return c.json({ error: `no rotation for team: ${team}` }, 404);

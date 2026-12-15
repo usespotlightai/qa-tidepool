@@ -181,9 +181,9 @@ Webhook events: `recordEvent` (`api/src/webhook-events.ts`) stores an event in `
 - `GET /action-items/:id`: one action item, as POST and PATCH return it; 404 `action item <id> not found` for an unknown or non-numeric id
 - `PATCH /action-items/:id`: edit title, owner_email (max 254 chars after trimming), due_date or status (open or done); the body must be sent as `application/json` (a missing or other Content-Type is 415, checked after the 404 for an unknown id); a `title` that is empty or only whitespace is a 400 `invalid request` and nothing in the body is applied
 - `DELETE /action-items/:id`: delete an action item
-- `GET /oncall`: the current on-call person for each team (teams whose rotation has not started are omitted); responses carry `Cache-Control: no-store` and a weak `ETag`; a matching `If-None-Match` gets a bodiless 304 that keeps both headers
-- `GET /oncall/:team`: get a team's rotation; responses carry `Cache-Control: no-store`
-- `GET /oncall/:team/next`: get the next weekly shift on a team's rotation; responses carry `Cache-Control: no-store`
+- `GET /oncall`: the current on-call person for each team (teams whose rotation has not started are omitted); responses carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and a weak `ETag`; a matching `If-None-Match` gets a bodiless 304 that keeps all three headers
+- `GET /oncall/:team`: get a team's rotation; responses carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 404
+- `GET /oncall/:team/next`: get the next weekly shift on a team's rotation; responses carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, also on 404
 - `POST /oncall/:team/rotation`: set a team's rotation (replaces the whole rotation). JSON body: `people` (required, 1 to 50 non-blank names, trimmed, at most 100 characters each, unique case-insensitively; order matters: each person has a 1-week shift in order, then it rotates and wraps) and `rotation_start` (required, `YYYY-MM-DD`, a real date; the rotation starts UTC-midnight on that date; before that date, `GET /oncall/:team` returns 404 `rotation has not started`). Returns 200 with `{team, people, rotation_start}`; 400 for invalid body, over 50 people, a name over 100 characters (the issue path is `people` and the index) or a duplicate person (`duplicate person`); 404 `team <name> not found` if no service has that owner team
 - `DELETE /oncall/:team/rotation`: remove a team's rotation (204; 404 when the team has none)
 

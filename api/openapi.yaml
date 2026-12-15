@@ -3247,6 +3247,12 @@ paths:
       responses:
         "200":
           description: On-call
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                const: nosniff
+              description: Always `nosniff`, also sent on 304 responses
           content:
             application/json:
               schema:
@@ -3267,6 +3273,12 @@ paths:
       responses:
         "200":
           description: On-call
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                const: nosniff
+              description: Always `nosniff`, also sent on 404 responses
           content:
             application/json:
               schema: *a6
@@ -3291,6 +3303,12 @@ paths:
       responses:
         "200":
           description: On-call for the next weekly shift
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                const: nosniff
+              description: Always `nosniff`, also sent on 404 responses
           content:
             application/json:
               schema: *a6
