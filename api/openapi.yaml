@@ -3126,7 +3126,9 @@ paths:
                   description: Names must be unique, compared case-insensitively after trimming.
                   minItems: 1
                   maxItems: 50
-                  items: *a1
+                  items:
+                    type: string
+                    maxLength: 100
                 rotation_start:
                   type: string
                   format: date

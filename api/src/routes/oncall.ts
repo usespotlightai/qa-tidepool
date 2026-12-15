@@ -11,7 +11,7 @@ type OncallRow = { person: string; rotation_start: string };
 
 const rotationSchema = z.object({
   people: z
-    .array(z.string().trim().min(1))
+    .array(z.string().trim().min(1).max(100, 'must be at most 100 characters'))
     .min(1)
     .max(50)
     .refine((ps) => new Set(ps.map((p) => p.toLowerCase())).size === ps.length, { message: 'duplicate person' }),

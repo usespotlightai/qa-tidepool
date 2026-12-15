@@ -136,6 +136,28 @@ describe('oncall endpoints', () => {
     expect(res.status).toBe(400);
   });
 
+  it('accepts a 100-character name, also when padded with spaces, stored trimmed', async () => {
+    const name = 'a'.repeat(100);
+    expect((await setRotation('pay', [name])).status).toBe(200);
+    const res = await setRotation('pay', [`  ${name}  `, 'b']);
+    expect(res.status).toBe(200);
+    expect((await res.json()).people).toEqual([name, 'b']);
+  });
+  it('400s a name over 100 characters, naming the item, and keeps the old rotation', async () => {
+    await setRotation('pay', ['old']);
+    const res = await setRotation('pay', ['ok', 'a'.repeat(101)]);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe('invalid request');
+    expect(body.issues[0].path).toEqual(['people', 1]);
+    expect((await (await send('GET', '/oncall/pay')).json()).person).toBe('old');
+  });
+  it('reports the length issue alongside a duplicate', async () => {
+    const long = 'a'.repeat(101);
+    const res = await setRotation('pay', [long, long]);
+    expect(res.status).toBe(400);
+    expect((await res.json()).issues.some((i: { path: unknown[] }) => i.path[1] === 0)).toBe(true);
+  });
   it('keeps the existing rotation when a POST is 404', async () => {
     await setRotation('pay', ['a']);
     await setRotation('ghost', ['z']);
