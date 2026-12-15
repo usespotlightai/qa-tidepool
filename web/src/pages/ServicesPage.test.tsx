@@ -201,4 +201,80 @@ describe('ServicesPage', () => {
       expect(await screen.findByText('No services match "zzz".')).toBeInTheDocument();
     });
   });
+
+  describe('sorting', () => {
+    const list = [
+      makeService({ id: 1, name: 'beta', priority: 10 }),
+      makeService({ id: 2, name: 'Alpha', priority: 9 }),
+      makeService({ id: 3, name: 'gamma', priority: 9 }),
+    ];
+    function setup(route = '/services') {
+      const listServices = vi.fn().mockResolvedValue(list);
+      renderWithProviders(<ServicesPage />, { route, client: makeFakeClient({ listServices }) });
+      return { listServices };
+    }
+    const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]?.textContent);
+
+    it('keeps id order with no params', async () => {
+      setup();
+      await screen.findByText('beta');
+      expect(names()).toEqual(['beta', 'Alpha', 'gamma']);
+      expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'none');
+      expect(screen.getByRole('columnheader', { name: 'Priority' })).toHaveAttribute('aria-sort', 'none');
+    });
+
+    it('cycles ascending, descending, default on Name', async () => {
+      setup();
+      await screen.findByText('beta');
+      const user = userEvent.setup();
+      const button = screen.getByRole('button', { name: 'Name' });
+      await user.click(button);
+      expect(names()).toEqual(['Alpha', 'beta', 'gamma']);
+      expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending');
+      expect(screen.getByTestId('location')).toHaveTextContent('/services?sort=name&dir=asc');
+      await user.click(screen.getByRole('button', { name: 'Name' }));
+      expect(names()).toEqual(['gamma', 'beta', 'Alpha']);
+      expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'descending');
+      await user.click(screen.getByRole('button', { name: 'Name' }));
+      expect(names()).toEqual(['beta', 'Alpha', 'gamma']);
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/services$/);
+    });
+
+    it('sorts priority numerically with ties by id', async () => {
+      setup();
+      await screen.findByText('beta');
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Priority' }));
+      expect(names()).toEqual(['Alpha', 'gamma', 'beta']);
+    });
+
+    it('renders a sort from the URL, including descending ties by id', async () => {
+      setup('/services?sort=priority&dir=desc');
+      await screen.findByText('beta');
+      expect(names()).toEqual(['beta', 'Alpha', 'gamma']);
+      expect(screen.getByRole('columnheader', { name: 'Priority' })).toHaveAttribute('aria-sort', 'descending');
+    });
+
+    it('falls back on invalid values', async () => {
+      setup('/services?sort=bogus&dir=desc');
+      await screen.findByText('beta');
+      expect(names()).toEqual(['beta', 'Alpha', 'gamma']);
+    });
+
+    it('treats an invalid dir as ascending', async () => {
+      setup('/services?sort=name&dir=sideways');
+      await screen.findByText('beta');
+      expect(names()).toEqual(['Alpha', 'beta', 'gamma']);
+    });
+
+    it('keeps q and team and sends no sort to the API', async () => {
+      const { listServices } = setup('/services?q=a&team=platform');
+      await screen.findByText('beta');
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Name' }));
+      const loc = screen.getByTestId('location').textContent ?? '';
+      expect(loc).toContain('q=a');
+      expect(loc).toContain('team=platform');
+      expect(loc).toContain('sort=name');
+      expect(listServices).toHaveBeenLastCalledWith({ archived: false, q: 'a' });
+    });
+  });
 });

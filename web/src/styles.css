@@ -10,6 +10,7 @@ main:focus { outline: none; }
 .filters { display: flex; gap: 1rem; margin-bottom: 1rem; }
 .filters label { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.25rem; }
 table { border-collapse: collapse; width: 100%; }
+th button { font: inherit; font-weight: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd; }
 .badge { padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.8rem; background: #eee; }
 .sev-SEV1 { background: #f8c9c9; }
