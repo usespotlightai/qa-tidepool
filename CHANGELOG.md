@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: the incidents list has From and To UTC-day inputs, kept in the URL as ?from= and ?to= and sent as created_after and created_before.
 web: the incident detail timeline has a "Notes only" checkbox that hides entries that are not notes; it is not kept in the URL.
 api: GET /metrics sends Cache-Control: no-store on every response (200, 400, 404).
 web: the incidents list has a Responder select, kept in the URL as ?responder= and sent to the API; it excludes "Unassigned only".
