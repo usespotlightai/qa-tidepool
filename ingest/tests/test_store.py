@@ -45,7 +45,8 @@ def test_reopen_resolved_fingerprint(store):
     store.mark_resolved("fp")
     assert store.count_open() == 0
     store._db.execute(
-        "UPDATE alert_incidents SET created_at = '2000-01-01T00:00:00+00:00' WHERE fingerprint = 'fp'"
+        "UPDATE alert_incidents SET created_at = '2000-01-01T00:00:00+00:00'"
+        " WHERE fingerprint = 'fp'"
     )
     store.record_open("fp", 8, 3, "pagerduty")
     assert store.get("fp") == Row("fp", 8, 3, "open", "pagerduty")
