@@ -287,9 +287,15 @@ def _healthz(base):
 
 def test_healthz_counts_open_fingerprints_only(ingest):
     post(ingest, AM, payload(alert("a"), alert("b")))
-    assert _healthz(ingest) == (200, {"status": "ok", "open_fingerprints": 2, "version": __version__})
+    assert _healthz(ingest) == (
+        200,
+        {"status": "ok", "open_fingerprints": 2, "version": __version__},
+    )
     post(ingest, AM, payload(alert("a", status="resolved")))
-    assert _healthz(ingest) == (200, {"status": "ok", "open_fingerprints": 1, "version": __version__})
+    assert _healthz(ingest) == (
+        200,
+        {"status": "ok", "open_fingerprints": 1, "version": __version__},
+    )
 
 
 def test_healthz_503_has_no_count_when_db_unusable(ingest, store):

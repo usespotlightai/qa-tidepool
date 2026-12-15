@@ -107,7 +107,14 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 except sqlite3.Error:
                     self._send(503, {"status": "db unavailable", "version": __version__})
                 else:
-                    self._send(200, {"status": "ok", "open_fingerprints": open_fingerprints, "version": __version__})
+                    self._send(
+                        200,
+                        {
+                            "status": "ok",
+                            "open_fingerprints": open_fingerprints,
+                            "version": __version__,
+                        },
+                    )
             elif self.route == "/metrics":
                 self._send_text(200, metrics.render(), CONTENT_TYPE)
             elif self.route in SOURCES:
