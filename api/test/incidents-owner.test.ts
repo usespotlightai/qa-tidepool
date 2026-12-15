@@ -118,6 +118,13 @@ describe('PATCH /incidents/:id/owner', () => {
     expect(await res.json()).toMatchObject({ owner_name: name100 });
   });
 
+  it('trims and accepts a 101-character name (1 space + 100 real chars)', async () => {
+    const name100 = 'a'.repeat(100);
+    const res = await setOwner({ name: ' ' + name100, email: 'a@example.com' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ owner_name: name100 });
+  });
+
   it('rejects a malformed JSON body with 400', async () => {
     const res = await app.request(`/incidents/${id}/owner`, {
       method: 'PATCH',
