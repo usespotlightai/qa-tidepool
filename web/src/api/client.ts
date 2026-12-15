@@ -157,6 +157,8 @@ export interface ApiClient {
   getServiceRotation(id: number): Promise<ServiceRotation>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   getServiceStats(id: number): Promise<ServiceStats>;
+  /** The service's incidents, newest first; `limit` keeps only the newest N. */
+  listServiceIncidents(id: number, options?: { limit?: number }): Promise<Incident[]>;
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   /** One page, newest first unless `order: 'asc'`; pass the previous page's `next_cursor` (and the same filters) for the next. */
   listIncidentsPage(options?: IncidentPageOptions): Promise<Page<Incident>>;
@@ -274,6 +276,8 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     getServiceRotation: (id) => request<ServiceRotation>(`/services/${id}/rotation`),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
     getServiceStats: (id) => request<ServiceStats>(`/services/${id}/stats`),
+    listServiceIncidents: (id, { limit } = {}) =>
+      request<Incident[]>(limit === undefined ? `/services/${id}/incidents` : `/services/${id}/incidents?limit=${limit}`),
     listIncidents: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {

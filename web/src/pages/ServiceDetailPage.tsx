@@ -9,6 +9,7 @@ import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { ServiceEditForm } from '../components/ServiceEditForm';
 import { MaintenanceSection } from '../components/MaintenanceSection';
 import { ServiceSettingsSection } from '../components/ServiceSettingsSection';
+import { ServiceRecentIncidentsSection } from '../components/ServiceRecentIncidentsSection';
 import { ServiceStatsSection } from '../components/ServiceStatsSection';
 import { OnCallSection } from '../components/OnCallSection';
 import { useDocumentTitle } from '../useDocumentTitle';
@@ -99,6 +100,7 @@ export function ServiceDetailPage() {
             </dl>
             <ServiceSettingsSection service={data.service} />
             <ServiceStatsSection serviceId={data.service.id} />
+            <ServiceRecentIncidentsSection serviceId={data.service.id} />
             <OnCallSection serviceId={data.service.id} />
             <MaintenanceSection serviceId={data.service.id} />
           </section>
