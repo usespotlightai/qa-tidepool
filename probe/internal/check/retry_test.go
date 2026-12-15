@@ -194,3 +194,78 @@ func TestPerProbeRetriesOverride(t *testing.T) {
 		}
 	}
 }
+
+// stepClock advances by steps[i] on the i-th call (cycling on the last), so
+// each Check, which reads the clock twice, sees a chosen latency.
+func stepClock(lat ...time.Duration) func() time.Time {
+	var n int
+	var cur time.Time = t0
+	return func() time.Time {
+		i := n
+		n++
+		if i%2 == 1 { // end-of-check read: advance by this attempt's latency
+			k := i / 2
+			if k >= len(lat) {
+				k = len(lat) - 1
+			}
+			cur = cur.Add(lat[k])
+		}
+		return cur
+	}
+}
+
+func slowChecker(d *seqDoer, retries int, lat ...time.Duration) *Checker {
+	return &Checker{Client: d, Now: stepClock(lat...), Retries: retries, RetryBase: time.Millisecond, Sleep: (&sleeps{}).sleep, Rand: maxRand}
+}
+
+func TestMaxLatencyExceeded(t *testing.T) {
+	p := probe("http://x")
+	p.MaxLatencyMS = ptr(1000)
+	r := slowChecker(&seqDoer{codes: []int{200}}, 0, 1500*time.Millisecond).Check(context.Background(), p)
+	if r.OK || r.Error == nil || *r.Error != "latency 1500ms exceeds max_latency_ms 1000" || r.StatusCode == nil || *r.StatusCode != 200 || r.LatencyMS != 1500 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestMaxLatencyBoundaryAndUnset(t *testing.T) {
+	p := probe("http://x")
+	p.MaxLatencyMS = ptr(1000)
+	if r := slowChecker(&seqDoer{codes: []int{200}}, 0, time.Second).Check(context.Background(), p); !r.OK {
+		t.Fatalf("equal to limit should pass: %+v", r)
+	}
+	if r := slowChecker(&seqDoer{codes: []int{200}}, 0, time.Hour).Check(context.Background(), probe("http://x")); !r.OK {
+		t.Fatalf("no limit should pass: %+v", r)
+	}
+}
+
+func TestMaxLatencyKeepsRealFailure(t *testing.T) {
+	p := probe("http://x")
+	p.MaxLatencyMS = ptr(10)
+	r := slowChecker(&seqDoer{codes: []int{500}}, 0, time.Second).Check(context.Background(), p)
+	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestMaxLatencyRetried(t *testing.T) {
+	p := probe("http://x")
+	p.MaxLatencyMS = ptr(1000)
+	d := &seqDoer{codes: []int{200}}
+	r := slowChecker(d, 2, 2*time.Second, 100*time.Millisecond).CheckWithRetry(context.Background(), p)
+	if !r.OK || r.Attempts != 2 || d.calls != 2 {
+		t.Fatalf("%+v calls=%d", r, d.calls)
+	}
+	d = &seqDoer{codes: []int{200}}
+	r = slowChecker(d, 2, 2*time.Second).CheckWithRetry(context.Background(), p)
+	if r.OK || r.Attempts != 3 || *r.Error != "latency 2000ms exceeds max_latency_ms 1000 (after 3 attempts)" {
+		t.Fatalf("%+v", r)
+	}
+	zero := 0
+	p.Retries = &zero
+	d = &seqDoer{codes: []int{200}}
+	if r = slowChecker(d, 2, 2*time.Second).CheckWithRetry(context.Background(), p); d.calls != 1 || r.OK {
+		t.Fatalf("%+v calls=%d", r, d.calls)
+	}
+}
+
+func ptr(n int) *int { return &n }
