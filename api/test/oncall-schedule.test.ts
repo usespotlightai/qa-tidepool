@@ -145,9 +145,9 @@ describe('GET /oncall/:team/schedule', () => {
     await json('POST', '/services', { name: 'solo-service', owner_team: 'solo' });
     await json('POST', '/oncall/solo/rotation', { people: ['alice'], rotation_start: '2026-01-05' });
     const res = await app.request('/oncall/solo/schedule?count=3');
-    const body = await res.json() as unknown[];
+    const body = await res.json() as Array<{ person: string }>;
     expect(body).toHaveLength(3);
-    expect(body.map((h: any) => h.person)).toEqual(['alice', 'alice', 'alice']);
+    expect(body.map((h) => h.person)).toEqual(['alice', 'alice', 'alice']);
   });
 
   it('year-end crossing', async () => {
