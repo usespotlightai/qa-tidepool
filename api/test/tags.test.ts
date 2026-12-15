@@ -102,7 +102,7 @@ describe('GET /tags', () => {
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     expect(res.headers.get('vary')).toContain('Accept-Encoding');
     expect(res.headers.get('x-request-id')).toBe('req-1');
-    expect(res.headers.get('etag')).toBeNull();
+    expect(res.headers.get('etag')).toMatch(/^W\/"[0-9a-f]+"$/);
   });
 
   describe('?q= prefix filter', () => {
