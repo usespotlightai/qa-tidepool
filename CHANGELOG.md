@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: POST /incidents/:id/public-updates sends `Location: /incidents/<id>/public-updates` (the list it joined) with the 201; none on an error response.
 api: `PATCH /incidents/:id/tags` adds and removes the named tags (`{add?, remove?}`) and keeps the rest.
 cli: `incidents tag <id> --add <tag> --remove <tag>` changes only the named tags (repeatable; cannot be mixed with positional tags or `--clear`).
 api: GET /incidents/:id includes postmortem_id (null when the incident has no postmortem).
