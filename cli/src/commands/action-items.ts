@@ -3,8 +3,9 @@ import { createClient } from '../client.js';
 import type { Command } from '../commands.js';
 import { ApiError, UsageError } from '../errors.js';
 import { table } from '../format.js';
+import { resolveService } from '../resolve.js';
 
-const USAGE = 'tidepool action-items [--overdue] [--owner <email>] [--json]\n       tidepool action-items done <id> [--json]\n       tidepool action-items reopen <id> [--json]';
+const USAGE = 'tidepool action-items [--overdue] [--owner <email>] [--service <name|id>] [--json]\n       tidepool action-items done <id> [--json]\n       tidepool action-items reopen <id> [--json]';
 
 export const actionItemsCommand: Command = {
   name: 'action-items',
@@ -19,6 +20,7 @@ export const actionItemsCommand: Command = {
           json: { type: 'boolean' },
           overdue: { type: 'boolean' },
           owner: { type: 'string' },
+          service: { type: 'string' },
           url: { type: 'string' },
           tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
@@ -34,7 +36,7 @@ export const actionItemsCommand: Command = {
     const sub = parsed.positionals[1];
     if (sub === 'done' || sub === 'reopen') {
       const raw = parsed.positionals[2];
-      if (parsed.positionals.length !== 3 || raw === undefined || !/^[1-9]\d*$/.test(raw) || values.overdue !== undefined || values.owner !== undefined) {
+      if (parsed.positionals.length !== 3 || raw === undefined || !/^[1-9]\d*$/.test(raw) || values.overdue !== undefined || values.owner !== undefined || values.service !== undefined) {
         throw new UsageError(`usage: ${USAGE}`);
       }
       const id = Number(raw);
@@ -55,12 +57,27 @@ export const actionItemsCommand: Command = {
     if (parsed.positionals.length !== 1) throw new UsageError(`usage: ${USAGE}`);
     const owner = values.owner?.trim();
     if (owner === '') throw new UsageError(`--owner must not be empty\nusage: ${USAGE}`);
+    const serviceRef = values.service?.trim();
+    if (serviceRef === '') throw new UsageError(`--service must not be empty\nusage: ${USAGE}`);
     const overdue = values.overdue === true;
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
+    let service;
+    if (serviceRef !== undefined) {
+      try {
+        service = await resolveService(client, serviceRef);
+      } catch (e) {
+        // The request asks for exit 1 here, unlike the usual usage error.
+        if (e instanceof UsageError) {
+          ctx.err(`error: ${e.message}\n`);
+          return 1;
+        }
+        throw e;
+      }
+    }
     // Without a status the API also returns done items, so ask for open ones explicitly.
-    const items = await client.listAllActionItems({ status: 'open', overdue, owner });
+    const items = await client.listAllActionItems({ status: 'open', overdue, owner, serviceId: service?.id });
     if (values.json === true) ctx.out(JSON.stringify(items, null, 2) + '\n');
-    else if (items.length === 0) ctx.out(`no open action items${owner === undefined ? '' : ` for ${owner}`}${overdue ? ' (overdue)' : ''}\n`);
+    else if (items.length === 0) ctx.out(`no open action items${owner === undefined ? '' : ` for ${owner}`}${service === undefined ? '' : ` in ${service.name}`}${overdue ? ' (overdue)' : ''}\n`);
     else
       ctx.out(
         table(
