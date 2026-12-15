@@ -258,6 +258,76 @@ function TagsSection({ id, incident }: { id: number; incident: Incident }) {
   );
 }
 
+function OwnerSection({ id, incident }: { id: number; incident: Incident }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const owned = incident.owner_name != null && incident.owner_email != null;
+  const [name, setName] = useState(incident.owner_name ?? '');
+  const [email, setEmail] = useState(incident.owner_email ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (owner: { name: string; email: string } | null) => api.setIncidentOwner(id, owner),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.incidents.detail(id), updated);
+      // The change adds a timeline note, and list rows show the owner.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.incidents.timeline(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.incidents.lists() });
+    },
+  });
+
+  async function submit(owner: { name: string; email: string } | null) {
+    setError(null);
+    try {
+      await save.mutateAsync(owner);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <>
+      <p>
+        Owner:{' '}
+        {owned ? (
+          <>
+            {incident.owner_name} (<a href={`mailto:${incident.owner_email}`}>{incident.owner_email}</a>)
+          </>
+        ) : (
+          'Unowned'
+        )}
+      </p>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit({ name, email });
+        }}
+      >
+        <label>
+          Owner name
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </label>{' '}
+        <label>
+          Owner email
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>{' '}
+        <button type="submit" disabled={save.isPending}>
+          Set owner
+        </button>
+        {owned && (
+          <>
+            {' '}
+            <button type="button" disabled={save.isPending} onClick={() => void submit(null)}>
+              Clear owner
+            </button>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </>
+  );
+}
+
 const MAX_PUBLIC_UPDATE_LENGTH = 280;
 
 function PublicUpdatesSection({ id }: { id: number }) {
@@ -442,16 +512,7 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
         {service ? ` (${service.owner_team})` : null}
       </p>
       <p>Responder: {incident.responder ?? 'Unassigned'}</p>
-      <p>
-        Owner:{' '}
-        {incident.owner_name != null && incident.owner_email != null ? (
-          <>
-            {incident.owner_name} (<a href={`mailto:${incident.owner_email}`}>{incident.owner_email}</a>)
-          </>
-        ) : (
-          'Unowned'
-        )}
-      </p>
+      <OwnerSection key={`${incident.owner_name}\n${incident.owner_email}`} id={id} incident={incident} />
       <WatchersSection key={(incident.watchers ?? []).join('\n')} id={id} incident={incident} />
       <h2>Escalations</h2>
       {escalations.length === 0 ? (
