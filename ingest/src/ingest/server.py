@@ -167,6 +167,12 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             if source == "pagerduty":
                 converted = pagerduty_alert(body)
                 if converted is None:
+                    log(
+                        "webhook.rejected",
+                        level=logging.WARNING,
+                        source=source,
+                        reason="bad_shape",
+                    )
                     self._send(400, {"error": "body must be a PagerDuty v3 webhook event"})
                     return
                 event_type, converted_alert = converted
@@ -179,6 +185,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 body = {"alerts": [converted_alert]}
             alerts = body.get("alerts") if isinstance(body, dict) else None
             if not isinstance(alerts, list) or not all(isinstance(a, dict) for a in alerts):
+                log("webhook.rejected", level=logging.WARNING, source=source, reason="bad_shape")
                 self._send(400, {"error": "body must be an object with an alerts array"})
                 return
             firing = sum(normalize_status(a.get("status")) == "firing" for a in alerts)
