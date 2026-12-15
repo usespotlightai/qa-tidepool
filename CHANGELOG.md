@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /public/uptime sends a weak ETag and answers a matching If-None-Match with a bodiless 304 (Cache-Control: no-store on both).
 api: GET /services/:id/incidents sends Cache-Control: no-store on every response (200, 400, 404).
 api: GET /oncall sends a weak ETag and answers a matching If-None-Match with a bodiless 304 (Cache-Control: no-store on both).
 api: GET /services/:id/rotation and GET /services/:id/on-call send Cache-Control: no-store on every response (200, 404).
