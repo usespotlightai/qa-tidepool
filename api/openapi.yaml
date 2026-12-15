@@ -2779,7 +2779,7 @@ paths:
               schema:
                 type: string
                 const: nosniff
-              description: Always `nosniff`, also sent on 304 and 400 responses
+              description: Always `nosniff`, also sent on 400 responses
           content:
             application/json:
               schema:
