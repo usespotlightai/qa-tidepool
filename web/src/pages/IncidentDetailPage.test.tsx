@@ -201,6 +201,43 @@ describe('IncidentDetailPage', () => {
     expect(within(second).queryByText(/Status change/)).not.toBeInTheDocument();
   });
 
+  it('hides non-note entries when Notes only is checked', async () => {
+    setup({
+      listTimeline: vi.fn().mockResolvedValue([
+        entry({ id: 1, body: 'changed', author: null, kind: 'status_change' }),
+        entry({ id: 2, body: 'a note' }),
+        entry({ id: 3, body: 'paged', author: null, kind: 'escalation' }),
+      ]),
+    });
+    expect(await screen.findAllByRole('listitem')).toHaveLength(3);
+    const box = screen.getByRole('checkbox', { name: 'Notes only' });
+    expect(box).not.toBeChecked();
+    const search = window.location.search;
+    await userEvent.click(box);
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent('a note');
+    expect(window.location.search).toBe(search);
+    await userEvent.click(box);
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('shows "No notes yet." when Notes only hides everything', async () => {
+    setup({
+      listTimeline: vi.fn().mockResolvedValue([entry({ id: 1, body: 'changed', author: null, kind: 'status_change' })]),
+    });
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Notes only' }));
+    expect(screen.getByText('No notes yet.')).toBeInTheDocument();
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.getByRole('checkbox', { name: 'Notes only' })).toBeInTheDocument();
+  });
+
+  it('has no Notes only checkbox for an empty timeline', async () => {
+    setup({ listTimeline: vi.fn().mockResolvedValue([]) });
+    expect(await screen.findByText('No timeline entries yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Notes only' })).not.toBeInTheDocument();
+  });
+
   it('renders an Escalation badge for escalation entries', async () => {
     setup({
       listTimeline: vi.fn().mockResolvedValue([

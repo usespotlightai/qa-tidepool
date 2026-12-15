@@ -421,10 +421,12 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
   const api = useApi();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [notesOnly, setNotesOnly] = useState(false);
   const [body, setBody] = useState('');
   const [author, setAuthor] = useState('');
   const [ackNote, setAckNote] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const visibleTimeline = notesOnly ? timeline.filter((t) => t.kind === 'note') : timeline;
 
   // The API does not yet write a status_change entry on transitions (follow-up API task);
   // we invalidate the timeline anyway so the entry shows up once it does.
@@ -568,19 +570,29 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
       {timeline.length === 0 ? (
         <p>No timeline entries yet.</p>
       ) : (
-        <ol className="timeline">
-          {timeline.map((t) => (
-            <li key={t.id} data-kind={t.kind} className={`timeline-entry timeline-${t.kind}`}>
-              <div className="timeline-meta">
-                {formatTime(t.created_at, tz)} · {t.author ?? 'system'}
-                {t.kind === 'status_change' && <span className="badge"> Status change</span>}
-                {t.kind === 'escalation' && <span className="badge"> Escalation</span>}
-                {t.kind === 'notification' && <span className="badge"> Notification</span>}
-              </div>
-              <div>{t.body}</div>
-            </li>
-          ))}
-        </ol>
+        <>
+          <label>
+            <input type="checkbox" checked={notesOnly} onChange={(e) => setNotesOnly(e.target.checked)} />
+            Notes only
+          </label>
+          {visibleTimeline.length === 0 ? (
+            <p>No notes yet.</p>
+          ) : (
+            <ol className="timeline">
+              {visibleTimeline.map((t) => (
+                <li key={t.id} data-kind={t.kind} className={`timeline-entry timeline-${t.kind}`}>
+                  <div className="timeline-meta">
+                    {formatTime(t.created_at, tz)} · {t.author ?? 'system'}
+                    {t.kind === 'status_change' && <span className="badge"> Status change</span>}
+                    {t.kind === 'escalation' && <span className="badge"> Escalation</span>}
+                    {t.kind === 'notification' && <span className="badge"> Notification</span>}
+                  </div>
+                  <div>{t.body}</div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </>
       )}
 
       <PublicUpdatesSection id={id} />
