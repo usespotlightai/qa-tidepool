@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
+import type { Service } from '../api/types';
 import { makeFakeClient, renderWithProviders } from '../test-utils';
 import { ServiceCreateForm } from './ServiceCreateForm';
 
@@ -83,12 +84,12 @@ describe('ServiceCreateForm', () => {
   });
 
   it('disables inputs while submitting', async () => {
-    let resolveCreate: (service: { id: number; name: string; owner_team: string; priority: number; slo_target: number; escalation_timeout_minutes: number; archived_at: null }) => void;
+    let resolveCreate: (service: Service) => void;
     const createService = vi.fn(
       () =>
         new Promise((resolve) => {
           resolveCreate = resolve;
-        }) as Promise<any>,
+        }) as Promise<Service>,
     );
     renderWithProviders(<ServiceCreateForm onClose={vi.fn()} />, { client: makeFakeClient({ createService }) });
     await userEvent.setup().type(screen.getByLabelText('Name'), 'api');
