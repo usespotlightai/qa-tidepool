@@ -236,6 +236,12 @@ variable "enable_alarms" {
   default     = true
 }
 
+variable "efs_enable_backup" {
+  type        = bool
+  description = "Turn on EFS automatic backups (AWS Backup) for the SQLite file system. Adds backup storage cost. Set to false to skip."
+  default     = true
+}
+
 variable "enable_execute_command" {
   type        = bool
   description = "Enable ECS Exec (shell access) on all services. Grants the task roles ssmmessages permissions. Operators also need ecs:ExecuteCommand. Leave false unless debugging."
