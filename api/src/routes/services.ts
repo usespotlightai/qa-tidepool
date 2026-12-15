@@ -181,7 +181,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   });
 
   // A non-numeric id never matches a service, so it is a plain 404.
-  app.get('/:id', (c) => {
+  app.get('/:id', noStore, (c) => {
     const id = parseId(c.req.param('id'));
     const row = id === undefined ? undefined : find(id);
     return row ? c.json(row) : c.json({ error: `service ${c.req.param('id')} not found` }, 404);

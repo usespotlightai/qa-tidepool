@@ -40,10 +40,10 @@ describe('GET /services Cache-Control', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('is not set on GET /services/:id', async () => {
+  it('is no-store on GET /services/:id', async () => {
     const res = await get(`/services/${sid}`);
     expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
   it('is not set on POST /services', async () => {
