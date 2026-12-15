@@ -372,7 +372,7 @@ describe('GET /probes X-Total-Count', () => {
     expect(unknown.headers.get('x-total-count')).toBe('0');
   });
 
-  it.each(['service_id=abc', 'service_id=1&service_id=2'])('is not sent on the 400 for %s', async (q) => {
+  it.each(['service_id=abc', 'service_id=1&service_id=2', 'ok=yes', 'ok=', 'ok=1', 'ok=TRUE', 'ok=true&ok=false'])('is not sent on the 400 for %s', async (q) => {
     const res = await send('GET', `/probes?${q}`);
     expect(res.status).toBe(400);
     expect(res.headers.get('x-total-count')).toBeNull();
@@ -383,5 +383,47 @@ describe('GET /probes X-Total-Count', () => {
     const res = await post([result(id)]);
     expect(res.status).toBe(201);
     expect(res.headers.get('x-total-count')).toBeNull();
+  });
+});
+
+describe('GET /probes?ok=', () => {
+  const list = async (q: string) => {
+    const res = await send('GET', `/probes${q}`);
+    return { res, body: (await res.json()) as { probe: string; service_id: number; ok: boolean }[] };
+  };
+
+  it('filters on the latest result, not any result', async () => {
+    const a = await mkService('a');
+    const b = await mkService('b');
+    await post([
+      result(a, { probe: 'recovered', ok: false, status_code: 500, checked_at: '2026-01-10T09:50:00Z' }),
+      result(a, { probe: 'recovered', ok: true, checked_at: '2026-01-10T09:55:00Z' }),
+      result(a, { probe: 'failing', ok: false, status_code: 500 }),
+      result(b, { probe: 'failing', ok: false, status_code: 500 }),
+      result(b, { probe: 'fine' }),
+    ]);
+    const bad = await list('?ok=false');
+    expect(bad.body.map((r) => `${r.service_id}/${r.probe}`)).toEqual([`${a}/failing`, `${b}/failing`]);
+    expect(bad.res.headers.get('x-total-count')).toBe('2');
+    const good = await list('?ok=true');
+    expect(good.body.map((r) => `${r.service_id}/${r.probe}`)).toEqual([`${a}/recovered`, `${b}/fine`]);
+    expect(good.res.headers.get('x-total-count')).toBe('2');
+    expect((await list('')).body).toHaveLength(4);
+  });
+
+  it('combines with service_id and returns [] with count 0 on no match', async () => {
+    const a = await mkService('a');
+    const b = await mkService('b');
+    await post([result(a, { ok: false, status_code: 500 }), result(b, { ok: false, status_code: 500 })]);
+    const one = await list(`?ok=false&service_id=${b}`);
+    expect(one.body.map((r) => r.service_id)).toEqual([b]);
+    const none = await list(`?ok=true&service_id=${b}`);
+    expect(none.body).toEqual([]);
+    expect(none.res.headers.get('x-total-count')).toBe('0');
+  });
+
+  it.each(['ok=yes', 'ok=', 'ok=1', 'ok=TRUE', 'ok=true&ok=false'])('is a 400 for %s', async (q) => {
+    const res = await send('GET', `/probes?${q}`);
+    expect(res.status).toBe(400);
   });
 });

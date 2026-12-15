@@ -3106,15 +3106,29 @@ paths:
     get:
       tags:
         - Probes
-      summary: Latest result per probe
+      summary: Latest result per probe, optionally filtered by service_id and ok
       operationId: listProbes
+      parameters:
+        - name: service_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: ok
+          in: query
+          required: false
+          description: Keep only the latest results whose `ok` matches; applied after the latest-per-probe selection. Any other value, or a repeat, is a 400.
+          schema:
+            type: string
+            enum: ["true", "false"]
       description: Responses, errors included, carry the header `Cache-Control` set to `no-store` and the header `X-Content-Type-Options` set to `nosniff`. The 200 carries `X-Total-Count`, the number of rows returned (not paged, so every match).
       responses:
         "200":
           description: Results
           headers:
             X-Total-Count:
-              description: Number of latest results returned (one per probe and service, after any `service_id` filter); the list is unpaged
+              description: Number of latest results returned (one per probe and service, after any `service_id` and `ok` filter); the list is unpaged
               schema:
                 type: integer
           content:
@@ -3130,6 +3144,7 @@ paths:
                       format: date-time
                       nullable: true
                       description: ISO time of the newest check for this probe and service (the row's `checked_at`)
+        "400": *a4
         "429": *a2
   /oncall/{team}/rotation:
     post:
