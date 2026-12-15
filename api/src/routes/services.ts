@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db, IncidentRow, ServiceRow } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
 import { currentServiceOnCall, type ServiceRotation } from '../domain/service-oncall.js';
-import { invalidRequest, parseId, validateJson } from '../validation.js';
+import { invalidRequest, offsetQuerySchema, parseId, validateJson } from '../validation.js';
 import { statusSchema } from '../domain/types.js';
 import { loadTagsFor } from '../incident-tags.js';
 import { COLUMNS as INCIDENT_COLUMNS, severityQuerySchema } from './incidents.js';
@@ -33,6 +33,8 @@ const patchSchema = createSchema
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
 const incidentsQuerySchema = z.object({ status: statusSchema.optional(), severity: severityQuerySchema, ...limitQuerySchema.shape });
+
+const pagingQuerySchema = z.object({ ...limitQuerySchema.shape, offset: offsetQuerySchema.optional() });
 
 const NAME_TAKEN = { error: 'service name already in use' };
 
@@ -99,6 +101,15 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   });
 
   app.get('/', referrerPolicy, (c) => {
+    // Only limit and offset are strict about repeats; a repeated q or team keeps today's behaviour.
+    for (const name of ['limit', 'offset']) {
+      if ((c.req.queries(name)?.length ?? 0) > 1) {
+        return invalidRequest(c, [{ code: 'custom', path: [name], message: `${name} must not be repeated` }]);
+      }
+    }
+    const paging = pagingQuerySchema.safeParse({ limit: c.req.query('limit'), offset: c.req.query('offset') });
+    if (!paging.success) return invalidRequest(c, paging.error.issues);
+    const { limit, offset } = paging.data;
     const team = c.req.query('team');
     const sort = c.req.query('sort');
     if (sort !== undefined && sort !== 'name') return invalidRequest(c, [{ code: 'custom', path: ['sort'], message: "sort must be 'name'" }]);
@@ -123,15 +134,21 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       params.push(q);
     }
     const where = clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '';
-    const rows = db.prepare(`SELECT ${SERVICE_COLUMNS} FROM services${where} ORDER BY ${orderBy}`).all(...params);
+    const paged = limit !== undefined || offset !== undefined;
+    const rows = db
+      .prepare(`SELECT ${SERVICE_COLUMNS} FROM services${where} ORDER BY ${orderBy}${paged ? ' LIMIT ? OFFSET ?' : ''}`)
+      .all(...params, ...(paged ? [limit ?? -1, offset ?? 0] : []));
+    const total = paged
+      ? ((db.prepare(`SELECT COUNT(*) AS n FROM services${where}`).get(...params) as { n: number }).n)
+      : rows.length;
     const body = JSON.stringify(rows);
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.log(`services.not_modified count=${rows.length}`);
-      return c.body(null, 304, { ETag: etag });
+      console.log(`services.not_modified count=${rows.length} total=${total}`);
+      return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    console.log(`services.listed count=${rows.length}`);
-    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
+    console.log(`services.listed count=${rows.length} total=${total}`);
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
   // Archiving is idempotent: a repeat keeps the first archived_at.

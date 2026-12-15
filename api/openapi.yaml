@@ -118,6 +118,23 @@ paths:
       summary: List services
       operationId: listServices
       description: "Sets `Referrer-Policy: no-referrer` on every response (200, 304, 400). A 200 carries a weak `ETag` hashed from the body; a matching `If-None-Match` gets 304 with no body (never on a 400)"
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of services to return, applied after `offset`. Without it the list is unlimited
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          required: false
+          description: Number of services to skip after ordering and before `limit`
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
       responses:
         "200":
           description: Services ordered by id
@@ -131,6 +148,10 @@ paths:
               schema:
                 type: string
               description: Weak ETag hashed from the body
+            X-Total-Count:
+              description: Number of services matching the filters, before `limit` and `offset`
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -149,6 +170,10 @@ paths:
               schema:
                 type: string
               description: Weak ETag hashed from the body
+            X-Total-Count:
+              description: Number of services matching the filters, before `limit` and `offset`
+              schema:
+                type: integer
         "400":
           description: Request failed validation
           headers:
