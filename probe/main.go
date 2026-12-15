@@ -53,12 +53,12 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	explicit := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	var err error
-	if *retries, *retryBase, *reportTimeout, *concurrency, err = envOverride(explicit, *retries, *retryBase, *reportTimeout, *concurrency, getenv); err != nil {
+	if *retries, *retryBase, *reportTimeout, *concurrency, *maxBuffer, err = envOverride(explicit, *retries, *retryBase, *reportTimeout, *concurrency, *maxBuffer, getenv); err != nil {
 		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
 		return 2
 	}
 	if *retries < 0 || *retryBase <= 0 || *reportTimeout <= 0 || *concurrency < 1 || *maxBuffer < 1 {
-		fmt.Fprintln(os.Stderr, "probe: -retries/PROBE_RETRIES must be >= 0, -retry-base/PROBE_RETRY_BASE must be > 0, -report-timeout/PROBE_REPORT_TIMEOUT must be > 0, -concurrency/PROBE_CONCURRENCY must be >= 1, and -max-buffer must be >= 1")
+		fmt.Fprintln(os.Stderr, "probe: -retries/PROBE_RETRIES must be >= 0, -retry-base/PROBE_RETRY_BASE must be > 0, -report-timeout/PROBE_REPORT_TIMEOUT must be > 0, -concurrency/PROBE_CONCURRENCY must be >= 1, and -max-buffer/PROBE_MAX_BUFFER must be >= 1")
 		return 2
 	}
 	lvl, err := parseLogLevel(*logLevel)
@@ -193,37 +193,44 @@ func parseLogFormat(s string) (string, error) {
 	return "", fmt.Errorf("invalid value %q (want text or json)", s)
 }
 
-// envOverride applies PROBE_RETRIES, PROBE_RETRY_BASE, PROBE_REPORT_TIMEOUT and PROBE_CONCURRENCY
+// envOverride applies PROBE_RETRIES, PROBE_RETRY_BASE, PROBE_REPORT_TIMEOUT, PROBE_CONCURRENCY and PROBE_MAX_BUFFER
 // to their respective settings whose flag was not given (explicit, by flag name).
 // A blank value counts as unset. Range checks are left to the caller, so flag and env share them.
-func envOverride(explicit map[string]bool, retries int, retryBase, reportTimeout time.Duration, concurrency int, getenv func(string) string) (int, time.Duration, time.Duration, int, error) {
+func envOverride(explicit map[string]bool, retries int, retryBase, reportTimeout time.Duration, concurrency, maxBuffer int, getenv func(string) string) (int, time.Duration, time.Duration, int, int, error) {
 	if v := strings.TrimSpace(getenv("PROBE_RETRIES")); v != "" && !explicit["retries"] {
 		n, err := strconv.Atoi(v)
 		if err != nil {
-			return 0, 0, 0, 0, fmt.Errorf("PROBE_RETRIES: invalid value %q", v)
+			return 0, 0, 0, 0, 0, fmt.Errorf("PROBE_RETRIES: invalid value %q", v)
 		}
 		retries = n
 	}
 	if v := strings.TrimSpace(getenv("PROBE_RETRY_BASE")); v != "" && !explicit["retry-base"] {
 		d, err := time.ParseDuration(v)
 		if err != nil {
-			return 0, 0, 0, 0, fmt.Errorf("PROBE_RETRY_BASE: invalid value %q", v)
+			return 0, 0, 0, 0, 0, fmt.Errorf("PROBE_RETRY_BASE: invalid value %q", v)
 		}
 		retryBase = d
 	}
 	if v := strings.TrimSpace(getenv("PROBE_REPORT_TIMEOUT")); v != "" && !explicit["report-timeout"] {
 		d, err := time.ParseDuration(v)
 		if err != nil {
-			return 0, 0, 0, 0, fmt.Errorf("PROBE_REPORT_TIMEOUT: invalid value %q", v)
+			return 0, 0, 0, 0, 0, fmt.Errorf("PROBE_REPORT_TIMEOUT: invalid value %q", v)
 		}
 		reportTimeout = d
 	}
 	if v := strings.TrimSpace(getenv("PROBE_CONCURRENCY")); v != "" && !explicit["concurrency"] {
 		n, err := strconv.Atoi(v)
 		if err != nil {
-			return 0, 0, 0, 0, fmt.Errorf("PROBE_CONCURRENCY: invalid value %q", v)
+			return 0, 0, 0, 0, 0, fmt.Errorf("PROBE_CONCURRENCY: invalid value %q", v)
 		}
 		concurrency = n
 	}
-	return retries, retryBase, reportTimeout, concurrency, nil
+	if v := strings.TrimSpace(getenv("PROBE_MAX_BUFFER")); v != "" && !explicit["max-buffer"] {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return 0, 0, 0, 0, 0, fmt.Errorf("PROBE_MAX_BUFFER: invalid value %q", v)
+		}
+		maxBuffer = n
+	}
+	return retries, retryBase, reportTimeout, concurrency, maxBuffer, nil
 }

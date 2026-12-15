@@ -363,7 +363,7 @@ func TestRetryEnvLogged(t *testing.T) {
 		}
 		io.Copy(io.Discard, r)
 	}()
-	env := map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "75ms", "PROBE_CONCURRENCY": "4"}
+	env := map[string]string{"PROBE_RETRIES": "5", "PROBE_RETRY_BASE": "75ms", "PROBE_CONCURRENCY": "4", "PROBE_MAX_BUFFER": "7"}
 	done := make(chan int)
 	go func() { done <- run([]string{"-config", cfg}, func(k string) string { return env[k] }, io.Discard) }()
 	var line string
@@ -378,7 +378,7 @@ func TestRetryEnvLogged(t *testing.T) {
 		t.Fatalf("exit %d", c)
 	}
 	w.Close()
-	if !strings.Contains(line, "log_level=INFO") || !strings.Contains(line, "retries=5") || !strings.Contains(line, "retry_base=75ms") || !strings.Contains(line, "concurrency=4") || !strings.Contains(line, "max_buffer=1000") {
+	if !strings.Contains(line, "log_level=INFO") || !strings.Contains(line, "retries=5") || !strings.Contains(line, "retry_base=75ms") || !strings.Contains(line, "concurrency=4") || !strings.Contains(line, "max_buffer=7") {
 		t.Fatalf("probe started line %q lacks env retry settings", line)
 	}
 }
@@ -426,6 +426,64 @@ func TestConcurrencyFlags(t *testing.T) {
 	}
 }
 
+func TestMaxBufferEnv(t *testing.T) {
+	cfg := writeCfg(t, `{"api_url":"http://unused","probes":[{"name":"a","service_id":1,"url":"http://127.0.0.1:1"}]}`)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	ok := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+api.URL+`"}]}`)
+	mk := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	for _, tc := range []struct {
+		name string
+		cfg  string
+		args []string
+		env  map[string]string
+		code int
+	}{
+		{"env zero", cfg, nil, map[string]string{"PROBE_MAX_BUFFER": "0"}, 2},
+		{"env not a number", cfg, nil, map[string]string{"PROBE_MAX_BUFFER": "abc"}, 2},
+		{"env valid", ok, nil, map[string]string{"PROBE_MAX_BUFFER": "5"}, 0},
+		{"env blank", ok, nil, map[string]string{"PROBE_MAX_BUFFER": " "}, 0},
+		{"flag beats bad env", ok, []string{"-max-buffer", "5"}, map[string]string{"PROBE_MAX_BUFFER": "abc"}, 0},
+		{"bad flag beats env", cfg, []string{"-max-buffer", "0"}, map[string]string{"PROBE_MAX_BUFFER": "5"}, 2},
+	} {
+		args := append([]string{"-once", "-config", tc.cfg}, tc.args...)
+		if c := run(args, mk(tc.env), io.Discard); c != tc.code {
+			t.Fatalf("%s: exit %d, want %d", tc.name, c, tc.code)
+		}
+	}
+}
+
+func TestEnvOverrideMaxBuffer(t *testing.T) {
+	const def = 1000
+	mk := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	for _, tc := range []struct {
+		name     string
+		explicit map[string]bool
+		env      map[string]string
+		want     int
+		err      string
+	}{
+		{"no env", nil, nil, def, ""},
+		{"env applies, trimmed", nil, map[string]string{"PROBE_MAX_BUFFER": " 7 "}, 7, ""},
+		{"blank is unset", nil, map[string]string{"PROBE_MAX_BUFFER": " "}, def, ""},
+		{"flag wins", map[string]bool{"max-buffer": true}, map[string]string{"PROBE_MAX_BUFFER": "7"}, def, ""},
+		{"out of range passes through", nil, map[string]string{"PROBE_MAX_BUFFER": "0"}, 0, ""},
+		{"bad value", nil, map[string]string{"PROBE_MAX_BUFFER": "x"}, 0, `PROBE_MAX_BUFFER: invalid value "x"`},
+		{"bad ignored under flag", map[string]bool{"max-buffer": true}, map[string]string{"PROBE_MAX_BUFFER": "x"}, def, ""},
+	} {
+		_, _, _, _, m, err := envOverride(tc.explicit, 2, 200*time.Millisecond, 10*time.Second, 10, def, mk(tc.env))
+		if tc.err != "" {
+			if err == nil || err.Error() != tc.err {
+				t.Fatalf("%s: err %v, want %q", tc.name, err, tc.err)
+			}
+			continue
+		}
+		if err != nil || m != tc.want {
+			t.Fatalf("%s: got %d, %v; want %d", tc.name, m, err, tc.want)
+		}
+	}
+}
+
 func TestEnvOverride(t *testing.T) {
 	const defRetries, defBase, defConc = 2, 200 * time.Millisecond, 10
 	defTimeout := 10 * time.Second
@@ -463,7 +521,7 @@ func TestEnvOverride(t *testing.T) {
 		{"bad conc", nil, map[string]string{"PROBE_CONCURRENCY": "x"}, 0, 0, 0, 0, `PROBE_CONCURRENCY: invalid value "x"`},
 		{"bad conc ignored under flag", map[string]bool{"concurrency": true}, map[string]string{"PROBE_CONCURRENCY": "x"}, defRetries, defBase, defTimeout, defConc, ""},
 	} {
-		r, b, to, c, err := envOverride(tc.explicit, defRetries, defBase, defTimeout, defConc, mk(tc.env))
+		r, b, to, c, _, err := envOverride(tc.explicit, defRetries, defBase, defTimeout, defConc, 1000, mk(tc.env))
 		if tc.err != "" {
 			if err == nil || err.Error() != tc.err {
 				t.Fatalf("%s: err %v, want %q", tc.name, err, tc.err)

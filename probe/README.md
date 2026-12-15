@@ -59,9 +59,9 @@ an unparseable value exits 2 with `probe: PROBE_CONCURRENCY: invalid value "..."
 A check holds its slot for up to `(retries+1) * timeout`, so with a large config a cycle can take longer than `interval_seconds`.
 The `probe cycle` log line has `concurrency` and `duration`.
 
-`-max-buffer N` (default 1000) caps how many results are buffered in memory while the API is unreachable; the oldest are dropped beyond it. It must be >= 1. Larger values use more memory, and the buffer is lost on restart.
+`-max-buffer N` (default 1000) caps how many results are buffered in memory while the API is unreachable; the oldest are dropped beyond it. When the flag is not given, `PROBE_MAX_BUFFER` sets it instead: flag beats env beats default. A blank value counts as unset; an unparseable value exits 2 with `probe: PROBE_MAX_BUFFER: invalid value "..."`, and a value below 1 fails the same check as the flag. It must be >= 1. Larger values use more memory, and the buffer is lost on restart.
 The effective values are on the `probe started` log line as `retries`, `retry_base`, `report_timeout`, `concurrency`, `max_buffer` and `version`.
-Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`, `PROBE_CONCURRENCY`.
+Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`, `PROBE_CONCURRENCY`, `PROBE_MAX_BUFFER`.
 
 Config source, first match wins:
 1. `-config <path>` given on the command line (the file).
