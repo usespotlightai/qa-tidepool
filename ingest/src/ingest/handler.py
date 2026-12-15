@@ -200,6 +200,20 @@ def _one(
                     status=e.status,
                     retryable=isinstance(e, Retryable),
                 )
+        # Best-effort, separate from the note: a failure of one must not skip the other.
+        try:
+            client.set_tags(incident_id, [f"source:{source}"])
+        except ApiError as e:
+            log(
+                "incident.tag_failed",
+                logging.WARNING,
+                incident_id=incident_id,
+                fingerprint=fp,
+                op=e.op,
+                status=e.status,
+                retryable=isinstance(e, Retryable),
+                source=source,
+            )
         log(
             "incident.opened",
             fingerprint=fp,

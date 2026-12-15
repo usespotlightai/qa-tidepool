@@ -111,6 +111,9 @@ class TidepoolClient:
             {"body": body, "author": "tidepool-ingest"},
         )
 
+    def set_tags(self, incident_id: int, tags: list[str]) -> None:
+        self._request("set_tags", "PUT", f"/incidents/{incident_id}/tags", {"tags": tags})
+
     def acknowledge(self, incident_id: int) -> None:
         headers = {"X-Tidepool-User": ACTOR}
         self._request("acknowledge", "POST", f"/incidents/{incident_id}/acknowledge", {}, headers)
