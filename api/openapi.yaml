@@ -4122,9 +4122,12 @@ components:
           items:
             type: object
             properties:
-              name: *a1
+              name:
+                type: string
+                maxLength: 100
               email:
                 type: string
+                maxLength: 254
                 format: email
               phone:
                 type:
