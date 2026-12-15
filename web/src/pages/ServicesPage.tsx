@@ -15,11 +15,27 @@ function teamOptions(services: Service[], selected: string): string[] {
   return [...teams].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b));
 }
 
+type SortKey = 'name' | 'priority';
+type SortDir = 'asc' | 'desc';
+
+/** A copy of the list ordered by `sort` (ties by id ascending); no `sort` keeps the API's id order. */
+function sortServices(services: Service[], sort: SortKey | null, dir: SortDir): Service[] {
+  if (sort === null) return services;
+  const sign = dir === 'desc' ? -1 : 1;
+  return [...services].sort((a, b) => {
+    const primary =
+      sort === 'name' ? a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) : a.priority - b.priority;
+    return primary * sign || a.id - b.id;
+  });
+}
+
 export function ServicesPage() {
   useDocumentTitle('Services');
   const api = useApi();
   const [params, setParams] = useSearchParams();
   const team = params.get('team') ?? '';
+  const sort: SortKey | null = params.get('sort') === 'name' || params.get('sort') === 'priority' ? (params.get('sort') as SortKey) : null;
+  const dir: SortDir = params.get('dir') === 'desc' ? 'desc' : 'asc';
   const [archived, setArchived] = useState(false);
   const q = (params.get('q') ?? '').trim();
   const [text, setText] = useState(params.get('q') ?? '');
@@ -50,6 +66,32 @@ export function ServicesPage() {
     setParams(next);
   }
 
+  function toggleSort(key: SortKey) {
+    const next = new URLSearchParams(params);
+    if (sort !== key) {
+      next.set('sort', key);
+      next.set('dir', 'asc');
+    } else if (dir === 'asc') {
+      next.set('dir', 'desc');
+    } else {
+      next.delete('sort');
+      next.delete('dir');
+    }
+    setParams(next);
+  }
+
+  function sortHeader(key: SortKey, label: string) {
+    const active = sort === key;
+    return (
+      <th aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+        <button type="button" onClick={() => toggleSort(key)}>
+          {label}
+          {active ? <span aria-hidden="true"> {dir === 'asc' ? '▲' : '▼'}</span> : null}
+        </button>
+      </th>
+    );
+  }
+
   return (
     <section>
       <h1>Services</h1>
@@ -77,7 +119,7 @@ export function ServicesPage() {
         emptyText={q ? `No services match "${q}".` : 'No services found.'}
       >
         {(services) => {
-          const visible = team === '' ? services : services.filter((s) => s.owner_team === team);
+          const visible = sortServices(team === '' ? services : services.filter((s) => s.owner_team === team), sort, dir);
           if (visible.length === 0) {
             return (
               <>
@@ -92,9 +134,9 @@ export function ServicesPage() {
             <table>
               <thead>
                 <tr>
-                  <th>Name</th>
+                  {sortHeader('name', 'Name')}
                   <th>Owner team</th>
-                  <th>Priority</th>
+                  {sortHeader('priority', 'Priority')}
                 </tr>
               </thead>
               <tbody>

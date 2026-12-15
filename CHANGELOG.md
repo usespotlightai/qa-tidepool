@@ -9,6 +9,7 @@ web: the incidents list has a Responder select, kept in the URL as ?responder= a
 web: Delete button per action item on the postmortem page (confirm, then DELETE /action-items/:id).
 api: GET /reports/incidents.csv sends Cache-Control: no-store on every response (200, 400).
 web: the SLO page has a "Sort by" select (Name, Least budget left), kept in the URL as ?sort=budget.
+web: the services list has sortable Name and Priority headers (ascending, descending, then id order), kept in the URL as ?sort=name|priority&dir=asc|desc.
 api: GET /oncall, /oncall/:team and /oncall/:team/next send X-Content-Type-Options: nosniff on every response (200, 304, 404).
 api: POST /webhooks sends Location: /webhooks/<id> with the 201.
 web: the service page has an Edit form to rename a service and change its owner team; a taken name shows "service name already in use".
