@@ -695,13 +695,13 @@ error: incident already acknowledged
 ### tidepool incidents resolve
 
 ```
-tidepool incidents resolve <id> [--json]
+tidepool incidents resolve <id> [--note <text>] [--json]
 ```
 
-Resolves an incident (`POST /incidents/:id/resolve`). Prints `#<id> resolved — <title>`; `--json` prints the returned incident instead. Only SEV4 incidents may be resolved without being acknowledged first. The rule lives in the API and the CLI prints its refusal as `error: <message>`. Exit codes: `0` ok, `1` refused by the API or unknown id, `2` missing or non-numeric id.
+Resolves an incident (`POST /incidents/:id/resolve`). `--note` adds a timeline note (1–1000 chars after trimming; a blank note exits `2`). Prints `#<id> resolved — <title>`; `--json` prints the returned incident instead. Only SEV4 incidents may be resolved without being acknowledged first. The rule lives in the API and the CLI prints its refusal as `error: <message>`. Exit codes: `0` ok, `1` refused by the API or unknown id, `2` missing or non-numeric id.
 
 ```
-$ tidepool incidents resolve 1
+$ tidepool incidents resolve 1 --note "fixed by rollback"
 #1 resolved — Payments failing
 $ tidepool incidents resolve 2
 error: cannot resolve a triggered SEV1 incident (only SEV4 may skip acknowledge)

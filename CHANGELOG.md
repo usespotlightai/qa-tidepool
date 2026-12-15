@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+cli: `incidents resolve --note <text>` adds a timeline note (1-1000 characters after trimming) when resolving; a blank note is a usage error.
 web: the incidents page has a Clear filters button (shown when any filter is active) to reset all filters and return to the full list.
 web: load errors show a Retry button that re-runs the failed request.
 web: the services list links each owner team to its channels page.
