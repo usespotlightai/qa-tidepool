@@ -48,8 +48,10 @@ describe('GET /incidents/:id/export json', () => {
     expect(body.exported_at).toBe(FIXED.toISOString());
     expect(body.postmortem).toBeNull();
     expect(body.action_items).toEqual([]);
-    // Tags are a top-level export field, not part of `incident`.
+    // Tags and watchers are top-level export fields, not part of `incident`.
     expect(body.tags).toEqual([]);
+    expect(body.watchers).toEqual([]);
+    expect(body.incident).not.toHaveProperty('watchers');
     const { service_name: _name, tags: _tags, watchers: _watchers, escalationCount: _count, ...got } = await json<Record<string, unknown>>(await send('GET', `/incidents/${id}`));
     expect(body.incident).toEqual(got);
     expect(body.timeline).toEqual(await json(await send('GET', `/incidents/${id}/timeline`)));
@@ -62,6 +64,33 @@ describe('GET /incidents/:id/export json', () => {
     expect(body.tags).toEqual(['db', 'vendor:stripe', 'web']);
     const text = await (await send('GET', `/incidents/${id}/export?format=md`)).text();
     expect(text).toContain('- Tags: db, vendor:stripe, web');
+  });
+
+  it('exports watchers sorted case-insensitively', async () => {
+    const id = await mkIncident();
+    await send('PUT', `/incidents/${id}/watchers`, { watchers: ['c@x.io', 'A@x.io', 'b@x.io'] });
+    const body = await json<IncidentExport>(await send('GET', `/incidents/${id}/export`));
+    expect(body.watchers).toEqual(['A@x.io', 'b@x.io', 'c@x.io']);
+    const text = await (await send('GET', `/incidents/${id}/export?format=md`)).text();
+    expect(text).toContain('- Watchers: A@x.io, b@x.io, c@x.io');
+  });
+
+  it('exports empty watchers as a dash', async () => {
+    const id = await mkIncident();
+    const body = await json<IncidentExport>(await send('GET', `/incidents/${id}/export`));
+    expect(body.watchers).toEqual([]);
+    const text = await (await send('GET', `/incidents/${id}/export?format=md`)).text();
+    expect(text).toContain('- Watchers: —');
+  });
+
+  it('logs the watchers count', async () => {
+    const id = await mkIncident();
+    await send('PUT', `/incidents/${id}/watchers`, { watchers: ['a@x.io', 'b@x.io'] });
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await send('GET', `/incidents/${id}/export`);
+    const line = spy.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith('incident.exported'));
+    spy.mockRestore();
+    expect(line).toMatch(/ watchers=2 /);
   });
 
   it('?format=json is identical to no param', async () => {
@@ -184,6 +213,7 @@ describe('domain helpers', () => {
       version: 1,
       exported_at: 'x',
       tags: [],
+      watchers: [],
       incident: { id: 1, service_id: 7, title: 't', severity: 'SEV3', status: 'triggered', created_at: 'c', acknowledged_at: null, resolved_at: null, responder: null, resolved_by: null, acknowledged_by: null, owner_name: null, owner_email: null },
       timeline: [],
       public_updates: [],
@@ -195,6 +225,7 @@ describe('domain helpers', () => {
     expect(text).toContain('- Service: #7');
     expect(text).toContain('- Owner: —');
     expect(text).toContain('- Tags: —');
+    expect(text).toContain('- Watchers: —');
     expect(text).toContain('_No entries._');
   });
 });

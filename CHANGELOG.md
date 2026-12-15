@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /incidents/:id/export includes sorted `watchers` array (top-level, `[]` when none) and renders `- Watchers:` line in Markdown export (sorted, `—` when none).
 api: GET /public/uptime adds optional ?service_id= (positive integer, not repeated, else 400 `invalid request`); returns only that service, entry identical to the unfiltered one, `services: []` (with `days` still returned) if the id is unknown or archived.
 api: GET /incidents/:id/timeline accepts ?kind= (note, status_change, escalation, notification) to filter entries; unknown values are rejected with a 400; X-Total-Count counts filtered entries.
 api: GET /webhooks logs `webhooks.listed` with count and query filters (service_id, paused, event_type only when given; never URLs or secrets).
