@@ -35,6 +35,7 @@ const uptimeQuerySchema = z.object({
     .min(1, DAYS_MESSAGE)
     .max(MAX_UPTIME_DAYS, DAYS_MESSAGE)
     .optional(),
+  service_id: z.coerce.number().int().positive().optional(),
 });
 
 // Only these fields of a window are public; never spread a row (it carries ids and canceled_at).
@@ -166,16 +167,19 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
 
   // GET /uptime: daily uptime for the last ?days= (1-90, default 90) UTC days. Incidents and windows load once for the range.
   app.get('/uptime', noStore, noSniff, validateQuery(uptimeQuerySchema), (c) => {
-    const days = c.req.valid('query').days ?? MAX_UPTIME_DAYS;
+    const { days: queryDays, service_id } = c.req.valid('query');
+    const days = queryDays ?? MAX_UPTIME_DAYS;
     const t0 = performance.now();
     const at = now();
     const from = new Date(Math.floor(at.getTime() / DAY_MS) * DAY_MS - (days - 1) * DAY_MS);
-    const services = db.prepare('SELECT id, name FROM services WHERE archived_at IS NULL ORDER BY id').all() as {
+    const services = db
+      .prepare(`SELECT id, name FROM services WHERE archived_at IS NULL${service_id === undefined ? '' : ' AND id = ?'} ORDER BY id`)
+      .all(...(service_id === undefined ? [] : [service_id])) as {
       id: number;
       name: string;
     }[];
-    const incidents = loadSloIncidents(db, at, undefined, from);
-    const windows = loadMaintenanceWindows(db, { from, to: at });
+    const incidents = loadSloIncidents(db, at, service_id, from);
+    const windows = loadMaintenanceWindows(db, { from, to: at, serviceId: service_id });
     const incidentsBy = new Map<number, IncidentRow[]>();
     for (const i of incidents) {
       const list = incidentsBy.get(i.service_id);
@@ -208,6 +212,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
         services: body.length,
         days,
         incidents: incidents.length,
+        service_id: service_id ?? null,
         duration_ms: Math.round(performance.now() - t0),
       }),
     );
