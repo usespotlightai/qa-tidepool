@@ -77,6 +77,54 @@ describe('PATCH /incidents/:id/owner', () => {
     expect(json.issues.length).toBeGreaterThan(0);
   });
 
+  it('accepts a 100-character name', async () => {
+    const name100 = 'a'.repeat(100);
+    const res = await setOwner({ name: name100, email: 'a@example.com' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ owner_name: name100 });
+  });
+
+  it('rejects a 101-character name with 400', async () => {
+    const name101 = 'a'.repeat(101);
+    const res = await setOwner({ name: name101, email: 'a@example.com' });
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { error: string; issues: unknown[] };
+    expect(json.error).toBe('invalid request');
+    expect(json.issues.length).toBeGreaterThan(0);
+  });
+
+  it('accepts a 254-character email', async () => {
+    const email254 = 'a'.repeat(64) + '@' + 'b'.repeat(63) + '.' + 'c'.repeat(63) + '.' + 'd'.repeat(57) + '.com';
+    expect(email254.length).toBe(254);
+    const res = await setOwner({ name: 'Ada', email: email254 });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ owner_email: email254 });
+  });
+
+  it('rejects a 255-character email with 400', async () => {
+    const email255 = 'a'.repeat(65) + '@' + 'b'.repeat(63) + '.' + 'c'.repeat(63) + '.' + 'd'.repeat(57) + '.com';
+    expect(email255.length).toBe(255);
+    const res = await setOwner({ name: 'Ada', email: email255 });
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { error: string; issues: unknown[] };
+    expect(json.error).toBe('invalid request');
+    expect(json.issues.length).toBeGreaterThan(0);
+  });
+
+  it('trims and accepts a 100-character name with surrounding whitespace', async () => {
+    const name100 = 'a'.repeat(100);
+    const res = await setOwner({ name: '  ' + name100 + '  ', email: 'a@example.com' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ owner_name: name100 });
+  });
+
+  it('trims and accepts a 101-character name (1 space + 100 real chars)', async () => {
+    const name100 = 'a'.repeat(100);
+    const res = await setOwner({ name: ' ' + name100, email: 'a@example.com' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ owner_name: name100 });
+  });
+
   it('rejects a malformed JSON body with 400', async () => {
     const res = await app.request(`/incidents/${id}/owner`, {
       method: 'PATCH',

@@ -859,7 +859,7 @@ paths:
       tags:
         - Incidents
       summary: Set or clear the owner
-      description: Body is `{name, email}` or `null` to clear. A real change adds a `note` timeline entry naming the new owner (and the previous one), or saying the owner was cleared; setting the same owner again (email compared case-insensitively) or clearing an unowned incident adds none.
+      description: Body is `{name, email}` or `null` to clear. `name` is 1-100 characters (after trimming); `email` is 1-254 characters (after trimming) and must be a valid email. A real change adds a `note` timeline entry naming the new owner (and the previous one), or saying the owner was cleared; setting the same owner again (email compared case-insensitively) or clearing an unowned incident adds none.
       operationId: setIncidentOwner
       parameters:
         - *a3
@@ -871,9 +871,14 @@ paths:
               oneOf:
                 - type: object
                   properties:
-                    name: *a1
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
                     email:
                       type: string
+                      minLength: 1
+                      maxLength: 254
                       format: email
                   required:
                     - name
