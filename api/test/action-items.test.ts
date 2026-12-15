@@ -67,6 +67,25 @@ describe('POST /postmortems/:id/action-items', () => {
     expect(body.issues[0]?.message).toContain('200');
   });
 
+  it('accepts an owner_email of exactly 254 characters, also with padding', async () => {
+    const e = emailOfLength(254);
+    expect(e).toHaveLength(254);
+    const res = await send('POST', `/postmortems/${pm}/action-items`, { ...valid, owner_email: e });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as ActionItemRow).owner_email).toBe(e);
+    const padded = await send('POST', `/postmortems/${pm}/action-items`, { ...valid, owner_email: `  ${e}  ` });
+    expect(padded.status).toBe(201);
+  });
+
+  it('400 on a 255-character owner_email, naming owner_email and the limit', async () => {
+    const res = await send('POST', `/postmortems/${pm}/action-items`, { ...valid, owner_email: emailOfLength(255) });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: { path: string[]; message: string }[] };
+    expect(body.error).toBe('invalid request');
+    expect(body.issues[0]?.path[0]).toBe('owner_email');
+    expect(body.issues[0]?.message).toContain('254');
+  });
+
   const count = () =>
     (db.prepare('SELECT COUNT(*) AS n FROM action_items WHERE postmortem_id = ?').get(pm) as { n: number }).n;
 
@@ -96,6 +115,26 @@ describe('POST /postmortems/:id/action-items', () => {
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toBe('invalid request');
     expect(count()).toBe(0);
+  });
+
+  it('applies the 254-character owner_email limit after trimming', async () => {
+    const it0 = await add();
+    const e = emailOfLength(254);
+    const res = await send('PATCH', `/action-items/${it0.id}`, { owner_email: ` ${e} ` });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as ActionItemRow).owner_email).toBe(e);
+  });
+
+  it('400 on a 255-character owner_email and changes nothing', async () => {
+    const it0 = await add();
+    const res = await send('PATCH', `/action-items/${it0.id}`, { owner_email: emailOfLength(255), title: 'z' });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: { path: string[]; message: string }[] };
+    expect(body.error).toBe('invalid request');
+    expect(body.issues[0]?.path[0]).toBe('owner_email');
+    expect(body.issues[0]?.message).toContain('254');
+    const list = (await (await send('GET', `/postmortems/${pm}/action-items`)).json()) as ActionItemRow[];
+    expect(list[0]).toMatchObject({ title: it0.title, owner_email: it0.owner_email, updated_at: it0.updated_at });
   });
 
   it('applies the 200-character limit after trimming', async () => {
@@ -141,6 +180,11 @@ describe('GET /postmortems/:id/action-items', () => {
     expect(list.map((i) => i.id)).toEqual([b.id, a.id, c.id]);
   });
 });
+
+const emailOfLength = (n: number) => {
+  const domain = `${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(n - 193)}`;
+  return `${'a'.repeat(64)}@${domain}`;
+};
 
 describe('PATCH /action-items/:id', () => {
   it('edits each field', async () => {
