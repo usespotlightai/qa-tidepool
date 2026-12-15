@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 web: the incident detail timeline has a "Notes only" checkbox that hides entries that are not notes; it is not kept in the URL.
+web: the service page has a Recent incidents section listing its newest 5 incidents (title link, severity, status).
 api: GET /metrics sends Cache-Control: no-store on every response (200, 400, 404).
 web: the incidents list has a Responder select, kept in the URL as ?responder= and sent to the API; it excludes "Unassigned only".
 web: Delete button per action item on the postmortem page (confirm, then DELETE /action-items/:id).

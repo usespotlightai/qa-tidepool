@@ -14,6 +14,7 @@ function setup(initial: ReturnType<typeof makeService>, overrides = {}) {
     getServiceOnCall: vi.fn().mockRejectedValue(new ApiError(404, 'no rotation')),
     listMaintenance: vi.fn().mockResolvedValue([]),
     getServiceStats: vi.fn().mockResolvedValue(makeServiceStats()),
+    listServiceIncidents: vi.fn().mockResolvedValue([]),
     ...overrides,
   });
   const queryClient = makeTestQueryClient();

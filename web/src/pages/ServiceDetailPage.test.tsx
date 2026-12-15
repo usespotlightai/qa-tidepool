@@ -14,6 +14,7 @@ function setup(overrides: Partial<ApiClient> = {}, route = '/services/1') {
     getServiceOnCall: vi.fn().mockRejectedValue(new ApiError(404, 'no rotation for service')),
     listMaintenance: vi.fn().mockResolvedValue([]),
     getServiceStats: vi.fn().mockResolvedValue(makeServiceStats()),
+    listServiceIncidents: vi.fn().mockResolvedValue([]),
     ...overrides });
   render(
     <QueryClientProvider client={makeTestQueryClient()}>
@@ -139,6 +140,7 @@ describe('ServiceDetailPage', () => {
         },
       ],
       ['stats', { getServiceStats: vi.fn().mockRejectedValue(new ApiError(500, 'server down')) }],
+      ['recent incidents', { listServiceIncidents: vi.fn().mockRejectedValue(new ApiError(500, 'server down')) }],
     ])('shows an alert but keeps the page when the %s call fails', async (_name, overrides) => {
       setup(overrides);
       expect(await screen.findByRole('alert')).toBeInTheDocument();
