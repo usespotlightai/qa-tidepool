@@ -13,7 +13,7 @@ A root-callable module that runs the four Tidepool containers (`api`, `web`, `in
 - Encrypted EFS with one access point each for api (`/data/tidepool.sqlite`) and ingest (`/data/ingest.sqlite`), mounted with TLS and IAM authorization.
 - IAM: an execution role (ECR pull, writes to this module's log groups) and per-service task roles. Only api and ingest have a policy (EFS mount/write on their own access point).
 - CloudWatch log groups `/ecs/<name>/<service>` with `log_retention_days`. Optional KMS encryption with `log_kms_key_id`.
-- Ten CloudWatch alarms (see Alarms), unless `enable_alarms = false`.
+- Eleven CloudWatch alarms (see Alarms), unless `enable_alarms = false`.
 
 ## Required inputs
 
@@ -53,7 +53,7 @@ An ALB, Fargate tasks, EFS and CloudWatch all bill continuously. The private sub
 
 ## Alarms
 
-The module creates ten alarms named `<name>-*` (listed in the `alarm_names` output). Set `enable_alarms = false` to create none.
+The module creates eleven alarms named `<name>-*` (listed in the `alarm_names` output). Set `enable_alarms = false` to create none.
 
 **With no `alarm_sns_topic_arn` the alarms exist but notify nobody.** Pass a topic ARN that has a subscription reaching a person (email, chat or pager). The module does not create the topic. Both ALARM and OK transitions are sent to it.
 
@@ -62,11 +62,12 @@ The module creates ten alarms named `<name>-*` (listed in the `alarm_names` outp
 | `<name>-unhealthy-hosts-web`, `-ingest` | `UnHealthyHostCount` >= 1 for 5 consecutive minutes | not breaching |
 | `<name>-running-tasks-api`, `-web`, `-ingest`, `-probe` | running tasks minus desired tasks < 0 for 5 consecutive minutes | breaching |
 | `<name>-target-5xx` | `HTTPCode_Target_5XX_Count` >= `alarm_5xx_threshold` (default 5) in 5 minutes | not breaching |
+| `<name>-elb-5xx` | `HTTPCode_ELB_5XX_Count` >= `alarm_5xx_threshold` (default 5) in 5 minutes | not breaching |
 | `<name>-web-response-time` | web p95 `TargetResponseTime` >= `alarm_web_response_time_seconds` (default 2) for 5 consecutive minutes | not breaching |
 | `<name>-api-cpu` | api `CPUUtilization` average >= `alarm_api_cpu_percent` (default 80) for 5 consecutive minutes | not breaching |
 | `<name>-api-memory` | api `MemoryUtilization` average >= `alarm_api_memory_percent` (default 80) for 5 consecutive minutes | not breaching |
 
-The 5-minute window rides out deploys: api and ingest stop the old task before starting the new one, so a deploy outage shorter than 5 minutes does not alarm. The running-task alarms use the `ECS/ContainerInsights` metrics, so they depend on Container Insights, which the cluster enables. The api CPU and memory alarms use the `AWS/ECS` service metrics, not Container Insights. The 5xx alarm uses an absolute count rather than a rate because traffic is low with one task per service.
+The 5-minute window rides out deploys: api and ingest stop the old task before starting the new one, so a deploy outage shorter than 5 minutes does not alarm. The running-task alarms use the `ECS/ContainerInsights` metrics, so they depend on Container Insights, which the cluster enables. The api CPU and memory alarms use the `AWS/ECS` service metrics, not Container Insights. The 5xx alarm uses an absolute count rather than a rate because traffic is low with one task per service. The `elb-5xx` alarm fires when the ALB itself returns 5xx, for example when it cannot reach a target, which `target-5xx` does not count.
 
 ## ECS Exec (shell access)
 
