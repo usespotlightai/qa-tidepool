@@ -35,7 +35,7 @@ export type ReportScope = {
 };
 
 // Case-sensitive prefix match (SQLite LIKE ignores ASCII case, so use substr).
-const NOT_LOADTEST = (col: string): string => `substr(${col}, 1, 9) <> 'loadtest-'`;
+export const NOT_LOADTEST = (col: string): string => `substr(${col}, 1, 9) <> 'loadtest-'`;
 
 export function loadResponseTimes(
   db: Db,

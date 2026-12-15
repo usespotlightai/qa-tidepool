@@ -125,6 +125,7 @@ export interface ReportFilters {
   to?: string;
   team?: string;
   service_id?: string;
+  include_loadtest?: string;
 }
 
 function reportQuery(filters: ReportFilters): string {
@@ -136,8 +137,10 @@ function reportQuery(filters: ReportFilters): string {
   return qs ? `?${qs}` : '';
 }
 
-export function incidentsCsvUrl(from: string, to: string, team?: string, serviceId?: string, baseUrl = '/api'): string {
-  return `${baseUrl}/reports/incidents.csv${reportQuery({ from, to, team, service_id: serviceId })}`;
+export function incidentsCsvUrl(from: string, to: string, team?: string, serviceId?: string, baseUrl = '/api', includeLoadtest = false): string {
+  const filters: ReportFilters = { from, to, team, service_id: serviceId };
+  if (includeLoadtest) filters.include_loadtest = 'true';
+  return `${baseUrl}/reports/incidents.csv${reportQuery(filters)}`;
 }
 
 export function incidentExportMarkdownUrl(id: number, baseUrl = '/api'): string {

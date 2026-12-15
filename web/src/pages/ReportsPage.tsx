@@ -46,9 +46,27 @@ function StatHeads() {
   );
 }
 
-function ReportsData({ fromIso, toIso, team, serviceId }: { fromIso: string; toIso: string; team: string; serviceId: string }) {
+function ReportsData({
+  fromIso,
+  toIso,
+  team,
+  serviceId,
+  includeLoadtest,
+}: {
+  fromIso: string;
+  toIso: string;
+  team: string;
+  serviceId: string;
+  includeLoadtest: boolean;
+}) {
   const api = useApi();
-  const filters = { from: fromIso, to: toIso, team, ...(serviceId ? { service_id: serviceId } : {}) };
+  const filters = {
+    from: fromIso,
+    to: toIso,
+    team,
+    ...(serviceId ? { service_id: serviceId } : {}),
+    ...(includeLoadtest ? { include_loadtest: 'true' } : {}),
+  };
   const state = toAsyncState(
     useQuery({
       queryKey: queryKeys.reports.summary(filters),
@@ -128,6 +146,7 @@ export function ReportsPage() {
   const [to, setTo] = useState(defaults.to);
   const [team, setTeam] = useState('');
   const [serviceId, setServiceId] = useState('');
+  const [includeLoadtest, setIncludeLoadtest] = useState(false);
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const teams = services.status === 'success' ? [...new Set(services.data.map((s) => s.owner_team))].sort() : [];
 
@@ -168,8 +187,11 @@ export function ReportsPage() {
               ))}
           </select>
         </label>
+        <label>
+          <input type="checkbox" checked={includeLoadtest} onChange={(e) => setIncludeLoadtest(e.target.checked)} /> Include load-test services
+        </label>
         {valid ? (
-          <a href={incidentsCsvUrl(fromIso, toIso, team, serviceId)} download>
+          <a href={incidentsCsvUrl(fromIso, toIso, team, serviceId, undefined, includeLoadtest)} download>
             Download CSV
           </a>
         ) : (
@@ -184,7 +206,7 @@ export function ReportsPage() {
           {HINT}
         </p>
       )}
-      {valid && <ReportsData fromIso={fromIso} toIso={toIso} team={team} serviceId={serviceId} />}
+      {valid && <ReportsData fromIso={fromIso} toIso={toIso} team={team} serviceId={serviceId} includeLoadtest={includeLoadtest} />}
     </section>
   );
 }

@@ -59,6 +59,24 @@ describe('ReportsPage', () => {
     expect(url.searchParams.get('team')).toBe('data');
   });
 
+  it('sends include_loadtest=true on both reports and the CSV link only while ticked', async () => {
+    const client = setup();
+    await screen.findByRole('cell', { name: 'api' });
+    const box = screen.getByLabelText('Include load-test services');
+    expect(box).not.toBeChecked();
+    expect(new URL(csv().getAttribute('href') ?? '', 'http://x').searchParams.has('include_loadtest')).toBe(false);
+    fireEvent.click(box);
+    await vi.waitFor(() => expect(client.getResponseTimes).toHaveBeenCalledTimes(2));
+    const want = { from: DEFAULT_FROM, to: DEFAULT_TO, team: '', include_loadtest: 'true' };
+    expect(client.getResponseTimes).toHaveBeenLastCalledWith(want);
+    expect(client.getVolume).toHaveBeenLastCalledWith(want);
+    expect(new URL(csv().getAttribute('href') ?? '', 'http://x').searchParams.get('include_loadtest')).toBe('true');
+    fireEvent.click(box);
+    await vi.waitFor(() => expect(client.getResponseTimes).toHaveBeenCalledTimes(3));
+    expect(client.getResponseTimes).toHaveBeenLastCalledWith({ from: DEFAULT_FROM, to: DEFAULT_TO, team: '' });
+    expect(new URL(csv().getAttribute('href') ?? '', 'http://x').searchParams.has('include_loadtest')).toBe(false);
+  });
+
   it('lists services in the service select and refetches with service_id on change', async () => {
     const client = setup();
     await screen.findByRole('cell', { name: 'api' });
