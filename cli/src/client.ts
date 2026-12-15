@@ -30,6 +30,7 @@ export interface MaintenanceInput {
 }
 
 export type ServiceUpdate = { name?: string; owner_team?: string; priority?: number; slo_target?: number; escalation_timeout_minutes?: number };
+export type IncidentPatch = { title?: string; severity?: Severity; responder?: string | null };
 export type MaintenancePatch = Partial<MaintenanceInput>;
 
 export interface WebhookFilters {
@@ -116,6 +117,7 @@ export interface Client {
   setIncidentWatchers(id: number, watchers: string[]): Promise<Incident>;
   setIncidentOwner(id: number, owner: { name: string; email: string } | null): Promise<Incident>;
   createIncident(input: IncidentInput): Promise<Incident>;
+  updateIncident(id: number, patch: IncidentPatch, opts?: { actor?: string }): Promise<Incident>;
   getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
   listActionItems(postmortemId: number): Promise<ActionItem[]>;
   listMaintenance(filters?: MaintenanceFilters): Promise<MaintenanceWindow[]>;
@@ -435,6 +437,11 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ watchers }),
       }),
+    updateIncident: (id, patch, opts) => {
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (opts?.actor !== undefined) headers['x-tidepool-user'] = opts.actor;
+      return request<Incident>(`/incidents/${id}`, { method: 'PATCH', headers, body: JSON.stringify(patch) });
+    },
     setIncidentOwner: (id, owner) =>
       request<Incident>(`/incidents/${id}/owner`, {
         method: 'PATCH',
