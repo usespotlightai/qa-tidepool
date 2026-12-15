@@ -3037,7 +3037,7 @@ paths:
       tags:
         - Reports
       summary: Incidents as CSV
-      description: Range is at most 366 days. `from` and `to` are required.
+      description: Range is at most 366 days. `from` and `to` are required. Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       operationId: getIncidentsCsv
       parameters:
         - name: from
