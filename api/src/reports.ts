@@ -224,8 +224,18 @@ export type ActionItemSummaryRow = { owner_email: string; open: number; overdue:
 
 /** Per-owner counts. `open` is every not-done item, so `overdue` is a subset of it. The overdue rule
  * (status open and due_date < today) must stay in step with `isOverdue` in domain/action-items.ts. */
-export function queryActionItemSummary(db: Db, today: string, serviceId?: number): ActionItemSummaryRow[] {
-  const params: (string | number)[] = serviceId === undefined ? [today] : [today, serviceId];
+export function queryActionItemSummary(db: Db, today: string, serviceId?: number, team?: string): ActionItemSummaryRow[] {
+  const params: (string | number)[] = [today];
+  const conditions: string[] = [];
+  if (serviceId !== undefined) {
+    conditions.push('i.service_id = ?');
+    params.push(serviceId);
+  }
+  if (team !== undefined) {
+    conditions.push('s.owner_team = ?');
+    params.push(team);
+  }
+  const where = conditions.length === 0 ? '' : `WHERE postmortem_id IN (SELECT pm.id FROM postmortems pm JOIN incidents i ON i.id = pm.incident_id JOIN services s ON s.id = i.service_id WHERE ${conditions.join(' AND ')})`;
   return db
     .prepare(
       `SELECT LOWER(TRIM(owner_email)) AS owner_email,
@@ -233,7 +243,7 @@ export function queryActionItemSummary(db: Db, today: string, serviceId?: number
               COALESCE(SUM(status = 'open' AND due_date < ?), 0) AS overdue,
               COALESCE(SUM(status = 'done'), 0) AS done
        FROM action_items
-       ${serviceId === undefined ? '' : 'WHERE postmortem_id IN (SELECT pm.id FROM postmortems pm JOIN incidents i ON i.id = pm.incident_id WHERE i.service_id = ?)'}
+       ${where}
        GROUP BY LOWER(TRIM(owner_email))
        ORDER BY overdue DESC, owner_email ASC`,
     )

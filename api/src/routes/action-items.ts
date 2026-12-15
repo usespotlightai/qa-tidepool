@@ -46,7 +46,7 @@ const listQuerySchema = z.object({
   order: z.enum(['asc', 'desc']).optional(),
 }).strict();
 
-const summaryQuerySchema = z.strictObject({ by: z.enum(['owner']).optional(), service_id: z.coerce.number().int().positive().optional() });
+const summaryQuerySchema = z.strictObject({ by: z.enum(['owner']).optional(), service_id: z.coerce.number().int().positive().optional(), team: z.string().trim().min(1).optional() });
 
 /** Logs each unknown query parameter, then answers with the uniform 400. */
 const validateSummaryQuery = zValidator('query', summaryQuerySchema, (result, c) => {
@@ -132,9 +132,9 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
   app.get('/action-items/summary', noStore, noSniff, corpSameOrigin, rejectRepeatedQuery('action_items.summary_rejected'), validateSummaryQuery, (c) => {
     const q = c.req.valid('query');
     const today = now().toISOString().slice(0, 10);
-    const result = queryActionItemSummary(db, today, q.service_id);
+    const result = queryActionItemSummary(db, today, q.service_id, q.team);
     console.log(
-      `action_items.summary owners=${result.length} overdue_total=${result.reduce((n, r) => n + r.overdue, 0)}${q.by ? ` by=${q.by}` : ''} service_id=${q.service_id ?? '-'}`,
+      `action_items.summary owners=${result.length} overdue_total=${result.reduce((n, r) => n + r.overdue, 0)}${q.by ? ` by=${q.by}` : ''} service_id=${q.service_id ?? '-'} team=${q.team ?? '-'}`,
     );
     if (q.by === 'owner') return c.json({ summary: result, byOwner: toByOwner(result) });
     return c.json(result);

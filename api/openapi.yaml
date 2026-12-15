@@ -1878,6 +1878,14 @@ paths:
           schema:
             type: integer
             minimum: 1
+        - name: team
+          in: query
+          required: false
+          description: >-
+            Count only items whose incident's service has this owner team. Exact, case-sensitive match, ANDed with `service_id`. An unknown team returns 200 with `[]` (`{summary: [], byOwner: []}` with `by=owner`). 400 when blank.
+          schema:
+            type: string
+            minLength: 1
       responses:
         "200":
           description: Per-owner counts
@@ -1888,7 +1896,7 @@ paths:
                 items:
                   $ref: "#/components/schemas/ActionItemSummary"
         "400":
-          description: Invalid `by` or `service_id`, a repeated parameter, or an unknown query parameter
+          description: Invalid `by`, `service_id` or `team`, a repeated parameter, or an unknown query parameter
           content:
             application/json:
               schema:

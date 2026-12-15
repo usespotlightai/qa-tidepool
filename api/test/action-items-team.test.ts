@@ -84,3 +84,36 @@ describe('GET /action-items?team=', () => {
     expect(String(calls[0][0])).toContain('team=Alpha');
   });
 });
+
+describe('GET /action-items/summary?team=', () => {
+  type Row = { owner_email: string; open: number; overdue: number; done: number };
+
+  it('counts only that team’s items', async () => {
+    const res = await send('GET', '/action-items/summary?team=Alpha');
+    expect(res.status).toBe(200);
+    expect(await json<Row[]>(res)).toEqual([{ owner_email: 'ann@example.io', open: 3, overdue: 1, done: 0 }]);
+    const beta = await json<Row[]>(await send('GET', '/action-items/summary?team=Beta'));
+    expect(beta).toEqual([{ owner_email: 'ann@example.io', open: 1, overdue: 1, done: 0 }]);
+  });
+
+  it('gives empty results for an unknown or different-case team', async () => {
+    for (const t of ['Nope', 'alpha']) {
+      expect(await json<unknown>(await send('GET', `/action-items/summary?team=${t}`))).toEqual([]);
+      expect(await json<unknown>(await send('GET', `/action-items/summary?team=${t}&by=owner`))).toEqual({ summary: [], byOwner: [] });
+    }
+  });
+
+  it('ANDs team with service_id', async () => {
+    expect(await json<unknown>(await send('GET', '/action-items/summary?team=Alpha&service_id=2'))).toEqual([]);
+    const ok = await json<Row[]>(await send('GET', '/action-items/summary?team=Alpha&service_id=1'));
+    expect(ok[0]?.open).toBe(3);
+  });
+
+  it('rejects blank and repeated team, and leaves the unfiltered summary unchanged', async () => {
+    for (const q of ['team=', 'team=%20', 'team=Alpha&team=Beta']) {
+      expect((await send('GET', `/action-items/summary?${q}`)).status).toBe(400);
+    }
+    const all = await json<Row[]>(await send('GET', '/action-items/summary'));
+    expect(all).toEqual([{ owner_email: 'ann@example.io', open: 4, overdue: 2, done: 0 }]);
+  });
+});
