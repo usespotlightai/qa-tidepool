@@ -109,7 +109,7 @@ describe('GET /webhooks', () => {
   it('sends X-Total-Count equal to the matching subscriptions on a 200 only', async () => {
     await create();
     await create({ service_id: svc });
-    const c = await create({ service_id: svc });
+    const c = await create({ url: 'https://example.com/c', service_id: svc });
     await call('POST', `/webhooks/${c.id}/pause`);
     const count = async (q: string, n: string) => {
       const res = await call('GET', `/webhooks${q}`);
