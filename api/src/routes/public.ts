@@ -15,6 +15,17 @@ import { etagMatches, weakEtag } from '../etag.js';
 const DAY_MS = 86_400_000;
 const incidentsQuerySchema = z.object({ service_id: z.coerce.number().int().positive().optional() });
 
+// /incidents only; /status shares incidentsQuerySchema and must not accept limit.
+const INCIDENTS_LIMIT_MSG = 'limit must be an integer between 1 and 100';
+const incidentsListQuerySchema = incidentsQuerySchema.extend({
+  limit: z.coerce
+    .number(INCIDENTS_LIMIT_MSG)
+    .int(INCIDENTS_LIMIT_MSG)
+    .min(1, INCIDENTS_LIMIT_MSG)
+    .max(100, INCIDENTS_LIMIT_MSG)
+    .optional(),
+});
+
 const MAX_UPTIME_DAYS = 90;
 const DAYS_MESSAGE = `days must be between 1 and ${MAX_UPTIME_DAYS}`;
 const uptimeQuerySchema = z.object({
@@ -110,8 +121,8 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
   // GET /incidents: incidents with a public update that are open or resolved within 90 days.
   // Two queries regardless of the number of incidents. Visibility follows the internal status;
   // the latest public status is only displayed.
-  app.get('/incidents', noStore, noSniff, validateQuery(incidentsQuerySchema), (c) => {
-    const { service_id } = c.req.valid('query');
+  app.get('/incidents', noStore, noSniff, validateQuery(incidentsListQuerySchema), (c) => {
+    const { service_id, limit } = c.req.valid('query');
     const t0 = performance.now();
     const cutoff = new Date(now().getTime() - 90 * DAY_MS).toISOString();
     const params: (string | number)[] = [cutoff];
@@ -120,13 +131,14 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
       filter = ' AND i.service_id = ?';
       params.push(service_id);
     }
+    if (limit !== undefined) params.push(limit);
     const rows = db
       .prepare(
         `SELECT i.id, i.service_id, s.name AS service_name, i.title, i.created_at
          FROM incidents i JOIN services s ON s.id = i.service_id
          WHERE EXISTS (SELECT 1 FROM incident_updates u WHERE u.incident_id = i.id)
            AND (i.status != 'resolved' OR i.resolved_at >= ?)${filter}
-         ORDER BY i.created_at DESC, i.id DESC`,
+         ORDER BY i.created_at DESC, i.id DESC${limit !== undefined ? ' LIMIT ?' : ''}`,
       )
       .all(...params) as { id: number; service_id: number; service_name: string; title: string; created_at: string }[];
 
@@ -148,7 +160,7 @@ export function publicRoutes(db: Db, now: () => Date): Hono {
         updates,
       };
     });
-    console.log(JSON.stringify({ event: 'public.incidents', count: incidents.length, service_id: service_id ?? null, duration_ms: Math.round(performance.now() - t0) }));
+    console.log(JSON.stringify({ event: 'public.incidents', count: incidents.length, service_id: service_id ?? null, limit: limit ?? null, duration_ms: Math.round(performance.now() - t0) }));
     return c.json({ incidents });
   });
 
