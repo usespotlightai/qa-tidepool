@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 api: GET /oncall, /oncall/:team and /oncall/:team/next send X-Content-Type-Options: nosniff on every response (200, 304, 404).
 api: GET /webhooks and GET /webhooks/:id send X-Content-Type-Options: nosniff on every response (200, 400, 404).
 api: POST /teams/:team/channels sends `Location: /teams/<team>/channels/<id>` (team URL-encoded) with the 201.
+api: GET /public/incidents accepts ?limit= (1-100), returning only the newest N incidents; anything else, or a repeat, is a 400 `invalid request` naming `limit`.
 api: PUT /services/:id/rotation rejects a person name over 100 characters and an email over 254 (after trimming) with 400 `invalid request`.
 api: POST /postmortems/:id/action-items sends Location: /action-items/<id> with the 201.
 api: POST /services and PATCH /services/:id answer 415 unsupported media type for a non-JSON Content-Type.

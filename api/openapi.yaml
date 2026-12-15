@@ -2803,6 +2803,14 @@ paths:
           in: query
           required: false
           schema: *a5
+        - name: limit
+          in: query
+          required: false
+          description: Return only the newest N incidents (1-100). Omit for the full 90-day list.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         "200":
           description: Incidents
