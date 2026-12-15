@@ -12,6 +12,7 @@ api: POST /postmortems/:id/action-items sends Location: /action-items/<id> with 
 api: POST /services and PATCH /services/:id answer 415 unsupported media type for a non-JSON Content-Type.
 api: GET /reports/weekly accepts ?service_id= (positive integer) limiting response times, volume, SLO rows and action items, ANDed with team; an unknown service is a 404 `service <id> not found`, and the response echoes `service_id`.
 api: GET /action-items/summary accepts ?team= (owner team of the incident's service, exact match, ANDed with service_id); an unknown team gives an empty list and a blank one is a 400.
+api: GET /postmortems accepts ?team= (owner team of the incident's service, exact match, ANDed with the other filters); an unknown team gives an empty list and a blank one is a 400.
 api: GET /probes accepts ?ok=true|false, returning only the latest results whose ok matches (combines with service_id; anything else, or a repeat, is a 400).
 api: GET /services answers 400 `invalid request` naming `archived` for an `?archived=` other than `true` or `false`, instead of treating it as false.
 api: GET /probes sends X-Total-Count on a 200, the number of latest results returned (after any service_id filter).

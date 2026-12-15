@@ -1530,6 +1530,13 @@ paths:
           in: query
           required: false
           schema: *a5
+        - name: team
+          in: query
+          required: false
+          description: Only postmortems whose incident's service has this owner team. Exact, case-sensitive match (trimmed), ANDed with the other filters. An unknown team returns 200 with `[]`. 400 when blank.
+          schema:
+            type: string
+            minLength: 1
         - name: limit
           in: query
           required: false
