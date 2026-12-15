@@ -171,6 +171,7 @@ resource "aws_ecs_task_definition" "ingest" {
         { name = "TIDEPOOL_API_URL", value = local.api_url },
         { name = "INGEST_PORT", value = tostring(local.ingest_port) },
         { name = "INGEST_DB_PATH", value = "/data/ingest.sqlite" },
+        { name = "INGEST_LOG_LEVEL", value = var.ingest_log_level },
       ],
       var.ingest_default_service_id == null ? [] : [
         { name = "INGEST_DEFAULT_SERVICE_ID", value = tostring(var.ingest_default_service_id) },

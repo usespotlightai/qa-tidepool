@@ -165,6 +165,18 @@ variable "ingest_default_service_id" {
   default     = null
 }
 
+variable "ingest_log_level" {
+  type        = string
+  description = "Value for INGEST_LOG_LEVEL: one of debug, info, warning, error."
+  default     = "info"
+  nullable    = false
+
+  validation {
+    condition     = contains(["debug", "info", "warning", "error"], var.ingest_log_level)
+    error_message = "ingest_log_level must be one of: debug, info, warning, error."
+  }
+}
+
 variable "ingest_health_check_path" {
   type        = string
   description = "ALB health check path for ingest. Not part of the shared contract; confirm what the ingest service serves."
