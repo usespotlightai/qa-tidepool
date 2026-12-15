@@ -2906,6 +2906,7 @@ paths:
         - Reports
       summary: Response-time report
       operationId: getResponseTimes
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       parameters:
         - *a14
         - *a15
@@ -2938,6 +2939,7 @@ paths:
         - Reports
       summary: Weekly incident volume
       operationId: getVolume
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
       parameters:
         - *a14
         - *a15
