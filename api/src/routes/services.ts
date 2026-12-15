@@ -10,7 +10,7 @@ import { COLUMNS as INCIDENT_COLUMNS, severityQuerySchema } from './incidents.js
 import { limitQuerySchema } from './action-items.js';
 import { deleteServiceRotation, loadServiceRotation, saveServiceRotation } from '../service-rotations.js';
 import { etagMatches, weakEtag } from '../etag.js';
-import { referrerPolicy } from '../http.js';
+import { noStore, referrerPolicy } from '../http.js';
 import type { RegisterFn } from './deps.js';
 
 const SERVICE_COLUMNS = 'id, name, owner_team, priority, escalation_timeout_minutes, slo_target, archived_at';
@@ -195,7 +195,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   });
 
   // The 404 is checked before the query, like the other service routes.
-  app.get('/:id/incidents', (c) => {
+  app.get('/:id/incidents', noStore, (c) => {
     const id = parseId(c.req.param('id'));
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
