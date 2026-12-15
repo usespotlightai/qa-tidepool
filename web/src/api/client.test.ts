@@ -239,6 +239,13 @@ describe('api client', () => {
     expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
   });
 
+  it('deletes an action item', async () => {
+    const f = stub(204, undefined);
+    await expect(createApiClient({ fetch: f }).deleteActionItem(4)).resolves.toBeUndefined();
+    expect(f.mock.calls[0]?.[0]).toBe('/api/action-items/4');
+    expect(f.mock.calls[0]?.[1]?.method).toBe('DELETE');
+  });
+
   it('gets an incident', async () => {
     const f = stub(200, { id: 5 });
     await createApiClient({ fetch: f }).getIncident(5);

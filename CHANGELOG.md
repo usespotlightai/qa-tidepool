@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 api: GET /metrics sends Cache-Control: no-store on every response (200, 400, 404).
 web: the incidents list has a Responder select, kept in the URL as ?responder= and sent to the API; it excludes "Unassigned only".
+web: Delete button per action item on the postmortem page (confirm, then DELETE /action-items/:id).
 api: GET /reports/incidents.csv sends Cache-Control: no-store on every response (200, 400).
 web: the SLO page has a "Sort by" select (Name, Least budget left), kept in the URL as ?sort=budget.
 api: GET /oncall, /oncall/:team and /oncall/:team/next send X-Content-Type-Options: nosniff on every response (200, 304, 404).

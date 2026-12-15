@@ -175,6 +175,7 @@ export interface ApiClient {
   setIncidentOwner(id: number, owner: { name: string; email: string } | null): Promise<Incident>;
   listActionItems(filters?: ActionItemFilters): Promise<ActionItem[]>;
   updateActionItem(id: number, patch: ActionItemPatch): Promise<ActionItem>;
+  deleteActionItem(id: number): Promise<void>;
   getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
   createPostmortem(incidentId: number): Promise<Postmortem>;
   updatePostmortem(id: number, input: PostmortemEdit): Promise<Postmortem>;
@@ -375,6 +376,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(patch),
       }),
+    deleteActionItem: (id) => request<void>(`/action-items/${id}`, { method: 'DELETE' }),
     getIncidentPostmortem: (incidentId) => request<Postmortem>(`/incidents/${incidentId}/postmortem`),
     createPostmortem: (incidentId) => request<Postmortem>(`/incidents/${incidentId}/postmortem`, { method: 'POST' }),
     updatePostmortem: (id, input) =>

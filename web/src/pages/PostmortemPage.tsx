@@ -116,7 +116,14 @@ interface ViewProps {
   postmortem: Postmortem | null;
 }
 
-function ActionItems({ items }: { items: ActionItem[] }) {
+interface ActionItemsProps {
+  items: ActionItem[];
+  onDelete: (item: ActionItem) => void;
+  pendingId: number | null;
+  error: string | null;
+}
+
+function ActionItems({ items, onDelete, pendingId, error }: ActionItemsProps) {
   return (
     <>
       <h2>Action items</h2>
@@ -130,6 +137,7 @@ function ActionItems({ items }: { items: ActionItem[] }) {
               <th>Owner</th>
               <th>Due date</th>
               <th>Status</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -147,11 +155,22 @@ function ActionItems({ items }: { items: ActionItem[] }) {
                     </>
                   )}
                 </td>
+                <td>
+                  <button
+                    type="button"
+                    aria-label={`Delete action item ${i.title}`}
+                    disabled={pendingId === i.id}
+                    onClick={() => onDelete(i)}
+                  >
+                    Delete
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      {error && <p role="alert">{error}</p>}
     </>
   );
 }
@@ -165,6 +184,8 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
   const [rootCause, setRootCause] = useState(postmortem?.root_cause ?? '');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   function adopt(pm: Postmortem) {
     // Mutation responses carry no action items, so keep the ones already loaded.
@@ -194,6 +215,28 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
     } finally {
       setPending(false);
     }
+  }
+
+  async function deleteItem(item: ActionItem) {
+    if (!window.confirm(`Delete action item "${item.title}"?`)) return;
+    setDeletingId(item.id);
+    setDeleteError(null);
+    try {
+      await api.deleteActionItem(item.id);
+    } catch (err) {
+      // 404: someone else already deleted it, which is the end state wanted
+      if (!isStatus(err, 404)) {
+        setDeleteError(errText(err));
+        setDeletingId(null);
+        return;
+      }
+    }
+    queryClient.setQueryData(queryKeys.postmortems.byIncident(id), {
+      ...postmortem,
+      action_items: (postmortem?.action_items ?? []).filter((a) => a.id !== item.id),
+    });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.actionItems.all });
+    setDeletingId(null);
   }
 
   const edits = { summary, impact, root_cause: rootCause };
@@ -251,7 +294,7 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
         <p>{postmortem.root_cause}</p>
         <h2>Timeline</h2>
         {timeline}
-        <ActionItems items={postmortem.action_items ?? []} />
+        <ActionItems items={postmortem.action_items ?? []} onDelete={(i) => void deleteItem(i)} pendingId={deletingId} error={deleteError} />
       </section>
     );
   }
@@ -295,7 +338,7 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
         <CharCounter id="root_cause-count" length={rootCause.length} />
         <h2>Timeline</h2>
         {timeline}
-        <ActionItems items={pm.action_items ?? []} />
+        <ActionItems items={pm.action_items ?? []} onDelete={(i) => void deleteItem(i)} pendingId={deletingId} error={deleteError} />
         {error && <p role="alert">{error}</p>}
         <button type="button" disabled={pending} onClick={() => void run(() => api.updatePostmortem(pm.id, edits))}>
           Save
