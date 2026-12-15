@@ -341,6 +341,7 @@ probe: add `-dry-run` flag to run checks and log results (`probe.result reported
 ingest: a `tidepool_service_id` label that is set but not a positive whole number now logs an `alert.service_id_invalid` warning (`source`, `fingerprint`, `value`); the service fallback is unchanged.
 api: GET /tags sends X-Total-Count on a 200, the number of tags returned (after any q filter).
 ingest: add INGEST_DEFAULT_SEVERITY (SEV1-SEV4, case-insensitive; default SEV3) as the severity for alerts whose severity label is missing or unmapped; an invalid value exits 2 at startup.
+web: component tests for StatusBanner (each status, empty list, worst status wins)
 
 ## Service archiving
 
