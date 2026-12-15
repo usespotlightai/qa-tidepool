@@ -1041,3 +1041,53 @@ func TestDryRunNeverReports(t *testing.T) {
 		}
 	}
 }
+
+func slowLog(t *testing.T, results []check.Result, timeout int) string {
+	t.Helper()
+	var buf bytes.Buffer
+	r := &Runner{Log: slog.New(slog.NewTextHandler(&buf, nil))}
+	probes := make([]config.Probe, len(results))
+	for i := range probes {
+		probes[i] = config.Probe{Name: fmt.Sprintf("p%d", i), TimeoutSeconds: timeout}
+	}
+	r.warnSlow(probes, results)
+	return buf.String()
+}
+
+func TestWarnSlow(t *testing.T) {
+	out := slowLog(t, []check.Result{
+		{OK: true, LatencyMS: 801, Attempts: 2},
+		{OK: true, LatencyMS: 800},
+		{OK: true, LatencyMS: 100},
+		{OK: false, LatencyMS: 900},
+		{OK: true, LatencyMS: 0},
+	}, 1)
+	if n := strings.Count(out, "probe.slow"); n != 1 {
+		t.Fatalf("want 1 probe.slow, got %d:\n%s", n, out)
+	}
+	for _, want := range []string{"level=WARN", "probe=p0", "latency_ms=801", "timeout_seconds=1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+}
+
+func TestCycleSlowCheckLogsAndStillPasses(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(900 * time.Millisecond)
+	}))
+	defer target.Close()
+	r, _ := build(t, api.URL, target.URL)
+	r.Cfg.Probes[0].TimeoutSeconds = 1
+	r.Checker.Now = time.Now
+	var buf bytes.Buffer
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "probe.slow") || !strings.Contains(buf.String(), "up=1 down=0") {
+		t.Fatalf("unexpected log:\n%s", buf.String())
+	}
+}

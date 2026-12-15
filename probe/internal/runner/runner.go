@@ -155,6 +155,7 @@ func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 		}()
 	}
 	wg.Wait()
+	r.warnSlow(probes, results)
 	results = r.recordLatencies(results)
 	if ctx.Err() != nil {
 		// Shutdown: keep what finished before the cancel (probes cut short by
@@ -193,6 +194,18 @@ func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
 	r.Reporter.Add(results)
 	r.Log.Info("probe cycle", "probes", len(results), "up", up, "down", len(results)-up, "recovered", recovered, "buffered", r.Reporter.Buffered(), "window_samples", r.lat.total(), "concurrency", r.Concurrency, "duration", time.Since(start))
 	return r.Reporter.Flush(ctx)
+}
+
+// warnSlow logs probe.slow for each passing check whose latency passed 80% of
+// its timeout. It only reads, and must run before recordLatencies, which
+// filters results so they no longer line up with probes.
+func (r *Runner) warnSlow(probes []config.Probe, results []check.Result) {
+	for i, res := range results {
+		p := probes[i]
+		if res.OK && res.LatencyMS > p.TimeoutSeconds*800 {
+			r.Log.Warn("probe.slow", "probe", p.Name, "latency_ms", res.LatencyMS, "timeout_seconds", p.TimeoutSeconds)
+		}
+	}
 }
 
 // logDryRun logs each result as not reported.

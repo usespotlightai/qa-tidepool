@@ -187,10 +187,10 @@ lines on stderr. There is no env var for the format. The JSON uses the standard 
 `event` will not match probe lines. Alerts matching the text form of `probe.down` or `probe.up` need rewriting
 for deployments that switch to JSON. The `probe started` line shows the effective `log_format`.
 
-Logs go to stderr: `probe cycle`, `config reloaded` (counts `added`, `removed`, `changed` plus `added_names`, `removed_names`, `changed_names` lists), `config reload failed`, `duplicate probe url`, `SIGHUP ignored`, `probe.down`, `probe.up`, `report ok accepted=N`, `report failed retry=true`,
+Logs go to stderr: `probe cycle`, `config reloaded` (counts `added`, `removed`, `changed` plus `added_names`, `removed_names`, `changed_names` lists), `config reload failed`, `duplicate probe url`, `SIGHUP ignored`, `probe.down`, `probe.up`, `probe.slow`, `report ok accepted=N`, `report failed retry=true`,
 `report rejected dropped=N status=...`, `buffer overflow dropped=N`. The probe has no
 listener or metrics. To alert on a dead probe, alert API-side on no results for a
-(probe, service_id) for more than 3 intervals. `probe.down` is a Warn-level log when a probe fails (after retries), and `probe.up` is an Info-level log when it recovers; use `docker compose logs probe | grep -e probe.down -e probe.up` to find when an endpoint started failing.
+(probe, service_id) for more than 3 intervals. `probe.down` is a Warn-level log when a probe fails (after retries), and `probe.up` is an Info-level log when it recovers; use `docker compose logs probe | grep -e probe.down -e probe.up` to find when an endpoint started failing. `probe.slow` is a Warn-level log (so it survives `-log-level warn`) for a check that passed but took more than 80% of its timeout, with `probe`, `latency_ms` and `timeout_seconds`; it logs every cycle while the endpoint stays slow and does not change the result.
 
 ## Docker
 
