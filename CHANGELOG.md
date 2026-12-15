@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: unit tests for the Store (record_open, get, mark_resolved, count, count_open, re-opening a resolved fingerprint, a second Store on the same file).
 api: GET /services/:id sends Cache-Control: no-store on every response (200, 404).
 cli: add unit tests for parseDuration and formatDuration (the ms parser/formatter behind --timeout); test-only, no behaviour change.
 docs: CONTRIBUTING lists the local commands for the terraform and docs CI checks (terraform fmt/init/validate in deploy/terraform and examples/basic; bash scripts/docs-lint.sh).
