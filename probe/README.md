@@ -61,7 +61,7 @@ The `probe cycle` log line has `concurrency` and `duration`.
 
 `-max-buffer N` (default 1000) caps how many results are buffered in memory while the API is unreachable; the oldest are dropped beyond it. When the flag is not given, `PROBE_MAX_BUFFER` sets it instead: flag beats env beats default. A blank value counts as unset; an unparseable value exits 2 with `probe: PROBE_MAX_BUFFER: invalid value "..."`, and a value below 1 fails the same check as the flag. It must be >= 1. Larger values use more memory, and the buffer is lost on restart.
 The effective values are on the `probe started` log line as `retries`, `retry_base`, `report_timeout`, `concurrency`, `max_buffer` and `version`.
-Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`, `PROBE_CONCURRENCY`, `PROBE_MAX_BUFFER`.
+Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`, `PROBE_CONCURRENCY`, `PROBE_MAX_BUFFER`, `PROBE_LOG_FORMAT`.
 
 Config source, first match wins:
 1. `-config <path>` given on the command line (the file).
@@ -115,7 +115,8 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   `probe interval exceeds API freshness window ... probe=<name>` for each probe whose
   effective interval is longer), `expected_status`: one code (`200`) or a list of codes
   (`[200, 204]`) that count as up (default, or `0`: any 2xx; each code 100-599; an empty
-  list is rejected), `method` (case-sensitive `GET` or `HEAD`, default GET), `max_redirects` (default 5; `0` means any redirect is a failure, so a login redirect is down; range 0-20), `body_contains` (default empty: no check), `headers` (default none: a map of request header names to string values), `retries` (optional integer 0-10; overrides `-retries`/`PROBE_RETRIES` for this probe, `0` disables retries for it; default: the global value).
+  list is rejected), `method` (case-sensitive `GET` or `HEAD`, default GET), `max_redirects` (default 5; `0` means any redirect is a failure, so a login redirect is down; range 0-20), `body_contains` (default empty: no check), `headers` (default none: a map of request header names to string values), `retries` (optional integer 0-10; overrides `-retries`/`PROBE_RETRIES` for this probe, `0` disables retries for it; default: the global value), `max_latency_ms` (optional integer, 1 up to `timeout_seconds*1000`; default: no limit).
+- `max_latency_ms`: when set, a check whose response is otherwise up but took longer than this many milliseconds fails with `latency <n>ms exceeds max_latency_ms <m>` (`status_code` and the real `latency_ms` are still set). A status, read or body failure is reported first. Such a failure is retried like any other, so with retries it ends in `(after N attempts)`. The startup `probe` line shows each probe's `max_latency_ms` (0 when unset).
 - `body_contains`: when set, the check also fails unless the response body contains this exact,
   case-sensitive string (not trimmed). Only the first 1 MiB of the body is read, so a string
   that appears only after 1 MiB fails. A status mismatch is reported first (`unexpected status
@@ -181,7 +182,7 @@ stops working; `probe.down` stays. At `error` `probe.down` is hidden too. There 
 The `probe started` line shows the effective `log_level`.
 
 `-log-format text|json` (default `text`, case-insensitive; anything else exits 2) picks slog text or JSON
-lines on stderr. There is no env var for the format. The JSON uses the standard slog keys `time`, `level` and
+lines on stderr. When the flag is not given, `PROBE_LOG_FORMAT` sets it instead: flag beats env beats default. A blank value counts as unset, the value is case-insensitive, and an invalid one exits 2 with `probe: PROBE_LOG_FORMAT: invalid value "..."`. The JSON uses the standard slog keys `time`, `level` and
 `msg`, so the event name (`probe.down`) is in `msg`, not in an `event` key as in the API's logs; a shared query on
 `event` will not match probe lines. Alerts matching the text form of `probe.down` or `probe.up` need rewriting
 for deployments that switch to JSON. The `probe started` line shows the effective `log_format`.

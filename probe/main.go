@@ -66,8 +66,13 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		fmt.Fprintf(os.Stderr, "probe: -log-level: %v\n", err)
 		return 2
 	}
-	format, err := parseLogFormat(*logFormat)
-	if err != nil {
+	var format string
+	if v := strings.TrimSpace(getenv("PROBE_LOG_FORMAT")); !explicit["log-format"] && v != "" {
+		if format, err = parseLogFormat(v); err != nil {
+			fmt.Fprintf(os.Stderr, "probe: PROBE_LOG_FORMAT: %v\n", err)
+			return 2
+		}
+	} else if format, err = parseLogFormat(*logFormat); err != nil {
 		fmt.Fprintf(os.Stderr, "probe: -log-format: %v\n", err)
 		return 2
 	}
@@ -149,7 +154,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	}()
 	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "concurrency", *concurrency, "max_buffer", *maxBuffer, "log_level", lvl, "log_format", format, "dry_run", *dryRun, "version", version.Version)
 	for _, p := range cfg.Probes {
-		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod(), "max_redirects", p.EffectiveMaxRedirects(), "retries", p.EffectiveRetries(*retries), "headers", p.HeaderNames())
+		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod(), "max_redirects", p.EffectiveMaxRedirects(), "retries", p.EffectiveRetries(*retries), "max_latency_ms", p.MaxLatencyMSOrZero(), "headers", p.HeaderNames())
 	}
 	r.Run(ctx, reload)
 	log.Info("probe stopped")

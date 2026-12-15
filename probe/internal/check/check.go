@@ -202,6 +202,8 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 	defer cancel()
 
 	var errText, errDetail string
+	var ms int // elapsed ms, measured once the response is read
+	measured := false
 	if len(p.Headers) > 0 {
 		var names []string
 		for n := range p.Headers {
@@ -233,6 +235,7 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBodyRead))
 		}
 		resp.Body.Close()
+		ms, measured = int(c.Now().Sub(start)/time.Millisecond), true
 		code := resp.StatusCode
 		res.StatusCode = &code
 		switch {
@@ -243,11 +246,16 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 			errText, errDetail = describe(cctx, readErr)
 		case !bodyOK(p, body):
 			errText = "response body does not contain expected string"
+		case p.MaxLatencyMS != nil && ms > *p.MaxLatencyMS:
+			errText = fmt.Sprintf("latency %dms exceeds max_latency_ms %d", ms, *p.MaxLatencyMS)
 		default:
 			res.OK = true
 		}
 	}
-	if ms := int(c.Now().Sub(start) / time.Millisecond); ms > 0 {
+	if !measured {
+		ms = int(c.Now().Sub(start) / time.Millisecond)
+	}
+	if ms > 0 {
 		res.LatencyMS = ms
 	}
 	if errText != "" {

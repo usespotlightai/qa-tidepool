@@ -57,6 +57,9 @@ type Probe struct {
 	// Retries overrides the global -retries for this probe: 0-10, where 0
 	// means no retries. nil (absent) uses the global value.
 	Retries *int `json:"retries"`
+	// MaxLatencyMS fails an otherwise-up check that took longer than this many
+	// milliseconds: 1 up to timeout_seconds*1000. nil means no limit.
+	MaxLatencyMS *int `json:"max_latency_ms"`
 }
 
 // StatusSet is the accepted HTTP status codes. In JSON it is one code or a
@@ -169,6 +172,14 @@ func (p Probe) EffectiveMaxRedirects() int {
 		return *p.MaxRedirects
 	}
 	return DefaultMaxRedirects
+}
+
+// MaxLatencyMSOrZero returns max_latency_ms, or 0 when unset (no limit).
+func (p Probe) MaxLatencyMSOrZero() int {
+	if p.MaxLatencyMS != nil {
+		return *p.MaxLatencyMS
+	}
+	return 0
 }
 
 // EffectiveRetries returns the probe's own retries, or global when unset.
@@ -420,6 +431,9 @@ func (c *Config) validate() error {
 		}
 		if p.Retries != nil && (*p.Retries < 0 || *p.Retries > MaxRetries) {
 			add("%s: retries must be 0-%d, got %d", label, MaxRetries, *p.Retries)
+		}
+		if p.MaxLatencyMS != nil && (*p.MaxLatencyMS < 1 || *p.MaxLatencyMS > p.TimeoutSeconds*1000) {
+			add("%s: max_latency_ms must be 1-%d, got %d", label, p.TimeoutSeconds*1000, *p.MaxLatencyMS)
 		}
 		if p.EffectiveMethod() == MethodHEAD && p.BodyContains != "" {
 			add("%s: body_contains cannot be used with method HEAD (a HEAD response has no body)", label)
