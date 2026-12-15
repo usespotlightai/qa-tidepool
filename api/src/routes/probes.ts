@@ -19,7 +19,10 @@ const resultSchema = z.object({
   checked_at: z.string().datetime(),
 });
 
-const listQuerySchema = z.object({ service_id: z.coerce.number().int().positive().optional() });
+const listQuerySchema = z.object({
+  service_id: z.coerce.number().int().positive().optional(),
+  ok: z.enum(['true', 'false']).optional(),
+});
 
 const batchSchema = z.object({ results: z.array(resultSchema).min(1).max(100) });
 
@@ -122,8 +125,9 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
 
   app.get('/', noStore, noSniff, rejectRepeatedQuery('probes.list_rejected'), validateQuery(listQuerySchema), (c) => {
     const q = c.req.valid('query');
-    const rows = latestProbeResults(db, q.service_id);
-    console.log(`probes.listed service_id=${q.service_id ?? '-'} count=${rows.length}`);
+    const latest = latestProbeResults(db, q.service_id);
+    const rows = q.ok === undefined ? latest : latest.filter((r) => r.ok === (q.ok === 'true' ? 1 : 0));
+    console.log(`probes.listed service_id=${q.service_id ?? '-'} ok=${q.ok ?? '-'} count=${rows.length}`);
     const body = rows.map((r) => ({ ...r, ok: r.ok === 1, last_checked_at: r.checked_at ?? null }));
     return c.json(body, 200, { 'X-Total-Count': String(rows.length) });
   });
