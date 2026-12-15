@@ -101,6 +101,32 @@ describe('api client', () => {
     expect(f).toHaveBeenLastCalledWith('/api/services/4/unarchive', expect.objectContaining({ method: 'POST' }));
   });
 
+  it('creates a service with POST and JSON body', async () => {
+    const f = stub(201, { id: 5, name: 'api', owner_team: 'platform', priority: 3, slo_target: 99.9, escalation_timeout_minutes: 15, archived_at: null });
+    const created = await createApiClient({ fetch: f }).createService({ name: 'api', owner_team: 'platform' });
+    expect(f.mock.calls[0]).toEqual([
+      '/api/services',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'api', owner_team: 'platform' }) },
+    ]);
+    expect(created).toMatchObject({ id: 5, name: 'api' });
+  });
+
+  it('surfaces a 409 from createService as an ApiError', async () => {
+    const client = createApiClient({ fetch: stub(409, { error: 'service name already in use' }) });
+    await expect(client.createService({ name: 'api', owner_team: 'platform' })).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 409,
+      message: 'service name already in use',
+    });
+  });
+
+  it('exposes validation issues from createService', async () => {
+    const f = stub(400, { error: 'invalid request', issues: [{ path: ['name'], message: 'must not contain line breaks' }] });
+    const err = await createApiClient({ fetch: f }).createService({ name: 'api', owner_team: 'platform' }).catch((e) => e);
+    expect((err as ApiError).status).toBe(400);
+    expect((err as ApiError).issues).toEqual([{ path: ['name'], message: 'must not contain line breaks' }]);
+  });
+
   it('fetches the SLO reports', async () => {
     const f = stub(200, []);
     expect(await createApiClient({ fetch: f }).getSlo()).toEqual([]);

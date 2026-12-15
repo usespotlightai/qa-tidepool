@@ -5,6 +5,7 @@ import { useApi } from '../api/ApiContext';
 import type { Service } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
+import { ServiceCreateForm } from '../components/ServiceCreateForm';
 import { useDebouncedValue } from '../useDebouncedValue';
 import { useDocumentTitle } from '../useDocumentTitle';
 
@@ -37,6 +38,7 @@ export function ServicesPage() {
   const sort: SortKey | null = params.get('sort') === 'name' || params.get('sort') === 'priority' ? (params.get('sort') as SortKey) : null;
   const dir: SortDir = params.get('dir') === 'desc' ? 'desc' : 'asc';
   const [archived, setArchived] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const q = (params.get('q') ?? '').trim();
   const [text, setText] = useState(params.get('q') ?? '');
   const debouncedText = useDebouncedValue(text, 250).trim();
@@ -95,6 +97,15 @@ export function ServicesPage() {
   return (
     <section>
       <h1>Services</h1>
+      <button type="button" onClick={() => setShowCreateForm(!showCreateForm)}>
+        {showCreateForm ? 'Cancel' : 'New service'}
+      </button>
+      {showCreateForm && (
+        <ServiceCreateForm
+          onClose={() => setShowCreateForm(false)}
+          onCreated={() => setShowCreateForm(false)}
+        />
+      )}
       <div className="filters">
         <label>
           Search services{' '}
