@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 docs: CONTRIBUTING lists the local commands for the terraform and docs CI checks (terraform fmt/init/validate in deploy/terraform and examples/basic; bash scripts/docs-lint.sh).
 docs: add a glossary entry for severity (SEV1 to SEV4: what each level does and the endpoints and fields that carry it).
+docs: RUNBOOK gains failure mode 7, Budget alert firing (confirm with /services/:id/alerts and /slo, check maintenance windows and open incidents, how the alert resolves).
 ingest: GET /healthz includes the ingest version (the package __version__) in the body, on 200 and 503.
 ingest: oversized (413) and invalid-Content-Length (400) webhooks are logged as webhook.rejected (warning; source, reason=body_too_large or invalid_content_length) beside the response.
 api: GET /reports/incidents.csv accepts a repeatable ?status= filter (triggered, acknowledged, resolved; values ORed; unknown value is a 400), and its log line gains status= before ms=.
