@@ -29,6 +29,26 @@ beforeEach(async () => {
 });
 
 describe('GET /tags', () => {
+  it('sends X-Total-Count as the number of distinct tags returned', async () => {
+    const empty = await app.request('/tags');
+    expect(empty.headers.get('X-Total-Count')).toBe('0');
+    const a = await open();
+    const b = await open();
+    await put(a, ['web', 'db']);
+    await put(b, ['db']);
+    const res = await app.request('/tags');
+    expect(res.headers.get('X-Total-Count')).toBe('2');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect((await app.request('/tags?q=w')).headers.get('X-Total-Count')).toBe('1');
+    expect((await app.request('/tags?q=%20')).headers.get('X-Total-Count')).toBe('2');
+  });
+
+  it('sends no X-Total-Count on a 400', async () => {
+    const res = await app.request('/tags?q=a&q=b');
+    expect(res.status).toBe(400);
+    expect(res.headers.get('X-Total-Count')).toBeNull();
+  });
+
   it('is empty without tags', async () => {
     const res = await app.request('/tags');
     expect(res.status).toBe(200);

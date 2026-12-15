@@ -723,6 +723,11 @@ paths:
       responses:
         "200":
           description: Tags with incident counts
+          headers:
+            X-Total-Count:
+              description: Number of tags returned (after `q`)
+              schema:
+                type: integer
           content:
             application/json:
               schema:
