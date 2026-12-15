@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { actorHeader, invalidRequest, offsetQuerySchema, parseId, validateJson, validateQuery } from '../validation.js';
+import { actorHeader, invalidRequest, offsetQuerySchema, parseId, requireJson, validateJson, validateQuery } from '../validation.js';
 import { echoRequestId, frameDeny, noSniff, noStore, referrerPolicy, varyAcceptEncoding } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
 import type { Db, IncidentRow } from '../db.js';
@@ -162,7 +162,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     );
   };
 
-  app.post('/', validateJson(createSchema), (c) => {
+  app.post('/', (c, next) => requireJson(c) ?? next(), validateJson(createSchema), (c) => {
     const { service_id, title, severity, force_severity, ...names } = c.get('body');
     const resolved = resolveResponder(c, names);
     if (!resolved.ok) return c.json(MISMATCH, 400);

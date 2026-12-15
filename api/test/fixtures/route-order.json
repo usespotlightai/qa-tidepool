@@ -28,6 +28,7 @@
  "DELETE /services/:id",
  "POST /incidents",
  "POST /incidents",
+ "POST /incidents",
  "GET /incidents",
  "GET /incidents",
  "GET /incidents",
