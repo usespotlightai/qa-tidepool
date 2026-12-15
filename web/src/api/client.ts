@@ -202,7 +202,7 @@ export interface ApiClient {
   getVolume(filters?: ReportFilters): Promise<VolumeReport>;
   getPublicStatus(): Promise<PublicStatus>;
   getPublicIncidents(): Promise<PublicIncident[]>;
-  getPublicUptime(): Promise<PublicUptime>;
+  getPublicUptime(days?: number): Promise<PublicUptime>;
 }
 
 export interface ClientOptions {
@@ -326,7 +326,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     getVolume: (filters = {}) => request<VolumeReport>(`/reports/volume${reportQuery(filters)}`),
     getPublicStatus: () => request<PublicStatus>('/public/status'),
     getPublicIncidents: () => request<PublicIncident[]>('/public/incidents'),
-    getPublicUptime: () => request<PublicUptime>('/public/uptime'),
+    getPublicUptime: (days) => request<PublicUptime>(days === undefined ? '/public/uptime' : `/public/uptime?days=${days}`),
     addNote: (id, input) =>
       request<TimelineEntry>(`/incidents/${id}/timeline`, {
         method: 'POST',

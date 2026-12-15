@@ -31,7 +31,7 @@ export function UptimeSection({ uptime }: { uptime: PublicServiceUptime | undefi
         })}
       </div>
       <div className="uptime-text">
-        {avg === null ? 'No data' : `90-day uptime: ${formatPercent(avg)}%`}
+        {avg === null ? 'No data' : `${uptime.days.length}-day uptime: ${formatPercent(avg)}%`}
         <small> · Solid = 100%, striped = 99–100%, dotted = below 99%</small>
       </div>
     </div>

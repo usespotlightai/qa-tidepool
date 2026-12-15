@@ -238,9 +238,9 @@ export function makePublicIncident(overrides: Partial<PublicIncident> = {}): Pub
   };
 }
 
-export function makeUptime(serviceId = 1, pctByDay: Record<number, number> = {}, name = 'api'): PublicServiceUptime {
+export function makeUptime(serviceId = 1, pctByDay: Record<number, number> = {}, name = 'api', length = 90): PublicServiceUptime {
   const start = Date.UTC(2026, 8, 2); // 90 days ending 2026-11-30
-  const days = Array.from({ length: 90 }, (_, i) => ({
+  const days = Array.from({ length }, (_, i) => ({
     date: new Date(start + i * 86_400_000).toISOString().slice(0, 10),
     uptime_percent: pctByDay[i] ?? 100,
   }));

@@ -20,6 +20,12 @@ describe('api client', () => {
     expect(new Headers(f.mock.calls[0]?.[1]?.headers).has('authorization')).toBe(false);
   });
 
+  it('requests public uptime for a day range', async () => {
+    const f = stub(200, { days: 30, services: [] });
+    await createApiClient({ fetch: f }).getPublicUptime(30);
+    expect(f.mock.calls[0]?.[0]).toBe('/api/public/uptime?days=30');
+  });
+
   it('requests public status without credentials', async () => {
     const f = stub(200, { generated_at: 'x', services: [] });
     await createApiClient({ fetch: f }).getPublicStatus();
