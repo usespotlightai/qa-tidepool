@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /probes sends X-Total-Count on a 200, the number of latest results returned (after any service_id filter).
 api: GET /incidents accepts ?q=, a trimmed, case-insensitive title substring search that combines with the other filters; X-Total-Count counts the matches and a blank q is a 400.
 api: GET /probes sends X-Content-Type-Options: nosniff on every response (200, 400).
 api: GET /public/uptime sends a weak ETag and answers a matching If-None-Match with a bodiless 304 (Cache-Control: no-store on both).

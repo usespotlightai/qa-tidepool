@@ -336,3 +336,52 @@ describe('GET /probes nosniff', () => {
     expect(res.headers.get('x-content-type-options')).toBeNull();
   });
 });
+
+describe('GET /probes X-Total-Count', () => {
+  it('is 0 on an empty db', async () => {
+    const res = await send('GET', '/probes');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-total-count')).toBe('0');
+  });
+
+  it('counts the latest rows only, matching the body length', async () => {
+    const a = await mkService('a');
+    const b = await mkService('b');
+    await post([
+      result(a, { probe: 'y', checked_at: '2026-01-10T09:00:00Z' }),
+      result(a, { probe: 'y', checked_at: '2026-01-10T09:30:00Z' }),
+      result(a, { probe: 'z' }),
+      result(b, { probe: 'x' }),
+    ]);
+    const res = await send('GET', '/probes');
+    expect(res.status).toBe(200);
+    const list = (await res.json()) as unknown[];
+    expect(list).toHaveLength(3);
+    expect(res.headers.get('x-total-count')).toBe('3');
+  });
+
+  it('counts only the filtered service', async () => {
+    const a = await mkService('a');
+    const b = await mkService('b');
+    await post([result(a, { probe: 'y' }), result(a, { probe: 'z' }), result(b, { probe: 'x' })]);
+    const res = await send('GET', `/probes?service_id=${a}`);
+    expect(res.status).toBe(200);
+    expect((await res.json()) as unknown[]).toHaveLength(2);
+    expect(res.headers.get('x-total-count')).toBe('2');
+    const unknown = await send('GET', '/probes?service_id=999');
+    expect(unknown.headers.get('x-total-count')).toBe('0');
+  });
+
+  it.each(['service_id=abc', 'service_id=1&service_id=2'])('is not sent on the 400 for %s', async (q) => {
+    const res = await send('GET', `/probes?${q}`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('x-total-count')).toBeNull();
+  });
+
+  it('is not sent on POST /probes/results', async () => {
+    const id = await mkService();
+    const res = await post([result(id)]);
+    expect(res.status).toBe(201);
+    expect(res.headers.get('x-total-count')).toBeNull();
+  });
+});
