@@ -7,6 +7,7 @@ import type { RegisterFn } from './deps.js';
 
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+const MAX_LATENCY_MS = 600_000;
 
 const resultSchema = z.object({
   probe: z.string().trim().min(1).max(100),
@@ -66,6 +67,17 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
     const received = now();
     const limit = received.getTime() + MAX_FUTURE_SKEW_MS;
 
+    const latencyIssues = results.flatMap((r, i) =>
+      r.latency_ms > MAX_LATENCY_MS
+        ? [
+            {
+              path: ['results', i, 'latency_ms'],
+              message: `latency_ms must be at most 600000 (probe ${r.probe}, service ${r.service_id})`,
+            },
+          ]
+        : [],
+    );
+
     const futureIssues = results.flatMap((r, i) =>
       Date.parse(r.checked_at) > limit
         ? [
@@ -77,13 +89,24 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
         : [],
     );
 
-    if (futureIssues.length > 0) {
-      console.info('probe results rejected', {
-        reason: 'checked_at_future',
-        count: futureIssues.length,
-        probes: [...new Set(results.flatMap((r, i) => (futureIssues.some((x) => x.path[1] === i) ? r.probe : [])))],
-      });
-      return invalidRequest(c, futureIssues);
+    const allIssues = [...latencyIssues, ...futureIssues];
+
+    if (allIssues.length > 0) {
+      if (latencyIssues.length > 0) {
+        console.info('probe results rejected', {
+          reason: 'latency_ms_too_large',
+          count: latencyIssues.length,
+          probes: [...new Set(results.flatMap((r, i) => (latencyIssues.some((x) => x.path[1] === i) ? r.probe : [])))],
+        });
+      }
+      if (futureIssues.length > 0) {
+        console.info('probe results rejected', {
+          reason: 'checked_at_future',
+          count: futureIssues.length,
+          probes: [...new Set(results.flatMap((r, i) => (futureIssues.some((x) => x.path[1] === i) ? r.probe : [])))],
+        });
+      }
+      return invalidRequest(c, allIssues);
     }
 
     const ids = [...new Set(results.map((r) => r.service_id))].sort((a, b) => a - b);
