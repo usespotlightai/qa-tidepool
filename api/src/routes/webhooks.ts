@@ -88,6 +88,11 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
     }
     const sql = `SELECT ${COLUMNS} FROM webhook_subscriptions${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id`;
     const rows = db.prepare(sql).all(...args) as SubscriptionRow[];
+    const fields: Record<string, unknown> = { event: 'webhooks.listed', count: rows.length };
+    if (q.service_id !== undefined) fields.service_id = q.service_id;
+    if (q.paused !== undefined) fields.paused = q.paused;
+    if (q.event_type !== undefined) fields.event_type = q.event_type;
+    console.log(JSON.stringify(fields));
     return c.json(rows.map(toApi), 200, { 'X-Total-Count': String(rows.length) });
   });
 
