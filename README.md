@@ -118,7 +118,7 @@ API endpoints (`api/src/app.ts`, handlers in `api/src/routes/`):
 - `POST /services/:id/archive`: archive a service (sets `archived_at`; idempotent, 200 if already archived; 404 if unknown). Archived services keep their history and get 409 on new incidents
 - `POST /services/:id/unarchive`: unarchive a service (clears `archived_at`; idempotent, 200; 404 if unknown)
 - `DELETE /services/:id`: delete a service. 409 if it has incidents: the body is `{error, incident_count, archive_url}`, where `error` starts with `service has incidents` and suggests archiving, `incident_count` is the number of incidents and `archive_url` is `/services/:id/archive`
-- `PUT /services/:id/rotation`: replace the service's on-call rotation (people, handover weekday, optional start date)
+- `PUT /services/:id/rotation`: replace the service's on-call rotation (people, handover weekday, optional start date; person name max 100, email max 254 characters after trim, else 400 naming the field)
 - `GET /services/:id/rotation`: get the service's on-call rotation; always sends `Cache-Control: no-store`, also on 404
 - `DELETE /services/:id/rotation`: remove the service's own rotation (204; 404 if the service is unknown or has no rotation); incidents then fall back to the team rotation
 - `GET /services/:id/on-call`: who is on call now for the service, with shift start and end (404 if the service is unknown, has no rotation, or the rotation has not started); always sends `Cache-Control: no-store`, also on 404

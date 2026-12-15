@@ -39,6 +39,46 @@ const valid = {
   start_date: '2025-01-06',
 };
 
+const emailOfLength = (n: number) =>
+  `${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(n - 193)}`;
+
+describe('PUT /services/:id/rotation length caps', () => {
+  const put = (id: number, person: { name: string; email: string }) =>
+    send('PUT', `/services/${id}/rotation`, { ...valid, people: [person] });
+
+  it('accepts a 100-character name, also when padded', async () => {
+    const id = await create();
+    expect((await put(id, { name: 'n'.repeat(100), email: 'a@x.io' })).status).toBe(200);
+    expect((await put(id, { name: `  ${'n'.repeat(100)}  `, email: 'a@x.io' })).status).toBe(200);
+  });
+
+  it('rejects a 101-character name and saves nothing', async () => {
+    const id = await create();
+    const res = await put(id, { name: 'n'.repeat(101), email: 'a@x.io' });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: { path: (string | number)[] }[] };
+    expect(body.error).toBe('invalid request');
+    expect(body.issues[0]?.path).toEqual(['people', 0, 'name']);
+    expect(loadServiceRotation(db, id)).toBeUndefined();
+  });
+
+  it('accepts a 254-character email, also when padded', async () => {
+    const id = await create();
+    const e = emailOfLength(254);
+    expect(e).toHaveLength(254);
+    expect((await put(id, { name: 'Ann', email: e })).status).toBe(200);
+    expect((await put(id, { name: 'Ann', email: `  ${e}  ` })).status).toBe(200);
+  });
+
+  it('rejects a 255-character email', async () => {
+    const id = await create();
+    const res = await put(id, { name: 'Ann', email: emailOfLength(255) });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { issues: { path: (string | number)[] }[] };
+    expect(body.issues[0]?.path).toEqual(['people', 0, 'email']);
+  });
+});
+
 describe('PUT/GET /services/:id/rotation', () => {
   it('sets then reads back, keeping order and trimming', async () => {
     const id = await create();
