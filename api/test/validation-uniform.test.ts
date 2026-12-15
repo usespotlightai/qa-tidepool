@@ -48,6 +48,7 @@ const INVALID: Record<string, Invalid> = {
   'GET /reports/weekly': { query: BAD_QUERY },
   'POST /probes/results': { raw: '{' },
   'POST /oncall/:team/rotation': { raw: '{' },
+  'GET /oncall/:team/schedule': { query: '?count=abc' },
   'POST /webhooks': { raw: '{' },
   'GET /webhooks': { query: BAD_QUERY },
   'PATCH /webhooks/:id': { raw: '{' },

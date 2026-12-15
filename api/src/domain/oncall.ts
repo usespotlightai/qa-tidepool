@@ -1,5 +1,6 @@
 export type Rotation = { people: string[]; rotation_start: string };
 export type OnCall = { person: string; week_start: string; week_end: string };
+export type Handover = { person: string; starts_at: string; ends_at: string };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
@@ -40,4 +41,24 @@ export function nextOnCall(rotation: Rotation, now: Date): OnCall | null {
     week_start: current.week_end,
     week_end: day(startMs + WEEK_MS),
   };
+}
+
+// Returns the next N upcoming handovers. The first entry is the shift after the current one.
+// Includes handovers beginning at rotation_start if the rotation has not yet started.
+// Returns an empty array when the rotation is empty.
+export function upcomingHandovers(rotation: Rotation, now: Date, count: number): Handover[] {
+  const { people, rotation_start } = rotation;
+  if (people.length === 0) return [];
+  const startMs = new Date(`${rotation_start}T00:00:00Z`).getTime();
+  const nowMs = now.getTime();
+  const firstWeek = Math.max(0, Math.floor((nowMs - startMs) / WEEK_MS) + 1);
+  const result: Handover[] = [];
+  for (let i = 0; i < count; i++) {
+    const week = firstWeek + i;
+    const person = people[week % people.length] as string;
+    const starts_at = new Date(startMs + week * WEEK_MS).toISOString();
+    const ends_at = new Date(startMs + (week + 1) * WEEK_MS).toISOString();
+    result.push({ person, starts_at, ends_at });
+  }
+  return result;
 }

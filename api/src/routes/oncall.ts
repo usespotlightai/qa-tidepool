@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { validateJson } from '../validation.js';
+import { validateJson, validateQuery, invalidRequest, rejectRepeatedQuery } from '../validation.js';
 import type { Db } from '../db.js';
-import { currentOnCall, nextOnCall, isValidIsoDate, type Rotation } from '../domain/oncall.js';
+import { currentOnCall, nextOnCall, isValidIsoDate, upcomingHandovers, type Rotation } from '../domain/oncall.js';
 import type { RegisterFn } from './deps.js';
 import { noSniff, noStore } from '../http.js';
 import { etagMatches, weakEtag } from '../etag.js';
@@ -16,6 +16,16 @@ const rotationSchema = z.object({
     .max(50)
     .refine((ps) => new Set(ps.map((p) => p.toLowerCase())).size === ps.length, { message: 'duplicate person' }),
   rotation_start: z.string().refine(isValidIsoDate, { message: 'must be a valid YYYY-MM-DD date' }),
+});
+
+const scheduleCountSchema = z
+  .string()
+  .regex(/^\d+$/, 'count must be between 1 and 12')
+  .transform(Number)
+  .pipe(z.number().int().min(1).max(12, 'count must be between 1 and 12'));
+
+const scheduleQuery = z.object({
+  count: scheduleCountSchema.optional(),
 });
 
 export function loadRotation(db: Db, team: string): Rotation | undefined {
@@ -98,6 +108,23 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
     if (!next) return c.json({ error: 'rotation has not started' }, 404);
     return c.json({ team, ...next });
   });
+
+  app.get(
+    '/:team/schedule',
+    noStore,
+    noSniff,
+    rejectRepeatedQuery('oncall.schedule_rejected'),
+    validateQuery(scheduleQuery),
+    (c) => {
+      const team = c.req.param('team');
+      const rotation = loadRotation(db, team);
+      if (!rotation) return c.json({ error: `no rotation for team: ${team}` }, 404);
+      const count = c.req.valid('query').count ?? 4;
+      const handovers = upcomingHandovers(rotation, now(), count);
+      console.info(`oncall.schedule team=${team} count=${count}`);
+      return c.json(handovers);
+    },
+  );
 
   app.get('/:team', noStore, noSniff, (c) => {
     const team = c.req.param('team');
