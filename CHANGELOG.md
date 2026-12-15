@@ -11,7 +11,9 @@ cli: `action-items done <id>` and `action-items reopen <id>` set an action item'
 cli: `incidents edit <id>` changes an incident's title, severity or responder (`--title`, `--severity`, `--responder`, `--clear-responder`, `--json`); at least one option is required.
 cli: `tags [--json]` lists the tags in use with their incident counts, sorted by tag; prints `no tags` when there are none.
 web: the incidents list has From and To UTC-day inputs, kept in the URL as ?from= and ?to= and sent as created_after and created_before.
+web: the Notifications page heading hierarchy is correct (h1 to h2, no skip to h3) for screen reader navigation.
 cli: `services update <name|id>` changes a service's name, team, priority, SLO or escalation timeout (`--name`, `--team`, `--priority`, `--slo`, `--escalation-timeout`, `--json`); at least one option is required.
+web: the incidents list has From and To UTC-day inputs, kept in the URL as ?from= and ?to= and sent as created_after and created_before.
 web: the incident detail timeline has a "Notes only" checkbox that hides entries that are not notes; it is not kept in the URL.
 web: the service page has a Recent incidents section listing its newest 5 incidents (title link, severity, status).
 api: GET /reports/incidents.csv takes include_loadtest (true/false, else 400) and now leaves out `loadtest-` services by default, like the other reports; pass include_loadtest=true to keep them (the default output changed, including for `tidepool export incidents`).
