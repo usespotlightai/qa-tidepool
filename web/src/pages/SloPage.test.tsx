@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { browserTimeZone, formatTime } from '../format';
 import { makeFakeClient, makeSlo, renderWithProviders } from '../test-utils';
@@ -66,5 +67,54 @@ describe('SloPage', () => {
     unmount();
     renderPage(() => Promise.reject(new Error('boom')));
     expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+  });
+
+  describe('sort', () => {
+    const eb = (used: number, total: number) => ({ total_seconds: total, used_seconds: used, remaining_seconds: total - used });
+    const data = () => [
+      makeSlo({ service_id: 1, service_name: 'alpha', error_budget: eb(100, 1000) }),
+      makeSlo({ service_id: 2, service_name: 'bravo', error_budget: eb(500, 100000) }),
+      makeSlo({ service_id: 3, service_name: 'charlie', error_budget: eb(600, 600) }),
+      makeSlo({ service_id: 4, service_name: 'delta', error_budget: eb(1320, 600) }),
+      makeSlo({ service_id: 5, service_name: 'echo', error_budget: eb(0, 0) }),
+      makeSlo({ service_id: 6, service_name: 'Foxtrot', error_budget: eb(100, 1000) }),
+    ];
+    const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('link')[0]?.textContent);
+    const select = () => screen.getByRole('combobox', { name: 'Sort by' });
+
+    it('defaults to name order with no sort in the URL', async () => {
+      renderPage(async () => data());
+      await screen.findByRole('link', { name: 'alpha' });
+      expect(names()).toEqual(['alpha', 'bravo', 'charlie', 'delta', 'echo', 'Foxtrot']);
+      expect(select()).toHaveValue('name');
+      expect(screen.getByTestId('location')).toHaveTextContent('/');
+      expect(screen.getByTestId('location').textContent).not.toContain('sort');
+    });
+
+    it('orders by fraction used with ?sort=budget, overspent first, ties by name', async () => {
+      renderWithProviders(<SloPage />, { route: '/slo?sort=budget', client: makeFakeClient({ getSlo: vi.fn(async () => data()) }) });
+      await screen.findByRole('link', { name: 'alpha' });
+      expect(names()).toEqual(['delta', 'charlie', 'alpha', 'Foxtrot', 'bravo', 'echo']);
+      expect(select()).toHaveValue('budget');
+    });
+
+    it('writes and removes ?sort= and keeps other params', async () => {
+      renderWithProviders(<SloPage />, { route: '/slo?x=1', client: makeFakeClient({ getSlo: vi.fn(async () => data()) }) });
+      await screen.findByRole('link', { name: 'alpha' });
+      await userEvent.selectOptions(select(), 'budget');
+      expect(screen.getByTestId('location')).toHaveTextContent('/slo?x=1&sort=budget');
+      expect(names()[0]).toBe('delta');
+      await userEvent.selectOptions(select(), 'name');
+      expect(screen.getByTestId('location')).toHaveTextContent('/slo?x=1');
+      expect(screen.getByTestId('location').textContent).not.toContain('sort');
+      expect(names()[0]).toBe('alpha');
+    });
+
+    it('falls back to name order for an unknown sort', async () => {
+      renderWithProviders(<SloPage />, { route: '/slo?sort=bogus', client: makeFakeClient({ getSlo: vi.fn(async () => data()) }) });
+      await screen.findByRole('link', { name: 'alpha' });
+      expect(names()[0]).toBe('alpha');
+      expect(select()).toHaveValue('name');
+    });
   });
 });

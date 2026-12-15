@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { BudgetBar } from './BudgetBar';
+import { BudgetBar, budgetUsedPercent } from './BudgetBar';
 
 describe('BudgetBar', () => {
   it('renders normal case with correct progress and status', () => {
@@ -112,5 +112,17 @@ describe('BudgetBar', () => {
 
     const wrapper = progressBar.closest('.budget');
     expect(wrapper).not.toHaveClass('over');
+  });
+});
+
+describe('budgetUsedPercent', () => {
+  it('is the used share of the total, unclamped', () => {
+    expect(budgetUsedPercent(300, 600)).toBe(50);
+    expect(budgetUsedPercent(1320, 600)).toBeCloseTo(220);
+  });
+
+  it('handles a zero total without NaN', () => {
+    expect(budgetUsedPercent(0, 0)).toBe(0);
+    expect(budgetUsedPercent(5, 0)).toBe(100);
   });
 });

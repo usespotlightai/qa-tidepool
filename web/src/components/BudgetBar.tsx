@@ -7,8 +7,12 @@ interface Props {
   remaining: number;
 }
 
+export function budgetUsedPercent(used: number, total: number): number {
+  return total > 0 ? (used / total) * 100 : used > 0 ? 100 : 0;
+}
+
 export function BudgetBar({ name, used, total, remaining }: Props) {
-  const pct = total > 0 ? (used / total) * 100 : used > 0 ? 100 : 0;
+  const pct = budgetUsedPercent(used, total);
   const fill = Math.min(pct, 100);
   const over = remaining < 0;
   const status = over
