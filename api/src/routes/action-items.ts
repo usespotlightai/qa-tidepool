@@ -13,7 +13,7 @@ import type { RegisterFn } from './deps.js';
 
 const fields = {
   title: z.string().trim().min(1).max(TITLE_LIMIT),
-  owner_email: z.string().trim().email(),
+  owner_email: z.string().trim().max(254).email(),
   due_date: z.string().refine(isValidIsoDate, { message: 'due_date must be a valid YYYY-MM-DD date' }),
 };
 
