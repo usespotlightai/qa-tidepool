@@ -8,6 +8,7 @@ api: GET /services accepts ?limit= (1-100) and ?offset= (0-10000) and sends X-To
 api: GET /services/:id/incidents sends Cache-Control: no-store on every response (200, 400, 404).
 api: GET /healthz/ping sends Cache-Control: no-store (GET and HEAD).
 api: GET /tags accepts ?q=, a case-insensitive prefix filter (blank ignored, repeated is a 400).
+api: GET /webhooks sends X-Total-Count, the number of subscriptions matching the filters.
 api: GET /oncall sends a weak ETag and answers a matching If-None-Match with a bodiless 304 (Cache-Control: no-store on both).
 api: GET /services/:id/rotation and GET /services/:id/on-call send Cache-Control: no-store on every response (200, 404).
 api: GET /services/:id/stats sends Cache-Control: no-store on every response, 200 and 404.

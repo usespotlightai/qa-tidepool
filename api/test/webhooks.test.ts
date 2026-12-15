@@ -105,6 +105,27 @@ describe('GET /webhooks', () => {
     expect((await list('?paused=false')).map((s) => s.id)).toEqual([a.id, b.id]);
     expect((await call('GET', '/webhooks?paused=maybe')).status).toBe(400);
   });
+
+  it('sends X-Total-Count equal to the matching subscriptions on a 200 only', async () => {
+    await create();
+    await create({ service_id: svc });
+    const c = await create({ service_id: svc });
+    await call('POST', `/webhooks/${c.id}/pause`);
+    const count = async (q: string, n: string) => {
+      const res = await call('GET', `/webhooks${q}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('x-total-count')).toBe(n);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(((await res.json()) as Sub[]).length).toBe(Number(n));
+    };
+    await count('', '3');
+    await count(`?service_id=${svc}`, '2');
+    await count('?paused=true', '1');
+    await count('?paused=false', '2');
+    await count(`?service_id=${svc}&paused=false`, '1');
+    await count(`?service_id=${svc2}`, '0');
+    expect((await call('GET', '/webhooks?paused=maybe')).headers.get('x-total-count')).toBeNull();
+  });
 });
 
 describe('GET /webhooks?event_type=', () => {

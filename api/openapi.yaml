@@ -3533,7 +3533,7 @@ paths:
         - Webhooks
       summary: List webhook subscriptions
       operationId: listWebhooks
-      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`.
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store`. A 200 sets `X-Total-Count`, the number of subscriptions matching the filters.
       parameters:
         - name: service_id
           in: query
@@ -3555,6 +3555,11 @@ paths:
       responses:
         "200":
           description: Subscriptions (no secret)
+          headers:
+            X-Total-Count:
+              description: Number of subscriptions matching the filters (the list is unpaged)
+              schema:
+                type: integer
           content:
             application/json:
               schema:
