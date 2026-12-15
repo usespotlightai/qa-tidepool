@@ -111,6 +111,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "415":
+          description: Content-Type is not application/json
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429": *a2
     get:
       tags:
@@ -259,6 +265,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: "`service name already in use` (ignoring case and surrounding spaces)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          description: Content-Type is not application/json
           content:
             application/json:
               schema:

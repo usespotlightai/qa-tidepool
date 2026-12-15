@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db, IncidentRow, ServiceRow } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
 import { currentServiceOnCall, type ServiceRotation } from '../domain/service-oncall.js';
-import { invalidRequest, offsetQuerySchema, parseId, validateJson } from '../validation.js';
+import { invalidRequest, offsetQuerySchema, parseId, requireJson, validateJson } from '../validation.js';
 import { statusSchema } from '../domain/types.js';
 import { loadTagsFor } from '../incident-tags.js';
 import { COLUMNS as INCIDENT_COLUMNS, severityQuerySchema } from './incidents.js';
@@ -85,7 +85,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     return rows.some((r) => r.id !== exceptId && r.name.trim().toLowerCase() === key);
   };
 
-  app.post('/', validateJson(createSchema), (c) => {
+  app.post('/', (c, next) => requireJson(c) ?? next(), validateJson(createSchema), (c) => {
     const { name, owner_team } = c.get('body');
     if (nameTaken(name)) return c.json(NAME_TAKEN, 409);
     try {
@@ -249,7 +249,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     return c.json(rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] })), 200, { 'X-Total-Count': String(total) });
   });
 
-  app.patch('/:id', validateJson(patchSchema), (c) => {
+  app.patch('/:id', (c, next) => requireJson(c) ?? next(), validateJson(patchSchema), (c) => {
     const id = parseId(c.req.param('id'));
     const existing = id === undefined ? undefined : find(id);
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
