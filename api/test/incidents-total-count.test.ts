@@ -126,9 +126,9 @@ describe('GET /incidents X-Total-Count', () => {
       await get('?limit=2');
       await get('?paged=true&limit=2');
       const lines: string[] = info.mock.calls.map((call: unknown[]) => String(call[0]));
-      expect(lines.filter((l) => l.startsWith('incidents.list.legacy '))).toEqual(['incidents.list.legacy limit=2 offset=- total=3']);
+      expect(lines.filter((l) => l.startsWith('incidents.list.legacy '))).toEqual(['incidents.list.legacy limit=2 offset=- q_len=- total=3']);
       expect(lines.filter((l) => l.startsWith('incidents.list paged=true '))).toEqual([
-        'incidents.list paged=true order=- limit=2 offset=- returned=2 has_next=true cursor=false total=3',
+        'incidents.list paged=true order=- limit=2 offset=- returned=2 has_next=true cursor=false q_len=- total=3',
       ]);
     });
   });
