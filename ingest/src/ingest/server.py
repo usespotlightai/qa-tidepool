@@ -159,7 +159,12 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             if source == "pagerduty":
                 converted = pagerduty_alert(body)
                 if converted is None:
-                    log("webhook.rejected", level=logging.WARNING, source=source, reason="bad_shape")
+                    log(
+                        "webhook.rejected",
+                        level=logging.WARNING,
+                        source=source,
+                        reason="bad_shape",
+                    )
                     self._send(400, {"error": "body must be a PagerDuty v3 webhook event"})
                     return
                 event_type, converted_alert = converted
