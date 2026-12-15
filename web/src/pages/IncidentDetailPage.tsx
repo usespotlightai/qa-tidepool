@@ -7,6 +7,7 @@ import { queryKeys } from '../api/queryKeys';
 import { PUBLIC_UPDATE_STATUSES, type Escalation, type Incident, type PublicIncidentStatus, type PublicUpdate, type Service, type TimelineEntry } from '../api/types';
 import { AsyncView, toAsyncState, type AsyncState } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
+import { CharCounter } from '../components/CharCounter';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { availableActions, postmortemApplies, type TransitionAction } from '../transitions';
@@ -329,6 +330,7 @@ function OwnerSection({ id, incident }: { id: number; incident: Incident }) {
 }
 
 const MAX_PUBLIC_UPDATE_LENGTH = 280;
+const MAX_NOTE_LENGTH = 2000;
 
 function PublicUpdatesSection({ id }: { id: number }) {
   const api = useApi();
@@ -600,8 +602,9 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
       <form className="note-form" noValidate onSubmit={onSubmit}>
         <label>
           Note
-          <textarea required value={body} onChange={(e) => setBody(e.target.value)} />
+          <textarea required value={body} onChange={(e) => setBody(e.target.value)} maxLength={MAX_NOTE_LENGTH} aria-describedby="note-count" />
         </label>
+        <CharCounter id="note-count" length={body.length} max={MAX_NOTE_LENGTH} />
         <label>
           Author (optional)
           <input value={author} onChange={(e) => setAuthor(e.target.value)} />

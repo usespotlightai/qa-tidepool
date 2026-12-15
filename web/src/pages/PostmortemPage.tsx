@@ -6,6 +6,7 @@ import { ApiError } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
 import type { ActionItem, Incident, Postmortem } from '../api/types';
 import { AsyncView, type AsyncState } from '../components/AsyncView';
+import { CharCounter } from '../components/CharCounter';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { postmortemApplies } from '../transitions';
@@ -13,8 +14,6 @@ import { useDocumentTitle } from '../useDocumentTitle';
 
 // Mirrors SUMMARY_MAX in api/src/domain/postmortem.ts, which caps summary, impact and root_cause.
 const POSTMORTEM_FIELD_MAX = 10000;
-// Announce the count to screen readers only near the cap, so typing does not read out every keystroke.
-const COUNTER_ANNOUNCE_AT = 100;
 
 type Loaded =
   | { kind: 'not-found' }
@@ -98,15 +97,6 @@ export function PostmortemPage() {
         )
       }
     </AsyncView>
-  );
-}
-
-function CharCounter({ id, length }: { id: string; length: number }) {
-  const remaining = POSTMORTEM_FIELD_MAX - length;
-  return (
-    <small id={id} className="char-counter" aria-live={remaining <= COUNTER_ANNOUNCE_AT ? 'polite' : 'off'}>
-      {remaining} characters remaining
-    </small>
   );
 }
 
@@ -315,7 +305,7 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
             aria-describedby="summary-count"
           />
         </label>
-        <CharCounter id="summary-count" length={summary.length} />
+        <CharCounter id="summary-count" length={summary.length} max={POSTMORTEM_FIELD_MAX} />
         <label>
           Impact
           <textarea
@@ -325,7 +315,7 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
             aria-describedby="impact-count"
           />
         </label>
-        <CharCounter id="impact-count" length={impact.length} />
+        <CharCounter id="impact-count" length={impact.length} max={POSTMORTEM_FIELD_MAX} />
         <label>
           Root cause
           <textarea
@@ -335,7 +325,7 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
             aria-describedby="root_cause-count"
           />
         </label>
-        <CharCounter id="root_cause-count" length={rootCause.length} />
+        <CharCounter id="root_cause-count" length={rootCause.length} max={POSTMORTEM_FIELD_MAX} />
         <h2>Timeline</h2>
         {timeline}
         <ActionItems items={pm.action_items ?? []} onDelete={(i) => void deleteItem(i)} pendingId={deletingId} error={deleteError} />
