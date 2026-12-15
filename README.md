@@ -554,6 +554,8 @@ Action items
 
 It calls `GET /incidents/:id/postmortem`, then `GET /postmortems/:id/action-items`. The id is a positive integer incident id. Empty fields print `-`, and an empty timeline or action items list prints `(none)`. A `Published` line appears only when the state is `published`. Times are UTC unless `--tz` is set. `--json` prints `{postmortem, action_items}`. Exit codes: `0` success, `1` the incident or its postmortem is not found (`error: <API message>` on stderr) or another API or network error, `2` the id is missing, not a positive integer, or more than one is given (no request is made).
 
+`postmortem create <incident id> [--json]` calls `POST /incidents/:id/postmortem` (no body) and prints `Created postmortem #<id> for incident #<incident id> (draft)`; `--json` prints the new postmortem alone. The API only allows it for a resolved SEV1 or SEV2 incident without a postmortem. A 404 or 409 exits 1 with `error: <API message>` on stderr, a missing, non-positive-integer or extra id exits 2 with no request.
+
 ### tidepool tags
 
 ```
@@ -561,8 +563,6 @@ tidepool tags [--json]
 ```
 
 Lists the tags in use with their incident counts, from `GET /tags`, sorted by tag (code-unit order, also applied in the CLI). Columns are `TAG` and `COUNT`; prints `no tags` when there are none. `--json` prints the sorted `[{tag, count}]` array (`[]` when empty). Exit codes: `0` success, `1` API or network error, `2` an extra argument is given.
-
-`postmortem create <incident id> [--json]` calls `POST /incidents/:id/postmortem` (no body) and prints `Created postmortem #<id> for incident #<incident id> (draft)`; `--json` prints the new postmortem alone. The API only allows it for a resolved SEV1 or SEV2 incident without a postmortem. A 404 or 409 exits 1 with `error: <API message>` on stderr, a missing, non-positive-integer or extra id exits 2 with no request.
 
 ### tidepool export incidents
 
