@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 api: GET /webhooks and GET /webhooks/:id send X-Content-Type-Options: nosniff on every response (200, 400, 404).
+api: POST /teams/:team/channels sends `Location: /teams/<team>/channels/<id>` (team URL-encoded) with the 201.
 api: PUT /services/:id/rotation rejects a person name over 100 characters and an email over 254 (after trimming) with 400 `invalid request`.
 api: POST /postmortems/:id/action-items sends Location: /action-items/<id> with the 201.
 api: POST /services and PATCH /services/:id answer 415 unsupported media type for a non-JSON Content-Type.

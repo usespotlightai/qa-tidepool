@@ -80,6 +80,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
       .run(team, body.kind, body.name, body.kind === 'email' ? body.address : null, stored, ts, ts);
     const row = find(team, Number(info.lastInsertRowid)) as ChannelRow;
     log('channel.created', row);
+    c.header('Location', `/teams/${encodeURIComponent(team)}/channels/${row.id}`);
     return c.json(toApi(row), 201);
   });
 
