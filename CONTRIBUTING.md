@@ -44,6 +44,35 @@ gofmt -l .        # must print nothing
 go test ./... -race
 ```
 
+## terraform (deploy/terraform)
+
+From `deploy/terraform/`:
+
+```
+terraform fmt -check -recursive
+terraform init -backend=false -input=false
+terraform validate
+```
+
+Then the example root, which CI also checks. From `deploy/terraform/examples/basic/`:
+
+```
+terraform init -backend=false -input=false
+terraform validate
+```
+
+`-backend=false` means no cloud credentials or state are needed. `fmt -check` lists the files that need formatting; `terraform fmt -recursive` fixes them. Setting `TF_PLUGIN_CACHE_DIR` to an existing directory speeds up `init`, as in CI. CI runs this job only when `deploy/terraform/**` changes.
+
+## docs
+
+From anywhere in the repo:
+
+```
+bash scripts/docs-lint.sh
+```
+
+It checks the glossary entries and the relative links under `docs/`. CI runs it on every PR.
+
 ## Pull requests
 
 - Keep PRs small and focused.
