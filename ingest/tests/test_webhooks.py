@@ -214,7 +214,7 @@ def test_permanent_api_error_is_ignored(make_ingest, fake, store):
 
 
 def test_mixed_batch_records_good_alert(ingest, fake, store):
-    fake.fail_next(None, 500)
+    fake.fail_next(None, None, 500)  # create a, tag a, then create b fails
     code, out = post(ingest, AM, payload(alert("a"), alert("b")))
     assert code == 502
     assert out["processed"] == 1

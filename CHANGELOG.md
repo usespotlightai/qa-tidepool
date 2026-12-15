@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ingest: GET /healthz includes the ingest version (the package __version__) in the body, on 200 and 503.
 api: GET /reports/incidents.csv accepts a repeatable ?status= filter (triggered, acknowledged, resolved; values ORed; unknown value is a 400), and its log line gains status= before ms=.
 ingest: webhook bodies that are valid JSON but have no alerts array (or are not a PagerDuty v3 event) are logged as webhook.rejected (warning; source, reason=bad_shape) beside the 400.
+ingest: new incidents are tagged `source:alertmanager`, `source:grafana` or `source:pagerduty` via PUT /incidents/:id/tags; a failure is best-effort and logs `incident.tag_failed`.
 probe: an API 429 keeps the buffered batch and retries next tick (logs `report failed retry=true status=429`, and `-once` counts it as a reporting failure like 5xx); other 4xx still drop the batch.
 ingest: INGEST_MAX_BODY_BYTES sets the request-body limit above which webhooks get 413 (default 1048576); a zero, negative or non-numeric value exits 2 at startup.
 ingest: add the alert's generatorURL as a `Source: <url>` line to the first timeline note (also when there is no description); the 2000-character limit covers the whole note and the description is shortened to keep the link.

@@ -92,6 +92,21 @@ class FakeTidepool:
                     iid = len(fake.incidents) + 1
                     fake.incidents[iid] = {"id": iid, "status": "triggered", **body}
                     self._reply(201, fake.incidents[iid])
+                elif self.command == "PUT" and len(parts) == 3 and parts[2] == "tags":
+                    inc = fake.incidents.get(int(parts[1]))
+                    if inc is None:
+                        self._reply(404, {"error": "not found"})
+                        return
+                    body = json.loads(raw)
+                    if (
+                        not isinstance(body, dict)
+                        or set(body) != {"tags"}
+                        or not isinstance(body["tags"], list)
+                    ):
+                        self._reply(400, {"error": "invalid body"})
+                        return
+                    inc["tags"] = body["tags"]
+                    self._reply(200, inc)
                 elif self.command == "POST" and len(parts) == 3 and parts[2] == "timeline":
                     inc = fake.incidents.get(int(parts[1]))
                     if inc is None:
@@ -141,7 +156,7 @@ class FakeTidepool:
                 else:
                     self._reply(404, {"error": "not found"})
 
-            do_GET = do_POST = _handle
+            do_GET = do_POST = do_PUT = _handle
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
