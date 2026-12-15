@@ -138,9 +138,15 @@ export function incidentExportMarkdownUrl(id: number, baseUrl = '/api'): string 
   return `${baseUrl}/incidents/${id}/export?format=md`;
 }
 
+export interface ServicePatch {
+  name?: string;
+  owner_team?: string;
+}
+
 export interface ApiClient {
   listServices(options?: { archived?: boolean; q?: string }): Promise<Service[]>;
   getService(id: number): Promise<Service>;
+  updateService(id: number, patch: ServicePatch): Promise<Service>;
   archiveService(id: number): Promise<Service>;
   unarchiveService(id: number): Promise<Service>;
   getServiceRotation(id: number): Promise<ServiceRotation>;
@@ -250,6 +256,12 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
       return request<Service[]>(qs ? `/services?${qs}` : '/services');
     },
     getService: (id) => request<Service>(`/services/${id}`),
+    updateService: (id, patch) =>
+      request<Service>(`/services/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
+      }),
     archiveService: (id) => request<Service>(`/services/${id}/archive`, { method: 'POST' }),
     unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),
     getServiceRotation: (id) => request<ServiceRotation>(`/services/${id}/rotation`),
