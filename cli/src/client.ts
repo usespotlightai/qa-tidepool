@@ -109,7 +109,7 @@ export interface Client {
   getIncident(id: number): Promise<Incident>;
   acknowledgeIncident(id: number, opts?: { note?: string; actor?: string }): Promise<Incident>;
   reopenIncident(id: number, opts?: { note?: string }): Promise<Incident>;
-  resolveIncident(id: number, opts?: { actor?: string }): Promise<Incident>;
+  resolveIncident(id: number, opts?: { note?: string; actor?: string }): Promise<Incident>;
   listTimeline(id: number): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
@@ -325,8 +325,10 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     resolveIncident: (id, opts) => {
       const headers: Record<string, string> = {};
       if (opts?.actor !== undefined) headers['x-tidepool-user'] = opts.actor;
+      if (opts?.note !== undefined) headers['content-type'] = 'application/json';
       const init: RequestInit = { method: 'POST' };
       if (Object.keys(headers).length > 0) init.headers = headers;
+      if (opts?.note !== undefined) init.body = JSON.stringify({ note: opts.note });
       return request<Incident>(`/incidents/${id}/resolve`, init);
     },
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),

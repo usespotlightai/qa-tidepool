@@ -13,8 +13,7 @@ interface TransitionSpec {
 
 /** Builds `incidents ack` / `incidents resolve` / `incidents reopen`: POST the transition and print the result. The API owns the rules. */
 export function makeTransition({ name, past, summary }: TransitionSpec): Subcommand {
-  const acceptsNote = name === 'ack' || name === 'reopen';
-  const usage = `tidepool incidents ${name} <id> ${acceptsNote ? '[--note <text>] ' : ''}[--json]`;
+  const usage = `tidepool incidents ${name} <id> [--note <text>] [--json]`;
   return {
     name,
     summary,
@@ -39,7 +38,7 @@ export function makeTransition({ name, past, summary }: TransitionSpec): Subcomm
       let note: string | undefined;
       if (values.note !== undefined) {
         note = values.note.trim();
-        if (!acceptsNote || note === '') throw new UsageError(`usage: ${usage}`);
+        if (note === '') throw new UsageError(`usage: ${usage}`);
       }
 
       const actor = name === 'reopen' ? undefined : ctx.env.TIDEPOOL_USER?.trim() || undefined;
@@ -52,7 +51,7 @@ export function makeTransition({ name, past, summary }: TransitionSpec): Subcomm
         } else if (name === 'reopen') {
           incident = await client.reopenIncident(id, note === undefined ? undefined : { note });
         } else {
-          incident = await client.resolveIncident(id, { actor });
+          incident = await client.resolveIncident(id, { note, actor });
         }
         ctx.out(values.json === true ? JSON.stringify(incident, null, 2) + '\n' : `#${incident.id} ${past} — ${incident.title}\n`);
         return 0;

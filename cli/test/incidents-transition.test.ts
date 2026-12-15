@@ -113,8 +113,7 @@ describe.each(cases)('incidents $name', (c) => {
     const t = setup({ status: 200, body: inc() });
     expect(await t.run([c.name, ...args])).toBe(2);
     expect(t.calls).toEqual([]);
-    const acceptsNote = c.name === 'ack' || c.name === 'reopen';
-    expect(t.err()).toBe(`error: usage: tidepool incidents ${c.name} <id> ${acceptsNote ? '[--note <text>] ' : ''}[--json]\n`);
+    expect(t.err()).toBe(`error: usage: tidepool incidents ${c.name} <id> [--note <text>] [--json]\n`);
   });
 
   it('reports a network failure with exit 1', async () => {
@@ -136,11 +135,33 @@ describe('incidents ack --note', () => {
     expect(await t.run(['ack', '12', '--note', '   '])).toBe(2);
     expect(t.calls).toEqual([]);
   });
+});
 
-  it('resolve rejects --note', async () => {
+describe('incidents resolve --note', () => {
+  it('sends the trimmed note as a JSON body', async () => {
     const t = setup({ status: 200, body: inc() });
-    expect(await t.run(['resolve', '12', '--note', 'x'])).toBe(2);
+    expect(await t.run(['resolve', '12', '--note', '  fixed by rollback '])).toBe(0);
+    expect(t.calls).toEqual([{ method: 'POST', path: '/incidents/12/resolve', body: JSON.stringify({ note: 'fixed by rollback' }), headers: { 'content-type': 'application/json' } }]);
+  });
+
+  it('a blank note is a usage error with no request', async () => {
+    const t = setup({ status: 200, body: inc() });
+    expect(await t.run(['resolve', '12', '--note', '   '])).toBe(2);
     expect(t.calls).toEqual([]);
+  });
+
+  it('sends the note and TIDEPOOL_USER together', async () => {
+    const t = setup({ status: 200, body: inc() }, { TIDEPOOL_USER: 'alice' });
+    expect(await t.run(['resolve', '12', '--note', 'fixed'])).toBe(0);
+    expect(t.calls).toEqual([
+      { method: 'POST', path: '/incidents/12/resolve', body: JSON.stringify({ note: 'fixed' }), headers: { 'content-type': 'application/json', 'x-tidepool-user': 'alice' } },
+    ]);
+  });
+
+  it('prints the API 400 for an over-long note', async () => {
+    const t = setup({ status: 400, body: { error: 'note too long' } });
+    expect(await t.run(['resolve', '12', '--note', 'x'.repeat(1001)])).toBe(1);
+    expect(t.err()).toBe('error: note too long\n');
   });
 });
 
