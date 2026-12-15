@@ -166,6 +166,7 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
       .run(id, v.title, v.owner_email, v.due_date, at, at);
     const row = findItem(Number(info.lastInsertRowid)) as ActionItemRow;
     console.log(`action_item.created postmortem_id=${row.postmortem_id} action_item_id=${row.id}`);
+    c.header('Location', `/action-items/${row.id}`);
     return c.json(row, 201);
   });
 
