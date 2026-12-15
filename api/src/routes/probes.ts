@@ -124,7 +124,8 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
     const q = c.req.valid('query');
     const rows = latestProbeResults(db, q.service_id);
     console.log(`probes.listed service_id=${q.service_id ?? '-'} count=${rows.length}`);
-    return c.json(rows.map((r) => ({ ...r, ok: r.ok === 1, last_checked_at: r.checked_at ?? null })));
+    const body = rows.map((r) => ({ ...r, ok: r.ok === 1, last_checked_at: r.checked_at ?? null }));
+    return c.json(body, 200, { 'X-Total-Count': String(rows.length) });
   });
 
   return app;

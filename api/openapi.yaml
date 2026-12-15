@@ -3074,10 +3074,16 @@ paths:
         - Probes
       summary: Latest result per probe
       operationId: listProbes
-      description: Responses, errors included, carry the header `Cache-Control` set to `no-store` and the header `X-Content-Type-Options` set to `nosniff`.
+<<<<<<< HEAD
+      description: Responses, errors included, carry the header `Cache-Control` set to `no-store` and the header `X-Content-Type-Options` set to `nosniff`. The 200 carries `X-Total-Count`, the number of rows returned (not paged, so every match).
       responses:
         "200":
           description: Results
+          headers:
+            X-Total-Count:
+              description: Number of latest results returned (one per probe and service, after any `service_id` filter); the list is unpaged
+              schema:
+                type: integer
           content:
             application/json:
               schema:
