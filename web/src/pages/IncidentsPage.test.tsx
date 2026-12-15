@@ -448,6 +448,80 @@ describe('IncidentsPage', () => {
     });
   });
 
+  describe('clear filters', () => {
+    it('the button is absent with no params', async () => {
+      setup('/incidents');
+      await screen.findByRole('link');
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    });
+
+    it('the button is absent with only order=asc', async () => {
+      setup('/incidents?order=asc');
+      await screen.findByRole('link');
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    });
+
+    it('the button is absent with only invalid or blank values', async () => {
+      setup('/incidents?status=bogus&owner=%20');
+      await screen.findByRole('link');
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['status=triggered', { status: 'triggered' }],
+      ['severity=SEV1', { severity: 'SEV1' }],
+      ['service_id=2', { service_id: 2 }],
+      ['owner=ada%40example.com', { owner: 'ada@example.com' }],
+      ['tag=prod', { tag: ['prod'] }],
+      ['include_old=true', { include_old: true }],
+      ['unassigned=true', { unassigned: true }],
+    ])('the button shows when %s is set', async (param, expectedFilters) => {
+      const { listIncidentsPage } = setup(`/incidents?${param}`);
+      await screen.findByRole('link');
+      expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+      expect(listIncidentsPage).toHaveBeenCalledWith(expectedFilters);
+    });
+
+    it('clicking it with several filters set clears the URL params and refetches', async () => {
+      const { listIncidentsPage } = setup('/incidents?status=triggered&severity=SEV1&owner=ada%40example.com');
+      await screen.findByRole('link');
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Clear filters' }));
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({}));
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/incidents$/);
+    });
+
+    it('clicking it keeps order=asc', async () => {
+      const { listIncidentsPage } = setup('/incidents?status=triggered&order=asc');
+      await screen.findByRole('link');
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Clear filters' }));
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ order: 'asc' }));
+      expect(screen.getByTestId('location')).toHaveTextContent('/incidents?order=asc');
+    });
+
+    it('the button disappears after the click', async () => {
+      setup('/incidents?status=triggered');
+      await screen.findByRole('link');
+      expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Clear filters' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument());
+    });
+
+    it('after Load more, clicking it refetches page 1 and does not reuse the cursor', async () => {
+      const listIncidentsPage = vi
+        .fn()
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 1 })], next_cursor: 'c1' })
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 2, title: 'Second' })], next_cursor: null })
+        .mockResolvedValue({ items: [makeIncident({ id: 9, title: 'Filtered' })], next_cursor: null });
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidentsPage });
+      renderWithProviders(<IncidentsPage />, { route: '/incidents?status=triggered', client });
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Load more' }));
+      await screen.findByRole('link', { name: 'Second' });
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Clear filters' }));
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({}));
+      expect(screen.queryByRole('link', { name: 'Second' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('paging', () => {
     function setupPages() {
       const listIncidentsPage = vi
