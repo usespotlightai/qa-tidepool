@@ -32,8 +32,34 @@ def test_invalid_json_logged(make_ingest, caplog, source):
     assert recs[0].fields == {"source": source, "reason": "invalid_json"}
 
 
-def test_wrong_shape_not_logged_as_rejected(ingest, caplog):
+@pytest.mark.parametrize("source", ["alertmanager", "grafana"])
+@pytest.mark.parametrize("body", [{}, {"alerts": "x"}, {"alerts": [1]}, []])
+def test_bad_shape_logged(ingest, caplog, source, body):
     with caplog.at_level("INFO", logger="ingest"):
-        status, _ = post(ingest, "/webhooks/grafana", {})
+        status, _ = post(ingest, f"/webhooks/{source}", body)
     assert status == 400
+    recs = rejected(caplog)
+    assert len(recs) == 1
+    assert recs[0].levelno == logging.WARNING
+    assert recs[0].fields == {"source": source, "reason": "bad_shape"}
+
+
+def test_pagerduty_bad_shape_logged(make_ingest, caplog):
+    base = make_ingest(pagerduty_secret=SECRET)
+    raw = b"{}"
+    headers = {
+        "X-PagerDuty-Signature": "v1=" + hmac.new(SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    }
+    with caplog.at_level("INFO", logger="ingest"):
+        status, _ = post(base, "/webhooks/pagerduty", raw, raw=True, headers=headers)
+    assert status == 400
+    recs = rejected(caplog)
+    assert len(recs) == 1
+    assert recs[0].levelno == logging.WARNING
+    assert recs[0].fields == {"source": "pagerduty", "reason": "bad_shape"}
+
+
+def test_valid_payload_not_rejected(ingest, caplog):
+    with caplog.at_level("INFO", logger="ingest"):
+        post(ingest, "/webhooks/grafana", {"alerts": []})
     assert rejected(caplog) == []
