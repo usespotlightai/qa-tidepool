@@ -8,9 +8,10 @@ import type { RegisterFn } from './deps.js';
 export function tagsRoutes(db: Db): Hono {
   const app = new Hono();
 
-  app.get('/', noStore, noSniff, frameDeny, referrerPolicy, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('tags.list_rejected'), (c) =>
-    c.json(loadTagCounts(db, c.req.query('q'))),
-  );
+  app.get('/', noStore, noSniff, frameDeny, referrerPolicy, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('tags.list_rejected'), (c) => {
+    const rows = loadTagCounts(db, c.req.query('q'));
+    return c.json(rows, 200, { 'X-Total-Count': String(rows.length) });
+  });
 
   return app;
 }
