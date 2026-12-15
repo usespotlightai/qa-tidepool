@@ -184,7 +184,13 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 resolved=resolved,
             )
             processed, ignored, failures = process_payload(
-                source, body, store, client, lock, config.default_service_id, config.default_severity
+                source,
+                body,
+                store,
+                client,
+                lock,
+                config.default_service_id,
+                config.default_severity,
             )
             metrics.add(source, processed, ignored, failures)
             if failures:

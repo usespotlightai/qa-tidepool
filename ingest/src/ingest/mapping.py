@@ -78,7 +78,7 @@ def map_severity(labels: Mapping[str, Any], default: str = "SEV3") -> str:
 
 
 def unmapped_severity(labels: Mapping[str, Any]) -> str | None:
-    """The raw `severity` label when it is present but not recognised (so it maps to the default severity)."""
+    """The raw `severity` label when present but not recognised (so it maps to the default)."""
     raw = labels.get("severity")
     if isinstance(raw, str) and raw.strip().lower() not in _SEVERITY:
         return raw
