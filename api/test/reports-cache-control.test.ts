@@ -59,9 +59,26 @@ describe('GET /reports/incidents.csv Cache-Control', () => {
   });
 });
 
-describe('neighbouring report routes', () => {
-  it.each(['/reports/weekly'])('%s sends no cache-control', async (path) => {
-    const res = await app.request(path);
-    expect(res.headers.get('cache-control')).toBeNull();
+describe('GET /reports/weekly Cache-Control', () => {
+  it('sends no-store on a 200', async () => {
+    const res = await app.request('/reports/weekly');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it.each([
+    '?include_loadtest=maybe',
+    '?week=2026-W99',
+    '?week=2026-W49&from=2026-06-01T00:00:00Z',
+    '?from=2026-06-10T00:00:00Z&to=2026-06-01T00:00:00Z',
+  ])('sends no-store on the 400 for %s', async (qs) => {
+    const res = await app.request(`/reports/weekly${qs}`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sends no-store on HEAD', async () => {
+    const res = await app.request('/reports/weekly', { method: 'HEAD' });
+    expect(res.headers.get('cache-control')).toBe('no-store');
   });
 });

@@ -27,6 +27,7 @@ api: POST /teams/:team/channels sends `Location: /teams/<team>/channels/<id>` (t
 api: GET /public/incidents accepts ?limit= (1-100), returning only the newest N incidents; anything else, or a repeat, is a 400 `invalid request` naming `limit`.
 api: PUT /services/:id/rotation rejects a person name over 100 characters and an email over 254 (after trimming) with 400 `invalid request`.
 api: POST /postmortems/:id/action-items sends Location: /action-items/<id> with the 201.
+api: GET /reports/weekly sends Cache-Control: no-store on every response (200, 400).
 api: POST /services and PATCH /services/:id answer 415 unsupported media type for a non-JSON Content-Type.
 api: GET /reports/weekly accepts ?service_id= (positive integer) limiting response times, volume, SLO rows and action items, ANDed with team; an unknown service is a 404 `service <id> not found`, and the response echoes `service_id`.
 api: POST /incidents/:id/postmortem sends Location: /postmortems/<id> with the 201 (none on error responses).
