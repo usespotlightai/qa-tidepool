@@ -12,7 +12,7 @@ import { useTimeZone } from '../TimeZoneContext';
 import { useDocumentTitle } from '../useDocumentTitle';
 
 const STATUSES: readonly IncidentStatus[] = ['triggered', 'acknowledged', 'resolved'];
-const SEVERITIES: readonly Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
+export const SEVERITIES: readonly Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
 const FILTER_KEYS = ['status', 'severity', 'service_id', 'owner', 'tag', 'include_old', 'unassigned'];
 
 function parseStatus(value: string | null): IncidentStatus | undefined {

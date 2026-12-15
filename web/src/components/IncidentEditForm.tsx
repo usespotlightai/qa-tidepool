@@ -3,9 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '../api/ApiContext';
 import { ApiError, type IncidentPatch } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
+import { SEVERITIES } from '../pages/IncidentsPage';
 import type { Incident, Severity } from '../api/types';
-
-const SEVERITIES: readonly Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
 
 type Field = 'title' | 'severity';
 type Errors = Partial<Record<Field | 'form', string>>;
