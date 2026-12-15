@@ -167,6 +167,7 @@ export interface ApiClient {
   addPublicUpdate(id: number, input: PublicUpdateInput): Promise<PublicUpdate>;
   setIncidentWatchers(id: number, watchers: string[]): Promise<Incident>;
   setIncidentTags(id: number, tags: string[]): Promise<Incident>;
+  setIncidentOwner(id: number, owner: { name: string; email: string } | null): Promise<Incident>;
   listActionItems(filters?: ActionItemFilters): Promise<ActionItem[]>;
   updateActionItem(id: number, patch: ActionItemPatch): Promise<ActionItem>;
   getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
@@ -347,6 +348,12 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ tags }),
+      }),
+    setIncidentOwner: (id, owner) =>
+      request<Incident>(`/incidents/${id}/owner`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(owner),
       }),
     listActionItems: (filters = {}) => {
       const params = new URLSearchParams();

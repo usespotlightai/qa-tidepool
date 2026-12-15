@@ -349,6 +349,19 @@ describe('api client', () => {
     expect(JSON.parse(String(init?.body))).toEqual({ tags: ['db', 'prod'] });
   });
 
+  it('sets the owner with a PATCH and JSON body, and clears it with null', async () => {
+    const f = stub(200, { id: 5 });
+    const client = createApiClient({ fetch: f });
+    await client.setIncidentOwner(5, { name: 'Ada', email: 'ada@example.com' });
+    await client.setIncidentOwner(5, null);
+    const [url, init] = f.mock.calls[0] ?? [];
+    expect(url).toBe('/api/incidents/5/owner');
+    expect(init?.method).toBe('PATCH');
+    expect(init?.headers).toEqual({ 'content-type': 'application/json' });
+    expect(JSON.parse(String(init?.body))).toEqual({ name: 'Ada', email: 'ada@example.com' });
+    expect(f.mock.calls[1]?.[1]?.body).toBe('null');
+  });
+
   it.each([404, 409, 400])('throws ApiError with the API message for %i', async (status) => {
     const client = createApiClient({ fetch: stub(status, { error: 'nope' }) });
     const err = await client.getIncident(1).catch((e: unknown) => e);
