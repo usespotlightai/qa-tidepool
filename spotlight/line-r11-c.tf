@@ -12,9 +12,9 @@ resource "spotlight_line" "r11_c" {
     setup = local.setup_command
   }
 
-  # Raised from the default 150 so Spotlight can search its CHANGELOG pattern a38c60c0 (needs 57; refused needing 193.37).
+  # Raised from the default 150 so Spotlight can search its CHANGELOG pattern a38c60c0 (refused needing 308.87 once its judging was priced right).
   search {
-    monthly_ceiling = 200 # Round 11: the r11-c CHANGELOG search, unblocked by R11-P1-69/76/77 (16 Dec, overnight)
+    monthly_ceiling = 310 # Round 11: the r11-c CHANGELOG search, priced with its claim marks after R11-P1-78, needs at least 308.87 (16 Dec, overnight)
   }
 
   source {
