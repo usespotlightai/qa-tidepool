@@ -6,15 +6,9 @@ import type { Service } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { ServiceCreateForm } from '../components/ServiceCreateForm';
+import { teamOptions } from '../format';
 import { useDebouncedValue } from '../useDebouncedValue';
 import { useDocumentTitle } from '../useDocumentTitle';
-
-/** Distinct owner teams, sorted case-insensitively; a selected team missing from the list is kept. */
-function teamOptions(services: Service[], selected: string): string[] {
-  const teams = new Set(services.map((s) => s.owner_team));
-  if (selected !== '') teams.add(selected);
-  return [...teams].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b));
-}
 
 type SortKey = 'name' | 'priority';
 type SortDir = 'asc' | 'desc';

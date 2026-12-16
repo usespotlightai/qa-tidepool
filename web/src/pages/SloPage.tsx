@@ -1,11 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { queryKeys } from '../api/queryKeys';
 import type { SloReport } from '../api/types';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { BudgetBar, budgetUsedPercent } from '../components/BudgetBar';
-import { formatTime } from '../format';
+import { formatTime, teamOptions } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { useDocumentTitle } from '../useDocumentTitle';
 
@@ -13,9 +13,32 @@ export function SloPage() {
   useDocumentTitle('SLO');
   const { tz } = useTimeZone();
   const api = useApi();
-  const state = toAsyncState(useQuery({ queryKey: queryKeys.slo.all, queryFn: () => api.getSlo() }));
   const [params, setParams] = useSearchParams();
+  const urlTeam = params.get('team') ?? '';
   const sort = params.get('sort') === 'budget' ? 'budget' : 'name';
+
+  const servicesQuery = useQuery({
+    queryKey: queryKeys.services.list({ archived: false }),
+    queryFn: () => api.listServices({ archived: false }),
+  });
+  const allTeamsFromServices = teamOptions(servicesQuery.data ?? [], '');
+  const effectiveTeam = allTeamsFromServices.includes(urlTeam) ? urlTeam : '';
+  const teams = allTeamsFromServices;
+
+  const sloQuery = useQuery({
+    queryKey: queryKeys.slo.list(effectiveTeam),
+    queryFn: () => api.getSlo(effectiveTeam ? { team: effectiveTeam } : undefined),
+    enabled: servicesQuery.status !== 'pending',
+    placeholderData: keepPreviousData,
+  });
+  const state = toAsyncState(sloQuery);
+
+  function setTeam(value: string) {
+    const next = new URLSearchParams(params);
+    if (value === '') next.delete('team');
+    else next.set('team', value);
+    setParams(next);
+  }
 
   function setSort(value: string) {
     const next = new URLSearchParams(params);
@@ -28,6 +51,17 @@ export function SloPage() {
     <section>
       <h1>SLO</h1>
       <div className="filters">
+        <label>
+          Team{' '}
+          <select value={effectiveTeam} onChange={(e) => setTeam(e.target.value)}>
+            <option value="">All teams</option>
+            {teams.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           Sort by{' '}
           <select value={sort} onChange={(e) => setSort(e.target.value)}>

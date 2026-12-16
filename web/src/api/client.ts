@@ -210,7 +210,7 @@ export interface ApiClient {
   submitPostmortem(id: number): Promise<Postmortem>;
   returnPostmortem(id: number): Promise<Postmortem>;
   publishPostmortem(id: number): Promise<Postmortem>;
-  getSlo(): Promise<SloReport[]>;
+  getSlo(options?: { team?: string }): Promise<SloReport[]>;
   listMaintenance(serviceId: number): Promise<MaintenanceWindow[]>;
   createMaintenance(serviceId: number, input: MaintenanceInput): Promise<MaintenanceWindow>;
   updateMaintenance(id: number, patch: MaintenancePatch): Promise<MaintenanceWindow>;
@@ -366,7 +366,12 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
       }),
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
-    getSlo: () => request<SloReport[]>('/slo'),
+    getSlo: (options) => {
+      if (options?.team) {
+        return request<SloReport[]>('/slo?' + new URLSearchParams({ team: options.team }).toString());
+      }
+      return request<SloReport[]>('/slo');
+    },
     getResponseTimes: (filters = {}) => request<ResponseTimesReport>(`/reports/response-times${reportQuery(filters)}`),
     getVolume: (filters = {}) => request<VolumeReport>(`/reports/volume${reportQuery(filters)}`),
     getPublicStatus: () => request<PublicStatus>('/public/status'),
