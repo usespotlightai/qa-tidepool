@@ -91,7 +91,7 @@ The `probe cycle` log line has `concurrency` and `duration`.
 
 `-max-buffer N` (default 1000) caps how many results are buffered in memory while the API is unreachable; the oldest are dropped beyond it. When the flag is not given, `PROBE_MAX_BUFFER` sets it instead: flag beats env beats default. A blank value counts as unset; an unparseable value exits 2 with `probe: PROBE_MAX_BUFFER: invalid value "..."`, and a value below 1 fails the same check as the flag. It must be >= 1. Larger values use more memory, and the buffer is lost on restart.
 The effective values are on the `probe started` log line as `retries`, `retry_base`, `report_timeout`, `concurrency`, `max_buffer` and `version`.
-Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`, `PROBE_CONCURRENCY`, `PROBE_MAX_BUFFER`, `PROBE_LOG_FORMAT`.
+Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`, `PROBE_CONCURRENCY`, `PROBE_MAX_BUFFER`, `PROBE_LOG_LEVEL`, `PROBE_LOG_FORMAT`.
 
 Config source, first match wins:
 1. `-config <path>` given on the command line (the file), or `-config -` to read the JSON from stdin. A file literally named `-` must be passed as `./-`.
@@ -216,7 +216,9 @@ so probe traffic can be filtered in access logs. The version is the `Version` co
 `-log-level debug|info|warn|error` (default `info`, case-insensitive; anything else exits 2) sets the
 minimum level logged. Nothing logs at debug yet, so `debug` behaves like `info`. At `warn`, `probe cycle`,
 `probe.up`, `report ok`, `config reloaded` and the startup lines are hidden, so alerting on `probe.up`
-stops working; `probe.down` stays. At `error` `probe.down` is hidden too. There is no env var for the level.
+stops working; `probe.down` stays. At `error` `probe.down` is hidden too. When the flag is not given,
+`PROBE_LOG_LEVEL` sets it instead: flag beats env beats default. A blank value counts as unset, the value
+is case-insensitive, and an invalid one exits 2 with `probe: PROBE_LOG_LEVEL: invalid value "..."`.
 The `probe started` line shows the effective `log_level`.
 
 `-log-format text|json` (default `text`, case-insensitive; anything else exits 2) picks slog text or JSON

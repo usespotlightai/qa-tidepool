@@ -77,6 +77,7 @@ cli: `incidents list --search <text>` keeps incidents whose title contains the t
 api: GET /incidents adds optional ?watcher=<email> (trimmed, case-insensitive exact match on the watcher list, combines with the other filters; blank, repeated or over 254 characters is a 400 naming `watcher`).
 probe: add optional per-probe `body_not_contains` to fail when the response body contains a forbidden string (case-sensitive, first 1 MiB only); cannot be used with method HEAD.
 cli: `incidents list --until <date|duration e.g. 7d>` filters incidents created at or before a cutoff (complementary to `--since`; rejects if `--until` is earlier than `--since`).
+probe: read PROBE_LOG_LEVEL from the environment when -log-level is not given (flag beats env beats default info); an invalid value exits 2 with "probe: PROBE_LOG_LEVEL: invalid value".
 cli: slo --team <name> filters by owner team.
 web: service detail page shows SLO availability, error budget used and remaining for the last 30 days (new Availability and error budget section fed by GET /services/:id/slo).
 cli: `services create <name> --team <team>` creates a service and prints its id and name; a 409 name conflict exits 1 with the API message.
