@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../api/ApiContext';
 import { ApiError, type ApiClient } from '../api/client';
 import userEvent from '@testing-library/user-event';
-import { makeTestQueryClient, makeFakeClient, makeMaintenance, makeOnCall, makeRotation, makeService, makeServiceStats } from '../test-utils';
+import { makeTestQueryClient, makeFakeClient, makeMaintenance, makeOnCall, makeRotation, makeService, makeServiceStats, makeSlo } from '../test-utils';
 import { ServiceDetailPage } from './ServiceDetailPage';
 
 function setup(overrides: Partial<ApiClient> = {}, route = '/services/1') {
@@ -14,6 +14,7 @@ function setup(overrides: Partial<ApiClient> = {}, route = '/services/1') {
     getServiceOnCall: vi.fn().mockRejectedValue(new ApiError(404, 'no rotation for service')),
     listMaintenance: vi.fn().mockResolvedValue([]),
     getServiceStats: vi.fn().mockResolvedValue(makeServiceStats()),
+    getServiceSlo: vi.fn().mockResolvedValue(makeSlo()),
     listServiceIncidents: vi.fn().mockResolvedValue([]),
     ...overrides });
   render(
@@ -140,6 +141,7 @@ describe('ServiceDetailPage', () => {
         },
       ],
       ['stats', { getServiceStats: vi.fn().mockRejectedValue(new ApiError(500, 'server down')) }],
+      ['slo', { getServiceSlo: vi.fn().mockRejectedValue(new ApiError(500, 'server down')) }],
       ['recent incidents', { listServiceIncidents: vi.fn().mockRejectedValue(new ApiError(500, 'server down')) }],
     ])('shows an alert but keeps the page when the %s call fails', async (_name, overrides) => {
       setup(overrides);

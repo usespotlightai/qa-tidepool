@@ -20,6 +20,7 @@ export function ServiceEditForm({ service, onClose }: { service: Service; onClos
     onSuccess: (saved) => {
       queryClient.setQueryData(queryKeys.services.detail(saved.id), { kind: 'ok', service: saved });
       void queryClient.invalidateQueries({ queryKey: queryKeys.services.lists() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.slo.all });
       onClose();
     },
     onError: (err) => {
