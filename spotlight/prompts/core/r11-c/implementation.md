@@ -46,7 +46,7 @@ A problem in your own code is not the spec's to fix; that stays yours.
 Keep the note short: what changed, what was tested, what the spec missed, in that order.
 
 Project conventions the team reviews for:
-- Do not edit CHANGELOG.md; release notes are written separately.
+- For every user-visible change (new or changed endpoint, page, CLI command or flag, option, header, or contributor-facing docs), add a one-line entry under the Unreleased section of CHANGELOG.md in the same commit, in the style of the existing entries. Skip it only for purely internal changes with no visible effect. Do this even if the spec does not mention it.
 - Every endpoint, query parameter or CLI flag you add or change goes in README's "Pages and endpoints" or CLI section.
 
 Last reminder: every shell command goes through the tool `Bash` (capital B), never `bash`.
