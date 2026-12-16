@@ -17,6 +17,8 @@ Before you commit a change to any file under `api/`, re-read the endpoint's
 request and response shapes against the README's "Pages and endpoints" and the
 existing tests, and make sure the change does not alter them unless the spec
 says so.
+Leave `api/openapi.yaml` alone: it is regenerated from the route schemas when
+a release is cut, so hand edits there are overwritten.
 
 Commit your work and push it. The workspace is already on the branch this
 task belongs to, so push that branch and nothing else:
