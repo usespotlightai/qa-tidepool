@@ -36,6 +36,7 @@ export type MaintenancePatch = Partial<MaintenanceInput>;
 export interface WebhookFilters {
   service_id?: number;
   paused?: boolean;
+  event_type?: WebhookEventType;
 }
 
 export interface WebhookDeliveryFilters {

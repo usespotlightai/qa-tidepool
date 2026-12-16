@@ -7,7 +7,7 @@ import { resolveService } from '../resolve.js';
 import { WEBHOOK_EVENT_TYPES, type WebhookEventType, type WebhookSubscription, type DeliveryStatus } from '../types.js';
 
 const USAGES = {
-  list: 'tidepool webhooks list [--service <id|name>] [--paused] [--json]',
+  list: 'tidepool webhooks list [--service <id|name>] [--paused] [--event <type>] [--json]',
   create:
     'tidepool webhooks create --target <url> --events <comma list> [--service <id|name>] [--description <text>] [--secret <s>] [--json]',
   pause: 'tidepool webhooks pause <id> [--json]',
@@ -27,7 +27,7 @@ type Handler = (ctx: Context, client: Client, positionals: string[], json: boole
 
 /** Option keys each subcommand accepts besides --json/--url (the API base, global). A new subcommand adds an entry here. */
 const OPTION_KEYS: Record<Sub, string[]> = {
-  list: ['service', 'paused'],
+  list: ['service', 'paused', 'event'],
   create: ['target', 'events', 'service', 'description', 'secret'],
   pause: [],
   resume: [],
@@ -64,10 +64,14 @@ function detail(w: WebhookSubscription, serviceName: string): string {
 
 const list: Handler = async (ctx, client, positionals, json, values) => {
   if (positionals.length !== 0) throw new UsageError(`usage: ${USAGES.list}`);
+  if (values.event !== undefined && !(WEBHOOK_EVENT_TYPES as readonly string[]).includes(values.event)) {
+    throw new UsageError(`unknown event "${values.event}"; allowed: ${WEBHOOK_EVENT_TYPES.join(', ')}`);
+  }
   const service = values.service === undefined ? undefined : await resolveService(client, values.service);
   const hooks = await client.listWebhooks({
     ...(service ? { service_id: service.id } : {}),
     ...(values.paused ? { paused: true } : {}),
+    ...(values.event !== undefined ? { event_type: values.event as WebhookEventType } : {}),
   });
   if (json) {
     ctx.out(JSON.stringify(hooks, null, 2) + '\n');
