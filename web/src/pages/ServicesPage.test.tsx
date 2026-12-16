@@ -277,4 +277,88 @@ describe('ServicesPage', () => {
       expect(listServices).toHaveBeenLastCalledWith({ archived: false, q: 'a' });
     });
   });
+
+  describe('create form', () => {
+    function getFormInput(label: string) {
+      const labels = screen.getAllByText(label);
+      const formLabel = labels.find((l) => l.tagName === 'LABEL' && l.closest('form'));
+      return formLabel?.querySelector('input');
+    }
+
+    function queryFormInput(label: string): HTMLElement | null {
+      const labels = screen.queryAllByText(label);
+      const formLabel = labels.find((l) => l.tagName === 'LABEL' && l.closest('form'));
+      const input = formLabel?.querySelector('input');
+      return (input as HTMLElement | null) ?? null;
+    }
+
+    it('shows a "New service" button', async () => {
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue([]) });
+      renderWithProviders(<ServicesPage />, { client });
+      expect(screen.getByRole('button', { name: 'New service' })).toBeInTheDocument();
+    });
+
+    it('shows the form when the button is clicked', async () => {
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue([]) });
+      renderWithProviders(<ServicesPage />, { client });
+      await userEvent.setup().click(screen.getByRole('button', { name: 'New service' }));
+      expect(getFormInput('Name')).toBeInTheDocument();
+      expect(getFormInput('Owner team')).toBeInTheDocument();
+    });
+
+    it('hides the form when the button is clicked again', async () => {
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue([]) });
+      renderWithProviders(<ServicesPage />, { client });
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'New service' }));
+      expect(getFormInput('Name')).toBeInTheDocument();
+      const cancelButtons = screen.getAllByRole('button', { name: 'Cancel' });
+      const cancelButton = cancelButtons[cancelButtons.length - 1];
+      if (!cancelButton) throw new Error('Cancel button not found');
+      await user.click(cancelButton);
+      expect(queryFormInput('Name')).not.toBeInTheDocument();
+    });
+
+    it('refetches services on successful creation', async () => {
+      const listServices = vi
+        .fn()
+        .mockResolvedValueOnce([makeService()])
+        .mockResolvedValue([makeService(), makeService({ id: 2, name: 'db', owner_team: 'data' })]);
+      const createService = vi.fn().mockResolvedValue(makeService({ id: 2, name: 'db', owner_team: 'data' }));
+      const client = makeFakeClient({ listServices, createService });
+      renderWithProviders(<ServicesPage />, { client });
+      await screen.findByText('api');
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'New service' }));
+      const nameInput = getFormInput('Name');
+      const teamInput = getFormInput('Owner team');
+      if (!nameInput || !teamInput) throw new Error('inputs not found');
+      await user.type(nameInput, 'db');
+      await user.type(teamInput, 'data');
+      await user.click(screen.getByRole('button', { name: 'Create service' }));
+      await waitFor(() => {
+        expect(screen.getByText('db')).toBeInTheDocument();
+      });
+      expect(listServices.mock.calls.length).toBeGreaterThan(1);
+    });
+
+    it('closes the form after successful creation', async () => {
+      const createService = vi.fn().mockResolvedValue(makeService({ id: 2, name: 'db' }));
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue([makeService()]), createService });
+      renderWithProviders(<ServicesPage />, { client });
+      await screen.findByText('api');
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'New service' }));
+      expect(getFormInput('Name')).toBeInTheDocument();
+      const nameInput = getFormInput('Name');
+      const teamInput = getFormInput('Owner team');
+      if (!nameInput || !teamInput) throw new Error('inputs not found');
+      await user.type(nameInput, 'db');
+      await user.type(teamInput, 'data');
+      await user.click(screen.getByRole('button', { name: 'Create service' }));
+      await waitFor(() => {
+        expect(queryFormInput('Name')).not.toBeInTheDocument();
+      });
+    });
+  });
 });

@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: add create-service form on the services page (name, owner team); posts to POST /services, shows API validation messages and 409 conflicts, adds the new service to the list on success.
 web: incident detail page adds an Edit button for incident title and severity (sends PATCH /incidents/:id, shows validation messages).
 api: GET /incidents/:id/export includes sorted `watchers` array (top-level, `[]` when none) and renders `- Watchers:` line in Markdown export (sorted, `—` when none).
 api: startup log line includes the build version (e.g., `tidepool api listening on :3000 version=0.1.0`).
