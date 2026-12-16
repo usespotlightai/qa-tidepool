@@ -92,6 +92,7 @@ export interface Client {
   listAllActionItems(filters?: { overdue?: boolean; owner?: string; serviceId?: number; status?: 'open' | 'done' }): Promise<ActionItemListItem[]>;
   archiveService(id: number): Promise<Service>;
   unarchiveService(id: number): Promise<Service>;
+  createService(input: { name: string; owner_team: string }): Promise<Service>;
   updateService(id: number, patch: ServiceUpdate): Promise<Service>;
   setActionItemStatus(id: number, status: 'open' | 'done'): Promise<ActionItem>;
   getServiceStats(id: number): Promise<ServiceStats>;
@@ -259,6 +260,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     },
     archiveService: (id) => request<Service>(`/services/${id}/archive`, { method: 'POST' }),
     unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),
+    createService: (input) =>
+      request<Service>('/services', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
     updateService: (id, patch) =>
       request<Service>(`/services/${id}`, {
         method: 'PATCH',
