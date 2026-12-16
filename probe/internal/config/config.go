@@ -48,6 +48,9 @@ type Probe struct {
 	// BodyContains, when non-empty, must appear (case-sensitive) in the first
 	// 1 MiB of the response body. Empty means no check.
 	BodyContains string `json:"body_contains"`
+	// BodyNotContains, when non-empty, must not appear (case-sensitive) in the first
+	// 1 MiB of the response body. Empty means no check.
+	BodyNotContains string `json:"body_not_contains"`
 	// Method is GET (default) or HEAD; empty means GET.
 	Method string `json:"method"`
 	// Headers are extra request headers, by name. Values may be secrets: they
@@ -450,6 +453,9 @@ func (c *Config) validate() error {
 		}
 		if p.EffectiveMethod() == MethodHEAD && p.BodyContains != "" {
 			add("%s: body_contains cannot be used with method HEAD (a HEAD response has no body)", label)
+		}
+		if p.EffectiveMethod() == MethodHEAD && p.BodyNotContains != "" {
+			add("%s: body_not_contains cannot be used with method HEAD (a HEAD response has no body)", label)
 		}
 		lower := map[string]bool{}
 		names := make([]string, 0, len(p.Headers))

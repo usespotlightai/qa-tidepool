@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+probe: add optional per-probe `body_not_contains` to fail when the response body contains a forbidden string (case-sensitive, first 1 MiB only); cannot be used with method HEAD.
 cli: `incidents list --until <date|duration e.g. 7d>` filters incidents created at or before a cutoff (complementary to `--since`; rejects if `--until` is earlier than `--since`).
 cli: slo --team <name> filters by owner team.
 web: service detail page shows SLO availability, error budget used and remaining for the last 30 days (new Availability and error budget section fed by GET /services/:id/slo).

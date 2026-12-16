@@ -61,6 +61,7 @@ func TestValidation(t *testing.T) {
 		{"method lowercase", probe(`{"name":"a","service_id":1,"url":"http://x","method":"get"}`), "method must be GET or HEAD"},
 		{"method invalid", probe(`{"name":"a","service_id":1,"url":"http://x","method":"POST"}`), "method must be GET or HEAD"},
 		{"method HEAD with body_contains", probe(`{"name":"a","service_id":1,"url":"http://x","method":"HEAD","body_contains":"ok"}`), "body_contains cannot be used with method HEAD"},
+		{"method HEAD with body_not_contains", probe(`{"name":"a","service_id":1,"url":"http://x","method":"HEAD","body_not_contains":"error"}`), "body_not_contains cannot be used with method HEAD"},
 		{"userinfo user:pass", probe(`{"name":"a","service_id":1,"url":"https://user:pass@host"}`), "must not contain credentials"},
 		{"userinfo user only", probe(`{"name":"a","service_id":1,"url":"https://user@host"}`), "must not contain credentials"},
 		{"userinfo pass only", probe(`{"name":"a","service_id":1,"url":"https://:pass@host"}`), "must not contain credentials"},
@@ -316,6 +317,25 @@ func TestBodyContains(t *testing.T) {
 	}
 	_, err = Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","body_contain":"ok"}]}`), env(nil))
 	if err == nil || !strings.Contains(err.Error(), "body_contain") {
+		t.Fatalf("want unknown-field error, got %v", err)
+	}
+}
+
+func TestBodyNotContains(t *testing.T) {
+	c, err := Parse([]byte(`{"api_url":"http://a","probes":[
+		{"name":"a","service_id":1,"url":"http://x","body_not_contains":" maintenance mode "},
+		{"name":"b","service_id":1,"url":"http://x"}]}`), env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Probes[0].BodyNotContains; got != ` maintenance mode ` {
+		t.Fatalf("body_not_contains = %q, want it untrimmed", got)
+	}
+	if c.Probes[1].BodyNotContains != "" {
+		t.Fatalf("omitted body_not_contains = %q, want empty", c.Probes[1].BodyNotContains)
+	}
+	_, err = Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","body_not_contain":"ok"}]}`), env(nil))
+	if err == nil || !strings.Contains(err.Error(), "body_not_contain") {
 		t.Fatalf("want unknown-field error, got %v", err)
 	}
 }

@@ -265,6 +265,12 @@ func bodyProbe(url, want string) config.Probe {
 	return p
 }
 
+func notProbe(url, forbidden string) config.Probe {
+	p := probe(url)
+	p.BodyNotContains = forbidden
+	return p
+}
+
 func methodProbe(url, method string) config.Probe {
 	p := probe(url)
 	p.Method = method
@@ -359,6 +365,96 @@ func TestBodyReadError(t *testing.T) {
 	r = c.Check(context.Background(), probe("http://x"))
 	if !r.OK || r.Error != nil {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyNotContainsForbidden(t *testing.T) {
+	srv := bodyServer(200, `{"status":"ok"}`)
+	defer srv.Close()
+	r := checker().Check(context.Background(), notProbe(srv.URL, `"status":"ok"`))
+	if r.OK || r.StatusCode == nil || *r.StatusCode != 200 || r.Error == nil ||
+		*r.Error != "response body contains forbidden string" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyNotContainsAllowed(t *testing.T) {
+	srv := bodyServer(200, `{"status":"ok"}`)
+	defer srv.Close()
+	r := checker().Check(context.Background(), notProbe(srv.URL, "error"))
+	if !r.OK || r.Error != nil {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyNotContainsCaseSensitive(t *testing.T) {
+	srv := bodyServer(200, "Maintenance Mode")
+	defer srv.Close()
+	r := checker().Check(context.Background(), notProbe(srv.URL, "maintenance mode"))
+	if !r.OK || r.Error != nil {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyNotContainsStatusWins(t *testing.T) {
+	srv := bodyServer(500, "ok")
+	defer srv.Close()
+	r := checker().Check(context.Background(), notProbe(srv.URL, "ok"))
+	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyNotContainsEmptyMeansNoCheck(t *testing.T) {
+	srv := bodyServer(200, "anything at all")
+	defer srv.Close()
+	r := checker().Check(context.Background(), notProbe(srv.URL, ""))
+	if !r.OK || r.Error != nil {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyNotContainsOnlyFirstMiB(t *testing.T) {
+	srv := bodyServer(200, strings.Repeat("x", 1<<20)+"MARKER")
+	defer srv.Close()
+	r := checker().Check(context.Background(), notProbe(srv.URL, "MARKER"))
+	if !r.OK {
+		t.Fatalf("string after 1 MiB should be ignored: %+v", r)
+	}
+	srv2 := bodyServer(200, strings.Repeat("x", 1<<20-6)+"MARKER")
+	defer srv2.Close()
+	r = checker().Check(context.Background(), notProbe(srv2.URL, "MARKER"))
+	if r.OK || r.Error == nil || *r.Error != "response body contains forbidden string" {
+		t.Fatalf("match ending at 1 MiB: %+v", r)
+	}
+}
+
+func TestBodyNotContainsReadError(t *testing.T) {
+	c := &Checker{Client: brokenBodyClient{}, Now: fakeClock()}
+	r := c.Check(context.Background(), notProbe("http://x", "error"))
+	if r.OK || r.StatusCode == nil || *r.StatusCode != 200 || r.Error == nil || *r.Error != "unexpected EOF" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBodyNotContainsWithBodyContains(t *testing.T) {
+	srv := bodyServer(200, "ok error")
+	defer srv.Close()
+	p := probe(srv.URL)
+	p.BodyContains = "ok"
+	p.BodyNotContains = "error"
+	r := checker().Check(context.Background(), p)
+	if r.OK || r.Error == nil || *r.Error != "response body contains forbidden string" {
+		t.Fatalf("both set, forbidden checked second: %+v", r)
+	}
+	srv2 := bodyServer(200, "ok")
+	defer srv2.Close()
+	p2 := probe(srv2.URL)
+	p2.BodyContains = "ok"
+	p2.BodyNotContains = "error"
+	r = checker().Check(context.Background(), p2)
+	if !r.OK || r.Error != nil {
+		t.Fatalf("both set, neither present: %+v", r)
 	}
 }
 
