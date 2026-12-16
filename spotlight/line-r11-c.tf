@@ -12,6 +12,11 @@ resource "spotlight_line" "r11_c" {
     setup = local.setup_command
   }
 
+  # Raised from the default 150 so Spotlight can search its CHANGELOG pattern a38c60c0 (needs 57; refused needing 193.37).
+  search {
+    monthly_ceiling = 200 # Round 11: the r11-c CHANGELOG search, unblocked by R11-P1-69/76/77 (16 Dec, overnight)
+  }
+
   source {
     repository = local.repository
     path       = "spotlight/line-r11-c.tf"
