@@ -280,6 +280,16 @@ describe('api client', () => {
     expect(f.mock.calls[2]?.[0]).toBe('/api/action-items');
   });
 
+  it('creates an action item with a POST and JSON body', async () => {
+    const f = stub(201, { id: 4, title: 'New task' });
+    await createApiClient({ fetch: f }).createActionItem(10, { title: 'New task', owner_email: 'alice@example.com', due_date: '2026-12-20' });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/postmortems/10/action-items');
+    const init = f.mock.calls[0]?.[1];
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe(JSON.stringify({ title: 'New task', owner_email: 'alice@example.com', due_date: '2026-12-20' }));
+    expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
+  });
+
   it('patches an action item with a JSON body', async () => {
     const f = stub(200, { id: 4 });
     await createApiClient({ fetch: f }).updateActionItem(4, { status: 'done' });

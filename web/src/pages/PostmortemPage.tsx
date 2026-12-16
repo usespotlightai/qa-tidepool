@@ -111,9 +111,90 @@ interface ActionItemsProps {
   onDelete: (item: ActionItem) => void;
   pendingId: number | null;
   error: string | null;
+  onAdd?: (item: ActionItem) => void;
+  addPending?: boolean;
+  addError?: string | null;
 }
 
-function ActionItems({ items, onDelete, pendingId, error }: ActionItemsProps) {
+interface AddActionItemFormProps {
+  postmortemId: number;
+  onCreated: (item: ActionItem) => void;
+}
+
+function AddActionItemForm({ postmortemId, onCreated }: AddActionItemFormProps) {
+  const api = useApi();
+  const [title, setTitle] = useState('');
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle || !ownerEmail || !dueDate) return;
+
+    setPending(true);
+    setError(null);
+    try {
+      const item = await api.createActionItem(postmortemId, {
+        title: trimmedTitle,
+        owner_email: ownerEmail,
+        due_date: dueDate,
+      });
+      onCreated(item);
+      setTitle('');
+      setOwnerEmail('');
+      setDueDate('');
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div role="group">
+      <h3>Add action item</h3>
+      <form noValidate onSubmit={handleSubmit}>
+        <label>
+          Title
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={200}
+            disabled={pending}
+          />
+        </label>
+        <label>
+          Owner email
+          <input
+            type="email"
+            value={ownerEmail}
+            onChange={(e) => setOwnerEmail(e.target.value)}
+            disabled={pending}
+          />
+        </label>
+        <label>
+          Due date
+          <input
+            type="date"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            disabled={pending}
+          />
+        </label>
+        <button type="submit" disabled={pending || !title.trim() || !ownerEmail || !dueDate}>
+          Add action item
+        </button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function ActionItems({ items, onDelete, pendingId, error, onAdd, addPending, addError }: ActionItemsProps) {
   return (
     <>
       <h2>Action items</h2>
@@ -229,6 +310,17 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
     setDeletingId(null);
   }
 
+  function addItem(item: ActionItem) {
+    const current = queryClient.getQueryData<Postmortem>(queryKeys.postmortems.byIncident(id));
+    if (!current) return;
+    const items = [...(current.action_items ?? []), item].sort((a, b) => {
+      const dateCompare = a.due_date.localeCompare(b.due_date);
+      return dateCompare !== 0 ? dateCompare : a.id - b.id;
+    });
+    queryClient.setQueryData(queryKeys.postmortems.byIncident(id), { ...current, action_items: items });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.actionItems.all });
+  }
+
   const edits = { summary, impact, root_cause: rootCause };
 
   // The API validates against the saved row, so unsaved edits are saved first.
@@ -285,6 +377,7 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
         <h2>Timeline</h2>
         {timeline}
         <ActionItems items={postmortem.action_items ?? []} onDelete={(i) => void deleteItem(i)} pendingId={deletingId} error={deleteError} />
+        <AddActionItemForm postmortemId={postmortem.id} onCreated={addItem} />
       </section>
     );
   }
@@ -349,6 +442,7 @@ function PostmortemView({ id, incident, postmortem }: ViewProps) {
           </>
         )}
       </form>
+      <AddActionItemForm postmortemId={pm.id} onCreated={addItem} />
     </section>
   );
 }
