@@ -25,8 +25,8 @@ const (
 	maxErrorLen = 500
 	// maxBackoff caps the sleep before any one retry.
 	maxBackoff = 10 * time.Second
-	// maxBodyRead is how much of a response body is read; body_contains
-	// matches only within it.
+	// maxBodyRead is how much of a response body is read; body_contains and
+	// body_not_contains match only within it.
 	maxBodyRead = 1 << 20
 )
 
@@ -246,7 +246,7 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 	} else {
 		var body []byte
 		var readErr error
-		if p.BodyContains != "" {
+		if p.BodyContains != "" || p.BodyNotContains != "" {
 			body, readErr = io.ReadAll(io.LimitReader(resp.Body, maxBodyRead))
 		} else {
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBodyRead))
@@ -265,6 +265,8 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 			errText, errDetail = describe(cctx, readErr)
 		case !bodyOK(p, body):
 			errText = "response body does not contain expected string"
+		case p.BodyNotContains != "" && bytes.Contains(body, []byte(p.BodyNotContains)):
+			errText = "response body contains forbidden string"
 		case p.MaxLatencyMS != nil && ms > *p.MaxLatencyMS:
 			errText = fmt.Sprintf("latency %dms exceeds max_latency_ms %d", ms, *p.MaxLatencyMS)
 		default:

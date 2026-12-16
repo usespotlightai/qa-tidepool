@@ -171,6 +171,37 @@ func TestBodyContainsConfig(t *testing.T) {
 	}
 }
 
+func TestBodyNotContainsConfig(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "Maintenance mode")
+	}))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	cfg := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[
+		{"name":"a","service_id":1,"url":"`+target.URL+`","body_not_contains":"Maintenance mode"}]}`)
+	var out bytes.Buffer
+	if c := run([]string{"-once", "-json", "-retries", "0", "-config", cfg}, func(string) string { return "" }, &out); c != 0 {
+		t.Fatalf("exit %d, stdout %q", c, out.String())
+	}
+	var m map[string]any
+	if err := json.Unmarshal(out.Bytes(), &m); err != nil {
+		t.Fatalf("stdout %q: %v", out.String(), err)
+	}
+	if m["ok"] != false || m["status_code"] != float64(200) ||
+		m["error"] != "response body contains forbidden string" {
+		t.Fatalf("result %v", m)
+	}
+}
+
+func TestBodyNotContainsValidationHeadError(t *testing.T) {
+	cfg := writeCfg(t, `{"api_url":"http://api","probes":[
+		{"name":"a","service_id":1,"url":"http://x","method":"HEAD","body_not_contains":"error"}]}`)
+	if c := run([]string{"-validate", "-config", cfg}, func(string) string { return "" }, io.Discard); c != 2 {
+		t.Fatalf("HEAD + body_not_contains should fail validation, exit %d", c)
+	}
+}
+
 func TestEnvJSONConfig(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer target.Close()
