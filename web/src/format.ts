@@ -1,5 +1,13 @@
+import type { Service } from './api/types';
+
 export function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+export function teamOptions(services: Service[], selected: string): string[] {
+  const teams = new Set(services.map((s) => s.owner_team));
+  if (selected !== '') teams.add(selected);
+  return [...teams].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b));
 }
 
 export function isValidTimeZone(tz: string): boolean {

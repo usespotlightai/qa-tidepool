@@ -133,6 +133,18 @@ describe('api client', () => {
     expect(f).toHaveBeenCalledWith('/api/slo', undefined);
   });
 
+  it('fetches SLO reports filtered by team', async () => {
+    const f = stub(200, []);
+    await createApiClient({ fetch: f }).getSlo({ team: 'platform' });
+    expect(f).toHaveBeenCalledWith('/api/slo?team=platform', undefined);
+  });
+
+  it('URL-encodes team in SLO request', async () => {
+    const f = stub(200, []);
+    await createApiClient({ fetch: f }).getSlo({ team: 'a b&c' });
+    expect(f).toHaveBeenCalledWith('/api/slo?team=a+b%26c', undefined);
+  });
+
   it('surfaces a failing SLO request as an ApiError', async () => {
     const client = createApiClient({ fetch: stub(500, { error: 'db down' }) });
     await expect(client.getSlo()).rejects.toMatchObject({ name: 'ApiError', status: 500, message: 'db down' });

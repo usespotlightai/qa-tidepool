@@ -2,11 +2,18 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { browserTimeZone, formatTime } from '../format';
-import { makeFakeClient, makeSlo, renderWithProviders } from '../test-utils';
+import { makeFakeClient, makeService, makeSlo, renderWithProviders } from '../test-utils';
 import { SloPage } from './SloPage';
 
-function renderPage(getSlo: () => Promise<ReturnType<typeof makeSlo>[]>) {
-  return renderWithProviders(<SloPage />, { client: makeFakeClient({ getSlo: vi.fn(getSlo) }) });
+function renderPage(
+  getSlo: () => Promise<ReturnType<typeof makeSlo>[]>,
+  listServices: () => Promise<ReturnType<typeof makeService>[]> = async () => [
+    makeService({ owner_team: 'platform' }),
+  ],
+) {
+  return renderWithProviders(<SloPage />, {
+    client: makeFakeClient({ getSlo: vi.fn(getSlo), listServices: vi.fn(listServices) }),
+  });
 }
 
 describe('SloPage', () => {
@@ -67,6 +74,108 @@ describe('SloPage', () => {
     unmount();
     renderPage(() => Promise.reject(new Error('boom')));
     expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+  });
+
+  describe('team', () => {
+    it('shows team options derived from services', async () => {
+      renderPage(
+        async () => [makeSlo()],
+        async () => [
+          makeService({ owner_team: 'platform' }),
+          makeService({ id: 2, owner_team: 'backend' }),
+        ],
+      );
+      await screen.findByRole('link', { name: 'api' });
+      const select = screen.getByRole('combobox', { name: 'Team' });
+      expect(select).toHaveValue('');
+      const options = Array.from(select.querySelectorAll('option')).map((o) => o.textContent);
+      expect(options).toEqual(['All teams', 'backend', 'platform']);
+    });
+
+    it('calls getSlo with team parameter when team is selected', async () => {
+      const getSlo = vi.fn(async () => [makeSlo()]);
+      const listServices = vi.fn(async () => [
+        makeService({ owner_team: 'platform' }),
+        makeService({ id: 2, owner_team: 'backend' }),
+      ]);
+      renderWithProviders(<SloPage />, {
+        route: '/slo',
+        client: makeFakeClient({ getSlo, listServices }),
+      });
+      await screen.findByRole('link', { name: 'api' });
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Team' }), 'backend');
+      expect(screen.getByTestId('location')).toHaveTextContent('/slo?team=backend');
+      expect(getSlo).toHaveBeenCalledWith({ team: 'backend' });
+    });
+
+    it('preselects team from URL and calls getSlo with that team', async () => {
+      const getSlo = vi.fn(async () => [makeSlo()]);
+      const listServices = vi.fn(async () => [
+        makeService({ owner_team: 'platform' }),
+        makeService({ id: 2, owner_team: 'backend' }),
+      ]);
+      renderWithProviders(<SloPage />, {
+        route: '/slo?team=backend',
+        client: makeFakeClient({ getSlo, listServices }),
+      });
+      await screen.findByRole('link', { name: 'api' });
+      expect(screen.getByRole('combobox', { name: 'Team' })).toHaveValue('backend');
+      expect(getSlo).toHaveBeenCalledWith({ team: 'backend' });
+    });
+
+    it('treats unknown team in URL as All teams and calls getSlo without team', async () => {
+      const getSlo = vi.fn(async () => [makeSlo()]);
+      const listServices = vi.fn(async () => [
+        makeService({ owner_team: 'platform' }),
+        makeService({ id: 2, owner_team: 'backend' }),
+      ]);
+      renderWithProviders(<SloPage />, {
+        route: '/slo?team=nope',
+        client: makeFakeClient({ getSlo, listServices }),
+      });
+      await screen.findByRole('link', { name: 'api' });
+      expect(screen.getByRole('combobox', { name: 'Team' })).toHaveValue('');
+      expect(getSlo).toHaveBeenCalledWith(undefined);
+    });
+
+    it('clears team filter when selecting All teams', async () => {
+      const getSlo = vi.fn(async () => [makeSlo()]);
+      const listServices = vi.fn(async () => [
+        makeService({ owner_team: 'platform' }),
+        makeService({ id: 2, owner_team: 'backend' }),
+      ]);
+      renderWithProviders(<SloPage />, {
+        route: '/slo?team=backend',
+        client: makeFakeClient({ getSlo, listServices }),
+      });
+      await screen.findByRole('link', { name: 'api' });
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Team' }), '');
+      expect(screen.getByTestId('location')).toHaveTextContent('/slo');
+      expect(screen.getByTestId('location').textContent).not.toContain('team');
+    });
+
+    it('handles listServices error by treating team as unknown', async () => {
+      const getSlo = vi.fn(async () => [makeSlo()]);
+      const listServices = vi.fn().mockRejectedValue(new Error('Failed to load services'));
+      renderPage(getSlo, listServices);
+      await screen.findByRole('link', { name: 'api' });
+      expect(getSlo).toHaveBeenCalledWith(undefined);
+    });
+
+    it('keeps sort parameter when changing team', async () => {
+      const getSlo = vi.fn(async () => [makeSlo()]);
+      const listServices = vi.fn(async () => [
+        makeService({ owner_team: 'platform' }),
+        makeService({ id: 2, owner_team: 'backend' }),
+      ]);
+      renderWithProviders(<SloPage />, {
+        route: '/slo?sort=budget',
+        client: makeFakeClient({ getSlo, listServices }),
+      });
+      await screen.findByRole('link', { name: 'api' });
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Team' }), 'backend');
+      expect(screen.getByTestId('location')).toHaveTextContent('/slo?sort=budget&team=backend');
+    });
   });
 
   describe('sort', () => {

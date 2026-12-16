@@ -29,6 +29,13 @@ describe('queryKeys', () => {
     expect(queryKeys.incidents.list({})[0]).toBe(queryKeys.incidents.all[0]);
     expect(queryKeys.incidents.detail(3)[0]).toBe(queryKeys.incidents.all[0]);
   });
+
+  it('separates SLO list by team', () => {
+    expect(queryKeys.slo.list('')).toEqual(['slo', 'list', '']);
+    expect(queryKeys.slo.list('platform')).toEqual(['slo', 'list', 'platform']);
+    expect(queryKeys.slo.list('platform')).not.toEqual(queryKeys.slo.list('backend'));
+    expect(queryKeys.slo.list('platform')[0]).toBe(queryKeys.slo.all[0]);
+  });
 });
 
 describe('toAsyncState', () => {
