@@ -14,7 +14,7 @@ resource "spotlight_line" "r11_d" {
 
   # Raised from the default 150 so Spotlight can search its cost pattern 4c5c9f57 (plans $104; refused needing 152.22).
   search {
-    monthly_ceiling = 350 # Round 11: the r11-d cost search on the calibrated station needs at least 348.90 this month (Leon, 15 Dec)
+    monthly_ceiling = 470 # Round 11: the r11-d cost search reruns on the fixed code (R11-P1-66) and needs at least 467.84 this month (16 Dec, overnight)
   }
 
   # Round 11: a calibration on opus/high needs about $80 for all 60 replays; the sized $35 stopped at 26 (R11-P3-55).
