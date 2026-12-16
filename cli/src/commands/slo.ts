@@ -6,7 +6,7 @@ import { formatDuration, formatPercent, formatTime, table } from '../format.js';
 import { resolveService } from '../resolve.js';
 import type { BudgetAlert, SloReport } from '../types.js';
 
-const USAGE = 'tidepool slo [service] [--json] [--alerts]';
+const USAGE = 'tidepool slo [service] [--team <name>] [--json] [--alerts]';
 
 const burn = (v: number | null): string => (v === null || !Number.isFinite(v) ? 'n/a' : `${v.toFixed(2)}x`);
 const left = (remaining: number): string =>
@@ -64,6 +64,7 @@ export const sloCommand: Command = {
         options: {
           json: { type: 'boolean' },
           alerts: { type: 'boolean' },
+          team: { type: 'string' },
           url: { type: 'string' },
           tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
@@ -74,16 +75,21 @@ export const sloCommand: Command = {
     } catch (e) {
       throw new UsageError(`${e instanceof Error ? e.message : String(e)}\nusage: ${USAGE}`);
     }
-    const rest = ctx.args;
+    // positionals[0] is the command name itself
+    const rest = parsed.positionals.slice(1);
     if (rest.length > 1) throw new UsageError(`usage: ${USAGE}`);
     const json = parsed.values.json === true;
     const alerts = parsed.values.alerts === true;
+    const team = parsed.values.team;
     // Budget alerts are listed per service only; the API has no cross-service alert list.
     if (alerts && rest[0] === undefined) throw new UsageError(`--alerts needs a service\nusage: ${USAGE}`);
+    if (team !== undefined && rest[0] !== undefined) throw new UsageError(`--team cannot be used with a service\nusage: ${USAGE}`);
+    const trimmedTeam = team?.trim();
+    if (trimmedTeam === '') throw new UsageError(`--team must not be empty\nusage: ${USAGE}`);
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
 
     if (rest[0] === undefined) {
-      const reports = await client.getSlo();
+      const reports = await client.getSlo(trimmedTeam === undefined ? undefined : { team: trimmedTeam });
       if (json) {
         ctx.out(JSON.stringify(reports, null, 2) + '\n');
       } else if (reports.length === 0) {
