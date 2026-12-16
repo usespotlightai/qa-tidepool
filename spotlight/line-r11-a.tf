@@ -16,6 +16,8 @@ resource "spotlight_line" "r11_a" {
   # Search budget left at the default, so only this canary-proved search fits.
   search {
     canary_monthly_ceiling = 180
+
+    monthly_ceiling = 224
   }
 
   source {
