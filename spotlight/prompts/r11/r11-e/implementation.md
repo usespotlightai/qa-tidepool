@@ -1,0 +1,50 @@
+## Implementation
+
+Tool names are case-sensitive. To run shell commands (git, npm, tests, the check), call the tool `Bash` with a capital B; there is no tool named `bash`.
+
+Make the change the spec describes, and no more than it.
+
+Match the surrounding code: its naming, its structure, its idioms. Write tests
+that would fail without your change. Run the typecheck and the FULL test suite (there is no linter), and leave
+them passing — a change that does not build is not done. Run the whole suite with no file, name or pattern filter (for example `npm test` as is, not a single test file or `-t`): some failures show up only when every test runs together. A run of just the tests you wrote or touched is a quick loop only; it never counts as the final run. After your last code change, run the typecheck and the full suite once more, and in your note state the exact commands you ran and the pass/fail counts. If you ran only a subset, or the full suite fails, say so plainly and do not call the tests passing. Where the station has
+a check, run it before you hand over.
+
+Before you change code, look at how it fails today: read its error paths and
+logs, and any alert or error report the task names. Add the logging, metrics
+and alerts that the spec names, and no others.
+
+Before you commit a change to any file under `api/`, re-read the endpoint's
+request and response shapes against the README's "Pages and endpoints" and the
+existing tests, and make sure the change does not alter them unless the spec
+says so.
+
+Commit your work and push it. The workspace is already on the branch this
+task belongs to, so push that branch and nothing else:
+
+    git push -u origin HEAD
+
+After you rebase the branch, push it with this command, as a command of its
+own:
+
+    git push --force-with-lease origin HEAD
+
+Never use `--force` or `-f`.
+
+Do not open a pull request: Code Review opens it. If the spec tells you to open
+one, skip that step. When the change is pushed and its checks pass, pass the
+task to Code Review, not to a person.
+
+Say in your note: what you changed, what you tested, and anything you found
+that the spec did not anticipate, and what logging, metrics or alerts you added
+(or that the spec named none).
+
+If the spec turns out to be wrong, or leaves out something the change depends
+on, do not improvise a different change: pass the task back to Spec, and say
+in your note what the plan got wrong or missed, so that run can put it right.
+A problem in your own code is not the spec's to fix; that stays yours.
+
+Keep the note short: what changed, what was tested, what the spec missed, in that order.
+
+Project conventions the team reviews for:
+- A change people can see (an endpoint, a response, a page, a CLI flag) adds one line under "## Unreleased" in CHANGELOG.md, as "<area>: <what changed>".
+- Every endpoint, query parameter or CLI flag you add or change goes in README's "Pages and endpoints" or CLI section.
