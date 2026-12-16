@@ -14,6 +14,7 @@ import { useDocumentTitle } from '../useDocumentTitle';
 const STATUSES: readonly IncidentStatus[] = ['triggered', 'acknowledged', 'resolved'];
 export const SEVERITIES: readonly Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
 const FILTER_KEYS = ['status', 'severity', 'service_id', 'owner', 'tag', 'include_old', 'unassigned'];
+const INCIDENTS_POLL_MS = 30_000;
 
 function parseStatus(value: string | null): IncidentStatus | undefined {
   return STATUSES.find((s) => s === value);
@@ -217,17 +218,21 @@ export function IncidentsPage() {
   const incidents = toAsyncState(
     useQuery({ queryKey: queryKeys.incidents.page(filters), queryFn: () => api.listIncidentsPage(filters),
       enabled: !rangeInvalid,
+      refetchInterval: INCIDENTS_POLL_MS,
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: true,
     }),
   );
 
   // Pages after the first. Tied to the first page they continue, so a filter change (which
   // loads a new first page) discards them, and so does a response that arrives after it.
-  const [more, setMore] = useState<{ base: Page<Incident>; items: Incident[]; next: string | null } | undefined>();
+  const pageKey = JSON.stringify(queryKeys.incidents.page(filters));
+  const [more, setMore] = useState<{ key: string; items: Incident[]; next: string | null } | undefined>();
   const [moreError, setMoreError] = useState<string | undefined>();
   const [loadingMore, setLoadingMore] = useState(false);
   const [creating, setCreating] = useState(false);
   const firstPage = incidents.status === 'success' ? incidents.data : undefined;
-  const continued = firstPage && more?.base === firstPage ? more : undefined;
+  const continued = more?.key === pageKey ? more : undefined;
   const nextCursor = continued ? continued.next : (firstPage?.next_cursor ?? null);
 
   async function loadMore() {
@@ -237,8 +242,8 @@ export function IncidentsPage() {
     try {
       const page = await api.listIncidentsPage({ ...filters, cursor: nextCursor });
       setMore((prev) => ({
-        base: firstPage,
-        items: [...(prev?.base === firstPage ? prev.items : firstPage.items), ...page.items],
+        key: pageKey,
+        items: [...(prev?.key === pageKey ? prev.items : firstPage.items), ...page.items],
         next: page.next_cursor,
       }));
     } catch (err) {
@@ -251,7 +256,17 @@ export function IncidentsPage() {
   const serviceList = services.status === 'success' ? services.data : [];
   const serviceNames = useMemo(() => new Map(serviceList.map((s) => [s.id, s.name])), [serviceList]);
 
-  const loaded = continued ? continued.items : firstPage?.items;
+  const loaded = useMemo(() => {
+    if (!continued) return firstPage?.items;
+    // Merge fresh first page with appended pages, deduplicating by id
+    if (!firstPage) return continued.items;
+    const byId = new Map<number, Incident>();
+    for (const item of firstPage.items) byId.set(item.id, item);
+    for (const item of continued.items) {
+      if (!byId.has(item.id)) byId.set(item.id, item);
+    }
+    return [...byId.values()];
+  }, [continued, firstPage]);
   const ownerOptions = useMemo(() => {
     const byEmail = new Map<string, OwnerOption>();
     for (const i of loaded ?? []) {

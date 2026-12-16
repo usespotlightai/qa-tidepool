@@ -720,4 +720,88 @@ describe('IncidentsPage', () => {
       expect(screen.getByTestId('location')).toHaveTextContent('from=2026-12-01');
     });
   });
+
+  describe('polling', () => {
+    it('advances 30s to refetch with the same filters and shows a new first-page row', async () => {
+      const listIncidentsPage = vi
+        .fn()
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 1, title: 'First' })], next_cursor: null })
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 2, title: 'New' }), makeIncident({ id: 1, title: 'First' })], next_cursor: null });
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidentsPage });
+      renderWithProviders(<IncidentsPage />, { client });
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        await screen.findByRole('link', { name: 'First' });
+        expect(listIncidentsPage).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(30_000);
+        await screen.findByRole('link', { name: 'New' });
+        expect(listIncidentsPage).toHaveBeenLastCalledWith({});
+        expect(listIncidentsPage).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('after Load more, refetch updates page 1 and keeps appended rows, deduplicating by id', async () => {
+      const listIncidentsPage = vi
+        .fn()
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 2, title: 'Page 1' })], next_cursor: 'c1' })
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 1, title: 'Page 2' })], next_cursor: 'c2' })
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 3, title: 'New' }), makeIncident({ id: 2, title: 'Page 1 updated' })], next_cursor: 'c1' });
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidentsPage });
+      renderWithProviders(<IncidentsPage />, { client });
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        await screen.findByRole('link', { name: 'Page 1' });
+        await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+        await screen.findByRole('link', { name: 'Page 2' });
+        expect(screen.getByRole('link', { name: 'Page 1' })).toBeInTheDocument();
+        vi.advanceTimersByTime(30_000);
+        await waitFor(() => expect(listIncidentsPage).toHaveBeenCalledTimes(3));
+        // After refetch: page 1 with new rows and the old page 2 row, deduplicated by id
+        expect(screen.getByRole('link', { name: 'New' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Page 1 updated' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Page 2' })).toBeInTheDocument();
+        // Load more button uses the appended page's cursor
+        expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a rejected refetch keeps the list and shows no error alert', async () => {
+      const listIncidentsPage = vi
+        .fn()
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 1, title: 'Existing' })], next_cursor: null })
+        .mockRejectedValueOnce(new Error('network error'));
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidentsPage });
+      renderWithProviders(<IncidentsPage />, { client });
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        await screen.findByRole('link', { name: 'Existing' });
+        vi.advanceTimersByTime(30_000);
+        // Data still visible
+        expect(screen.getByRole('link', { name: 'Existing' })).toBeInTheDocument();
+        // No error alert (Load more error alert is different)
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a filter change still clears the appended pages', async () => {
+      const listIncidentsPage = vi
+        .fn()
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 1 })], next_cursor: 'c1' })
+        .mockResolvedValueOnce({ items: [makeIncident({ id: 2, title: 'Page 2' })], next_cursor: null })
+        .mockResolvedValue({ items: [makeIncident({ id: 9, title: 'Filtered' })], next_cursor: null });
+      const client = makeFakeClient({ listServices: vi.fn().mockResolvedValue(services), listIncidentsPage });
+      renderWithProviders(<IncidentsPage />, { client });
+      await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+      await screen.findByRole('link', { name: 'Page 2' });
+      await userEvent.selectOptions(screen.getByLabelText('Status'), 'triggered');
+      await screen.findByRole('link', { name: 'Filtered' });
+      expect(screen.queryByRole('link', { name: 'Page 2' })).not.toBeInTheDocument();
+    });
+  });
 });
