@@ -72,6 +72,10 @@ export interface WeeklyReportFilters {
   include_loadtest?: boolean;
 }
 
+export interface SloFilters {
+  team?: string;
+}
+
 export interface NoteInput {
   body: string;
   author?: string;
@@ -99,7 +103,7 @@ export interface Client {
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   getTeamNextOnCall(team: string): Promise<TeamNextOnCall>;
   getAllOnCall(): Promise<TeamOnCall[]>;
-  getSlo(): Promise<SloReport[]>;
+  getSlo(filters?: SloFilters): Promise<SloReport[]>;
   getServiceSlo(id: number): Promise<SloReport>;
   /** The service's budget alerts, open and resolved, newest first (the API default order). */
   getServiceAlerts(id: number): Promise<BudgetAlert[]>;
@@ -282,7 +286,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
     getAllOnCall: () => request<TeamOnCall[]>('/oncall'),
     getTeamNextOnCall: (team) => request<TeamNextOnCall>(`/oncall/${encodeURIComponent(team)}/next`),
-    getSlo: () => request<SloReport[]>('/slo'),
+    getSlo: (filters = {}) => {
+      const params = new URLSearchParams();
+      if (filters.team !== undefined) params.set('team', filters.team);
+      const qs = params.toString();
+      return request<SloReport[]>(qs ? `/slo?${qs}` : '/slo');
+    },
     getServiceSlo: (id) => request<SloReport>(`/services/${id}/slo`),
     getServiceAlerts: (id) => request<BudgetAlert[]>(`/services/${id}/alerts`),
     getPublicStatus: () => request<PublicStatus>('/public/status'),

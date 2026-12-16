@@ -3,8 +3,8 @@ import { sloCommand } from '../src/commands/slo.js';
 import { main } from '../src/main.js';
 
 const services = [
-  { id: 1, name: 'Billing', owner_team: 't', priority: 1, escalation_timeout_minutes: 5 },
-  { id: 2, name: 'search', owner_team: 't', priority: 1, escalation_timeout_minutes: 5 },
+  { id: 1, name: 'Billing', owner_team: 'platform', priority: 1, escalation_timeout_minutes: 5 },
+  { id: 2, name: 'search', owner_team: 'infra', priority: 1, escalation_timeout_minutes: 5 },
 ];
 const billing = {
   service_id: 1,
@@ -41,6 +41,9 @@ function setup(opts: { all?: unknown[]; slo1?: () => Response; alerts1?: () => R
     urls.push(path);
     if (path === '/services') return j(services);
     if (path === '/slo') return j(opts.all ?? [billing, search]);
+    if (path === '/slo?team=platform') return j([billing]);
+    if (path === '/slo?team=infra') return j([search]);
+    if (path === '/slo?team=unknown') return j([]);
     if (path === '/services/1/slo') return opts.slo1 ? opts.slo1() : j(billing);
     if (path === '/services/2/slo') return j(search);
     if (path === '/services/1/alerts') return opts.alerts1 ? opts.alerts1() : j(alerts1);
@@ -137,6 +140,55 @@ describe('tidepool slo', () => {
     expect(b.code).toBe(2);
     expect(b.err).toContain('--bogus');
   });
+
+  it('--team filters by owner team', async () => {
+    const { run, urls } = setup();
+    expect(await run('slo', '--team', 'platform')).toEqual({
+      code: 0,
+      out:
+        'SERVICE  TARGET   AVAILABILITY  BUDGET LEFT  BURN 1H  BURN 6H  ALERT\n' +
+        'Billing  99.900%  99.912%       39m 24s      0.50x    0.25x\n',
+      err: '',
+    });
+    expect(urls).toEqual(['/slo?team=platform']);
+  });
+
+  it('--team with no match prints "no services"', async () => {
+    expect((await setup().run('slo', '--team', 'unknown')).out).toBe('no services\n');
+  });
+
+  it('--team --json with no match prints []', async () => {
+    const r = await setup().run('slo', '--team', 'unknown', '--json');
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out)).toEqual([]);
+  });
+
+  it('--team with empty string is a usage error', async () => {
+    const r = await setup().run('slo', '--team', '');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('--team must not be empty');
+  });
+
+  it('--team with whitespace is a usage error', async () => {
+    const r = await setup().run('slo', '--team', '  ');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('--team must not be empty');
+  });
+
+  it('--team with a service is a usage error', async () => {
+    const { run, urls } = setup();
+    const r = await run('slo', 'billing', '--team', 'platform');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('--team cannot be used with a service');
+    expect(urls).toEqual([]);
+  });
+
+  it('--team infra filters to search only', async () => {
+    const r = await setup().run('slo', '--team', 'infra');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('search');
+    expect(r.out).not.toContain('Billing');
+  });
 });
 
 describe('tidepool slo <service> --alerts', () => {
@@ -175,7 +227,7 @@ describe('tidepool slo <service> --alerts', () => {
     const { run, urls } = setup();
     const r = await run('slo', '--alerts');
     expect(r.code).toBe(2);
-    expect(r.err).toContain('usage: tidepool slo [service] [--json] [--alerts]');
+    expect(r.err).toContain('usage: tidepool slo [service] [--team <name>] [--json] [--alerts]');
     expect(urls).toEqual([]);
   });
 
