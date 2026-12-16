@@ -56,6 +56,12 @@ export interface ActionItemFilters {
   service_id?: number;
 }
 
+export interface ActionItemInput {
+  title: string;
+  owner_email: string;
+  due_date: string;
+}
+
 export interface ActionItemPatch {
   status?: ActionItemStatus;
 }
@@ -195,6 +201,7 @@ export interface ApiClient {
   setIncidentTags(id: number, tags: string[]): Promise<Incident>;
   setIncidentOwner(id: number, owner: { name: string; email: string } | null): Promise<Incident>;
   listActionItems(filters?: ActionItemFilters): Promise<ActionItem[]>;
+  createActionItem(postmortemId: number, input: ActionItemInput): Promise<ActionItem>;
   updateActionItem(id: number, patch: ActionItemPatch): Promise<ActionItem>;
   deleteActionItem(id: number): Promise<void>;
   getIncidentPostmortem(incidentId: number): Promise<Postmortem>;
@@ -405,6 +412,12 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
       const qs = params.toString();
       return request<ActionItem[]>(qs ? `/action-items?${qs}` : '/action-items');
     },
+    createActionItem: (postmortemId, input) =>
+      request<ActionItem>(`/postmortems/${postmortemId}/action-items`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
     updateActionItem: (id, patch) =>
       request<ActionItem>(`/action-items/${id}`, {
         method: 'PATCH',

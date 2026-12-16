@@ -38,6 +38,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     setIncidentTags: notImplemented(),
     setIncidentOwner: notImplemented(),
     listActionItems: notImplemented(),
+    createActionItem: notImplemented(),
     updateActionItem: notImplemented(),
     deleteActionItem: notImplemented(),
     getIncidentPostmortem: notImplemented(),

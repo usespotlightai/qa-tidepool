@@ -283,8 +283,7 @@ describe('PostmortemPage', () => {
       expect(screen.getByText('Imp')).toBeInTheDocument();
       expect(screen.getByText('Cause')).toBeInTheDocument();
       expect(screen.getByText('first entry')).toBeInTheDocument();
-      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-      expect(screen.queryByRole('button')).not.toBeInTheDocument(); // no action items, so no Delete
+      expect(screen.getByRole('button', { name: 'Add action item' })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Back to incident' })).toBeInTheDocument();
     });
   });
@@ -389,6 +388,110 @@ describe('PostmortemPage', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
         expect(screen.queryByRole('row', { name: /Add alert/ })).not.toBeInTheDocument();
         confirm.mockRestore();
+      });
+    });
+
+    describe('create', () => {
+      const load = (extra: Partial<ApiClient> = {}, state: 'draft' | 'published' = 'draft') =>
+        setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ state, action_items: items() })), ...extra });
+
+      it('fills the form, submits, and shows the new item without reload', async () => {
+        const newItem = makeActionItem({ id: 4, title: 'New task', owner_email: 'charlie@example.com', due_date: '2026-12-15' });
+        const createActionItem = vi.fn().mockResolvedValue(newItem);
+        load({ createActionItem });
+        const user = userEvent.setup();
+        await user.type(await screen.findByLabelText('Title'), 'New task');
+        await user.type(screen.getByLabelText('Owner email'), 'charlie@example.com');
+        await user.type(screen.getByLabelText('Due date'), '2026-12-15');
+        await user.click(screen.getByRole('button', { name: 'Add action item' }));
+        await waitFor(() => expect(createActionItem).toHaveBeenCalledWith(10, { title: 'New task', owner_email: 'charlie@example.com', due_date: '2026-12-15' }));
+        expect(screen.getByRole('row', { name: /New task/ })).toBeInTheDocument();
+        expect(screen.getByLabelText('Title')).toHaveValue('');
+        expect(screen.getByLabelText('Owner email')).toHaveValue('');
+        expect(screen.getByLabelText('Due date')).toHaveValue('');
+      });
+
+      it('shows the form for draft, in_review and published states', async () => {
+        for (const state of ['draft', 'in_review', 'published'] as const) {
+          setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ state })) });
+          expect(await screen.findByRole('button', { name: 'Add action item' })).toBeInTheDocument();
+        }
+      });
+
+      it('shows an API error (400) and keeps input, adds no row', async () => {
+        const createActionItem = vi.fn().mockRejectedValue(new ApiError(400, 'title is required'));
+        load({ createActionItem });
+        const user = userEvent.setup();
+        await user.type(await screen.findByLabelText('Title'), 'Task');
+        await user.type(screen.getByLabelText('Owner email'), 'alice@example.com');
+        await user.type(screen.getByLabelText('Due date'), '2026-12-20');
+        await user.click(screen.getByRole('button', { name: 'Add action item' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('title is required');
+        expect(screen.getByLabelText('Title')).toHaveValue('Task');
+        expect(screen.queryByRole('row', { name: /Task/ })).not.toBeInTheDocument();
+      });
+
+      it('shows a 429 error', async () => {
+        const createActionItem = vi.fn().mockRejectedValue(new ApiError(429, 'too many requests'));
+        load({ createActionItem });
+        const user = userEvent.setup();
+        await user.type(await screen.findByLabelText('Title'), 'Task');
+        await user.type(screen.getByLabelText('Owner email'), 'alice@example.com');
+        await user.type(screen.getByLabelText('Due date'), '2026-12-20');
+        await user.click(screen.getByRole('button', { name: 'Add action item' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('too many requests');
+      });
+
+      it('does not call API when fields are empty', async () => {
+        const createActionItem = vi.fn();
+        load({ createActionItem });
+        const btn = await screen.findByRole('button', { name: 'Add action item' });
+        expect(btn).toBeDisabled();
+        expect(createActionItem).not.toHaveBeenCalled();
+      });
+
+      it('disables submit button while request is pending', async () => {
+        const createActionItem = vi.fn().mockReturnValue(new Promise(() => {}));
+        load({ createActionItem });
+        const user = userEvent.setup();
+        const btn = await screen.findByRole('button', { name: 'Add action item' });
+        await user.type(screen.getByLabelText('Title'), 'Task');
+        await user.type(screen.getByLabelText('Owner email'), 'alice@example.com');
+        await user.type(screen.getByLabelText('Due date'), '2026-12-20');
+        expect(btn).toBeEnabled();
+        await user.click(btn);
+        expect(btn).toBeDisabled();
+        expect(screen.getByLabelText('Title')).toBeDisabled();
+        expect(screen.getByLabelText('Owner email')).toBeDisabled();
+        expect(screen.getByLabelText('Due date')).toBeDisabled();
+      });
+
+      it('sorts new item by due_date then id', async () => {
+        const newItem = makeActionItem({ id: 100, title: 'Very old', owner_email: 'eve@example.com', due_date: '2026-10-01' });
+        const createActionItem = vi.fn().mockResolvedValue(newItem);
+        load({ createActionItem });
+        const user = userEvent.setup();
+        await user.type(await screen.findByLabelText('Title'), 'Very old');
+        await user.type(screen.getByLabelText('Owner email'), 'eve@example.com');
+        await user.type(screen.getByLabelText('Due date'), '2026-10-01');
+        await user.click(screen.getByRole('button', { name: 'Add action item' }));
+        await waitFor(() => expect(screen.getByRole('row', { name: /Very old/ })).toBeInTheDocument());
+        const rows = screen.getAllByRole('row');
+        expect(rows[1]).toHaveTextContent('Very old');
+        expect(rows[2]).toHaveTextContent('Fix runbook');
+        expect(rows[3]).toHaveTextContent('Add alert');
+      });
+
+      it('trims the title before sending', async () => {
+        const newItem = makeActionItem({ id: 4, title: 'Trimmed', owner_email: 'alice@example.com', due_date: '2026-12-20' });
+        const createActionItem = vi.fn().mockResolvedValue(newItem);
+        load({ createActionItem });
+        const user = userEvent.setup();
+        await user.type(await screen.findByLabelText('Title'), '  Trimmed  ');
+        await user.type(screen.getByLabelText('Owner email'), 'alice@example.com');
+        await user.type(screen.getByLabelText('Due date'), '2026-12-20');
+        await user.click(screen.getByRole('button', { name: 'Add action item' }));
+        await waitFor(() => expect(createActionItem).toHaveBeenCalledWith(10, { title: 'Trimmed', owner_email: 'alice@example.com', due_date: '2026-12-20' }));
       });
     });
   });
