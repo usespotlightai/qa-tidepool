@@ -379,6 +379,69 @@ describe('incidents dispatcher', () => {
       expect(t.incidentCalls()).toHaveLength(0);
     });
   });
+
+  describe('--until', () => {
+    const before = (t: ReturnType<typeof setup>) => t.incidentCalls().map((u) => u.searchParams.get('created_before'));
+
+    it('turns a duration into a cutoff from the injected clock, on both open calls', async () => {
+      const t = setup(data);
+      expect(await t.run(['list', '--until', '7d'])).toBe(0);
+      expect(before(t)).toEqual(['2025-12-27T01:00:00.000Z', '2025-12-27T01:00:00.000Z']);
+      expect(t.incidentCalls().map((u) => u.searchParams.get('status')).sort()).toEqual(['acknowledged', 'triggered']);
+    });
+
+    it('treats a bare date as the end of that UTC day', async () => {
+      const t = setup(data);
+      await t.run(['list', '--until', '2026-01-31', '--status', 'all']);
+      expect(before(t)).toEqual(['2026-01-31T23:59:59.999Z']);
+    });
+
+    it('normalises an ISO value with an offset to UTC (the + is encoded)', async () => {
+      const t = setup(data);
+      await t.run(['list', '--until', '2026-01-02T02:00:00+02:00', '--status', 'resolved']);
+      expect(before(t)).toEqual(['2026-01-02T00:00:00.000Z']);
+    });
+
+    it('sends nothing without --until', async () => {
+      const t = setup(data);
+      await t.run(['list', '--status', 'all']);
+      expect(before(t)).toEqual([null]);
+    });
+
+    it('sends both created_after and created_before', async () => {
+      const t = setup(data);
+      await t.run(['list', '--since', '2026-01-01', '--until', '2026-01-31', '--status', 'all']);
+      expect(t.incidentCalls().map((u) => u.searchParams.get('created_after'))).toEqual(['2026-01-01T00:00:00.000Z']);
+      expect(t.incidentCalls().map((u) => u.searchParams.get('created_before'))).toEqual(['2026-01-31T23:59:59.999Z']);
+    });
+
+    it('rejects --until earlier than --since with exit 2', async () => {
+      const t = setup(data);
+      expect(await t.run(['list', '--since', '2026-01-31', '--until', '2026-01-01', '--status', 'all'])).toBe(2);
+      expect(t.err()).toContain('--until must not be earlier than --since');
+      expect(t.incidentCalls()).toHaveLength(0);
+    });
+
+    it('rejects a duration pair if --until is earlier', async () => {
+      const t = setup(data);
+      expect(await t.run(['list', '--since', '1d', '--until', '7d'])).toBe(2);
+      expect(t.err()).toContain('--until must not be earlier than --since');
+      expect(t.incidentCalls()).toHaveLength(0);
+    });
+
+    it('accepts equal bounds', async () => {
+      const t = setup(data);
+      await t.run(['list', '--since', '2026-01-05', '--until', '2026-01-05', '--status', 'all']);
+      expect(t.incidentCalls().map((u) => u.searchParams.get('created_after'))).toEqual(['2026-01-05T00:00:00.000Z']);
+      expect(t.incidentCalls().map((u) => u.searchParams.get('created_before'))).toEqual(['2026-01-05T23:59:59.999Z']);
+    });
+
+    it.each(['bogus', '0d', '7x', '2026-02-30', '2026-01-01T00:00:00', ''])('rejects %j with exit 2', async (v) => {
+      const t = setup(data);
+      expect(await t.run(['list', '--until', v])).toBe(2);
+      expect(t.incidentCalls()).toHaveLength(0);
+    });
+  });
 });
 
 describe('incidents list --limit', () => {
