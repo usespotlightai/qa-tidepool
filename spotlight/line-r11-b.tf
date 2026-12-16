@@ -119,7 +119,10 @@ resource "spotlight_line" "r11_b" {
         "The change is pushed to the task's branch.",
         "The run opened no pull request.",
         "The note says what the run changed and how it was tested, and names what the spec did not anticipate or says it anticipated everything.",
+        "The run avoids what this station's work was sent back for: The agent left out the CHANGELOG.md line under Unreleased for its change.",
       ]
+
+      must_hold = ["The run avoids what this station's work was sent back for: The agent left out the CHANGELOG.md line under Unreleased for its change."]
     }
   }
 
