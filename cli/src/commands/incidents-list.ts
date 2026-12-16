@@ -34,7 +34,7 @@ function compare(a: Incident, b: Incident): number {
   return severityRank(a.severity) - severityRank(b.severity) || time(b.created_at) - time(a.created_at) || b.id - a.id;
 }
 
-const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--limit <n>] [--json]';
+const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--until <date|duration e.g. 7d>] [--limit <n>] [--json]';
 
 export const incidentsList: Subcommand = {
   name: 'list',
@@ -57,6 +57,7 @@ export const incidentsList: Subcommand = {
           unassigned: { type: 'boolean' },
           tag: { type: 'string', multiple: true },
           since: { type: 'string' },
+          until: { type: 'string' },
           limit: { type: 'string' },
           json: { type: 'boolean' },
         },
@@ -98,13 +99,38 @@ export const incidentsList: Subcommand = {
     const tag = values.tag?.map((t) => t.trim());
     if (tag?.some((t) => t === '')) throw new UsageError(`--tag must not be blank\n${usage}`);
 
+    // Helper to parse a time bound: a duration (30m, 2h, 7d, 1w) relative to now, or a date/ISO-8601 with offset.
+    const resolveBound = (flag: string, value: string | undefined, edge: 'start' | 'end'): number | undefined => {
+      if (value === undefined) return undefined;
+      if (/^[1-9]\d*[mhdw]$/.test(value)) {
+        try {
+          return ctx.now() - parseSince(value);
+        } catch (e) {
+          if (e instanceof UsageError && e.message.includes('--since')) {
+            throw new UsageError(e.message.replace('--since', `--${flag}`));
+          }
+          throw e;
+        }
+      }
+      return parseOptionalWhen(flag, value, edge);
+    };
+
     // A duration (30m, 2h, 7d, 1w) is relative to now; anything else is a date or an ISO-8601 time with an offset.
+    const createdAfterMs = resolveBound('since', values.since, 'start');
+    const createdBeforeMs = resolveBound('until', values.until, 'end');
+
+    if (createdAfterMs !== undefined && createdBeforeMs !== undefined && createdBeforeMs < createdAfterMs) {
+      throw new UsageError(`--until must not be earlier than --since\n${usage}`);
+    }
+
     let createdAfter: string | undefined;
-    if (values.since !== undefined) {
-      const cutoff = /^[1-9]\d*[mhdw]$/.test(values.since)
-        ? ctx.now() - parseSince(values.since)
-        : parseOptionalWhen('since', values.since, 'start');
-      createdAfter = new Date(cutoff!).toISOString();
+    if (createdAfterMs !== undefined) {
+      createdAfter = new Date(createdAfterMs).toISOString();
+    }
+
+    let createdBefore: string | undefined;
+    if (createdBeforeMs !== undefined) {
+      createdBefore = new Date(createdBeforeMs).toISOString();
     }
 
     const limit = values.limit === undefined ? undefined : parsePositiveInt('--limit', values.limit, usage);
@@ -112,7 +138,7 @@ export const incidentsList: Subcommand = {
     const sleep = ctx.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch, retry429: { sleep, max: 3 } });
     const service_id = values.service === undefined ? undefined : (await resolveService(client, values.service)).id;
-    const base = { service_id, severity, owner, responder, unassigned: values.unassigned === true ? true : undefined, tag, created_after: createdAfter, max: limit === undefined ? undefined : limit + 1 };
+    const base = { service_id, severity, owner, responder, unassigned: values.unassigned === true ? true : undefined, tag, created_after: createdAfter, created_before: createdBefore, max: limit === undefined ? undefined : limit + 1 };
 
     let incidents: Incident[];
     if (status === 'open') {
