@@ -181,6 +181,7 @@ export interface ApiClient {
   getServiceRotation(id: number): Promise<ServiceRotation>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   getServiceStats(id: number): Promise<ServiceStats>;
+  getServiceSlo(id: number): Promise<SloReport>;
   /** The service's incidents, newest first; `limit` keeps only the newest N. */
   listServiceIncidents(id: number, options?: { limit?: number }): Promise<Incident[]>;
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
@@ -308,6 +309,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     getServiceRotation: (id) => request<ServiceRotation>(`/services/${id}/rotation`),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
     getServiceStats: (id) => request<ServiceStats>(`/services/${id}/stats`),
+    getServiceSlo: (id) => request<SloReport>(`/services/${id}/slo`),
     listServiceIncidents: (id, { limit } = {}) =>
       request<Incident[]>(limit === undefined ? `/services/${id}/incidents` : `/services/${id}/incidents?limit=${limit}`),
     listIncidents: (filters = {}) => {

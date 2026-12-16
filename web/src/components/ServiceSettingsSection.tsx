@@ -29,6 +29,7 @@ function SettingsForm({ service, onClose }: SettingsFormProps) {
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKeys.services.detail(updated.id), { kind: 'ok', service: updated });
       void queryClient.invalidateQueries({ queryKey: queryKeys.services.lists() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.slo.all });
       onClose();
     },
   });

@@ -34,6 +34,7 @@ export const queryKeys = {
   slo: {
     all: ['slo'] as const,
     list: (team: string) => ['slo', 'list', team] as const,
+    service: (id: number) => ['slo', 'service', id] as const,
   },
   maintenance: {
     byService: (serviceId: number) => ['maintenance', 'service', serviceId] as const,
