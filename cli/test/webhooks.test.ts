@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { webhooksCommand } from '../src/commands/webhooks.js';
 import { main } from '../src/main.js';
+import { WEBHOOK_EVENT_TYPES } from '../src/types.js';
 
 const services = [
   { id: 1, name: 'Billing', owner_team: 't', priority: 1, escalation_timeout_minutes: 5 },
@@ -98,6 +99,36 @@ describe('tidepool webhooks list', () => {
   it('unknown service is a usage error', async () => {
     const { run } = setup();
     expect((await run('webhooks', 'list', '--service', 'nope')).code).toBe(2);
+  });
+
+  it('--event sends event_type query param', async () => {
+    const { run, calls } = setup();
+    await run('webhooks', 'list', '--event', 'incident.resolved');
+    expect(calls[0]?.path).toBe('/webhooks?event_type=incident.resolved');
+  });
+
+  it('--event combines with --service and --paused', async () => {
+    const { run, calls } = setup();
+    await run('webhooks', 'list', '--service', '1', '--paused', '--event', 'budget.alert');
+    expect(calls.filter((c) => c.path.startsWith('/webhooks'))[0]?.path).toBe('/webhooks?service_id=1&paused=true&event_type=budget.alert');
+  });
+
+  it('unknown event is a usage error listing all types', async () => {
+    const { run, calls } = setup();
+    const r = await run('webhooks', 'list', '--event', 'incident.bogus');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('unknown event "incident.bogus"');
+    for (const t of WEBHOOK_EVENT_TYPES) {
+      expect(r.err).toContain(t);
+    }
+    expect(calls[0]?.path).not.toBe('/webhooks');
+  });
+
+  it('--event works with --json', async () => {
+    const { run } = setup();
+    const r = await run('webhooks', 'list', '--event', 'incident.created', '--json');
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out)).toEqual([hook, global]);
   });
 });
 
