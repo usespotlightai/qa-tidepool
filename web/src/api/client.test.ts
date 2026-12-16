@@ -476,6 +476,15 @@ describe('api client', () => {
     ]);
   });
 
+  it('updateIncident sends a JSON PATCH', async () => {
+    const f = stub(200, { id: 5 });
+    await createApiClient({ fetch: f }).updateIncident(5, { title: 'New title', severity: 'SEV1' });
+    expect(f.mock.calls[0]).toEqual([
+      '/api/incidents/5',
+      { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'New title', severity: 'SEV1' }) },
+    ]);
+  });
+
   it('includes zod issue messages in a 400 error', async () => {
     const client = createApiClient({
       fetch: stub(400, { error: 'invalid request', issues: [{ message: 'a is bad' }, { message: 'b is bad' }] }),

@@ -155,6 +155,11 @@ export interface ServicePatch {
   escalation_timeout_minutes?: number;
 }
 
+export interface IncidentPatch {
+  title?: string;
+  severity?: Severity;
+}
+
 export interface ApiClient {
   listServices(options?: { archived?: boolean; q?: string }): Promise<Service[]>;
   getService(id: number): Promise<Service>;
@@ -171,6 +176,7 @@ export interface ApiClient {
   listIncidentsPage(options?: IncidentPageOptions): Promise<Page<Incident>>;
   getIncident(id: number): Promise<Incident>;
   createIncident(input: IncidentInput): Promise<CreatedIncident>;
+  updateIncident(id: number, patch: IncidentPatch): Promise<Incident>;
   acknowledgeIncident(id: number, input?: { note?: string }): Promise<Incident>;
   resolveIncident(id: number): Promise<Incident>;
   reopenIncident(id: number, input?: { note?: string }): Promise<Incident>;
@@ -332,6 +338,12 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
+      }),
+    updateIncident: (id, patch) =>
+      request<Incident>(`/incidents/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
       }),
     listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
