@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 web: service detail page shows SLO availability, error budget used and remaining for the last 30 days (new Availability and error budget section fed by GET /services/:id/slo).
+cli: `services create <name> --team <team>` creates a service and prints its id and name; a 409 name conflict exits 1 with the API message.
 web: filter the SLO page by owner team (Team select, kept in URL as ?team=, sends team to GET /slo; unknown team in URL is ignored).
 web: incidents list auto-refetches the first page every 30 seconds while the tab is visible; appended Load more pages remain and are de-duplicated by id.
 web: add an action item from the postmortem page (title, owner email, due date form; calls POST /postmortems/:id/action-items and shows the new item without reload).

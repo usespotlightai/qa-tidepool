@@ -8,6 +8,7 @@ import type { Service, ServiceStats } from '../types.js';
 
 const USAGES = {
   list: 'tidepool services list [--archived] [--team <name>] [--search <text>] [--json]',
+  create: 'tidepool services create <name> --team <team> [--json]',
   archive: 'tidepool services archive <name|id> [--json]',
   unarchive: 'tidepool services unarchive <name|id> [--json]',
   show: 'tidepool services show <name|id> [--json]',
@@ -97,6 +98,18 @@ const showCmd: Handler = async (ctx, client, positionals, json) => {
   return 0;
 };
 
+const create: Handler = async (ctx, client, positionals, json, _filters, updates) => {
+  const [name] = positionals;
+  if (positionals.length !== 1 || name === undefined) throw new UsageError(`usage: ${USAGES.create}`);
+  const trimmedName = name.trim();
+  if (trimmedName === '') throw new UsageError(`usage: ${USAGES.create}`);
+  const ownerTeam = updates.team?.trim();
+  if (ownerTeam === undefined || ownerTeam === '') throw new UsageError(`usage: ${USAGES.create}`);
+  const service = await client.createService({ name: trimmedName, owner_team: ownerTeam });
+  ctx.out(json ? JSON.stringify(service, null, 2) + '\n' : `created ${show(service)}\n`);
+  return 0;
+};
+
 const OPTION_NAMES = ['--name', '--team', '--priority', '--slo', '--escalation-timeout'];
 
 const update: Handler = async (ctx, client, positionals, json, _filters, updates) => {
@@ -131,14 +144,14 @@ const update: Handler = async (ctx, client, positionals, json, _filters, updates
   return 0;
 };
 
-const handlers: Record<Sub, Handler> = { list, archive: toggle('archive'), unarchive: toggle('unarchive'), show: showCmd, update };
+const handlers: Record<Sub, Handler> = { list, create, archive: toggle('archive'), unarchive: toggle('unarchive'), show: showCmd, update };
 
 const isSub = (s: string): s is Sub => Object.hasOwn(handlers, s);
 
 export const servicesCommand: Command = {
   name: 'services',
-  summary: 'List services, show details, update, and archive or unarchive one',
-  usage: 'tidepool services <list|show|update|archive|unarchive>',
+  summary: 'List services, create, show details, update, and archive or unarchive one',
+  usage: 'tidepool services <list|create|show|update|archive|unarchive>',
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({
@@ -180,7 +193,7 @@ export const servicesCommand: Command = {
     }
     const { values } = parsed;
     if (sub !== 'list' && values.archived !== undefined) throw new UsageError(`unknown option --archived\nusage: ${USAGES[sub]}`);
-    if (sub !== 'list' && sub !== 'update' && values.team !== undefined) throw new UsageError(`unknown option --team\nusage: ${USAGES[sub]}`);
+    if (sub !== 'list' && sub !== 'create' && sub !== 'update' && values.team !== undefined) throw new UsageError(`unknown option --team\nusage: ${USAGES[sub]}`);
     if (sub !== 'list' && values.search !== undefined) throw new UsageError(`unknown option --search\nusage: ${USAGES[sub]}`);
     if (sub !== 'update') {
       for (const [flag, v] of [['name', values.name], ['priority', values.priority], ['slo', values.slo], ['escalation-timeout', values['escalation-timeout']]])

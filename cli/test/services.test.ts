@@ -398,3 +398,100 @@ describe('tidepool services update', () => {
     expect((await run('services', 'list', '--team', 'platform')).code).toBe(0);
   });
 });
+
+describe('tidepool services create', () => {
+  function setup() {
+    const calls: { method: string; path: string; body?: unknown }[] = [];
+    let reject: { status: number; error: string } | undefined;
+    const f = (async (url: string, init?: RequestInit) => {
+      const path = url.replace('http://api', '');
+      const method = init?.method ?? 'GET';
+      const body = method === 'POST' ? JSON.parse(String(init?.body)) : undefined;
+      calls.push({ method, path, body });
+      if (reject) return new Response(JSON.stringify({ error: reject.error }), { status: reject.status });
+      if (method === 'POST') {
+        const bodyData = body as { name?: string; owner_team?: string } | undefined;
+        return new Response(JSON.stringify({ id: 99, name: bodyData?.name ?? 'NewService', owner_team: bodyData?.owner_team ?? 'newteam', priority: 1, escalation_timeout_minutes: 5, archived_at: null, slo_target: 99 }), { status: 201 });
+      }
+      return new Response(JSON.stringify([]));
+    }) as unknown as typeof fetch;
+    const run = async (...argv: string[]) => {
+      let out = '';
+      let err = '';
+      const code = await main([...argv, '--url', 'http://api', '--tz', 'UTC'], {}, {
+        commands: [servicesCommand],
+        fetch: f,
+        out: (s) => (out += s),
+        err: (s) => (err += s),
+      });
+      return { code, out, err };
+    };
+    return { run, calls, setReject: (r: { status: number; error: string }) => (reject = r) };
+  }
+
+  it('creates a service and prints id and name', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'create', 'MyService', '--team', 'myteam');
+    expect(r.code).toBe(0);
+    expect(r.out).toBe('created MyService (id 99)\n');
+    expect(calls).toEqual([{ method: 'POST', path: '/services', body: { name: 'MyService', owner_team: 'myteam' } }]);
+  });
+
+  it('--json prints the service', async () => {
+    const { run } = setup();
+    const r = await run('services', 'create', 'MyService', '--team', 'myteam', '--json');
+    expect(r.code).toBe(0);
+    const service = JSON.parse(r.out);
+    expect(service.id).toBe(99);
+    expect(service.name).toBe('MyService');
+  });
+
+  it('trims name and team before sending', async () => {
+    const { run, calls } = setup();
+    await run('services', 'create', ' TrimmedService ', '--team', ' trimmedteam ');
+    expect(calls[0]?.body).toEqual({ name: 'TrimmedService', owner_team: 'trimmedteam' });
+  });
+
+  it('409 conflict exits 1 with the API message', async () => {
+    const { run, setReject } = setup();
+    setReject({ status: 409, error: 'service name already in use' });
+    const r = await run('services', 'create', 'Billing', '--team', 'platform');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('service name already in use');
+    expect(r.out).toBe('');
+  });
+
+  it('rejects blank or missing name without calling the API', async () => {
+    const { run, calls } = setup();
+    for (const args of [['create', '', '--team', 'x'], ['create', '  ', '--team', 'x'], ['create', '--team', 'x']]) {
+      const r = await run('services', ...args);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain('usage: tidepool services create');
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects blank or missing team without calling the API', async () => {
+    const { run, calls } = setup();
+    for (const args of [['create', 'Service', '--team', ''], ['create', 'Service', '--team', '  '], ['create', 'Service']]) {
+      const r = await run('services', ...args);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain('usage: tidepool services create');
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects an extra positional', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'create', 'Service', 'extra', '--team', 'x');
+    expect(r.code).toBe(2);
+    expect(calls).toEqual([]);
+  });
+
+  it('--team is a usage error on other subcommands', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'show', 'Billing', '--team', 'x');
+    expect(r.code).toBe(2);
+    expect(calls).toEqual([]);
+  });
+});
