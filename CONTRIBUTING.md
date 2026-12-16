@@ -73,6 +73,10 @@ bash scripts/docs-lint.sh
 
 It checks the glossary entries and the relative links under `docs/`. CI runs it on every PR.
 
+## API reference
+
+`api/openapi.yaml` is written by hand; nothing generates it. A PR that adds or changes a query parameter, request field or response field on an endpoint updates that endpoint's entry in `api/openapi.yaml` in the same PR. `api/test/openapi.test.ts` checks only methods and paths, so review catches the rest.
+
 ## Pull requests
 
 - Keep PRs small and focused.
