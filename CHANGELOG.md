@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 web: filter the SLO page by owner team (Team select, kept in URL as ?team=, sends team to GET /slo; unknown team in URL is ignored).
+web: incidents list auto-refetches the first page every 30 seconds while the tab is visible; appended Load more pages remain and are de-duplicated by id.
 web: add an action item from the postmortem page (title, owner email, due date form; calls POST /postmortems/:id/action-items and shows the new item without reload).
 web: add create-service form on the services page (name, owner team); posts to POST /services, shows API validation messages and 409 conflicts, adds the new service to the list on success.
 web: incident detail page adds an Edit button for incident title and severity (sends PATCH /incidents/:id, shows validation messages).
