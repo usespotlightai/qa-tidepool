@@ -237,15 +237,23 @@ export function IncidentsPage() {
 
   async function loadMore() {
     if (!firstPage || nextCursor === null || loadingMore) return;
+    const capturedPageKey = pageKey;
+    const capturedFirstPage = firstPage;
     setLoadingMore(true);
     setMoreError(undefined);
     try {
       const page = await api.listIncidentsPage({ ...filters, cursor: nextCursor });
-      setMore((prev) => ({
-        key: pageKey,
-        items: [...(prev?.key === pageKey ? prev.items : firstPage.items), ...page.items],
-        next: page.next_cursor,
-      }));
+      setMore((prev) => {
+        // Discard response if filters changed since the request was sent
+        if (capturedPageKey !== pageKey) {
+          return prev;
+        }
+        return {
+          key: capturedPageKey,
+          items: [...(prev?.key === capturedPageKey ? prev.items : capturedFirstPage.items), ...page.items],
+          next: page.next_cursor,
+        };
+      });
     } catch (err) {
       setMoreError(err instanceof Error ? err.message : String(err));
     } finally {
