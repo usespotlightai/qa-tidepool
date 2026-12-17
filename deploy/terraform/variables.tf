@@ -165,6 +165,18 @@ variable "ingest_default_service_id" {
   default     = null
 }
 
+variable "probe_log_format" {
+  type        = string
+  description = "Value for PROBE_LOG_FORMAT: text or json."
+  default     = "text"
+  nullable    = false
+
+  validation {
+    condition     = contains(["text", "json"], var.probe_log_format)
+    error_message = "probe_log_format must be one of: text, json."
+  }
+}
+
 variable "ingest_log_level" {
   type        = string
   description = "Value for INGEST_LOG_LEVEL: one of debug, info, warning, error."
