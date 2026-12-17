@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: severity labels major, medium and minor map to SEV2, SEV3 and SEV4 (previously the default severity, with alert.severity_unmapped logged).
 web: the Reports page has Last 7 days, Last 30 days and Last 90 days buttons that set From and To to that many UTC days ending today (today included).
 probe: `-list` adds a last column with the expected status (`2xx` when unset, else the codes comma-separated).
 web: the SLO page has an Open alerts only checkbox, kept in the URL as `?open_alerts=true`, that hides services without an open budget alert.
