@@ -28,7 +28,7 @@ const item = (id: number, title: string, status: ActionItem['status']): ActionIt
 });
 const items = [item(1, 'Add alert', 'open'), item(2, 'Fix runbook', 'done')];
 
-function setup(o: { pm?: Postmortem; items?: ActionItem[]; error?: string; status?: number } = {}) {
+function setup(o: { list?: Postmortem[]; pm?: Postmortem; items?: ActionItem[]; error?: string; status?: number } = {}) {
   const urls: string[] = [];
   const outs: string[] = [];
   const errs: string[] = [];
@@ -37,9 +37,11 @@ function setup(o: { pm?: Postmortem; items?: ActionItem[]; error?: string; statu
   const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
     methods.push(init?.method ?? 'GET');
     bodies.push(init?.body);
-    const path = new URL(String(input)).pathname;
-    urls.push(path);
+    const u = new URL(String(input));
+    const path = u.pathname;
+    urls.push(path + u.search);
     if (o.error !== undefined) return new Response(JSON.stringify({ error: o.error }), { status: o.status ?? 404 });
+    if (path === '/postmortems') return new Response(JSON.stringify(o.list ?? []));
     if (path.endsWith('/action-items')) return new Response(JSON.stringify(o.items ?? items));
     return new Response(JSON.stringify(o.pm ?? draft));
   }) as typeof fetch;
@@ -152,5 +154,68 @@ Action items
       expect(t.err()).toContain('postmortem create <incident id>');
       expect(t.urls).toEqual([]);
     });
+  });
+});
+
+describe('postmortem list', () => {
+  const second: Postmortem = { ...draft, id: 6, incident_id: 13, state: 'in_review', created_at: '2026-01-01T12:00:00Z' };
+
+  it('lists without a filter as a table, newest first as the API returns', async () => {
+    const t = setup({ list: [draft, second] });
+    expect(await t.run(['list'])).toBe(0);
+    expect(t.urls).toEqual(['/postmortems']);
+    expect(t.out()).toBe(
+      `INCIDENT  STATE      CREATED
+#12       draft      2026-01-02 00:00:00Z
+#13       in_review  2026-01-01 12:00:00Z
+`,
+    );
+  });
+
+  it('sends --state and honours --tz', async () => {
+    const t = setup({ list: [second] });
+    expect(await t.run(['list', '--state', 'in_review', '--tz', 'Asia/Tokyo'])).toBe(0);
+    expect(t.urls).toEqual(['/postmortems?state=in_review']);
+    expect(t.out()).toContain('2026-01-01 21:00:00');
+  });
+
+  it('prints the raw array with --json, and [] when empty', async () => {
+    expect(await setup({ list: [draft] }).run(['list', '--json'])).toBe(0);
+    const t = setup();
+    await t.run(['list', '--json']);
+    expect(t.out()).toBe('[]\n');
+    const u = setup({ list: [draft] });
+    await u.run(['list', '--json']);
+    expect(JSON.parse(u.out())).toEqual([draft]);
+  });
+
+  it('says so when nothing matches', async () => {
+    const a = setup();
+    expect(await a.run(['list'])).toBe(0);
+    expect(a.out()).toBe('no postmortems\n');
+    const b = setup();
+    expect(await b.run(['list', '--state', 'draft'])).toBe(0);
+    expect(b.out()).toBe('no draft postmortems\n');
+  });
+
+  it.each([[['list', '--state', 'bogus']], [['list', '--state', '']], [['list', 'extra']]])(
+    'is a usage error without a request: %j',
+    async (args) => {
+      const t = setup();
+      expect(await t.run(args)).toBe(2);
+      expect(t.urls).toEqual([]);
+    },
+  );
+
+  it('names the allowed states', async () => {
+    const t = setup();
+    await t.run(['list', '--state', 'x']);
+    expect(t.err()).toContain('invalid --state "x"; allowed: draft, in_review, published');
+  });
+
+  it('leaves the id and create forms alone', async () => {
+    const t = setup();
+    expect(await t.run(['12'])).toBe(0);
+    expect(t.urls).toEqual(['/incidents/12/postmortem', '/postmortems/5/action-items']);
   });
 });
