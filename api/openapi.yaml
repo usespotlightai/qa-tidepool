@@ -667,6 +667,14 @@ paths:
             minLength: 1
             maxLength: 200
           description: Trimmed, case-insensitive substring of the title (`%` and `_` are literal; ASCII case folding only). Combines with the other filters; `X-Total-Count` counts the matches. 400 when blank, empty, repeated or longer than 200 characters.
+        - name: watcher
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 254
+          description: Trimmed email, matched case-insensitively and exactly against the incident's watcher list. Combines with the other filters; `X-Total-Count` counts the matches. `[]` when nothing matches. 400 when blank, empty, repeated or longer than 254 characters.
         - name: created_after
           in: query
           required: false

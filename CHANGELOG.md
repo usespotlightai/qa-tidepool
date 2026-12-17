@@ -9,6 +9,7 @@ ingest: POST /healthz and /metrics 405 body now says "method not allowed" (was "
 probe: config loading fails (exit 2) when anything other than whitespace follows the config JSON object, for the file and `PROBE_CONFIG_JSON`; the error gives the byte offset, not the trailing text.
 web: incidents list has a title search box (`GET /incidents?q=`, term kept in the URL as `?q=`, applied 250 ms after typing stops, combined with the other filters).
 cli: `incidents list --search <text>` keeps incidents whose title contains the text (case-insensitive, sent to the API as `q`; combines with the other filters).
+api: GET /incidents adds optional ?watcher=<email> (trimmed, case-insensitive exact match on the watcher list, combines with the other filters; blank, repeated or over 254 characters is a 400 naming `watcher`).
 probe: add optional per-probe `body_not_contains` to fail when the response body contains a forbidden string (case-sensitive, first 1 MiB only); cannot be used with method HEAD.
 cli: `incidents list --until <date|duration e.g. 7d>` filters incidents created at or before a cutoff (complementary to `--since`; rejects if `--until` is earlier than `--since`).
 cli: slo --team <name> filters by owner team.
