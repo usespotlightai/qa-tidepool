@@ -204,11 +204,20 @@ function parseFilter(value: string | null): SubscriptionFilter | undefined {
   return FILTERS.find((f) => f === value);
 }
 
+const ALL_SERVICES = 'all';
+
+function parseServiceFilter(value: string | null): number | typeof ALL_SERVICES | undefined {
+  if (value === ALL_SERVICES) return ALL_SERVICES;
+  if (value === null || !/^[1-9]\d*$/.test(value)) return undefined;
+  return Number(value);
+}
+
 export function NotificationsPage() {
   useDocumentTitle('Notifications');
   const api = useApi();
   const [params, setParams] = useSearchParams();
   const statusFilter = parseFilter(params.get('status'));
+  const serviceFilter = parseServiceFilter(params.get('service_id'));
   const queryClient = useQueryClient();
   const [secret, setSecret] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -218,6 +227,8 @@ export function NotificationsPage() {
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const serviceList = services.status === 'success' ? services.data : [];
   const serviceNames = new Map(serviceList.map((s) => [s.id, s.name]));
+  const serviceMissing =
+    typeof serviceFilter === 'number' && services.status === 'success' && !serviceList.some((s) => s.id === serviceFilter);
 
   function setFilter(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -270,11 +281,30 @@ export function NotificationsPage() {
             ))}
           </select>
         </label>
+        <label>
+          Service filter
+          <select value={serviceFilter === undefined ? '' : String(serviceFilter)} onChange={(e) => setFilter('service_id', e.target.value)}>
+            <option value="">All</option>
+            <option value={ALL_SERVICES}>All services</option>
+            {serviceList.map((s) => (
+              <option key={s.id} value={String(s.id)}>
+                {s.name}
+              </option>
+            ))}
+            {serviceMissing && <option value={String(serviceFilter)}>{`Service #${serviceFilter}`}</option>}
+          </select>
+        </label>
       </div>
       <AsyncView state={subs} isEmpty={(list) => list.length === 0} emptyText="No subscriptions yet.">
         {(all) => {
-          const list = all.filter((sub) => statusFilter === undefined || sub.paused === (statusFilter === 'paused'));
-          if (list.length === 0) return <p>No {statusFilter} subscriptions.</p>;
+          const list = all.filter(
+            (sub) =>
+              (statusFilter === undefined || sub.paused === (statusFilter === 'paused')) &&
+              (serviceFilter === undefined || sub.service_id === (serviceFilter === ALL_SERVICES ? null : serviceFilter)),
+          );
+          if (list.length === 0) {
+            return <p>{serviceFilter === undefined ? `No ${statusFilter} subscriptions.` : 'No subscriptions match the filters.'}</p>;
+          }
           return (
             <table>
               <thead>
