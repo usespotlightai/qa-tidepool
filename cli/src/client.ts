@@ -1,5 +1,5 @@
 import { ApiError, TimeoutError } from './errors.js';
-import type { ActionItem, ActionItemListItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PostmortemState, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TagCount, TeamNextOnCall, TeamOnCall, SloReport, TimelineEntry, TimelineKind, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
+import type { ActionItem, ActionItemListItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, OncallRotation, Postmortem, PostmortemState, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TagCount, TeamNextOnCall, TeamOnCall, SloReport, TimelineEntry, TimelineKind, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -107,6 +107,7 @@ export interface Client {
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   getTeamNextOnCall(team: string): Promise<TeamNextOnCall>;
   getAllOnCall(): Promise<TeamOnCall[]>;
+  setOnCallRotation(team: string, input: { people: string[]; rotation_start: string }): Promise<OncallRotation>;
   getSlo(filters?: SloFilters): Promise<SloReport[]>;
   getServiceSlo(id: number): Promise<SloReport>;
   /** The service's budget alerts, open and resolved, newest first (the API default order). */
@@ -294,6 +295,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
     getAllOnCall: () => request<TeamOnCall[]>('/oncall'),
     getTeamNextOnCall: (team) => request<TeamNextOnCall>(`/oncall/${encodeURIComponent(team)}/next`),
+    setOnCallRotation: (team, input) =>
+      request<OncallRotation>(`/oncall/${encodeURIComponent(team)}/rotation`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
     getSlo: (filters = {}) => {
       const params = new URLSearchParams();
       if (filters.team !== undefined) params.set('team', filters.team);

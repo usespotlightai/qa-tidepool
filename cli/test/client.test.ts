@@ -141,6 +141,15 @@ describe('requests', () => {
     expect(calls[0]?.init?.body).toBe('{"tags":["a"]}');
   });
 
+  it('POSTs the on-call rotation as JSON to the encoded team', async () => {
+    const { client, calls } = fake();
+    await client.setOnCallRotation('a b/c', { people: ['Ada', 'Grace'], rotation_start: '2026-01-05' });
+    expect(calls[0]?.url).toBe('http://x/api/oncall/a%20b%2Fc/rotation');
+    expect(calls[0]?.init?.method).toBe('POST');
+    expect(calls[0]?.init?.headers).toEqual({ 'content-type': 'application/json' });
+    expect(calls[0]?.init?.body).toBe('{"people":["Ada","Grace"],"rotation_start":"2026-01-05"}');
+  });
+
   it('PUTs the watchers as JSON', async () => {
     const { client, calls } = fake();
     await client.setIncidentWatchers(3, ['a@x.io']);

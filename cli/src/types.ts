@@ -77,6 +77,12 @@ export interface TeamNextOnCall {
 
 export type TeamOnCall = TeamNextOnCall;
 
+export interface OncallRotation {
+  team: string;
+  people: string[];
+  rotation_start: string;
+}
+
 export interface Escalation {
   id: number;
   incident_id: number;
