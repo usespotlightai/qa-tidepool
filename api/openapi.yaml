@@ -3687,6 +3687,14 @@ paths:
             type: string
             format: date-time
           description: Inclusive lower bound on created_at. ISO-8601 with offset; encode `+` as %2B.
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+          description: Trimmed, case-insensitive substring of the channel name (`%` and `_` are literal; ASCII case folding only). Combines with the other filters; `X-Total-Count` counts the matches. 400 naming `q` when blank, empty, repeated or longer than 64 characters.
         - name: X-Request-Id
           in: header
           required: false
@@ -3698,7 +3706,7 @@ paths:
           description: Channels ordered by id (empty for a known team with none)
           headers:
             X-Total-Count:
-              description: Number of channels matching `kind` and `since` before `limit` and `offset` (also on 304)
+              description: Number of channels matching `kind`, `since` and `q` before `limit` and `offset` (also on 304)
               schema:
                 type: integer
             X-Request-Id:
