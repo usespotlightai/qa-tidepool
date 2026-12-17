@@ -260,6 +260,12 @@ variable "enable_alarms" {
   default     = true
 }
 
+variable "enable_container_insights" {
+  type        = bool
+  description = "Turn on ECS Container Insights for the cluster. It adds CloudWatch cost; set to false to save it. When false, the <name>-running-tasks-* alarms are not created (they read the ECS/ContainerInsights metrics), so api, web, ingest and probe have no running-below-desired alarm."
+  default     = true
+}
+
 variable "efs_enable_backup" {
   type        = bool
   description = "Turn on EFS automatic backups (AWS Backup) for the SQLite file system. Adds backup storage cost. Set to false to skip."

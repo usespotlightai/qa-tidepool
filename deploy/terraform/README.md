@@ -6,18 +6,18 @@ A root-callable module that runs the four Tidepool containers (`api`, `web`, `in
 
 ## What it creates
 
-- ECS cluster (Container Insights on), one Fargate task definition and service per container.
+- ECS cluster (Container Insights on by default), one Fargate task definition and service per container.
 - ALB: HTTP listener forwarding to `web` (default) and `/webhooks/*` to `ingest`. When `certificate_arn` is set, HTTP redirects to an HTTPS listener (port 443) that carries the same routing.
 - Security groups: ALB -> web (80) and ingest (8080) only. `api` (3000) accepts traffic from web, ingest and probe only. The ALB never reaches `api`, because `/api/*` goes through the web nginx proxy. Task egress is open.
 - Cloud Map private DNS namespace (`<name>.local` by default) with `api.<ns>`. Web gets `API_UPSTREAM`, and ingest and probe get `TIDEPOOL_API_URL`, all `http://api.<ns>:3000`.
 - Encrypted EFS with one access point each for api (`/data/tidepool.sqlite`) and ingest (`/data/ingest.sqlite`), mounted with TLS and IAM authorization.
 - IAM: an execution role (ECR pull, writes to this module's log groups) and per-service task roles. Only api and ingest have a policy (EFS mount/write on their own access point).
 - CloudWatch log groups `/ecs/<name>/<service>` with `log_retention_days`. Optional KMS encryption with `log_kms_key_id`.
-- Eleven CloudWatch alarms (see Alarms), unless `enable_alarms = false`.
+- Eleven CloudWatch alarms (seven when `enable_container_insights = false`; see Alarms), unless `enable_alarms = false`.
 
 ## Required inputs
 
-`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `api_rate_limit_max` (default `100`), `api_retention_days` (default `365`; lowering it prunes resolved incidents irreversibly at api startup, see RUNBOOK "Incident retention"), `ingest_default_service_id`, `probe_log_format` (default `text`; text or json), `ingest_log_level` (default `info`; debug, info, warning or error), `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `log_kms_key_id`, `enable_alarms`, `enable_execute_command` (default `false`), `efs_enable_backup` (default `true`), `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alarm_api_cpu_percent` (default `80`), `alarm_api_memory_percent` (default `80`), `alb_deletion_protection` (default `true`), `alb_idle_timeout` (default `60`, seconds, 1-4000), `alb_access_logs_bucket`, `alb_access_logs_prefix`, `secret_key_secret_arn`, `pagerduty_webhook_secret_arn`, `pagerduty_api_token_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
+`name`, `vpc_id`, `public_subnet_ids` (>= 2), `private_subnet_ids` (>= 2), `image_api`, `image_web`, `image_ingest`, `image_probe` (full image URIs), `probe_config_json`. Optional: `certificate_arn`, `<service>_cpu`/`<service>_memory`, `api_rate_limit_max` (default `100`), `api_retention_days` (default `365`; lowering it prunes resolved incidents irreversibly at api startup, see RUNBOOK "Incident retention"), `ingest_default_service_id`, `probe_log_format` (default `text`; text or json), `ingest_log_level` (default `info`; debug, info, warning or error), `ingest_health_check_path` (default `/healthz`), `web_health_check_path` (default `/`), `service_discovery_namespace`, `log_retention_days`, `log_kms_key_id`, `enable_alarms`, `enable_container_insights` (default `true`), `enable_execute_command` (default `false`), `efs_enable_backup` (default `true`), `alarm_sns_topic_arn`, `alarm_5xx_threshold`, `alarm_web_response_time_seconds` (default `2`), `alarm_api_cpu_percent` (default `80`), `alarm_api_memory_percent` (default `80`), `alb_deletion_protection` (default `true`), `alb_idle_timeout` (default `60`, seconds, 1-4000), `alb_access_logs_bucket`, `alb_access_logs_prefix`, `secret_key_secret_arn`, `pagerduty_webhook_secret_arn`, `pagerduty_api_token_secret_arn`, `tags`. See `variables.tf` and `examples/basic`.
 
 `alb_idle_timeout` only raises the ALB limit. The web nginx `/api/` proxy has its own 60 second read timeout, so requests longer than that, such as large CSV exports, are still cut off there.
 
@@ -53,7 +53,7 @@ An ALB, Fargate tasks, EFS and CloudWatch all bill continuously. The private sub
 
 ## Alarms
 
-The module creates eleven alarms named `<name>-*` (listed in the `alarm_names` output). Set `enable_alarms = false` to create none.
+The module creates eleven alarms named `<name>-*` (listed in the `alarm_names` output). Set `enable_alarms = false` to create none. With `enable_container_insights = false` only seven are created (see the running-task alarms below).
 
 **With no `alarm_sns_topic_arn` the alarms exist but notify nobody.** Pass a topic ARN that has a subscription reaching a person (email, chat or pager). The module does not create the topic. Both ALARM and OK transitions are sent to it.
 
@@ -67,7 +67,7 @@ The module creates eleven alarms named `<name>-*` (listed in the `alarm_names` o
 | `<name>-api-cpu` | api `CPUUtilization` average >= `alarm_api_cpu_percent` (default 80) for 5 consecutive minutes | not breaching |
 | `<name>-api-memory` | api `MemoryUtilization` average >= `alarm_api_memory_percent` (default 80) for 5 consecutive minutes | not breaching |
 
-The 5-minute window rides out deploys: api and ingest stop the old task before starting the new one, so a deploy outage shorter than 5 minutes does not alarm. The running-task alarms use the `ECS/ContainerInsights` metrics, so they depend on Container Insights, which the cluster enables. The api CPU and memory alarms use the `AWS/ECS` service metrics, not Container Insights. The 5xx alarm uses an absolute count rather than a rate because traffic is low with one task per service. The `elb-5xx` alarm fires when the ALB itself returns 5xx, for example when it cannot reach a target, which `target-5xx` does not count.
+The 5-minute window rides out deploys: api and ingest stop the old task before starting the new one, so a deploy outage shorter than 5 minutes does not alarm. The running-task alarms use the `ECS/ContainerInsights` metrics, so they depend on Container Insights, which the cluster enables by default. With `enable_container_insights = false` (to save CloudWatch cost) the running-task alarms are not created, so api, web, ingest and probe have no running-below-desired alarm until it is turned on again. The api CPU and memory alarms use the `AWS/ECS` service metrics, not Container Insights. The 5xx alarm uses an absolute count rather than a rate because traffic is low with one task per service. The `elb-5xx` alarm fires when the ALB itself returns 5xx, for example when it cannot reach a target, which `target-5xx` does not count.
 
 ## ECS Exec (shell access)
 

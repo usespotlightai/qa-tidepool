@@ -6,7 +6,7 @@ locals {
     ingest = aws_lb_target_group.ingest.arn_suffix
   } : {}
 
-  alarm_services = var.enable_alarms ? {
+  alarm_services = var.enable_alarms && var.enable_container_insights ? {
     api    = aws_ecs_service.api.name
     web    = aws_ecs_service.web.name
     ingest = aws_ecs_service.ingest.name
@@ -41,7 +41,7 @@ resource "aws_cloudwatch_metric_alarm" "unhealthy_hosts" {
 
 # Running below desired for 5 consecutive minutes. api and ingest deploy with
 # minimum healthy 0%, so a deploy stops the old task first; 5 minutes rides that out.
-# Needs Container Insights, which the cluster enables.
+# Needs Container Insights; skipped when enable_container_insights is false.
 resource "aws_cloudwatch_metric_alarm" "running_tasks" {
   for_each = local.alarm_services
 
