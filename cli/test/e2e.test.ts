@@ -207,11 +207,11 @@ describe('e2e against the real app', () => {
     const noOverlaps = await run('maintenance', 'overlaps', '--from', '2026-01-05', '--to', '2026-01-06');
     expect(noOverlaps.code).toBe(0);
     expect(noOverlaps.out).toBe('no overlapping maintenance windows\n');
-    expect(await run('maintenance', 'cancel', '1')).toEqual({ code: 0, out: 'canceled maintenance window 1: DB upgrade\n', err: '' });
+    expect(await run('maintenance', 'cancel', '1', '--yes')).toEqual({ code: 0, out: 'canceled maintenance window 1: DB upgrade\n', err: '' });
     const afterCancel = await run('maintenance', 'overlaps', '--from', '2026-01-07', '--to', '2026-01-08');
     expect(afterCancel.code).toBe(0);
     expect(afterCancel.out).toBe('no overlapping maintenance windows\n');
-    const again = await run('maintenance', 'cancel', '1');
+    const again = await run('maintenance', 'cancel', '1', '--yes');
     expect(again.code).toBe(1);
     expect(again.err).toContain('cannot be canceled');
   });

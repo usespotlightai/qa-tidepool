@@ -19,7 +19,7 @@ const win = {
   state: 'scheduled',
 };
 
-function setup(opts: { windows?: unknown[]; reply?: () => Response } = {}) {
+function setup(opts: { windows?: unknown[]; reply?: () => Response; stdin?: string; isTTY?: boolean } = {}) {
   const calls: { method: string; path: string; body?: unknown }[] = [];
   const f = (async (url: string, init?: RequestInit) => {
     const path = url.replace('http://api', '');
@@ -35,12 +35,20 @@ function setup(opts: { windows?: unknown[]; reply?: () => Response } = {}) {
   }) as unknown as typeof fetch;
   let out = '';
   let err = '';
+  const isTTY = opts.isTTY ?? opts.stdin !== undefined;
+  const stdin = Object.assign(
+    (async function* () {
+      if (opts.stdin !== undefined) yield Buffer.from(opts.stdin);
+    })(),
+    { isTTY },
+  );
   const run = async (...argv: string[]) => {
     const code = await main([...argv, '--url', 'http://api'], {}, {
       commands: [maintenanceCommand],
       fetch: f,
       out: (s) => (out += s),
       err: (s) => (err += s),
+      stdin: stdin as never,
     });
     return { code, out, err };
   };
@@ -139,14 +147,68 @@ describe('tidepool maintenance create', () => {
 });
 
 describe('tidepool maintenance cancel', () => {
+  it('-y also skips the prompt', async () => {
+    const { run, calls } = setup();
+    expect((await run('maintenance', 'cancel', '7', '-y')).code).toBe(0);
+    expect(calls).toEqual([{ method: 'POST', path: '/maintenance/7/cancel' }]);
+  });
+
+  it.each(['y\n', 'YES\n'])('cancels on a TTY after %j', async (answer) => {
+    const { run, calls } = setup({ stdin: answer });
+    expect(await run('maintenance', 'cancel', '7')).toEqual({
+      code: 0,
+      out: 'canceled maintenance window 7: DB upgrade\n',
+      err: 'Cancel maintenance window 7? [y/N] ',
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each(['n\n', '\n', ''])('aborts on a TTY after %j', async (answer) => {
+    const { run, calls } = setup({ stdin: answer });
+    expect(await run('maintenance', 'cancel', '7')).toEqual({
+      code: 1,
+      out: '',
+      err: 'Cancel maintenance window 7? [y/N] aborted\n',
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses without --yes when stdin is not a terminal', async () => {
+    const { run, calls } = setup({ isTTY: false });
+    const r = await run('maintenance', 'cancel', '7');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('--yes');
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects a bad id before prompting', async () => {
+    const { run, calls } = setup({ stdin: 'y\n' });
+    const r = await run('maintenance', 'cancel', 'abc');
+    expect(r.code).toBe(2);
+    expect(r.err).not.toContain('[y/N]');
+    expect(calls).toEqual([]);
+  });
+
+  it('--json keeps stdout pure JSON and prompts on stderr', async () => {
+    const r = await setup({ stdin: 'y\n' }).run('maintenance', 'cancel', '7', '--json');
+    expect(JSON.parse(r.out)).toEqual(win);
+    expect(r.err).toBe('Cancel maintenance window 7? [y/N] ');
+  });
+
+  it('--yes is an unknown option on other subcommands', async () => {
+    const r = await setup().run('maintenance', 'list', '--yes');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('unknown option --yes');
+  });
+
   it('cancels and prints a confirmation', async () => {
     const { run, calls } = setup();
-    expect(await run('maintenance', 'cancel', '7')).toEqual({ code: 0, out: 'canceled maintenance window 7: DB upgrade\n', err: '' });
+    expect(await run('maintenance', 'cancel', '7', '--yes')).toEqual({ code: 0, out: 'canceled maintenance window 7: DB upgrade\n', err: '' });
     expect(calls).toEqual([{ method: 'POST', path: '/maintenance/7/cancel' }]);
   });
 
   it('--json prints the window', async () => {
-    expect(JSON.parse((await setup().run('maintenance', 'cancel', '7', '--json')).out)).toEqual(win);
+    expect(JSON.parse((await setup().run('maintenance', 'cancel', '7', '--json', '--yes')).out)).toEqual(win);
   });
 
   it.each([['abc'], ['0'], ['1.5'], ['-1']])('rejects id %s with exit 2', async (id) => {
@@ -164,7 +226,7 @@ describe('tidepool maintenance cancel', () => {
     [404, 'maintenance window 9 not found'],
     [409, 'maintenance window 7 is canceled and cannot be canceled'],
   ])('surfaces API %i', async (status, msg) => {
-    const r = await setup({ reply: fail(status, msg) }).run('maintenance', 'cancel', '7');
+    const r = await setup({ reply: fail(status, msg) }).run('maintenance', 'cancel', '7', '--yes');
     expect(r).toEqual({ code: 1, out: '', err: `error: ${msg}\n` });
   });
 });

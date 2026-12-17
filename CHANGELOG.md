@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 web: the Reports page has Last 7 days, Last 30 days and Last 90 days buttons that set From and To to that many UTC days ending today (today included).
 web: the SLO page has an Open alerts only checkbox, kept in the URL as `?open_alerts=true`, that hides services without an open budget alert.
+cli: `maintenance cancel <id>` asks for confirmation on a terminal; `--yes`/`-y` skips it. Breaking: without a terminal and without `--yes` it exits 2 and does not cancel, so scripts must add `--yes`.
 cli: `webhooks deliveries <id> --since <duration|date>` shows only deliveries created at or after a duration ago (30m, 2h, 1d, 1w), a date or an ISO-8601 time.
 deploy: terraform `enable_container_insights` (default `true`) turns the ECS cluster's Container Insights off to save CloudWatch cost; when off, the four running-task alarms are not created.
 api: GET /tags accepts `?sort=count` (most used first, ties by name) beside the default `?sort=name`; any other value is a 400.
