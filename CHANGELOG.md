@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 api: GET /action-items/:id sends a weak ETag and answers a matching If-None-Match with a bodiless 304 that keeps no-store and nosniff.
+web: the team Channels page has an Added column with each channel's creation time in the selected time zone.
 api: GET /teams/:team/channels/:channelId sends X-Content-Type-Options: nosniff on every response.
 terraform: add optional `pagerduty_api_token_secret_arn` variable to pass `PAGERDUTY_API_TOKEN` to ingest from Secrets Manager.
 cli: `postmortem list [--state draft|in_review|published] [--json]` lists postmortems (incident, state, created) newest first; an invalid `--state` is a usage error.
