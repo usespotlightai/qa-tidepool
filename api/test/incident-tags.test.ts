@@ -161,3 +161,54 @@ describe('GET /incidents?tag=', () => {
     expect(((await res.json()) as Inc[])[0]?.tags).toEqual(['db', 'x']);
   });
 });
+
+describe('PATCH /incidents/:id/tags', () => {
+  const patch = (body: unknown, target: string | number = id) => send('PATCH', `/incidents/${target}/tags`, body);
+
+  it('adds and removes, keeping the other tags', async () => {
+    await put(['a', 'b', 'c']);
+    const res = await patch({ add: ['d', 'a'], remove: ['b'] });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Inc).tags).toEqual(['a', 'c', 'd']);
+    expect(notes()).toEqual(['tags: a, b, c', 'tags: a, c, d']);
+  });
+
+  it('is a silent no-op for a present add and an absent remove', async () => {
+    await put(['a']);
+    const res = await patch({ add: ['a'], remove: ['z'] });
+    expect(((await res.json()) as Inc).tags).toEqual(['a']);
+    expect(notes()).toEqual(['tags: a']);
+  });
+
+  it('applies the limit to the result', async () => {
+    const ten = Array.from({ length: 10 }, (_, n) => `t${n}`);
+    await put(ten);
+    let res = await patch({ add: ['extra'] });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('at most 10 tags');
+    expect(((await (await send('GET', `/incidents/${id}`)).json()) as Inc).tags).toHaveLength(10);
+    res = await patch({ add: ['extra'], remove: ['t0'] });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Inc).tags).toHaveLength(10);
+  });
+
+  it.each([
+    [{ add: ['a'], remove: ['a'] }],
+    [{}],
+    [{ add: [] }],
+    [{ add: ['a'], extra: 1 }],
+    [{ add: ['A'] }],
+  ])('rejects %j', async (body) => {
+    expect((await patch(body)).status).toBe(400);
+  });
+
+  it('404s for an unknown incident', async () => {
+    expect((await patch({ add: ['a'] }, 9999)).status).toBe(404);
+  });
+
+  it('keeps tags from two sequential patches', async () => {
+    await patch({ add: ['a'] });
+    const res = await patch({ add: ['b'] });
+    expect(((await res.json()) as Inc).tags).toEqual(['a', 'b']);
+  });
+});

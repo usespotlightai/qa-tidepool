@@ -23,6 +23,7 @@ const INVALID: Record<string, Invalid> = {
   'PATCH /incidents/:id': { raw: '{' },
   'PATCH /incidents/:id/owner': { raw: '{' },
   'PUT /incidents/:id/tags': { raw: '{' },
+  'PATCH /incidents/:id/tags': { raw: '{' },
   'PUT /incidents/:id/watchers': { raw: '{' },
   'POST /incidents/:id/timeline': { raw: '{' },
   'POST /incidents/:id/public-updates': { raw: '{' },

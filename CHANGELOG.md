@@ -3,6 +3,8 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: `PATCH /incidents/:id/tags` adds and removes the named tags (`{add?, remove?}`) and keeps the rest.
+cli: `incidents tag <id> --add <tag> --remove <tag>` changes only the named tags (repeatable; cannot be mixed with positional tags or `--clear`).
 api: GET /incidents/:id includes postmortem_id (null when the incident has no postmortem).
 ingest: POST /healthz and /metrics 405 body now says "method not allowed" (was "not found").
 probe: config loading fails (exit 2) when anything other than whitespace follows the config JSON object, for the file and `PROBE_CONFIG_JSON`; the error gives the byte offset, not the trailing text.
