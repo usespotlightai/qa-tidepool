@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 api: GET /teams/:team/channels/:channelId sends X-Content-Type-Options: nosniff on every response.
+terraform: add optional `pagerduty_api_token_secret_arn` variable to pass `PAGERDUTY_API_TOKEN` to ingest from Secrets Manager.
 api: the `rate_limited` log line includes the request `method` beside `ip`, `path` and `limit`.
 probe: a reset connection, no route to host or unreachable network shows "connection reset", "host unreachable" or "network unreachable" instead of the raw Go error; the original stays in the logged `err_detail`.
 web: the service page has an Error budget alerts section listing the newest 10 alerts with trigger time, burn rate and Open/Resolved.

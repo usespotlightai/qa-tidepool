@@ -361,3 +361,14 @@ variable "pagerduty_webhook_secret_arn" {
     error_message = "pagerduty_webhook_secret_arn must be a Secrets Manager ARN or null."
   }
 }
+
+variable "pagerduty_api_token_secret_arn" {
+  type        = string
+  description = "ARN of a Secrets Manager secret containing the PagerDuty REST API token (PAGERDUTY_API_TOKEN). When null, the env var is omitted from the ingest task and the PagerDuty service sync is disabled."
+  default     = null
+
+  validation {
+    condition     = var.pagerduty_api_token_secret_arn == null || can(regex("^arn:aws[a-z-]*:secretsmanager:", var.pagerduty_api_token_secret_arn))
+    error_message = "pagerduty_api_token_secret_arn must be a Secrets Manager ARN or null."
+  }
+}
