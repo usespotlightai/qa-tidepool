@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/usespotlightai/qa-tidepool/probe/internal/config"
 	"github.com/usespotlightai/qa-tidepool/probe/internal/version"
 )
 
@@ -987,6 +988,147 @@ func TestListFlag(t *testing.T) {
 	}
 	if targetHits.Load() != 0 || apiHits.Load() != 0 {
 		t.Fatalf("-list made requests: target=%d api=%d", targetHits.Load(), apiHits.Load())
+	}
+}
+
+func TestPrintConfigFlag(t *testing.T) {
+	var targetHits, apiHits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { targetHits.Add(1) }))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { apiHits.Add(1); w.WriteHeader(201) }))
+	defer api.Close()
+	noenv := func(string) string { return "" }
+	good := writeCfg(t, `{"api_url":"`+api.URL+`/","timeout_seconds":7,"probes":[`+
+		`{"name":"a","service_id":1,"url":"`+target.URL+`/a","headers":{"Authorization":"s3cret"}},`+
+		`{"name":"b","service_id":2,"method":"HEAD","url":"`+target.URL+`/b","interval_seconds":10,"timeout_seconds":3,"expected_status":[200,204],"max_redirects":0}]}`)
+	envJSON := `{"api_url":"` + api.URL + `","probes":[{"name":"fromenv","service_id":1,"url":"` + target.URL + `/e"}]}`
+
+	// wantConfig checks the printed config: defaults applied, header values masked.
+	wantConfig := func(t *testing.T, c *config.Config) {
+		t.Helper()
+		if c.APIURL != api.URL || c.IntervalSeconds != config.DefaultIntervalSeconds || c.TimeoutSeconds != 7 || c.BatchSize != config.DefaultBatchSize || len(c.Probes) != 2 {
+			t.Fatalf("config: %+v", c)
+		}
+		a, b := c.Probes[0], c.Probes[1]
+		if a.TimeoutSeconds != 7 || a.IntervalSeconds != 0 || a.Method != "" || a.ExpectedStatus != nil || a.MaxRedirects != nil || a.Headers["Authorization"] != "***" || len(a.Headers) != 1 {
+			t.Fatalf("probe a: %+v", a)
+		}
+		if b.TimeoutSeconds != 3 || b.IntervalSeconds != 10 || b.Method != "HEAD" || len(b.ExpectedStatus) != 2 || b.ExpectedStatus[0] != 200 || b.ExpectedStatus[1] != 204 || b.MaxRedirects == nil || *b.MaxRedirects != 0 || b.Headers != nil {
+			t.Fatalf("probe b: %+v", b)
+		}
+	}
+
+	cases := []struct {
+		name   string
+		args   []string
+		env    func(string) string
+		code   int
+		check  func(t *testing.T, c *config.Config) // nil means stdout must be empty
+		stdout string                               // exact stdout, when set
+		stderr string
+	}{
+		{name: "valid", args: []string{"-print-config", "-config", good}, env: noenv, code: 0, check: wantConfig},
+		{name: "with -validate -once -json", args: []string{"-print-config", "-validate", "-once", "-json", "-config", good}, env: noenv, code: 0, check: wantConfig},
+		{name: "-list wins", args: []string{"-print-config", "-list", "-config", good}, env: noenv, code: 0,
+			stdout: "a\t1\tGET\t" + target.URL + "/a\t30s\t7s\t2xx\n" + "b\t2\tHEAD\t" + target.URL + "/b\t10s\t3s\t200,204\n"},
+		{name: "TIDEPOOL_API_URL override", args: []string{"-print-config", "-config", good}, env: func(k string) string {
+			if k == "TIDEPOOL_API_URL" {
+				return "http://override:9/"
+			}
+			return ""
+		}, code: 0, check: func(t *testing.T, c *config.Config) {
+			if c.APIURL != "http://override:9" {
+				t.Fatalf("api_url %q", c.APIURL)
+			}
+		}},
+		{name: "env json", args: []string{"-print-config"}, env: func(k string) string {
+			if k == "PROBE_CONFIG_JSON" {
+				return envJSON
+			}
+			return ""
+		}, code: 0, check: func(t *testing.T, c *config.Config) {
+			if len(c.Probes) != 1 || c.Probes[0].Name != "fromenv" || c.Probes[0].TimeoutSeconds != config.DefaultTimeoutSeconds || c.TimeoutSeconds != config.DefaultTimeoutSeconds {
+				t.Fatalf("config: %+v", c)
+			}
+		}},
+		{name: "-config beats env json", args: []string{"-print-config", "-config", good}, env: func(k string) string {
+			if k == "PROBE_CONFIG_JSON" {
+				return envJSON
+			}
+			return ""
+		}, code: 0, check: wantConfig},
+		{name: "invalid config", args: []string{"-print-config", "-config", writeCfg(t, `{}`)}, env: noenv, code: 2, stderr: "invalid config"},
+		{name: "env json invalid does not fall back", args: []string{"-print-config"}, env: func(k string) string {
+			switch k {
+			case "PROBE_CONFIG_JSON":
+				return `{bad`
+			case "PROBE_CONFIG":
+				return good
+			}
+			return ""
+		}, code: 2, stderr: "PROBE_CONFIG_JSON"},
+		{name: "userinfo in api_url", args: []string{"-print-config", "-config", writeCfg(t, `{"api_url":"http://u:s3cret@api","probes":[{"name":"a","service_id":1,"url":"http://x/a"}]}`)}, env: noenv, code: 2, stderr: "must not contain credentials"},
+		{name: "userinfo in probe url", args: []string{"-print-config", "-config", writeCfg(t, `{"api_url":"http://api","probes":[{"name":"a","service_id":1,"url":"http://u:s3cret@x/a"}]}`)}, env: noenv, code: 2, stderr: "must not contain credentials"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var out bytes.Buffer
+			var code int
+			errOut := captureStderr(t, func() { code = run(c.args, c.env, &out) })
+			if code != c.code {
+				t.Fatalf("exit %d, want %d; stderr: %s", code, c.code, errOut)
+			}
+			if !strings.Contains(errOut, c.stderr) {
+				t.Fatalf("stderr: %s, want %q", errOut, c.stderr)
+			}
+			if strings.Contains(out.String()+errOut, "s3cret") {
+				t.Fatalf("secret leaked: %q %q", out.String(), errOut)
+			}
+			switch {
+			case c.stdout != "":
+				if out.String() != c.stdout {
+					t.Fatalf("stdout %q, want %q", out.String(), c.stdout)
+				}
+			case c.check == nil:
+				if out.Len() != 0 {
+					t.Fatalf("stdout should be empty: %q", out.String())
+				}
+			default:
+				// The output is the config file format: it loads again as is.
+				cfg, err := config.Parse(out.Bytes(), nil)
+				if err != nil {
+					t.Fatalf("output does not load: %v\n%s", err, out.String())
+				}
+				c.check(t, cfg)
+			}
+		})
+	}
+	if targetHits.Load() != 0 || apiHits.Load() != 0 {
+		t.Fatalf("-print-config made requests: target=%d api=%d", targetHits.Load(), apiHits.Load())
+	}
+}
+
+// TestPrintConfigRoundTrip feeds -print-config output back to -config: it loads
+// and prints the same JSON again.
+func TestPrintConfigRoundTrip(t *testing.T) {
+	noenv := func(string) string { return "" }
+	src := writeCfg(t, `{"api_url":"http://api","probes":[{"name":"a","service_id":1,"url":"http://x/a","headers":{"X-Key":"k"}},{"name":"b","service_id":2,"url":"http://x/b","expected_status":204}]}`)
+	var first, second bytes.Buffer
+	if code := run([]string{"-print-config", "-config", src}, noenv, &first); code != 0 {
+		t.Fatalf("first: exit %d", code)
+	}
+	if !strings.Contains(first.String(), `"expected_status": 0`) || !strings.HasSuffix(first.String(), "}\n") {
+		t.Fatalf("first output: %s", first.String())
+	}
+	var v map[string]any
+	if err := json.Unmarshal(first.Bytes(), &v); err != nil {
+		t.Fatalf("not JSON: %v", err)
+	}
+	if code := run([]string{"-print-config", "-config", writeCfg(t, first.String())}, noenv, &second); code != 0 {
+		t.Fatalf("second: exit %d", code)
+	}
+	if first.String() != second.String() {
+		t.Fatalf("round trip differs:\n%s\n---\n%s", first.String(), second.String())
 	}
 }
 

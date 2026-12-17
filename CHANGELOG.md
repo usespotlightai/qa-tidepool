@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+probe: `-print-config` prints the resolved config (after defaults and the `TIDEPOOL_API_URL` override) as JSON on stdout with header values as `***`, and exits 0; a bad config exits 2 as with `-validate`.
 cli: `action-items --team <name>` limits the list to items whose incident's service is owned by that team (sent as `team`, exact case-sensitive match, combined with the other filters); a blank value is a usage error (exit 2).
 cli: `webhooks update <id> [--target <url>] [--events <comma list>] [--description <text>] [--service <id|name>|--no-service] [--json]` changes a subscription via PATCH /webhooks/:id (instead of curl); at least one option is required, `--events` replaces the list, and `--service` with `--no-service` exits 2 before any request.
 ingest: `webhook.received` logs the Alertmanager payload's `receiver` (cut to 200 characters, `null` if absent or not a string); Grafana and PagerDuty lines are unchanged.
