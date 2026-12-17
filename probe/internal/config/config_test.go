@@ -26,6 +26,61 @@ func TestDefaultsAndEnvOverride(t *testing.T) {
 	}
 }
 
+func TestTopLevelTimeout(t *testing.T) {
+	p := func(extra string) string {
+		return `{"api_url":"http://a",` + extra + `}`
+	}
+	two := `"probes":[{"name":"a","service_id":1,"url":"http://x"},{"name":"b","service_id":2,"url":"http://x","timeout_seconds":3}]`
+	for _, tc := range []struct {
+		name, json string
+		a, b       int
+	}{
+		{"inherit", p(`"timeout_seconds":10,` + two), 10, 3},
+		{"absent", p(two), 5, 3},
+		{"zero", p(`"timeout_seconds":0,` + two), 5, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := Parse([]byte(tc.json), env(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.Probes[0].TimeoutSeconds != tc.a || c.Probes[1].TimeoutSeconds != tc.b {
+				t.Fatalf("got %d, %d", c.Probes[0].TimeoutSeconds, c.Probes[1].TimeoutSeconds)
+			}
+		})
+	}
+
+	t.Run("negative reported once", func(t *testing.T) {
+		_, err := Parse([]byte(p(`"timeout_seconds":-1,"probes":[{"name":"a","service_id":1,"url":"http://x"},{"name":"b","service_id":2,"url":"http://x"},{"name":"c","service_id":3,"url":"http://x"}]`)), env(nil))
+		if err == nil || strings.Count(err.Error(), "timeout_seconds") != 1 || !strings.Contains(err.Error(), "timeout_seconds must be > 0") {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("inherited above short interval", func(t *testing.T) {
+		j := p(`"timeout_seconds":20,"interval_seconds":30,"probes":[{"name":"a","service_id":1,"url":"http://x","interval_seconds":10}]`)
+		_, err := Parse([]byte(j), env(nil))
+		if err == nil || !strings.Contains(err.Error(), "probes[0] (a): timeout_seconds (20, from config) must be <= interval_seconds (10)") {
+			t.Fatalf("got %v", err)
+		}
+		j = p(`"timeout_seconds":20,"interval_seconds":30,"probes":[{"name":"a","service_id":1,"url":"http://x","interval_seconds":10,"timeout_seconds":5}]`)
+		if _, err := Parse([]byte(j), env(nil)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("above global interval but probes override interval", func(t *testing.T) {
+		j := p(`"timeout_seconds":20,"interval_seconds":10,"probes":[{"name":"a","service_id":1,"url":"http://x","interval_seconds":20},{"name":"b","service_id":2,"url":"http://x","interval_seconds":60}]`)
+		if _, err := Parse([]byte(j), env(nil)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("max_latency_ms uses inherited", func(t *testing.T) {
+		j := p(`"timeout_seconds":10,"probes":[{"name":"a","service_id":1,"url":"http://x","max_latency_ms":9000}]`)
+		if _, err := Parse([]byte(j), env(nil)); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 func TestValidation(t *testing.T) {
 	probe := func(f string) string {
 		return `{"api_url":"http://a","probes":[` + f + `]}`

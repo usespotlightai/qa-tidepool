@@ -42,6 +42,9 @@ type Probe struct {
 	ServiceID      int    `json:"service_id"`
 	URL            string `json:"url"`
 	TimeoutSeconds int    `json:"timeout_seconds"`
+	// timeoutInherited is set by Load when TimeoutSeconds came from the
+	// config-level timeout_seconds rather than the probe itself.
+	timeoutInherited bool
 	// IntervalSeconds 0 means use the config-level interval_seconds.
 	IntervalSeconds int `json:"interval_seconds"`
 	// ExpectedStatus nil (absent or 0) means any 2xx.
@@ -153,10 +156,12 @@ func (p Probe) headersKey() string {
 
 // Config is the probe configuration.
 type Config struct {
-	APIURL          string  `json:"api_url"`
-	IntervalSeconds int     `json:"interval_seconds"`
-	BatchSize       int     `json:"batch_size"`
-	Probes          []Probe `json:"probes"`
+	APIURL          string `json:"api_url"`
+	IntervalSeconds int    `json:"interval_seconds"`
+	// TimeoutSeconds is the default timeout of probes without their own; 0 means 5.
+	TimeoutSeconds int     `json:"timeout_seconds"`
+	BatchSize      int     `json:"batch_size"`
+	Probes         []Probe `json:"probes"`
 }
 
 // EffectiveInterval returns the probe's own interval, or the global one when unset.
@@ -273,6 +278,10 @@ func Parse(data []byte, getenv func(string) string) (*Config, error) {
 	if c.IntervalSeconds == 0 {
 		c.IntervalSeconds = DefaultIntervalSeconds
 	}
+	// A negative top-level value is left for validate to report once.
+	if c.TimeoutSeconds == 0 {
+		c.TimeoutSeconds = DefaultTimeoutSeconds
+	}
 	if c.BatchSize == 0 {
 		c.BatchSize = DefaultBatchSize
 	}
@@ -281,6 +290,10 @@ func Parse(data []byte, getenv func(string) string) (*Config, error) {
 		p.Name = strings.TrimSpace(p.Name)
 		if p.TimeoutSeconds == 0 {
 			p.TimeoutSeconds = DefaultTimeoutSeconds
+			if c.TimeoutSeconds > 0 {
+				p.TimeoutSeconds = c.TimeoutSeconds
+			}
+			p.timeoutInherited = true
 		}
 	}
 	if err := c.validate(); err != nil {
@@ -389,6 +402,9 @@ func (c *Config) validate() error {
 	if c.IntervalSeconds < 0 {
 		add("interval_seconds must be > 0")
 	}
+	if c.TimeoutSeconds < 0 {
+		add("timeout_seconds must be > 0")
+	}
 	if c.BatchSize < 0 {
 		add("batch_size must be > 0")
 	} else if c.BatchSize > MaxBatchSize {
@@ -427,7 +443,11 @@ func (c *Config) validate() error {
 			add("%s: interval_seconds must be > 0", label)
 		}
 		if eff := c.EffectiveInterval(p); p.TimeoutSeconds > eff && eff > 0 {
-			add("%s: timeout_seconds (%d) must be <= interval_seconds (%d)", label, p.TimeoutSeconds, eff)
+			src := ""
+			if p.timeoutInherited {
+				src = ", from config"
+			}
+			add("%s: timeout_seconds (%d%s) must be <= interval_seconds (%d)", label, p.TimeoutSeconds, src, eff)
 		}
 		if p.ExpectedStatus != nil && len(p.ExpectedStatus) == 0 {
 			add("%s: expected_status must not be an empty list", label)

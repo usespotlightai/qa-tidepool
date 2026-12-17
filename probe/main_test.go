@@ -952,6 +952,7 @@ func TestListFlag(t *testing.T) {
 	}{
 		{name: "valid", args: []string{"-list", "-config", good}, env: noenv, code: 0, stdout: want},
 		{name: "with -validate", args: []string{"-list", "-validate", "-config", good}, env: noenv, code: 0, stdout: want},
+		{name: "top-level timeout", args: []string{"-list", "-config", writeCfg(t, `{"api_url":"http://a","timeout_seconds":12,"probes":[{"name":"a","service_id":1,"url":"http://x/a"}]}`)}, env: noenv, code: 0, stdout: "a\t1\tGET\thttp://x/a\t30s\t12s\n"},
 		{name: "invalid config", args: []string{"-list", "-config", writeCfg(t, `{}`)}, env: noenv, code: 2, stderr: "invalid config"},
 		{name: "env json", args: []string{"-list"}, env: envJSON, code: 0, stdout: "a\t1\tGET\t" + target.URL + "/a\t30s\t5s\n"},
 		{name: "env json invalid does not fall back", args: []string{"-list"}, env: func(k string) string {
