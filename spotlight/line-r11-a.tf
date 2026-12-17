@@ -17,7 +17,7 @@ resource "spotlight_line" "r11_a" {
   search {
     canary_monthly_ceiling = 180
 
-    monthly_ceiling = 224
+    monthly_ceiling = 257
   }
 
   source {
