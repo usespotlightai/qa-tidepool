@@ -259,4 +259,60 @@ describe('ActionItemsPage', () => {
     expect(listActionItems).toHaveBeenCalledWith({});
     expect(screen.getByRole('combobox', { name: 'Owner' })).toHaveValue('');
   });
+
+  it('team options come from the services, deduped exactly and sorted', async () => {
+    setup('/action-items', [makeActionItem()], {
+      listServices: vi.fn().mockResolvedValue([
+        makeService({ id: 1, owner_team: 'data' }),
+        makeService({ id: 2, owner_team: 'core' }),
+        makeService({ id: 3, owner_team: 'data' }),
+        makeService({ id: 4, owner_team: 'Core' }),
+      ]),
+    });
+    const select = await screen.findByRole('combobox', { name: 'Team' });
+    await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(4));
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['All', 'Core', 'core', 'data']);
+  });
+
+  it('choosing a team calls listActionItems with the team and sets ?team=', async () => {
+    const { listActionItems } = setup();
+    await screen.findByText('Add alert');
+    const select = screen.getByRole('combobox', { name: 'Team' });
+    await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1));
+    await userEvent.setup().selectOptions(select, 'data');
+    await waitFor(() => expect(listActionItems).toHaveBeenLastCalledWith({ team: 'data' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/action-items?team=data');
+  });
+
+  it('reads the team from the URL together with the other filters', async () => {
+    const { listActionItems } = setup(
+      '/action-items?team=data&overdue=true&status=open&service_id=2&owner=ada%40example.com',
+    );
+    await screen.findByText('Add alert');
+    expect(listActionItems).toHaveBeenCalledWith({
+      overdue: true, status: 'open', service_id: 2, owner: 'ada@example.com', team: 'data',
+    });
+  });
+
+  it('choosing All removes team and keeps other params', async () => {
+    const { listActionItems } = setup('/action-items?team=data&status=open');
+    await screen.findByText('Add alert');
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Team' }), 'All');
+    await waitFor(() => expect(listActionItems).toHaveBeenLastCalledWith({ status: 'open' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/action-items?status=open');
+  });
+
+  it('sends an unknown team and shows it as an option', async () => {
+    const { listActionItems } = setup('/action-items?team=ghosts');
+    await screen.findByText('Add alert');
+    expect(listActionItems).toHaveBeenCalledWith({ team: 'ghosts' });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Team' })).toHaveDisplayValue('ghosts'));
+  });
+
+  it('ignores a blank team', async () => {
+    const { listActionItems } = setup('/action-items?team=%20');
+    await screen.findByText('Add alert');
+    expect(listActionItems).toHaveBeenCalledWith({});
+    expect(screen.getByRole('combobox', { name: 'Team' })).toHaveValue('');
+  });
 });

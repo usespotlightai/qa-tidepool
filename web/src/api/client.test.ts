@@ -298,6 +298,12 @@ describe('api client', () => {
     expect(f.mock.calls[2]?.[0]).toBe('/api/action-items');
   });
 
+  it('sends the team filter to listActionItems', async () => {
+    const f = stub(200, []);
+    await createApiClient({ fetch: f }).listActionItems({ team: 'core', status: 'open' });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/action-items?team=core&status=open');
+  });
+
   it('creates an action item with a POST and JSON body', async () => {
     const f = stub(201, { id: 4, title: 'New task' });
     await createApiClient({ fetch: f }).createActionItem(10, { title: 'New task', owner_email: 'alice@example.com', due_date: '2026-12-20' });

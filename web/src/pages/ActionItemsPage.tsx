@@ -33,6 +33,7 @@ export function ActionItemsPage() {
   const status = parseStatus(params.get('status'));
   const serviceId = parseServiceId(params.get('service_id'));
   const owner = parseOwner(params.get('owner'));
+  const team = parseOwner(params.get('team'));
   const queryClient = useQueryClient();
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [markError, setMarkError] = useState<string | null>(null);
@@ -42,6 +43,7 @@ export function ActionItemsPage() {
   if (status) filters.status = status;
   if (serviceId !== undefined) filters.service_id = serviceId;
   if (owner) filters.owner = owner;
+  if (team) filters.team = team;
   const items = toAsyncState(
     useQuery({ queryKey: queryKeys.actionItems.list(filters), queryFn: () => api.listActionItems(filters) }),
   );
@@ -49,6 +51,13 @@ export function ActionItemsPage() {
   const serviceList = services.status === 'success' ? services.data : [];
   const serviceMissing =
     serviceId !== undefined && services.status === 'success' && !serviceList.some((s) => s.id === serviceId);
+
+  const teamOptions = useMemo(() => {
+    const teams = new Set<string>();
+    for (const s of serviceList) if (s.owner_team) teams.add(s.owner_team);
+    if (team) teams.add(team);
+    return [...teams].sort();
+  }, [serviceList, team]);
 
   const unfiltered = toAsyncState(
     useQuery({ queryKey: queryKeys.actionItems.list({}), queryFn: () => api.listActionItems({}) }),
@@ -124,6 +133,17 @@ export function ActionItemsPage() {
               </option>
             ))}
             {serviceMissing && <option value={serviceId}>{`Service #${serviceId}`}</option>}
+          </select>
+        </label>
+        <label>
+          Team
+          <select value={team ?? ''} onChange={(e) => setFilter('team', e.target.value)}>
+            <option value="">All</option>
+            {teamOptions.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
           </select>
         </label>
         <label>
