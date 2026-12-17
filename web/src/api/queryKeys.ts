@@ -12,6 +12,7 @@ export const queryKeys = {
     detail: (id: number) => ['services', 'detail', id] as const,
     stats: (id: number) => ['services', 'stats', id] as const,
     incidents: (id: number, limit: number) => ['services', 'incidents', id, { limit }] as const,
+    alerts: (id: number, limit: number) => ['services', 'alerts', id, { limit }] as const,
   },
   incidents: {
     all: ['incidents'] as const,

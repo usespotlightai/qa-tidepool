@@ -15,6 +15,7 @@ function setup(overrides = {}) {
     listMaintenance: vi.fn().mockResolvedValue([]),
     getServiceStats: vi.fn().mockResolvedValue(makeServiceStats()),
     listServiceIncidents: vi.fn().mockResolvedValue([]),
+    listServiceAlerts: vi.fn().mockResolvedValue([]),
     ...overrides,
   });
   const queryClient = makeTestQueryClient();

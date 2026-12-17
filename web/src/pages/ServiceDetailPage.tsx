@@ -10,6 +10,7 @@ import { ServiceEditForm } from '../components/ServiceEditForm';
 import { MaintenanceSection } from '../components/MaintenanceSection';
 import { ServiceSettingsSection } from '../components/ServiceSettingsSection';
 import { ServiceRecentIncidentsSection } from '../components/ServiceRecentIncidentsSection';
+import { ServiceAlertsSection } from '../components/ServiceAlertsSection';
 import { ServiceSloSection } from '../components/ServiceSloSection';
 import { ServiceStatsSection } from '../components/ServiceStatsSection';
 import { OnCallSection } from '../components/OnCallSection';
@@ -100,6 +101,7 @@ export function ServiceDetailPage() {
               <dd>{data.service.escalation_timeout_minutes} min</dd>
             </dl>
             <ServiceSloSection serviceId={data.service.id} serviceName={data.service.name} />
+            <ServiceAlertsSection serviceId={data.service.id} />
             <ServiceSettingsSection service={data.service} />
             <ServiceStatsSection serviceId={data.service.id} />
             <ServiceRecentIncidentsSection serviceId={data.service.id} />

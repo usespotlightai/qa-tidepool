@@ -1,4 +1,4 @@
-import type { Channel, ChannelKind, DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicIncidentStatus, PublicStatus, PublicUpdate, PublicUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, ServiceStats, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
+import type { Channel, ChannelKind, DeliveryStatus, WebhookDelivery, WebhookPingResult, ActionItem, ActionItemStatus, Escalation, Incident, IncidentStatus, MaintenanceWindow, Postmortem, PublicIncident, PublicIncidentStatus, PublicStatus, PublicUpdate, PublicUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceBudgetAlert, ServiceRotation, ServiceStats, Severity, SloReport, TimelineEntry, WebhookEventType, WebhookSubscription, WebhookSubscriptionWithSecret } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -187,6 +187,8 @@ export interface ApiClient {
   getServiceSlo(id: number): Promise<SloReport>;
   /** The service's incidents, newest first; `limit` keeps only the newest N. */
   listServiceIncidents(id: number, options?: { limit?: number }): Promise<Incident[]>;
+  /** The service's budget alerts, newest first; `limit` keeps only the newest N. */
+  listServiceAlerts(id: number, options?: { limit?: number }): Promise<ServiceBudgetAlert[]>;
   listIncidents(filters?: IncidentFilters): Promise<Incident[]>;
   /** One page, newest first unless `order: 'asc'`; pass the previous page's `next_cursor` (and the same filters) for the next. */
   listIncidentsPage(options?: IncidentPageOptions): Promise<Page<Incident>>;
@@ -315,6 +317,8 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
     getServiceSlo: (id) => request<SloReport>(`/services/${id}/slo`),
     listServiceIncidents: (id, { limit } = {}) =>
       request<Incident[]>(limit === undefined ? `/services/${id}/incidents` : `/services/${id}/incidents?limit=${limit}`),
+    listServiceAlerts: (id, { limit } = {}) =>
+      request<ServiceBudgetAlert[]>(limit === undefined ? `/services/${id}/alerts` : `/services/${id}/alerts?limit=${limit}`),
     listIncidents: (filters = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) {

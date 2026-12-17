@@ -16,6 +16,7 @@ function setup(overrides: Partial<ApiClient> = {}, route = '/services/1') {
     getServiceStats: vi.fn().mockResolvedValue(makeServiceStats()),
     getServiceSlo: vi.fn().mockResolvedValue(makeSlo()),
     listServiceIncidents: vi.fn().mockResolvedValue([]),
+    listServiceAlerts: vi.fn().mockResolvedValue([]),
     ...overrides });
   render(
     <QueryClientProvider client={makeTestQueryClient()}>
@@ -142,6 +143,7 @@ describe('ServiceDetailPage', () => {
       ],
       ['stats', { getServiceStats: vi.fn().mockRejectedValue(new ApiError(500, 'server down')) }],
       ['slo', { getServiceSlo: vi.fn().mockRejectedValue(new ApiError(500, 'server down')) }],
+      ['alerts', { listServiceAlerts: vi.fn().mockRejectedValue(new ApiError(500, 'server down')) }],
       ['recent incidents', { listServiceIncidents: vi.fn().mockRejectedValue(new ApiError(500, 'server down')) }],
     ])('shows an alert but keeps the page when the %s call fails', async (_name, overrides) => {
       setup(overrides);

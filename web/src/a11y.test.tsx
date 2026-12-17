@@ -81,6 +81,7 @@ const clientBase = (): Partial<ApiClient> => ({
   getServiceStats: vi.fn().mockResolvedValue(makeServiceStats()),
   getServiceSlo: vi.fn().mockResolvedValue(makeSlo()),
   listServiceIncidents: vi.fn().mockResolvedValue([]),
+  listServiceAlerts: vi.fn().mockResolvedValue([]),
   listMaintenance: vi.fn().mockResolvedValue([makeMaintenance(), makeMaintenance({ id: 2, title: 'Old', state: 'canceled', canceled_at: '2026-11-30T11:00:00.000Z' })]),
   listChannels: vi.fn().mockResolvedValue([makeChannel(), makeSlackChannel()]),
   getSlo: vi.fn().mockResolvedValue([makeSlo()]),
