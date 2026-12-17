@@ -121,6 +121,7 @@ resource "spotlight_line" "r11_e" {
         "The change is pushed to the task's branch.",
         "The run opened no pull request.",
         "The note says what the run changed and how it was tested, and names what the spec did not anticipate or says it anticipated everything.",
+        "When the change alters an API route's parameters, request or response, api/openapi.yaml is updated to match.",
       ]
     }
   }
