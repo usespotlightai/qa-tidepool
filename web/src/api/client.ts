@@ -183,6 +183,7 @@ export interface ApiClient {
   updateService(id: number, patch: ServicePatch): Promise<Service>;
   archiveService(id: number): Promise<Service>;
   unarchiveService(id: number): Promise<Service>;
+  deleteService(id: number): Promise<void>;
   getServiceRotation(id: number): Promise<ServiceRotation>;
   getServiceOnCall(id: number): Promise<ServiceOnCall>;
   getServiceStats(id: number): Promise<ServiceStats>;
@@ -313,6 +314,7 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
       }),
     archiveService: (id) => request<Service>(`/services/${id}/archive`, { method: 'POST' }),
     unarchiveService: (id) => request<Service>(`/services/${id}/unarchive`, { method: 'POST' }),
+    deleteService: (id) => request<void>(`/services/${id}`, { method: 'DELETE' }),
     getServiceRotation: (id) => request<ServiceRotation>(`/services/${id}/rotation`),
     getServiceOnCall: (id) => request<ServiceOnCall>(`/services/${id}/on-call`),
     getServiceStats: (id) => request<ServiceStats>(`/services/${id}/stats`),

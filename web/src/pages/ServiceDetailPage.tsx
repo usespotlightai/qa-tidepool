@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import type { Service } from '../api/types';
@@ -28,6 +28,7 @@ export function ServiceDetailPage() {
   const { id: rawId } = useParams();
   const id = parseId(rawId);
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
 
   const toggleArchive = useMutation({
@@ -39,6 +40,24 @@ export function ServiceDetailPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.services.lists() });
     },
   });
+
+  const remove = useMutation({
+    mutationFn: (serviceId: number) => api.deleteService(serviceId),
+    onSuccess: (_, serviceId) => {
+      // Drop the detail entry first so the page does not refetch a 404 on its way out.
+      queryClient.removeQueries({ queryKey: queryKeys.services.detail(serviceId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.services.lists() });
+      navigate('/services');
+    },
+  });
+
+  function confirmDelete(service: Service) {
+    const message =
+      `Delete service "${service.name}"? This cannot be undone. ` +
+      'Its on-call rotation, maintenance windows, budget alerts, probe results and webhook subscriptions are deleted too.';
+    if (!window.confirm(message)) return;
+    remove.mutate(service.id);
+  }
 
   const loaded = toAsyncState(
     useQuery<Loaded>({
@@ -79,6 +98,9 @@ export function ServiceDetailPage() {
             >
               {data.service.archived_at ? 'Unarchive service' : 'Archive service'}
             </button>
+            <button type="button" disabled={remove.isPending} onClick={() => confirmDelete(data.service)}>
+              Delete service
+            </button>
             {editing ? (
               <ServiceEditForm service={data.service} onClose={() => setEditing(false)} />
             ) : (
@@ -87,6 +109,7 @@ export function ServiceDetailPage() {
               </button>
             )}
             {toggleArchive.isError ? <p role="alert">{toggleArchive.error.message}</p> : null}
+            {remove.isError ? <p role="alert">{remove.error.message}</p> : null}
             <dl>
               <dt>Owner team</dt>
               <dd>

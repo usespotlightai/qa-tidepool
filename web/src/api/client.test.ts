@@ -107,6 +107,20 @@ describe('api client', () => {
     expect(f).toHaveBeenLastCalledWith('/api/services/4/unarchive', expect.objectContaining({ method: 'POST' }));
   });
 
+  it('deletes a service with DELETE and resolves a 204 to undefined', async () => {
+    const f = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    await expect(createApiClient({ fetch: f }).deleteService(4)).resolves.toBeUndefined();
+    expect(f.mock.calls[0]).toEqual(['/api/services/4', { method: 'DELETE' }]);
+  });
+
+  it("rejects a 409 service delete with the API's archive suggestion", async () => {
+    const f = stub(409, { error: 'service has incidents (2); archive it instead with POST /services/4/archive', incident_count: 2, archive_url: '/services/4/archive' });
+    const err = await createApiClient({ fetch: f }).deleteService(4).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(409);
+    expect((err as ApiError).message).toBe('service has incidents (2); archive it instead with POST /services/4/archive');
+  });
+
   it('creates a service with POST and JSON body', async () => {
     const f = stub(201, { id: 5, name: 'api', owner_team: 'platform', priority: 3, slo_target: 99.9, escalation_timeout_minutes: 15, archived_at: null });
     const created = await createApiClient({ fetch: f }).createService({ name: 'api', owner_team: 'platform' });
