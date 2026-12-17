@@ -20,6 +20,12 @@ variable "pagerduty_webhook_secret_arn" {
   default     = null
 }
 
+variable "pagerduty_api_token_secret_arn" {
+  type        = string
+  description = "Secrets Manager ARN for PAGERDUTY_API_TOKEN (PagerDuty REST API token, null = omitted and the service sync is off)."
+  default     = null
+}
+
 variable "log_kms_key_id" {
   type        = string
   description = "KMS key ARN for encrypting CloudWatch log groups (null = use AWS-managed encryption)."
@@ -52,6 +58,9 @@ module "tidepool" {
 
   # PagerDuty webhook signing secret for ingest.
   pagerduty_webhook_secret_arn = var.pagerduty_webhook_secret_arn
+
+  # PagerDuty REST API token for the ingest service sync.
+  pagerduty_api_token_secret_arn = var.pagerduty_api_token_secret_arn
 
   # Encrypt CloudWatch log groups with a customer-managed KMS key (key ARN, not key ID).
   # The key policy must allow logs.<region>.amazonaws.com to use kms:Encrypt*, kms:Decrypt*, etc.
