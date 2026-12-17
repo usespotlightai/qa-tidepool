@@ -239,7 +239,7 @@ describe('GET /incidents/:id', () => {
     const inc = await create();
     const res = await send('GET', `/incidents/${inc.id}`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(inc);
+    expect(await res.json()).toEqual({ ...inc, postmortem_id: null });
   });
 
   it.each(['999', 'abc'])('returns 404 for %s', async (id) => {
@@ -275,7 +275,7 @@ describe('PATCH /incidents/:id', () => {
     const inc = await create();
     const res = await send('PATCH', `/incidents/${inc.id}`, body);
     expect(res.status).toBe(400);
-    expect(await (await send('GET', `/incidents/${inc.id}`)).json()).toEqual(inc);
+    expect(await get(inc.id)).toEqual(inc);
   });
 
   it.each([
@@ -292,8 +292,13 @@ describe('PATCH /incidents/:id', () => {
   });
 });
 
+// GET /incidents/:id alone carries postmortem_id; drop it to compare with the other routes.
+const withoutPostmortemId = (row: Record<string, unknown>) => {
+  const { postmortem_id: _pm, ...rest } = row;
+  return rest;
+};
 const get = async (id: number): Promise<IncidentRow> =>
-  (await (await send('GET', `/incidents/${id}`)).json()) as IncidentRow;
+  withoutPostmortemId((await (await send('GET', `/incidents/${id}`)).json()) as Record<string, unknown>) as unknown as IncidentRow;
 
 const post = async (id: number, action: 'acknowledge' | 'resolve') => {
   const res = await send('POST', `/incidents/${id}/${action}`);
