@@ -4188,6 +4188,13 @@ paths:
           schema:
             type: string
             format: date-time
+        - name: until
+          in: query
+          required: false
+          description: Inclusive upper bound on the delivery's `created_at`. ISO-8601 with offset; encode `+` as %2B. 400 if before `since`.
+          schema:
+            type: string
+            format: date-time
       responses:
         "200":
           description: Deliveries
