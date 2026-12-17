@@ -57,7 +57,7 @@ def main() -> int:
     server = make_server(config, store, tidepool)
 
     def stop(signum: int, _frame: FrameType | None) -> None:
-        log("signal", signal=signum)
+        log("signal", signal=signal.Signals(signum).name)
         # shutdown() blocks until serve_forever exits, so it must not run on this thread.
         threading.Thread(target=server.shutdown, daemon=True).start()
 

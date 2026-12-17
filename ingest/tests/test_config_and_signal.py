@@ -96,7 +96,8 @@ def _read_event(proc, event, timeout=10.0):
             return rec
 
 
-def test_sigterm_exits_cleanly(tmp_path, fake):
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
+def test_signal_exits_cleanly_and_logs_name(tmp_path, fake, sig):
     src = str(Path(__file__).resolve().parents[1] / "src")
     env = {
         **os.environ,
@@ -110,7 +111,9 @@ def test_sigterm_exits_cleanly(tmp_path, fake):
     )
     try:
         _read_event(proc, "startup")  # signal handlers are installed before this line
-        proc.send_signal(signal.SIGTERM)
+        time.sleep(0.3)  # let startup's own log write finish: a handler logging inside it re-enters stdout
+        proc.send_signal(sig)
+        assert _read_event(proc, "signal")["signal"] == sig.name
         assert proc.wait(timeout=10) == 0
         assert b'"event": "shutdown"' in proc.stdout.read()
     finally:
