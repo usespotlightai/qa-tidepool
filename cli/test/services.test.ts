@@ -38,6 +38,7 @@ function setup() {
     // archived=true returns every service, as the real API does.
     const q = new URL(url).searchParams;
     const all = q.get('archived') === 'true' ? [active, other, old] : [active, other];
+    if (q.get('sort') === 'name') all.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id - b.id);
     const team = q.get('owner_team');
     const text = q.get('q')?.toLowerCase();
     return new Response(JSON.stringify(all.filter((s) => (team === null || s.owner_team === team) && (text === undefined || s.name.toLowerCase().includes(text)))));
@@ -157,6 +158,49 @@ describe('tidepool services list --search', () => {
     const r = await run('services', 'archive', 'x', '--search', 'y');
     expect(r.code).toBe(2);
     expect(r.err).toContain('unknown option --search');
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('tidepool services list --sort', () => {
+  it('sends sort=name and prints rows in API order', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'list', '--sort', 'name');
+    expect(r.code).toBe(0);
+    expect(calls).toEqual([{ method: 'GET', path: '/services?sort=name' }]);
+    expect(r.out.indexOf('Billing')).toBeLessThan(r.out.indexOf('Ledger'));
+  });
+
+  it('combines with --team, --search, --archived and --json', async () => {
+    const { run, calls } = setup();
+    const r = await run('services', 'list', '--archived', '--team', 'platform', '--search', 'l', '--sort', 'name', '--json');
+    expect(JSON.parse(r.out)).toEqual([old]);
+    expect(calls[0]?.path).toBe('/services?archived=true&owner_team=platform&q=l&sort=name');
+  });
+
+  it('sends no sort without the flag', async () => {
+    const { run, calls } = setup();
+    await run('services', 'list');
+    expect(calls).toEqual([{ method: 'GET', path: '/services' }]);
+  });
+
+  it('rejects other values without calling the API', async () => {
+    const { run, calls } = setup();
+    for (const args of [['--sort', ''], ['--sort', 'id'], ['--sort', 'Name'], ['--sort']]) {
+      const r = await run('services', 'list', ...args);
+      expect(r.code).toBe(2);
+    }
+    expect((await run('services', 'list', '--sort', 'id')).err).toContain('--sort must be "name"');
+    expect(calls).toEqual([]);
+  });
+
+  it('is a usage error on other subcommands', async () => {
+    const { run, calls } = setup();
+    for (const args of [['show', 'x'], ['create', 'x', '--team', 't']]) {
+      const r = await run('services', ...args, '--sort', 'name');
+      expect(r.code).toBe(2);
+      expect(r.err).toContain('unknown option --sort');
+    }
     expect(calls).toEqual([]);
   });
 });
