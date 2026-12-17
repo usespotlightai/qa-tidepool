@@ -111,7 +111,8 @@ def test_signal_exits_cleanly_and_logs_name(tmp_path, fake, sig):
     )
     try:
         _read_event(proc, "startup")  # signal handlers are installed before this line
-        time.sleep(0.3)  # let startup's own log write finish: a handler logging inside it re-enters stdout
+        # let startup's own log write finish: a handler logging inside it re-enters stdout
+        time.sleep(0.3)
         proc.send_signal(sig)
         assert _read_event(proc, "signal")["signal"] == sig.name
         assert proc.wait(timeout=10) == 0
