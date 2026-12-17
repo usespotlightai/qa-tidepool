@@ -172,6 +172,8 @@ export interface ServicePatch {
 export interface IncidentPatch {
   title?: string;
   severity?: Severity;
+  /** Trimmed name, 1 to 100 characters; null unassigns. */
+  responder?: string | null;
 }
 
 export interface ApiClient {
