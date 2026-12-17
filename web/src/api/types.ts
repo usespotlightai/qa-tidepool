@@ -134,6 +134,11 @@ export interface BudgetAlert {
   threshold: number;
 }
 
+export interface ServiceBudgetAlert extends BudgetAlert {
+  service_id: number;
+  resolved_at: string | null;
+}
+
 export interface SloReport {
   service_id: number;
   service_name: string;

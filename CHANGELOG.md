@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 probe: a reset connection, no route to host or unreachable network shows "connection reset", "host unreachable" or "network unreachable" instead of the raw Go error; the original stays in the logged `err_detail`.
+web: the service page has an Error budget alerts section listing the newest 10 alerts with trigger time, burn rate and Open/Resolved.
 ingest: `http.request` log lines carry `user_agent` (the caller's User-Agent, cut to 200 characters, `null` if absent).
 api: GET /oncall logs `oncall.listed count=<n>` (teams returned) on each 200; replaces the `oncall.list` line.
 api: GET /action-items/:id includes overdue.

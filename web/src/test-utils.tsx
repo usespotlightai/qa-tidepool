@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { ApiProvider } from './api/ApiContext';
 import { TimeZoneProvider } from './TimeZoneContext';
 import type { ApiClient } from './api/client';
-import type { ActionItem, Channel, EmailChannel, SlackChannel, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, ServiceStats, SloReport, WebhookAttempt, WebhookDelivery, WebhookSubscription } from './api/types';
+import type { ActionItem, Channel, EmailChannel, SlackChannel, Incident, MaintenanceWindow, Postmortem, PublicIncident, PublicService, PublicServiceUptime, ResponseTimesReport, VolumeReport, Service, ServiceOnCall, ServiceRotation, ServiceBudgetAlert, ServiceStats, SloReport, WebhookAttempt, WebhookDelivery, WebhookSubscription } from './api/types';
 
 export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
   const notImplemented = () => vi.fn().mockRejectedValue(new Error('not implemented'));
@@ -22,6 +22,7 @@ export function makeFakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
     getServiceStats: notImplemented(),
     getServiceSlo: notImplemented(),
     listServiceIncidents: notImplemented(),
+    listServiceAlerts: notImplemented(),
     listIncidents: notImplemented(),
     listIncidentsPage: notImplemented(),
     getIncident: notImplemented(),
@@ -208,6 +209,18 @@ export function makeSlo(overrides: Partial<SloReport> = {}): SloReport {
     error_budget: { total_seconds: 2592, used_seconds: 1092, remaining_seconds: 1500 },
     burn_rate: { '1h': 1.5, '6h': 0.5 },
     alert: null,
+    ...overrides,
+  };
+}
+
+export function makeAlert(overrides: Partial<ServiceBudgetAlert> = {}): ServiceBudgetAlert {
+  return {
+    id: 1,
+    service_id: 1,
+    triggered_at: '2026-12-01T10:00:00.000Z',
+    resolved_at: null,
+    burn_rate_1h: 14.4,
+    threshold: 14.4,
     ...overrides,
   };
 }
