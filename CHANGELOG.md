@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /action-items/:id sends a weak ETag and answers a matching If-None-Match with a bodiless 304 that keeps no-store and nosniff.
 api: GET /teams/:team/channels/:channelId sends X-Content-Type-Options: nosniff on every response.
 api: the `rate_limited` log line includes the request `method` beside `ip`, `path` and `limit`.
 probe: a reset connection, no route to host or unreachable network shows "connection reset", "host unreachable" or "network unreachable" instead of the raw Go error; the original stays in the logged `err_detail`.

@@ -2221,9 +2221,19 @@ paths:
       operationId: getActionItem
       parameters:
         - *a3
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: The action item
+          headers:
+            ETag:
+              description: Weak ETag hashed from the body
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -2236,6 +2246,13 @@ paths:
                       overdue:
                         type: boolean
                         description: Open and due before today in UTC, same rule as GET /action-items.
+        "304":
+          description: Not modified; `If-None-Match` matched the `ETag`. No body
+          headers:
+            ETag:
+              description: Weak ETag hashed from the body
+              schema:
+                type: string
         "404":
           description: Action item not found
           content:
