@@ -122,6 +122,11 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             else:
                 self._send(404, {"error": "not found"})
 
+        def _reject(self, source: str, reason: str, status: int, body: dict) -> None:
+            log("webhook.rejected", level=logging.WARNING, source=source, reason=reason)
+            metrics.reject(source, reason)
+            self._send(status, body)
+
         def _post(self) -> None:
             source = SOURCES.get(self.route)
             if source is None:
@@ -135,57 +140,43 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             except ValueError:
                 length = -1
             if length < 0:
-                log(
-                    "webhook.rejected",
-                    level=logging.WARNING,
-                    source=source,
-                    reason="invalid_content_length",
+                self._reject(
+                    source, "invalid_content_length", 400, {"error": "invalid content length"}
                 )
-                self._send(400, {"error": "invalid content length"})
                 return
             if length > config.max_body_bytes:
-                log(
-                    "webhook.rejected",
-                    level=logging.WARNING,
-                    source=source,
-                    reason="body_too_large",
-                )
-                self._send(413, {"error": "body too large"})
+                self._reject(source, "body_too_large", 413, {"error": "body too large"})
                 return
             raw = self.rfile.read(length)
             if source == "pagerduty":
                 secret = config.pagerduty_webhook_secret
                 if secret is None:
-                    log(
-                        "webhook.rejected",
-                        level=logging.WARNING,
-                        source=source,
-                        reason="secret_unset",
+                    self._reject(
+                        source,
+                        "secret_unset",
+                        503,
+                        {"error": "pagerduty webhook secret not configured"},
                     )
-                    self._send(503, {"error": "pagerduty webhook secret not configured"})
                     return
                 signature = self.headers.get("X-PagerDuty-Signature")
                 if not verify_pagerduty(secret, raw, signature):
                     reason = "bad_signature" if signature else "missing_signature"
-                    log("webhook.rejected", level=logging.WARNING, source=source, reason=reason)
-                    self._send(401, {"error": "invalid signature"})
+                    self._reject(source, reason, 401, {"error": "invalid signature"})
                     return
             try:
                 body = json.loads(raw)
             except ValueError:
-                log("webhook.rejected", level=logging.WARNING, source=source, reason="invalid_json")
-                self._send(400, {"error": "body is not valid JSON"})
+                self._reject(source, "invalid_json", 400, {"error": "body is not valid JSON"})
                 return
             if source == "pagerduty":
                 converted = pagerduty_alert(body)
                 if converted is None:
-                    log(
-                        "webhook.rejected",
-                        level=logging.WARNING,
-                        source=source,
-                        reason="bad_shape",
+                    self._reject(
+                        source,
+                        "bad_shape",
+                        400,
+                        {"error": "body must be a PagerDuty v3 webhook event"},
                     )
-                    self._send(400, {"error": "body must be a PagerDuty v3 webhook event"})
                     return
                 event_type, converted_alert = converted
                 if converted_alert is None:
@@ -197,8 +188,12 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 body = {"alerts": [converted_alert]}
             alerts = body.get("alerts") if isinstance(body, dict) else None
             if not isinstance(alerts, list) or not all(isinstance(a, dict) for a in alerts):
-                log("webhook.rejected", level=logging.WARNING, source=source, reason="bad_shape")
-                self._send(400, {"error": "body must be an object with an alerts array"})
+                self._reject(
+                    source,
+                    "bad_shape",
+                    400,
+                    {"error": "body must be an object with an alerts array"},
+                )
                 return
             firing = sum(normalize_status(a.get("status")) == "firing" for a in alerts)
             resolved = sum(normalize_status(a.get("status")) == "resolved" for a in alerts)
