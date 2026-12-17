@@ -599,3 +599,29 @@ func TestMinCertDays(t *testing.T) {
 		}
 	}
 }
+
+func TestTrailingData(t *testing.T) {
+	if _, err := Parse([]byte(good+"\n  \t\n"), nil); err != nil {
+		t.Fatalf("trailing whitespace should be valid: %v", err)
+	}
+	for _, tail := range []string{good, " x", "}", "{", "null"} {
+		_, err := Parse([]byte(good+tail), nil)
+		if err == nil || !strings.Contains(err.Error(), "unexpected data after the config object") {
+			t.Errorf("tail %q: err = %v", tail, err)
+		}
+	}
+	if _, err := Parse([]byte(good+" SECRET"), nil); err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("error must not echo trailing bytes: %v", err)
+	}
+	_, _, err := Resolve("", false, env(map[string]string{"PROBE_CONFIG_JSON": good + good}))
+	if err == nil || !strings.Contains(err.Error(), "PROBE_CONFIG_JSON") || !strings.Contains(err.Error(), "unexpected data") {
+		t.Errorf("resolve err = %v", err)
+	}
+	p := filepath.Join(t.TempDir(), "c.json")
+	if err := os.WriteFile(p, []byte(good+"\nstray"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(p, nil); err == nil || !strings.Contains(err.Error(), "unexpected data") {
+		t.Errorf("load err = %v", err)
+	}
+}

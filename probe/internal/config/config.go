@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/url"
 	"os"
@@ -257,6 +258,11 @@ func Parse(data []byte, getenv func(string) string) (*Config, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {
 		return nil, fmt.Errorf("parse config: %w", err)
+	}
+	end := dec.InputOffset()
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		// Report the offset only: the body can hold header secrets and is never logged.
+		return nil, fmt.Errorf("parse config: unexpected data after the config object at byte offset %d", end)
 	}
 	if getenv != nil {
 		if v := strings.TrimSpace(getenv("TIDEPOOL_API_URL")); v != "" {

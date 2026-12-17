@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 ingest: POST /healthz and /metrics 405 body now says "method not allowed" (was "not found").
+probe: config loading fails (exit 2) when anything other than whitespace follows the config JSON object, for the file and `PROBE_CONFIG_JSON`; the error gives the byte offset, not the trailing text.
 web: incidents list has a title search box (`GET /incidents?q=`, term kept in the URL as `?q=`, applied 250 ms after typing stops, combined with the other filters).
 cli: `incidents list --search <text>` keeps incidents whose title contains the text (case-insensitive, sent to the API as `q`; combines with the other filters).
 probe: add optional per-probe `body_not_contains` to fail when the response body contains a forbidden string (case-sensitive, first 1 MiB only); cannot be used with method HEAD.
