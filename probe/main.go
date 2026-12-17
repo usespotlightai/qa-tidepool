@@ -37,7 +37,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	retryBase := fs.Duration("retry-base", 200*time.Millisecond, "base delay of the exponential backoff between retries (full jitter, capped at 10s)")
 	concurrency := fs.Int("concurrency", 10, "max checks running in parallel per cycle")
 	maxBuffer := fs.Int("max-buffer", report.DefaultMaxBuffer, "max results buffered while the API is unreachable; oldest dropped beyond it")
-	list := fs.Bool("list", false, "print one line per probe (name, service_id, method, url, interval, timeout) and exit 0; does not probe or report")
+	list := fs.Bool("list", false, "print one line per probe (name, service_id, method, url, interval, timeout, expected status) and exit 0; does not probe or report")
 	validate := fs.Bool("validate", false, "load and check the config, print any problems and exit (0 valid, 2 invalid); does not probe or report")
 	dryRun := fs.Bool("dry-run", false, "run checks and log results, but never report them to the API (default $PROBE_DRY_RUN: true or false)")
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
@@ -251,11 +251,24 @@ func envOverride(explicit map[string]bool, retries int, retryBase, reportTimeout
 }
 
 // listProbes prints one tab-separated line per probe: name, service_id,
-// method, url, interval, timeout. Headers are never printed.
+// method, url, interval, timeout, expected status ("2xx" when unset, else the
+// codes comma-separated). Headers are never printed.
 func listProbes(w io.Writer, cfg *config.Config) {
 	for _, p := range cfg.Probes {
-		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%ds\t%ds\n", p.Name, p.ServiceID, p.EffectiveMethod(), p.URL, cfg.EffectiveInterval(p), p.TimeoutSeconds)
+		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%ds\t%ds\t%s\n", p.Name, p.ServiceID, p.EffectiveMethod(), p.URL, cfg.EffectiveInterval(p), p.TimeoutSeconds, expectedStatusLabel(p.ExpectedStatus))
 	}
+}
+
+// expectedStatusLabel is "2xx" for an unset status set, else the codes in config order.
+func expectedStatusLabel(s config.StatusSet) string {
+	if len(s) == 0 {
+		return "2xx"
+	}
+	codes := make([]string, len(s))
+	for i, c := range s {
+		codes[i] = strconv.Itoa(c)
+	}
+	return strings.Join(codes, ",")
 }
 
 // envDryRun applies PROBE_DRY_RUN ("true" or "false", case-sensitive) when -dry-run was not given
