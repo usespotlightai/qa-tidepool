@@ -54,6 +54,8 @@ export interface WebhookInput {
   secret?: string;
 }
 
+export type WebhookPatch = { url?: string; event_types?: WebhookEventType[]; service_id?: number | null; description?: string };
+
 export type ChannelInput =
   | { kind: 'email'; address: string; name?: string }
   | { kind: 'slack'; webhook_url: string; name?: string };
@@ -141,6 +143,7 @@ export interface Client {
   cancelMaintenance(id: number): Promise<MaintenanceWindow>;
   listWebhooks(filters?: WebhookFilters): Promise<WebhookSubscription[]>;
   createWebhook(input: WebhookInput): Promise<WebhookCreated>;
+  updateWebhook(id: number, patch: WebhookPatch): Promise<WebhookSubscription>;
   pauseWebhook(id: number): Promise<WebhookSubscription>;
   resumeWebhook(id: number): Promise<WebhookSubscription>;
   deleteWebhook(id: number): Promise<void>;
@@ -424,6 +427,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
+      }),
+    updateWebhook: (id, patch) =>
+      request<WebhookSubscription>(`/webhooks/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
       }),
     listChannels: (team, filters = {}) => {
       const params = new URLSearchParams();

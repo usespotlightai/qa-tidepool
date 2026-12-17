@@ -12,6 +12,8 @@ const USAGES = {
   list: 'tidepool webhooks list [--service <id|name>] [--paused] [--json]',
   create:
     'tidepool webhooks create --target <url> --events <comma list> [--service <id|name>] [--description <text>] [--secret <s>] [--json]',
+  update:
+    'tidepool webhooks update <id> [--target <url>] [--events <comma list>] [--description <text>] [--service <id|name>|--no-service] [--json]',
   pause: 'tidepool webhooks pause <id> [--json]',
   resume: 'tidepool webhooks resume <id> [--json]',
   delete: 'tidepool webhooks delete <id> [--yes] [--json]',
@@ -24,13 +26,14 @@ type Sub = keyof typeof USAGES;
 
 const USAGE = ['Usage: tidepool webhooks <subcommand> [options]', '', ...Object.values(USAGES), ''].join('\n');
 
-type Values = { service?: string; paused?: boolean; target?: string; events?: string; description?: string; secret?: string; yes?: boolean; status?: string; event?: string; since?: string; limit?: string; attempts?: boolean };
+type Values = { service?: string; 'no-service'?: boolean; paused?: boolean; target?: string; events?: string; description?: string; secret?: string; yes?: boolean; status?: string; event?: string; since?: string; limit?: string; attempts?: boolean };
 type Handler = (ctx: Context, client: Client, positionals: string[], json: boolean, values: Values) => Promise<number>;
 
 /** Option keys each subcommand accepts besides --json/--url (the API base, global). A new subcommand adds an entry here. */
 const OPTION_KEYS: Record<Sub, string[]> = {
   list: ['service', 'paused'],
   create: ['target', 'events', 'service', 'description', 'secret'],
+  update: ['target', 'events', 'description', 'service', 'no-service'],
   pause: [],
   resume: [],
   delete: ['yes'],
@@ -38,7 +41,7 @@ const OPTION_KEYS: Record<Sub, string[]> = {
   redeliver: [],
   ping: [],
 };
-const ALL_KEYS = ['service', 'paused', 'target', 'events', 'description', 'secret', 'yes', 'status', 'event', 'since', 'limit', 'attempts'] as const;
+const ALL_KEYS = ['service', 'no-service', 'paused', 'target', 'events', 'description', 'secret', 'yes', 'status', 'event', 'since', 'limit', 'attempts'] as const;
 
 /** API 400/404/409 messages are printed as given. */
 async function apiErrors(ctx: Context, fn: () => Promise<number>): Promise<number> {
@@ -141,6 +144,35 @@ const create: Handler = async (ctx, client, positionals, json, values) => {
     ctx.out(detail(w, service ? service.name : w.service_id === null ? 'all' : `#${w.service_id}`) + `Secret       ${w.secret}\n`);
     ctx.err('Save this secret now; it will not be shown again.\n');
   }
+  return 0;
+};
+
+const update: Handler = async (ctx, client, positionals, json, values) => {
+  if (positionals.length !== 1) throw new UsageError(`usage: ${USAGES.update} (id must be a positive integer)`);
+  const id = parseId(positionals[0], USAGES.update);
+  const noService = values['no-service'] === true;
+  if (values.service !== undefined && noService) throw new UsageError(`--service and --no-service cannot be used together\nusage: ${USAGES.update}`);
+  if (values.target === undefined && values.events === undefined && values.description === undefined && values.service === undefined && !noService) {
+    throw new UsageError(`give at least one of --target, --events, --description, --service, --no-service\nusage: ${USAGES.update}`);
+  }
+  if (values.target !== undefined) checkUrl(values.target);
+  const events = values.events === undefined ? undefined : parseEvents(values.events);
+  const service = values.service === undefined ? undefined : await resolveService(client, values.service);
+  const w = await client.updateWebhook(id, {
+    ...(values.target !== undefined ? { url: values.target } : {}),
+    ...(events !== undefined ? { event_types: events } : {}),
+    ...(service ? { service_id: service.id } : noService ? { service_id: null } : {}),
+    ...(values.description !== undefined ? { description: values.description } : {}),
+  });
+  if (json) {
+    ctx.out(JSON.stringify(w, null, 2) + '\n');
+    return 0;
+  }
+  let serviceName: string;
+  if (w.service_id === null) serviceName = 'all';
+  else if (service?.id === w.service_id) serviceName = service.name;
+  else serviceName = (await client.listServices()).find((s) => s.id === w.service_id)?.name ?? `#${w.service_id}`;
+  ctx.out(`updated webhook ${w.id}\n` + detail(w, serviceName));
   return 0;
 };
 
@@ -306,14 +338,14 @@ function toggle(sub: 'pause' | 'resume'): Handler {
 }
 
 /** Add a subcommand: an entry here, in USAGES and in OPTION_KEYS. */
-const handlers: Record<Sub, Handler> = { list, create, pause: toggle('pause'), resume: toggle('resume'), 'delete': del, deliveries, redeliver, ping };
+const handlers: Record<Sub, Handler> = { list, create, update, pause: toggle('pause'), resume: toggle('resume'), 'delete': del, deliveries, redeliver, ping };
 
 const isSub = (s: string): s is Sub => Object.hasOwn(handlers, s);
 
 export const webhooksCommand: Command = {
   name: 'webhooks',
-  summary: 'List, create, pause, resume and delete webhook subscriptions; view and redeliver deliveries; send a test ping',
-  usage: 'tidepool webhooks <list|create|pause|resume|delete|deliveries|redeliver|ping>',
+  summary: 'List, create, update, pause, resume and delete webhook subscriptions; view and redeliver deliveries; send a test ping',
+  usage: 'tidepool webhooks <list|create|update|pause|resume|delete|deliveries|redeliver|ping>',
   subcommands: Object.keys(USAGES),
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
@@ -342,6 +374,7 @@ export const webhooksCommand: Command = {
           help: { type: 'boolean', short: 'h' },
           version: { type: 'boolean' },
           service: { type: 'string' },
+          'no-service': { type: 'boolean' },
           paused: { type: 'boolean' },
           target: { type: 'string' },
           events: { type: 'string' },
