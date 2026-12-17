@@ -105,6 +105,15 @@ func (s *StatusSet) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// MarshalJSON writes nil as 0, which UnmarshalJSON reads back as nil (any
+// 2xx), and anything else as a list, so the output always parses again.
+func (s StatusSet) MarshalJSON() ([]byte, error) {
+	if s == nil {
+		return []byte("0"), nil
+	}
+	return json.Marshal([]int(s))
+}
+
 // key returns a comparable form of s: the sorted codes without duplicates, so
 // [204, 200] and [200, 204, 200] are the same set.
 func (s StatusSet) key() string {
@@ -386,6 +395,38 @@ func redactURL(s string) string {
 		return s
 	}
 	return u.Redacted()
+}
+
+// Redacted returns a copy of c that is safe to print: every header value is
+// "***" and URL passwords are masked. c is not modified. validate already
+// rejects userinfo, so the URL masking is only a safety net.
+func (c *Config) Redacted() *Config {
+	r := *c
+	r.APIURL = redactUserinfo(c.APIURL)
+	if c.Probes != nil {
+		r.Probes = make([]Probe, len(c.Probes))
+	}
+	for i, p := range c.Probes {
+		p.URL = redactUserinfo(p.URL)
+		if p.Headers != nil {
+			h := make(map[string]string, len(p.Headers))
+			for n := range p.Headers {
+				h[n] = "***"
+			}
+			p.Headers = h
+		}
+		r.Probes[i] = p
+	}
+	return &r
+}
+
+// redactUserinfo is redactURL for URLs that may carry credentials; any other
+// URL is returned exactly as given, not re-encoded.
+func redactUserinfo(s string) string {
+	if u, err := url.Parse(s); err == nil && u.User == nil {
+		return s
+	}
+	return redactURL(s)
 }
 
 func (c *Config) validate() error {

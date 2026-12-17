@@ -2,8 +2,10 @@ package config
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -678,5 +680,87 @@ func TestTrailingData(t *testing.T) {
 	}
 	if _, err := Load(p, nil); err == nil || !strings.Contains(err.Error(), "unexpected data") {
 		t.Errorf("load err = %v", err)
+	}
+}
+
+func TestStatusSetMarshalJSON(t *testing.T) {
+	cases := []struct {
+		name string
+		set  StatusSet
+		want string
+	}{
+		{"nil", nil, `0`},
+		{"list", StatusSet{200, 204}, `[200,204]`},
+		{"single", StatusSet{204}, `[204]`},
+		{"empty", StatusSet{}, `[]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			b, err := json.Marshal(tc.set)
+			if err != nil || string(b) != tc.want {
+				t.Fatalf("marshal: %s, %v; want %s", b, err, tc.want)
+			}
+			var back StatusSet
+			if err := json.Unmarshal(b, &back); err != nil {
+				t.Fatalf("unmarshal %s: %v", b, err)
+			}
+			if (back == nil) != (tc.set == nil) || !slices.Equal(back, tc.set) {
+				t.Fatalf("round trip: %#v, want %#v", back, tc.set)
+			}
+		})
+	}
+	// Through Parse: nil and a list load back the same; [] is still rejected.
+	for _, es := range []StatusSet{nil, {200, 204}} {
+		b, _ := json.Marshal(es)
+		c, err := Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","expected_status":`+string(b)+`}]}`), nil)
+		if err != nil {
+			t.Fatalf("parse %s: %v", b, err)
+		}
+		if got := c.Probes[0].ExpectedStatus; (got == nil) != (es == nil) || !slices.Equal(got, es) {
+			t.Fatalf("parse %s: %#v, want %#v", b, got, es)
+		}
+	}
+	b, _ := json.Marshal(StatusSet{})
+	if _, err := Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","expected_status":`+string(b)+`}]}`), nil); err == nil || !strings.Contains(err.Error(), "must not be an empty list") {
+		t.Fatalf("[] should stay invalid, got %v", err)
+	}
+}
+
+func TestRedacted(t *testing.T) {
+	c := &Config{
+		APIURL:          "https://api:apisecret@api.example",
+		IntervalSeconds: 30,
+		TimeoutSeconds:  5,
+		BatchSize:       100,
+		Probes: []Probe{
+			{Name: "a", ServiceID: 1, URL: "https://u:probesecret@x.example/h", TimeoutSeconds: 5, Headers: map[string]string{"Authorization": "Bearer tok", "X-Key": "k"}},
+			{Name: "b", ServiceID: 2, URL: "http://y.example/a%20b?q=1", TimeoutSeconds: 5},
+		},
+	}
+	r := c.Redacted()
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"apisecret", "probesecret", "Bearer tok", `"k"`} {
+		if strings.Contains(string(b), s) {
+			t.Fatalf("%q leaked: %s", s, b)
+		}
+	}
+	if r.APIURL != "https://api:xxxxx@api.example" || r.Probes[0].URL != "https://u:xxxxx@x.example/h" {
+		t.Fatalf("urls not masked: %q %q", r.APIURL, r.Probes[0].URL)
+	}
+	if r.Probes[1].URL != "http://y.example/a%20b?q=1" {
+		t.Fatalf("url without userinfo changed: %q", r.Probes[1].URL)
+	}
+	if want := map[string]string{"Authorization": "***", "X-Key": "***"}; !maps.Equal(r.Probes[0].Headers, want) {
+		t.Fatalf("headers: %v, want %v", r.Probes[0].Headers, want)
+	}
+	if r.Probes[1].Headers != nil {
+		t.Fatalf("nil headers should stay nil: %v", r.Probes[1].Headers)
+	}
+	// The receiver is untouched.
+	if c.APIURL != "https://api:apisecret@api.example" || c.Probes[0].URL != "https://u:probesecret@x.example/h" || c.Probes[0].Headers["Authorization"] != "Bearer tok" || c.Probes[0].Headers["X-Key"] != "k" {
+		t.Fatalf("receiver mutated: %+v", c)
 	}
 }

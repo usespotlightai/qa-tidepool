@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -38,6 +39,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	concurrency := fs.Int("concurrency", 10, "max checks running in parallel per cycle")
 	maxBuffer := fs.Int("max-buffer", report.DefaultMaxBuffer, "max results buffered while the API is unreachable; oldest dropped beyond it")
 	list := fs.Bool("list", false, "print one line per probe (name, service_id, method, url, interval, timeout, expected status) and exit 0; does not probe or report")
+	printCfg := fs.Bool("print-config", false, "print the resolved config as JSON on stdout (header values shown as ***) and exit 0; does not probe or report")
 	validate := fs.Bool("validate", false, "load and check the config, print any problems and exit (0 valid, 2 invalid); does not probe or report")
 	dryRun := fs.Bool("dry-run", false, "run checks and log results, but never report them to the API (default $PROBE_DRY_RUN: true or false)")
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
@@ -97,6 +99,10 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	if *list {
 		listProbes(stdout, cfg)
 		return 0
+	}
+
+	if *printCfg {
+		return printConfig(stdout, cfg)
 	}
 
 	if *validate {
@@ -257,6 +263,19 @@ func listProbes(w io.Writer, cfg *config.Config) {
 	for _, p := range cfg.Probes {
 		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%ds\t%ds\t%s\n", p.Name, p.ServiceID, p.EffectiveMethod(), p.URL, cfg.EffectiveInterval(p), p.TimeoutSeconds, expectedStatusLabel(p.ExpectedStatus))
 	}
+}
+
+// printConfig writes the resolved config as indented JSON, with header values
+// as "***" (see config.Redacted). It returns the exit code: 0, or 1 if the
+// write fails.
+func printConfig(w io.Writer, cfg *config.Config) int {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(cfg.Redacted()); err != nil {
+		fmt.Fprintf(os.Stderr, "probe: -print-config: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 // expectedStatusLabel is "2xx" for an unset status set, else the codes in config order.
