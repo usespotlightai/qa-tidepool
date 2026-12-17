@@ -3552,6 +3552,19 @@ paths:
             type: integer
             minimum: 1
             maximum: 12
+        - name: from
+          in: query
+          required: false
+          description: >-
+            List handovers from this date (YYYY-MM-DD), read as 00:00 UTC.
+            The first entry is the shift after the one containing `from`, so a
+            `from` on a handover day skips that day's shift. Past dates are
+            allowed; dates before `rotation_start` start at the rotation
+            start. `count` applies after `from`. An invalid, empty or repeated
+            value is a 400.
+          schema:
+            type: string
+            format: date
       responses:
         "200":
           description: Array of upcoming on-call handovers
