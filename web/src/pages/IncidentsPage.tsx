@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState, type FormEvent } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError, type IncidentFilters, type IncidentInput, type Page } from '../api/client';
@@ -9,11 +9,12 @@ import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
+import { useDebouncedValue } from '../useDebouncedValue';
 import { useDocumentTitle } from '../useDocumentTitle';
 
 const STATUSES: readonly IncidentStatus[] = ['triggered', 'acknowledged', 'resolved'];
 export const SEVERITIES: readonly Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
-const FILTER_KEYS = ['status', 'severity', 'service_id', 'owner', 'tag', 'include_old', 'unassigned'];
+const FILTER_KEYS = ['status', 'severity', 'service_id', 'owner', 'tag', 'include_old', 'unassigned', 'q'];
 const INCIDENTS_POLL_MS = 30_000;
 
 function parseStatus(value: string | null): IncidentStatus | undefined {
@@ -195,6 +196,27 @@ export function IncidentsPage() {
   const to = parseDay(params.get('to'));
   // From and To are UTC days; To runs to the last millisecond of its day (created_before is inclusive).
   const rangeInvalid = from !== undefined && to !== undefined && from > to;
+  const q = (params.get('q') ?? '').trim();
+  const [text, setText] = useState(params.get('q') ?? '');
+  const debouncedText = useDebouncedValue(text, 250).trim();
+  const lastWritten = useRef(q);
+
+  useEffect(() => {
+    if (debouncedText === q) return;
+    const next = new URLSearchParams(params);
+    if (debouncedText) next.set('q', debouncedText);
+    else next.delete('q');
+    lastWritten.current = debouncedText;
+    setParams(next, { replace: true });
+    // Only a settled term writes the URL, so `params` and `q` are deliberately not dependencies.
+  }, [debouncedText]);
+
+  // A q that did not come from the effect above (back/forward, Clear filters) replaces the box text.
+  useEffect(() => {
+    if (q === lastWritten.current) return;
+    lastWritten.current = q;
+    setText(q);
+  }, [q]);
 
   const filters: IncidentFilters = {};
   if (status) filters.status = status;
@@ -203,6 +225,8 @@ export function IncidentsPage() {
   if (owner) filters.owner = owner;
   if (responder) filters.responder = responder;
   if (tag) filters.tag = [tag];
+  // The API rejects a q over TITLE_MAX characters (400), so a pasted URL's long term is not sent.
+  if (q && q.length <= TITLE_MAX) filters.q = q;
   const includeOld = params.get('include_old') === 'true';
   if (includeOld) filters.include_old = true;
   // The API rejects responder together with unassigned, so a responder wins.
@@ -218,6 +242,7 @@ export function IncidentsPage() {
   const incidents = toAsyncState(
     useQuery({ queryKey: queryKeys.incidents.page(filters), queryFn: () => api.listIncidentsPage(filters),
       enabled: !rangeInvalid,
+      placeholderData: keepPreviousData,
       refetchInterval: INCIDENTS_POLL_MS,
       refetchIntervalInBackground: false,
       refetchOnWindowFocus: true,
@@ -320,6 +345,7 @@ export function IncidentsPage() {
   function clearFilters() {
     const next = new URLSearchParams(params);
     for (const key of FILTER_KEYS) next.delete(key);
+    setText('');
     setParams(next);
   }
 
@@ -333,6 +359,16 @@ export function IncidentsPage() {
       </p>
       {creating && <NewIncidentForm services={serviceList} />}
       <div className="filters">
+        <label>
+          Search titles
+          <input
+            type="search"
+            aria-label="Search incident titles"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={TITLE_MAX}
+          />
+        </label>
         <label>
           Status
           <select value={status ?? ''} onChange={(e) => setFilter('status', e.target.value)}>
@@ -436,7 +472,7 @@ export function IncidentsPage() {
       {rangeInvalid ? (
         <p role="alert">From must not be after To.</p>
       ) : (
-      <AsyncView state={incidents} isEmpty={(p) => p.items.length === 0} emptyText="No incidents found.">
+      <AsyncView state={incidents} isEmpty={(p) => p.items.length === 0} emptyText={filters.q ? `No incidents match "${filters.q}".` : 'No incidents found.'}>
         {() => (
           <>
           {firstPage?.total != null && (

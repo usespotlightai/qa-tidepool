@@ -180,6 +180,12 @@ describe('api client', () => {
     expect(f.mock.calls[2]?.[0]).toBe('/api/incidents?paged=true');
   });
 
+  it('sends q URL-encoded on a page request', async () => {
+    const f = stub(200, { items: [], next_cursor: null });
+    await createApiClient({ fetch: f }).listIncidentsPage({ q: 'x y&z' });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/incidents?q=x+y%26z&paged=true');
+  });
+
   it('requests a page with paged=true, limit and cursor', async () => {
     const f = stub(200, { items: [], next_cursor: null });
     const client = createApiClient({ fetch: f });
