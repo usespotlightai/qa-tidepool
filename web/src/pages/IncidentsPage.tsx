@@ -7,6 +7,7 @@ import type { Incident, IncidentStatus, Service, Severity } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
+import { CharCounter } from '../components/CharCounter';
 import { formatTime } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { useDebouncedValue } from '../useDebouncedValue';
@@ -151,9 +152,10 @@ function NewIncidentForm({ services }: { services: Service[] }) {
           onChange={(e) => setTitle(e.target.value)}
           maxLength={TITLE_MAX}
           aria-invalid={fieldErrors.title !== undefined}
-          aria-describedby={describe('title')}
+          aria-describedby={[describe('title'), 'new-incident-title-count'].filter(Boolean).join(' ')}
         />
       </label>
+      <CharCounter id="new-incident-title-count" length={title.length} max={TITLE_MAX} />
       <FieldError id="new-incident-title-error" text={fieldErrors.title} />
       <label>
         Severity
