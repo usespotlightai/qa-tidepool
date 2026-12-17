@@ -96,7 +96,7 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
       console.info(`oncall.not_modified returned=${result.length}`);
       return c.body(null, 304, { ETag: etag });
     }
-    console.info(`oncall.list count=${result.length}`);
+    console.log(`oncall.listed count=${result.length}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
