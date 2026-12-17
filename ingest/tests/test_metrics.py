@@ -11,6 +11,9 @@ from conftest import alert, payload, post
 from test_pagerduty import PATH as PD_PATH
 from test_pagerduty import SECRET, pd
 from test_pagerduty import post as pd_post
+from test_webhooks import DEFAULT_MAX_BODY, _raw_post
+
+from ingest.metrics import REASONS
 
 SOURCES = ("alertmanager", "grafana", "pagerduty")
 KINDS = ("processed", "ignored", "failed")
@@ -30,6 +33,21 @@ def counts(base: str) -> dict[tuple[str, str], int]:
     return out
 
 
+def rejected_counts(base: str) -> dict[tuple[str, str], int]:
+    return {
+        (m[1], m[2]): int(m[3])
+        for m in re.finditer(
+            r'^ingest_webhooks_rejected_total\{source="(\w+)",reason="(\w+)"\} (\d+)$',
+            scrape(base)[2],
+            re.M,
+        )
+    }
+
+
+def nonzero_rejected(base: str) -> dict[tuple[str, str], int]:
+    return {k: v for k, v in rejected_counts(base).items() if v}
+
+
 def nonzero(base: str) -> dict[tuple[str, str], int]:
     return {k: v for k, v in counts(base).items() if v}
 
@@ -42,6 +60,9 @@ def test_fresh_server_has_all_series_at_zero(ingest):
     for k in KINDS:
         assert f"# TYPE ingest_alerts_{k}_total counter" in text
         assert f"# HELP ingest_alerts_{k}_total " in text
+    assert rejected_counts(ingest) == {(s, r): 0 for s in SOURCES for r in REASONS}
+    assert "# TYPE ingest_webhooks_rejected_total counter" in text
+    assert "# HELP ingest_webhooks_rejected_total " in text
 
 
 def test_processed_and_duplicate_ignored_per_source(ingest):
@@ -97,11 +118,61 @@ def test_pagerduty_unsupported_event_counts_ignored(pd_ingest):
     assert nonzero(pd_ingest) == {("ignored", "pagerduty"): 1}
 
 
-def test_rejected_requests_not_counted(pd_ingest):
+def test_rejected_requests_counted_by_source_and_reason(pd_ingest):
     bad = {"X-PagerDuty-Signature": "v1=00"}
     assert pd_post(pd_ingest, PD_PATH, pd(), headers=bad)[0] == 401
     assert post(pd_ingest, "/webhooks/alertmanager", b"{nope", raw=True)[0] == 400
+    assert nonzero_rejected(pd_ingest) == {
+        ("pagerduty", "bad_signature"): 1,
+        ("alertmanager", "invalid_json"): 1,
+    }
     assert nonzero(pd_ingest) == {}
+
+
+@pytest.mark.parametrize(
+    ("source", "reason"),
+    [
+        ("pagerduty", "secret_unset"),
+        ("pagerduty", "missing_signature"),
+        ("pagerduty", "bad_signature"),
+        ("grafana", "invalid_json"),
+        ("alertmanager", "bad_shape"),
+        ("pagerduty", "bad_shape"),
+        ("grafana", "body_too_large"),
+        ("alertmanager", "invalid_content_length"),
+    ],
+)
+def test_each_rejection_reason_counts_once(make_ingest, source, reason):
+    base = make_ingest(pagerduty_secret=None if reason == "secret_unset" else SECRET)
+    path = f"/webhooks/{source}"
+    if reason == "body_too_large":
+        assert _raw_post(base, path, str(DEFAULT_MAX_BODY + 1))[0] == 413
+    elif reason == "invalid_content_length":
+        assert _raw_post(base, path, "-1")[0] == 400
+    elif reason == "secret_unset":
+        assert pd_post(base, PD_PATH, pd())[0] == 503
+    elif reason == "missing_signature":
+        assert pd_post(base, PD_PATH, pd(), headers={})[0] == 401
+    elif reason == "bad_signature":
+        assert pd_post(base, PD_PATH, pd(), headers={"X-PagerDuty-Signature": "v1=00"})[0] == 401
+    elif source == "pagerduty":  # bad_shape, signed
+        import hashlib
+        import hmac
+
+        sig = "v1=" + hmac.new(SECRET.encode(), b"{}", hashlib.sha256).hexdigest()
+        h = {"X-PagerDuty-Signature": sig}
+        assert post(base, PD_PATH, b"{}", raw=True, headers=h)[0] == 400
+    elif reason == "invalid_json":
+        assert post(base, path, b"{nope", raw=True)[0] == 400
+    else:
+        assert post(base, path, {})[0] == 400
+    assert nonzero_rejected(base) == {(source, reason): 1}
+    assert nonzero(base) == {}
+
+
+def test_unknown_path_not_counted_as_rejected(ingest):
+    assert post(ingest, "/webhooks/nope", {})[0] == 404
+    assert nonzero_rejected(ingest) == {}
 
 
 def test_post_metrics_is_405(ingest):
