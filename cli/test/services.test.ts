@@ -32,6 +32,7 @@ function setup() {
         open: { total: 2, by_severity: { SEV1: 1, SEV2: 1, SEV3: 0, SEV4: 0 } },
         created: { last_7_days: 3, last_30_days: 5 },
         last_resolved: { id: 42, resolved_at: '2026-05-01T12:00:00.000Z' },
+        last_incident_at: '2026-05-02T12:00:00.000Z',
       }));
     }
     // archived=true returns every service, as the real API does.
@@ -295,6 +296,7 @@ describe('tidepool services show', () => {
           open: { total: 0, by_severity: { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 } },
           created: { last_7_days: 0, last_30_days: 0 },
           last_resolved: null,
+          last_incident_at: null,
         }));
       }
       return new Response(JSON.stringify([active]));

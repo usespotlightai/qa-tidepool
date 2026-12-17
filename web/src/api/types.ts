@@ -56,6 +56,7 @@ export interface ServiceStats {
   open: { total: number; by_severity: Record<Severity, number> };
   created: { last_7_days: number; last_30_days: number };
   last_resolved: { id: number; resolved_at: string } | null;
+  last_incident_at: string | null;
 }
 
 export interface ServiceOnCall {

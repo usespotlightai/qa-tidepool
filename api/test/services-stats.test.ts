@@ -37,6 +37,7 @@ describe('GET /services/:id/stats', () => {
       open: { total: 0, by_severity: { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 } },
       created: { last_7_days: 0, last_30_days: 0 },
       last_resolved: null,
+      last_incident_at: null,
     });
   });
 
@@ -74,6 +75,16 @@ describe('GET /services/:id/stats', () => {
     expect(body.open).toEqual({ total: 0, by_severity: { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 } });
     expect(body.created).toEqual({ last_7_days: 0, last_30_days: 0 });
     expect(body.last_resolved).toBeNull();
+    expect(body.last_incident_at).toBeNull();
+  });
+
+  it('last_incident_at is the newest created_at of this service, any status', async () => {
+    add(1, 'SEV4', 'resolved', ago(5 * DAY), ago(4 * DAY));
+    add(1, 'SEV4', 'triggered', ago(2 * DAY));
+    add(2, 'SEV1', 'triggered', ago(1000));
+    expect((await stats()).body.last_incident_at).toBe(ago(2 * DAY));
+    add(1, 'SEV2', 'resolved', ago(DAY), ago(500));
+    expect((await stats()).body.last_incident_at).toBe(ago(DAY));
   });
 
   it.each(['999', 'abc'])('404 naming the service for id %s', async (id) => {
