@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
+import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { noSniff, noStore } from '../http.js';
-import { invalidRequest, rejectRepeatedQuery, validateJson, validateQuery } from '../validation.js';
+import { invalidRequest, rejectRepeatedQuery, validateJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
 
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -23,6 +24,7 @@ const resultSchema = z.object({
 const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   ok: z.enum(['true', 'false']).optional(),
+  probe: z.string().min(1).optional(),
 });
 
 const batchSchema = z.object({ results: z.array(resultSchema).min(1).max(100) });
@@ -146,11 +148,16 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
     return c.json({ accepted: results.length }, 201);
   });
 
-  app.get('/', noStore, noSniff, rejectRepeatedQuery('probes.list_rejected'), validateQuery(listQuerySchema), (c) => {
+  app.get('/', noStore, noSniff, rejectRepeatedQuery('probes.list_rejected'), zValidator('query', listQuerySchema, (result, c) => {
+    if (result.success) return undefined;
+    console.info(`probes.list_rejected reason=invalid_query paths=${JSON.stringify(result.error.issues.map((i) => i.path.join('.')))}`);
+    return invalidRequest(c, result.error.issues);
+  }), (c) => {
     const q = c.req.valid('query');
     const latest = latestProbeResults(db, q.service_id);
-    const rows = q.ok === undefined ? latest : latest.filter((r) => r.ok === (q.ok === 'true' ? 1 : 0));
-    console.log(`probes.listed service_id=${q.service_id ?? '-'} ok=${q.ok ?? '-'} count=${rows.length}`);
+    const byOk = q.ok === undefined ? latest : latest.filter((r) => r.ok === (q.ok === 'true' ? 1 : 0));
+    const rows = q.probe === undefined ? byOk : byOk.filter((r) => r.probe === q.probe);
+    console.log(`probes.listed service_id=${q.service_id ?? '-'} ok=${q.ok ?? '-'} probe=${q.probe ?? '-'} count=${rows.length}`);
     const body = rows.map((r) => ({ ...r, ok: r.ok === 1, last_checked_at: r.checked_at ?? null }));
     return c.json(body, 200, { 'X-Total-Count': String(rows.length) });
   });
