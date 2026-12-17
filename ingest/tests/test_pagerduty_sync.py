@@ -97,6 +97,28 @@ def test_pd_failure_creates_nothing_and_hides_token(fake, fake_pd, pd, tp, statu
     )
 
 
+def _sync_error(status, caplog, fake_pd, pd, tp):
+    fake_pd.services = [svc("X", "T")]
+    fake_pd.status = status
+    caplog.set_level("INFO", logger="ingest")
+    assert sync_once(pd, tp) is None
+    (rec,) = [r for r in caplog.records if r.getMessage() == "pagerduty.sync_failed"]
+    return rec.fields["error"]
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_pd_auth_failure_says_token_rejected(fake, fake_pd, pd, tp, status, caplog):
+    error = _sync_error(status, caplog, fake_pd, pd, tp)
+    assert error.startswith(f"GET /services: HTTP {status}")
+    assert "PAGERDUTY_API_TOKEN rejected" in error
+    assert TOKEN not in caplog.text
+
+
+@pytest.mark.parametrize("status", [429, 500])
+def test_pd_other_failure_error_unchanged(fake, fake_pd, pd, tp, status, caplog):
+    assert _sync_error(status, caplog, fake_pd, pd, tp) == f"GET /services: HTTP {status}"
+
+
 def test_pd_network_error(fake, tp, caplog):
     caplog.set_level("INFO", logger="ingest")
     assert sync_once(PagerDutyClient("http://127.0.0.1:1", TOKEN, timeout=1), tp) is None

@@ -38,6 +38,10 @@ class PagerDutyClient:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read())
         except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                raise PagerDutyError(
+                    f"GET /services: HTTP {e.code} (PAGERDUTY_API_TOKEN rejected: rotate the token)"
+                ) from None
             raise PagerDutyError(f"GET /services: HTTP {e.code}") from None
         except (urllib.error.URLError, OSError, ValueError) as e:
             raise PagerDutyError(f"GET /services: {type(e).__name__}") from None
