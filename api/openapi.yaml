@@ -2336,7 +2336,7 @@ paths:
       tags:
         - SLO
       summary: SLO report for every non-archived service
-      description: Archived services (archived_at set) are left out and not counted in X-Total-Count.
+      description: Archived services (archived_at set) are left out and not counted in X-Total-Count. With `alerting=true`, only services with an open budget alert are returned.
       operationId: listSlo
       parameters:
         - name: X-Request-Id
@@ -2345,6 +2345,14 @@ paths:
           description: Echoed on the 200, 304 and 400 responses when 1..128 printable ASCII characters; otherwise ignored.
           schema:
             type: string
+        - name: alerting
+          in: query
+          required: false
+          description: Return only services with an open budget alert, ANDed with `team`. The only accepted value is `true`; any other value, including `false` and an empty value, is a 400 `invalid request`.
+          schema:
+            type: string
+            enum:
+              - "true"
       responses:
         "200":
           description: Reports
@@ -2355,6 +2363,10 @@ paths:
                 type: string
             ETag:
               description: Weak ETag hashed from the body
+              schema:
+                type: string
+            X-Total-Count:
+              description: Number of services after `team` and `alerting` are applied, before `limit` and `offset`
               schema:
                 type: string
             X-Request-Id:
@@ -2380,6 +2392,10 @@ paths:
               schema:
                 type: string
             ETag:
+              schema:
+                type: string
+            X-Total-Count:
+              description: Number of services after `team` and `alerting` are applied, before `limit` and `offset`
               schema:
                 type: string
             X-Request-Id:
