@@ -453,7 +453,9 @@ def test_received_log_counts_firing_and_resolved(ingest, caplog):
     caplog.set_level("INFO", logger="ingest")
     body = payload(alert("a1"), alert("a2"), alert("a3", status="resolved"))
     post(ingest, AM, body)
-    assert received(caplog) == [{"source": "alertmanager", "alerts": 3, "firing": 2, "resolved": 1}]
+    assert received(caplog) == [
+        {"source": "alertmanager", "alerts": 3, "firing": 2, "resolved": 1, "receiver": None}
+    ]
 
 
 def test_received_log_leaves_other_statuses_out_of_both_counts(ingest, caplog):
@@ -467,7 +469,9 @@ def test_received_log_leaves_other_statuses_out_of_both_counts(ingest, caplog):
 def test_received_log_empty_alerts(ingest, caplog):
     caplog.set_level("INFO", logger="ingest")
     post(ingest, AM, payload())
-    assert received(caplog) == [{"source": "alertmanager", "alerts": 0, "firing": 0, "resolved": 0}]
+    assert received(caplog) == [
+        {"source": "alertmanager", "alerts": 0, "firing": 0, "resolved": 0, "receiver": None}
+    ]
 
 
 def test_status_is_matched_case_insensitively(ingest, fake, store, caplog):
@@ -584,3 +588,36 @@ def test_oversize_generator_url_is_dropped_and_logged(ingest, fake, caplog):
     messages = [r.getMessage() for r in caplog.records]
     assert "incident.source_url_too_long" in messages
     assert "incident.note_failed" not in messages
+
+
+def _receiver_logged(ingest, caplog, receiver, path=AM):
+    caplog.set_level("INFO", logger="ingest")
+    body = payload(alert())
+    if receiver is not ABSENT:
+        body["receiver"] = receiver
+    post(ingest, path, body)
+    return received(caplog)[0]
+
+
+ABSENT = object()
+
+
+def test_received_log_has_alertmanager_receiver(ingest, caplog):
+    assert _receiver_logged(ingest, caplog, "team-a")["receiver"] == "team-a"
+
+
+def test_received_log_receiver_null_when_absent(ingest, caplog):
+    assert _receiver_logged(ingest, caplog, ABSENT)["receiver"] is None
+
+
+@pytest.mark.parametrize("value", [123, ["x"], {"a": 1}, "", True])
+def test_received_log_receiver_null_when_not_a_string(ingest, caplog, value):
+    assert _receiver_logged(ingest, caplog, value)["receiver"] is None
+
+
+def test_received_log_receiver_cut_to_200(ingest, caplog):
+    assert _receiver_logged(ingest, caplog, "r" * 500)["receiver"] == "r" * 200
+
+
+def test_received_log_grafana_has_no_receiver(ingest, caplog):
+    assert "receiver" not in _receiver_logged(ingest, caplog, "team-a", GF)
