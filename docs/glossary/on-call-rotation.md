@@ -6,7 +6,7 @@ Each person is on call for one week at a time, in UTC. A rotation belongs to a t
 
 ## Team and service rotations
 - A team rotation has `people` (names) and `rotation_start` (YYYY-MM-DD). Weeks are counted from that date.
-- A service rotation has `people` (name, email, optional phone), `start_date` and `handover_weekday` (0 is Sunday). The first shift starts on the latest handover weekday on or before `start_date`.
+- A service rotation has `people` (name, email, optional phone), `start_date` and `handover_weekday` (a weekday name such as `monday`). The first shift starts on the latest handover weekday on or before `start_date`.
 - When an incident opens without a responder, the service's own rotation wins, then the rotation of its `owner_team`. Escalation uses the service rotation.
 
 ## In the API
