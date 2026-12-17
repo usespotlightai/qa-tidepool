@@ -5,7 +5,7 @@ import { addTimelineEntry } from './timeline.js';
 export const TAG_LIMIT = 10;
 
 // Trim, then validate. Uppercase is rejected, not lower-cased. The limit counts the set after duplicates collapse.
-const tagSchema = z
+export const tagSchema = z
   .string()
   .trim()
   .min(1)

@@ -7,6 +7,7 @@ import { INCIDENT_CSV_COLUMNS, INCIDENT_CSV_TEXT_COLUMNS, toCsv } from '../domai
 import { timestamp } from '../domain/timestamp.js';
 import { NOT_LOADTEST } from '../reports.js';
 import { severitySchema, statusSchema } from '../domain/types.js';
+import { tagSchema } from '../incident-tags.js';
 import type { RegisterFn } from './deps.js';
 
 const MAX_RANGE_MS = 366 * 86_400_000;
@@ -24,6 +25,8 @@ const querySchema = z.object({
   severity: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(severitySchema).min(1)).optional(),
   // Repeatable (OR), like severity. An invalid value is a 400.
   status: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(statusSchema).min(1)).optional(),
+  // Repeatable (OR within the parameter, unlike GET /incidents?tag=). A malformed value is a 400.
+  tag: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(tagSchema).min(1)).optional(),
 });
 
 type CsvRow = Record<(typeof INCIDENT_CSV_COLUMNS)[number], string | number | null>;
@@ -67,6 +70,11 @@ export function reportsIncidentsCsvRoutes(db: Db): Hono {
       where.push(`i.status IN (${statuses.map(() => '?').join(',')})`);
       params.push(...statuses);
     }
+    if (q.tag !== undefined) {
+      const tags = [...new Set(q.tag)];
+      where.push(`i.id IN (SELECT incident_id FROM incident_tags WHERE tag IN (${tags.map(() => '?').join(',')}))`);
+      params.push(...tags);
+    }
     const rows = db
       .prepare(
         `SELECT i.id, i.service_id, s.name AS service_name, s.owner_team, i.title, i.severity, i.status,
@@ -82,7 +90,7 @@ export function reportsIncidentsCsvRoutes(db: Db): Hono {
     );
     const csv = toCsv(INCIDENT_CSV_COLUMNS, cells, INCIDENT_CSV_TEXT_COLUMNS);
     console.log(
-      `reports.incidents_csv count=${rows.length} from=${fromIso} to=${toIso} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} severity=${q.severity?.join('|') ?? '-'} include_loadtest=${includeLoadtest} status=${q.status?.join('|') ?? '-'} ms=${Math.round(performance.now() - startedAt)}`,
+      `reports.incidents_csv count=${rows.length} from=${fromIso} to=${toIso} team=${q.team ?? '-'} service_id=${q.service_id ?? '-'} severity=${q.severity?.join('|') ?? '-'} include_loadtest=${includeLoadtest} status=${q.status?.join('|') ?? '-'} tag=${q.tag?.join('|') ?? '-'} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.body(csv, 200, {
       'Content-Type': 'text/csv; charset=utf-8',
