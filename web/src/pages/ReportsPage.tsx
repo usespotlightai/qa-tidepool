@@ -12,9 +12,16 @@ import { useDocumentTitle } from '../useDocumentTitle';
 const DAY_MS = 86_400_000;
 const MAX_DAYS = 366;
 const HINT = `Choose a range of at most ${MAX_DAYS} days with From on or before To.`;
+const PRESETS = [7, 30, 90] as const;
 
 function isoDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
+}
+
+// Last N UTC days counting today, both ends included.
+function presetRange(days: number, nowMs = Date.now()): { from: string; to: string } {
+  const today = Date.parse(`${isoDate(nowMs)}T00:00:00.000Z`);
+  return { from: isoDate(today - (days - 1) * DAY_MS), to: isoDate(today) };
 }
 
 function isValidRange(from: string, to: string): boolean {
@@ -164,6 +171,19 @@ export function ReportsPage() {
         <label>
           To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </label>
+        {PRESETS.map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => {
+              const range = presetRange(n);
+              setFrom(range.from);
+              setTo(range.to);
+            }}
+          >
+            Last {n} days
+          </button>
+        ))}
         <label>
           Team{' '}
           <select value={team} onChange={(e) => setTeam(e.target.value)}>

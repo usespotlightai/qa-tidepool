@@ -174,4 +174,50 @@ describe('ReportsPage', () => {
     expect(within(screen.getByLabelText('Team')).getAllByRole('option')).toHaveLength(1);
     expect(within(screen.getByLabelText('Service')).getAllByRole('option').map((o) => o.textContent)).toEqual(['All services']);
   });
+
+  it.each([
+    ['Last 7 days', '2026-11-24'],
+    ['Last 30 days', '2026-11-01'],
+    ['Last 90 days', '2026-09-02'],
+  ])('%s sets From and To to UTC days ending today, both included', async (name, from) => {
+    const client = setup();
+    await screen.findByRole('cell', { name: 'api' });
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.getByLabelText('From')).toHaveValue(from);
+    expect(screen.getByLabelText('To')).toHaveValue('2026-11-30');
+    const want = { from: `${from}T00:00:00.000Z`, to: '2026-11-30T23:59:59.999Z', team: '' };
+    await vi.waitFor(() => expect(client.getResponseTimes).toHaveBeenLastCalledWith(want));
+    expect(client.getVolume).toHaveBeenLastCalledWith(want);
+    expect(csv()).toHaveAttribute(
+      'href',
+      `/api/reports/incidents.csv?from=${encodeURIComponent(want.from)}&to=${encodeURIComponent(want.to)}`,
+    );
+  });
+
+  it('a preset replaces an invalid range, clearing the hint and re-enabling the CSV link', async () => {
+    const client = setup();
+    await screen.findByRole('cell', { name: 'api' });
+    setDates('2026-11-10', '2026-11-01');
+    expect(screen.getByRole('alert')).toHaveTextContent('at most 366 days');
+    expect(csv()).not.toHaveAttribute('href');
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    expect(screen.queryByText(/at most 366 days/)).not.toBeInTheDocument();
+    expect(csv()).toHaveAttribute('href');
+    await vi.waitFor(() =>
+      expect(client.getResponseTimes).toHaveBeenLastCalledWith({ from: '2026-11-24T00:00:00.000Z', to: '2026-11-30T23:59:59.999Z', team: '' }),
+    );
+  });
+
+  it('presets use the UTC day at click time, across month and year boundaries', async () => {
+    setup();
+    await screen.findByRole('cell', { name: 'api' });
+    vi.setSystemTime(new Date('2026-11-30T23:30:00.000Z'));
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    expect(screen.getByLabelText('From')).toHaveValue('2026-11-24');
+    expect(screen.getByLabelText('To')).toHaveValue('2026-11-30');
+    vi.setSystemTime(new Date('2027-01-03T00:30:00.000Z'));
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    expect(screen.getByLabelText('From')).toHaveValue('2026-12-28');
+    expect(screen.getByLabelText('To')).toHaveValue('2027-01-03');
+  });
 });
