@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 api: POST /incidents/:id/public-updates sends `Location: /incidents/<id>/public-updates` (the list it joined) with the 201; none on an error response.
+web: postmortem page action item rows have a Mark done / Reopen button next to Delete.
 api: `PATCH /incidents/:id/tags` adds and removes the named tags (`{add?, remove?}`) and keeps the rest.
 cli: `incidents tag <id> --add <tag> --remove <tag>` changes only the named tags (repeatable; cannot be mixed with positional tags or `--clear`).
 terraform: `probe_log_format` variable (`text` or `json`, default `text`) sets the probe task's `PROBE_LOG_FORMAT`.

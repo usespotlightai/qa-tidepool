@@ -391,6 +391,71 @@ describe('PostmortemPage', () => {
       });
     });
 
+    describe('status', () => {
+      const load = (extra: Partial<ApiClient> = {}, state: 'draft' | 'published' = 'draft') =>
+        setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ state, action_items: items() })), ...extra });
+
+      it('marks an open item done, on a published postmortem too', async () => {
+        const updateActionItem = vi.fn().mockResolvedValue(makeActionItem({ id: 1, title: 'Add alert', status: 'done' }));
+        load({ updateActionItem }, 'published');
+        await userEvent.setup().click(await button('Mark done: Add alert'));
+        expect(updateActionItem).toHaveBeenCalledWith(1, { status: 'done' });
+        expect(await button('Reopen: Add alert')).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Mark done: Add alert' })).not.toBeInTheDocument();
+      });
+
+      it('reopens a done item', async () => {
+        const updateActionItem = vi.fn().mockResolvedValue(makeActionItem({ id: 3, title: 'Old task', status: 'open' }));
+        load({ updateActionItem });
+        await userEvent.setup().click(await button('Reopen: Old task'));
+        expect(updateActionItem).toHaveBeenCalledWith(3, { status: 'open' });
+        expect(await button('Mark done: Old task')).toBeInTheDocument();
+      });
+
+      it('follows the overdue flag in the response', async () => {
+        const updateActionItem = vi
+          .fn()
+          .mockResolvedValue(makeActionItem({ id: 2, title: 'Fix runbook', status: 'done', overdue: false }));
+        load({ updateActionItem });
+        const row = await screen.findByRole('row', { name: /Fix runbook/ });
+        expect(row).toHaveTextContent('Overdue');
+        await userEvent.setup().click(await button('Mark done: Fix runbook'));
+        await waitFor(() => expect(screen.getByRole('row', { name: /Fix runbook/ })).not.toHaveTextContent('Overdue'));
+      });
+
+      it('keeps the row and shows the error on failure', async () => {
+        load({ updateActionItem: vi.fn().mockRejectedValue(new ApiError(500, 'boom')) });
+        await userEvent.setup().click(await button('Mark done: Add alert'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+        expect(await button('Mark done: Add alert')).toBeEnabled();
+      });
+
+      it('drops the row without an alert on 404', async () => {
+        load({ updateActionItem: vi.fn().mockRejectedValue(new ApiError(404, 'gone')) });
+        await userEvent.setup().click(await button('Mark done: Add alert'));
+        await waitFor(() => expect(screen.queryByRole('row', { name: /Add alert/ })).not.toBeInTheDocument());
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      });
+
+      it('disables the buttons while pending', async () => {
+        load({ updateActionItem: vi.fn().mockReturnValue(new Promise(() => {})) });
+        await userEvent.setup().click(await button('Mark done: Add alert'));
+        expect(screen.getByRole('button', { name: 'Mark done: Add alert' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Delete action item Add alert' })).toBeDisabled();
+      });
+
+      it('keeps unsaved summary text', async () => {
+        load({ updateActionItem: vi.fn().mockResolvedValue(makeActionItem({ id: 1, title: 'Add alert', status: 'done' })) });
+        const user = userEvent.setup();
+        const summary = await screen.findByLabelText('Summary');
+        await user.clear(summary);
+        await user.type(summary, 'unsaved');
+        await user.click(await button('Mark done: Add alert'));
+        await button('Reopen: Add alert');
+        expect(screen.getByLabelText('Summary')).toHaveValue('unsaved');
+      });
+    });
+
     describe('create', () => {
       const load = (extra: Partial<ApiClient> = {}, state: 'draft' | 'published' = 'draft') =>
         setup({ getIncidentPostmortem: vi.fn().mockResolvedValue(makePostmortem({ state, action_items: items() })), ...extra });
