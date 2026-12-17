@@ -18,6 +18,8 @@ describe('requests', () => {
     ['listServices q', (c) => c.listServices({ q: 'a b&c' }), 'GET', '/services?q=a+b%26c'],
     ['listServices all filters', (c) => c.listServices({ archived: true, ownerTeam: 'x', q: 'y' }), 'GET', '/services?archived=true&owner_team=x&q=y'],
     ['listAllActionItems serviceId', (c) => c.listAllActionItems({ status: 'open', owner: 'a@x.io', serviceId: 3 }), 'GET', '/action-items?status=open&owner=a%40x.io&service_id=3'],
+    ['listAllActionItems team', (c) => c.listAllActionItems({ status: 'open', team: 'Payments' }), 'GET', '/action-items?status=open&team=Payments'],
+    ['listAllActionItems team encoded', (c) => c.listAllActionItems({ status: 'open', serviceId: 3, team: 'a b&c' }), 'GET', '/action-items?status=open&service_id=3&team=a+b%26c'],
     ['listServices archived team', (c) => c.listServices({ archived: true, ownerTeam: 'x' }), 'GET', '/services?archived=true&owner_team=x'],
     ['archiveService', (c) => c.archiveService(3), 'POST', '/services/3/archive'],
     ['unarchiveService', (c) => c.unarchiveService(3), 'POST', '/services/3/unarchive'],

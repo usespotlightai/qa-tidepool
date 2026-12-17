@@ -99,7 +99,7 @@ export interface Client {
   /** Active services; with `archived: true` the API returns active and archived services together. */
   listServices(filters?: { archived?: boolean; ownerTeam?: string; q?: string }): Promise<Service[]>;
   /** Action items across all postmortems, ordered by due date then id; the API returns every match when no limit is set. */
-  listAllActionItems(filters?: { overdue?: boolean; owner?: string; serviceId?: number; status?: 'open' | 'done' }): Promise<ActionItemListItem[]>;
+  listAllActionItems(filters?: { overdue?: boolean; owner?: string; serviceId?: number; team?: string; status?: 'open' | 'done' }): Promise<ActionItemListItem[]>;
   archiveService(id: number): Promise<Service>;
   unarchiveService(id: number): Promise<Service>;
   createService(input: { name: string; owner_team: string }): Promise<Service>;
@@ -271,6 +271,7 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       if (filters.overdue) params.set('overdue', 'true');
       if (filters.owner !== undefined) params.set('owner', filters.owner);
       if (filters.serviceId !== undefined) params.set('service_id', String(filters.serviceId));
+      if (filters.team !== undefined) params.set('team', filters.team);
       const qs = params.toString();
       return request<ActionItemListItem[]>(qs ? `/action-items?${qs}` : '/action-items');
     },
