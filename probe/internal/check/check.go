@@ -61,8 +61,8 @@ type Result struct {
 
 	// Attempts is how many checks ran for this result; not sent to the API.
 	Attempts int `json:"-"`
-	// ErrorDetail is the original error string when Error is a shortened TLS
-	// or DNS text; it is logged by the runner and not sent to the API.
+	// ErrorDetail is the original error string when Error is a shortened TLS,
+	// DNS or connection (reset, unreachable) text; it is logged by the runner and not sent to the API.
 	ErrorDetail string `json:"-"`
 }
 
@@ -303,7 +303,8 @@ func matches(expected config.StatusSet, code int) bool {
 }
 
 // describe turns a request error into a short text. detail is the original
-// error string when the text was shortened for a TLS or DNS failure, else "".
+// error string when the text was shortened for a TLS, DNS or connection
+// (reset, unreachable) failure, else "".
 func describe(ctx context.Context, err error) (short, detail string) {
 	var ne net.Error
 	var dnsErr *net.DNSError
@@ -344,6 +345,12 @@ func describe(ctx context.Context, err error) (short, detail string) {
 		return "timeout", ""
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return "connection refused", ""
+	case errors.Is(err, syscall.ECONNRESET):
+		return "connection reset", err.Error()
+	case errors.Is(err, syscall.EHOSTUNREACH):
+		return "host unreachable", err.Error()
+	case errors.Is(err, syscall.ENETUNREACH):
+		return "network unreachable", err.Error()
 	}
 	return err.Error(), ""
 }
