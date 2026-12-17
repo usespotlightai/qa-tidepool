@@ -233,6 +233,7 @@ resource "aws_ecs_task_definition" "probe" {
       { name = "TIDEPOOL_API_URL", value = local.api_url },
       { name = "PROBE_CONFIG", value = "/etc/probe/config.json" },
       { name = "PROBE_CONFIG_JSON", value = var.probe_config_json },
+      { name = "PROBE_LOG_FORMAT", value = var.probe_log_format },
     ]
     logConfiguration = local.log_options.probe
   }])
