@@ -112,6 +112,8 @@ func TestValidation(t *testing.T) {
 		{"fractional expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":200.5}`), "parse config"},
 		{"null expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":null}`), "parse config"},
 		{"object expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":{}}`), "parse config"},
+		{"bool in expected list", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":["2xx",true]}`), "parse config"},
+		{"spaced string expected", probe(`{"name":"a","service_id":1,"url":"http://x","expected_status":" 200 "}`), "parse config"},
 		{"big batch", `{"api_url":"http://a","batch_size":101,"probes":[{"name":"a","service_id":1,"url":"http://x"}]}`, "batch_size"},
 		{"unknown field", `{"api_url":"http://a","bogus":1,"probes":[]}`, "bogus"},
 		{"bad json", `{`, "parse config"},
@@ -131,6 +133,89 @@ func TestValidation(t *testing.T) {
 				t.Fatalf("want error containing %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestExpectedStatusInvalidRanges(t *testing.T) {
+	for _, bad := range []string{`"6xx"`, `"0xx"`, `"2XX"`, `"299-200"`, `"99-200"`, `"200-600"`, `"2x"`, `""`, `"200-"`, `"-200-299"`, `"+200-299"`, `"abc"`} {
+		t.Run(bad, func(t *testing.T) {
+			_, err := Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":0,"url":"http://x","expected_status":[200,`+bad+`]}]}`), env(nil))
+			if err == nil {
+				t.Fatal("want error")
+			}
+			// The bad range is listed with the probe's other problems.
+			for _, want := range []string{
+				"probes[0] (a): service_id must be > 0",
+				`probes[0] (a): expected_status ` + bad + ` is not a valid range (use "2xx" or "200-299", codes 100-599, low to high)`,
+			} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("want %q in %v", want, err)
+				}
+			}
+		})
+	}
+}
+
+func TestDuplicateURLsRangeForms(t *testing.T) {
+	cases := []struct {
+		a, b string
+		dup  bool
+	}{
+		{`"2xx"`, `"200-299"`, true},
+		{`"2xx"`, `["2xx"]`, true},
+		{`"2xx"`, `"3xx"`, false},
+		{`"2xx"`, `[200, "2xx"]`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.a+" "+tc.b, func(t *testing.T) {
+			c, err := Parse([]byte(`{"api_url":"http://a","probes":[`+
+				`{"name":"a","service_id":1,"url":"http://x","expected_status":`+tc.a+`},`+
+				`{"name":"b","service_id":1,"url":"http://x","expected_status":`+tc.b+`}]}`), env(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(c.DuplicateURLs()) == 1; got != tc.dup {
+				t.Fatalf("duplicate %v, want %v", got, tc.dup)
+			}
+		})
+	}
+}
+
+func TestStatusSetMatchesAndString(t *testing.T) {
+	cases := []struct {
+		json, label string
+		in, out     []int
+	}{
+		{`0`, "2xx", []int{200, 299}, []int{199, 300}},
+		{`"2xx"`, "2xx", []int{200, 250, 299}, []int{199, 300}},
+		{`"200-299"`, "2xx", []int{200, 299}, []int{199, 300}},
+		{`"200-204"`, "200-204", []int{200, 204}, []int{199, 205}},
+		{`[404, "5xx"]`, "404,5xx", []int{404, 500, 599}, []int{200, 403, 405, 499}},
+		{`[200, 204]`, "200,204", []int{200, 204}, []int{201}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.json, func(t *testing.T) {
+			var s StatusSet
+			if err := json.Unmarshal([]byte(tc.json), &s); err != nil {
+				t.Fatal(err)
+			}
+			if s.String() != tc.label {
+				t.Fatalf("label %q, want %q", s.String(), tc.label)
+			}
+			for _, c := range tc.in {
+				if !s.Matches(c) {
+					t.Errorf("%d not matched", c)
+				}
+			}
+			for _, c := range tc.out {
+				if s.Matches(c) {
+					t.Errorf("%d matched", c)
+				}
+			}
+		})
+	}
+	if (StatusSet{{Bad: `"6xx"`}}).Matches(600) {
+		t.Fatal("bad range matched")
 	}
 }
 
@@ -204,9 +289,17 @@ func TestExpectedStatusForms(t *testing.T) {
 	}{
 		{"absent", ``, nil},
 		{"zero", `,"expected_status":0`, nil},
-		{"single", `,"expected_status":200`, StatusSet{200}},
-		{"list", `,"expected_status":[200, 204]`, StatusSet{200, 204}},
-		{"one-item list", `,"expected_status":[204]`, StatusSet{204}},
+		{"single", `,"expected_status":200`, Codes(200)},
+		{"list", `,"expected_status":[200, 204]`, Codes(200, 204)},
+		{"one-item list", `,"expected_status":[204]`, Codes(204)},
+		{"2xx", `,"expected_status":"2xx"`, StatusSet{{Lo: 200, Hi: 299}}},
+		{"3xx", `,"expected_status":"3xx"`, StatusSet{{Lo: 300, Hi: 399}}},
+		{"1xx and 5xx", `,"expected_status":["1xx","5xx"]`, StatusSet{{Lo: 100, Hi: 199}, {Lo: 500, Hi: 599}}},
+		{"span", `,"expected_status":"200-299"`, StatusSet{{Lo: 200, Hi: 299}}},
+		{"span with spaces", `,"expected_status":" 200 - 299 "`, StatusSet{{Lo: 200, Hi: 299}}},
+		{"one-code span", `,"expected_status":"200-200"`, StatusSet{{Lo: 200, Hi: 200}}},
+		{"range then code", `,"expected_status":["2xx", 404]`, StatusSet{{Lo: 200, Hi: 299}, {Lo: 404, Hi: 404}}},
+		{"code then span", `,"expected_status":[200, "300-399"]`, StatusSet{{Lo: 200, Hi: 200}, {Lo: 300, Hi: 399}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -422,9 +515,12 @@ func TestDuplicateURLs(t *testing.T) {
 		{"other path", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/ready", nil)}, nil},
 		{"path case", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/Health", nil)}, nil},
 		{"other query", []Probe{p("a", 1, "http://x/health?a=1", nil), p("b", 1, "http://x/health?a=2", nil)}, nil},
-		{"other expected_status", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/health", StatusSet{418})}, nil},
-		{"same list other order", []Probe{p("a", 1, "http://x/health", StatusSet{200, 204}), p("b", 1, "http://x/health", StatusSet{204, 200, 204})}, []pair{{"a", "b"}}},
-		{"other list", []Probe{p("a", 1, "http://x/health", StatusSet{200, 204}), p("b", 1, "http://x/health", StatusSet{200})}, nil},
+		{"other expected_status", []Probe{p("a", 1, "http://x/health", nil), p("b", 1, "http://x/health", Codes(418))}, nil},
+		{"same list other order", []Probe{p("a", 1, "http://x/health", Codes(200, 204)), p("b", 1, "http://x/health", Codes(204, 200, 204))}, []pair{{"a", "b"}}},
+		{"other list", []Probe{p("a", 1, "http://x/health", Codes(200, 204)), p("b", 1, "http://x/health", Codes(200))}, nil},
+		{"2xx and 200-299", []Probe{p("a", 1, "http://x/health", StatusSet{{Lo: 200, Hi: 299}}), p("b", 1, "http://x/health", StatusSet{{Lo: 200, Hi: 299}, {Lo: 200, Hi: 299}})}, []pair{{"a", "b"}}},
+		{"2xx and 3xx", []Probe{p("a", 1, "http://x/health", StatusSet{{Lo: 200, Hi: 299}}), p("b", 1, "http://x/health", StatusSet{{Lo: 300, Hi: 399}})}, nil},
+		{"code and range not merged", []Probe{p("a", 1, "http://x/health", StatusSet{{Lo: 200, Hi: 299}}), p("b", 1, "http://x/health", StatusSet{{Lo: 200, Hi: 200}, {Lo: 200, Hi: 299}})}, nil},
 		{"escaped path trailing slash", []Probe{p("a", 1, "http://x/a%2Fb", nil), p("b", 1, "http://x/a%2Fb/", nil)}, []pair{{"a", "b"}}},
 		{"escaped vs unescaped slash", []Probe{p("a", 1, "http://x/a/b", nil), p("b", 1, "http://x/a%2Fb/", nil)}, nil},
 		{"unparsable compared raw", []Probe{p("a", 1, "http://x/%zz", nil), p("b", 1, "http://x/%zz", nil), p("c", 1, "http://x/%zz/", nil)}, []pair{{"a", "b"}}},
@@ -690,9 +786,11 @@ func TestStatusSetMarshalJSON(t *testing.T) {
 		want string
 	}{
 		{"nil", nil, `0`},
-		{"list", StatusSet{200, 204}, `[200,204]`},
-		{"single", StatusSet{204}, `[204]`},
+		{"list", Codes(200, 204), `[200,204]`},
+		{"single", Codes(204), `[204]`},
 		{"empty", StatusSet{}, `[]`},
+		{"ranges", StatusSet{{Lo: 404, Hi: 404}, {Lo: 200, Hi: 299}, {Lo: 300, Hi: 302}}, `[404,"2xx","300-302"]`},
+		{"bad", StatusSet{{Bad: `"299-200"`}, {Bad: `""`}}, `["299-200",""]`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -710,7 +808,7 @@ func TestStatusSetMarshalJSON(t *testing.T) {
 		})
 	}
 	// Through Parse: nil and a list load back the same; [] is still rejected.
-	for _, es := range []StatusSet{nil, {200, 204}} {
+	for _, es := range []StatusSet{nil, Codes(200, 204), {{Lo: 200, Hi: 299}, {Lo: 404, Hi: 404}, {Lo: 500, Hi: 503}}} {
 		b, _ := json.Marshal(es)
 		c, err := Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","expected_status":`+string(b)+`}]}`), nil)
 		if err != nil {

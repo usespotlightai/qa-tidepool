@@ -69,7 +69,7 @@ func TestRetryRecovers(t *testing.T) {
 func TestRetryExhausted(t *testing.T) {
 	d, s := &seqDoer{codes: []int{500}}, &sleeps{}
 	r := retrying(d, 2, s, maxRand).CheckWithRetry(context.Background(), probe("http://x"))
-	if r.OK || d.calls != 3 || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error (after 3 attempts)" {
+	if r.OK || d.calls != 3 || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error (expected 2xx) (after 3 attempts)" {
 		t.Fatalf("%+v calls=%d", r, d.calls)
 	}
 }
@@ -189,7 +189,7 @@ func TestPerProbeRetriesOverride(t *testing.T) {
 		p := probe("http://x")
 		p.Retries = tc.probe
 		r := retrying(d, tc.global, s, maxRand).CheckWithRetry(context.Background(), p)
-		want := "unexpected status 500 Internal Server Error" + tc.suffix
+		want := "unexpected status 500 Internal Server Error (expected 2xx)" + tc.suffix
 		if d.calls != tc.calls || r.Error == nil || *r.Error != want || r.Attempts != tc.calls {
 			t.Errorf("%s: calls=%d attempts=%d err=%v", name, d.calls, r.Attempts, r.Error)
 		}
@@ -243,7 +243,7 @@ func TestMaxLatencyKeepsRealFailure(t *testing.T) {
 	p := probe("http://x")
 	p.MaxLatencyMS = ptr(10)
 	r := slowChecker(&seqDoer{codes: []int{500}}, 0, time.Second).Check(context.Background(), p)
-	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error" {
+	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error (expected 2xx)" {
 		t.Fatalf("%+v", r)
 	}
 }

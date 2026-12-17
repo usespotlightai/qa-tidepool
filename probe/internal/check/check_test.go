@@ -85,11 +85,11 @@ func TestExpectedStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
 	defer srv.Close()
 	p := probe(srv.URL)
-	p.ExpectedStatus = config.StatusSet{204}
+	p.ExpectedStatus = config.Codes(204)
 	if r := checker().Check(context.Background(), p); r.OK || r.Error == nil {
 		t.Fatalf("%+v", r)
 	}
-	p.ExpectedStatus = config.StatusSet{200}
+	p.ExpectedStatus = config.Codes(200)
 	if r := checker().Check(context.Background(), p); !r.OK {
 		t.Fatalf("%+v", r)
 	}
@@ -106,7 +106,7 @@ func TestExpectedStatusList(t *testing.T) {
 	}))
 	defer srv.Close()
 	p := probe(srv.URL)
-	p.ExpectedStatus = config.StatusSet{200, 204}
+	p.ExpectedStatus = config.Codes(200, 204)
 	for _, want := range []int{200, 204, 200} {
 		r := checker().Check(context.Background(), p)
 		if !r.OK || r.Error != nil || r.StatusCode == nil || *r.StatusCode != want {
@@ -119,9 +119,9 @@ func TestExpectedStatusListMiss(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
 	defer srv.Close()
 	p := probe(srv.URL)
-	p.ExpectedStatus = config.StatusSet{200, 204}
+	p.ExpectedStatus = config.Codes(200, 204)
 	r := checker().Check(context.Background(), p)
-	if r.OK || r.StatusCode == nil || *r.StatusCode != 503 || r.Error == nil || *r.Error != "unexpected status 503 Service Unavailable" {
+	if r.OK || r.StatusCode == nil || *r.StatusCode != 503 || r.Error == nil || *r.Error != "unexpected status 503 Service Unavailable (expected 200,204)" {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -302,13 +302,13 @@ func TestBodyContainsStatusWins(t *testing.T) {
 	srv := bodyServer(500, "ok")
 	defer srv.Close()
 	r := checker().Check(context.Background(), bodyProbe(srv.URL, "ok"))
-	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error" {
+	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error (expected 2xx)" {
 		t.Fatalf("%+v", r)
 	}
 	srv2 := bodyServer(500, "error page")
 	defer srv2.Close()
 	r = checker().Check(context.Background(), bodyProbe(srv2.URL, "ok"))
-	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error" {
+	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error (expected 2xx)" {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -402,7 +402,7 @@ func TestBodyNotContainsStatusWins(t *testing.T) {
 	srv := bodyServer(500, "ok")
 	defer srv.Close()
 	r := checker().Check(context.Background(), notProbe(srv.URL, "ok"))
-	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error" {
+	if r.OK || r.Error == nil || *r.Error != "unexpected status 500 Internal Server Error (expected 2xx)" {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -595,6 +595,45 @@ func TestHeadersRedirect(t *testing.T) {
 	}
 }
 
+func TestExpectedStatusRangeFromConfig(t *testing.T) {
+	var code atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(int(code.Load())) }))
+	defer srv.Close()
+	cfg, err := config.Parse([]byte(`{"api_url":"http://api","probes":[{"name":"r","service_id":1,"url":"`+srv.URL+`","expected_status":[404, "5xx"]}]}`), nil)
+	if err != nil {
+		t.Fatalf("parse config with status range: %v", err)
+	}
+	for _, c := range []int32{404, 500, 503, 599} {
+		code.Store(c)
+		if r := checker().Check(context.Background(), cfg.Probes[0]); !r.OK || r.StatusCode == nil || *r.StatusCode != int(c) {
+			t.Fatalf("want ok with %d: %+v", c, r)
+		}
+	}
+	code.Store(200)
+	r := checker().Check(context.Background(), cfg.Probes[0])
+	if r.OK || r.Error == nil || *r.Error != "unexpected status 200 OK (expected 404,5xx)" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestExpectedStatusRangeBounds(t *testing.T) {
+	var code atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(int(code.Load())) }))
+	defer srv.Close()
+	for _, status := range []string{`"2xx"`, `"200-299"`} {
+		cfg, err := config.Parse([]byte(`{"api_url":"http://api","probes":[{"name":"r","service_id":1,"url":"`+srv.URL+`","expected_status":`+status+`,"max_redirects":0}]}`), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for c, want := range map[int32]bool{200: true, 299: true, 300: false, 404: false} {
+			code.Store(c)
+			if r := checker().Check(context.Background(), cfg.Probes[0]); r.OK != want {
+				t.Fatalf("%s with %d: ok=%v, want %v: %+v", status, c, r.OK, want, r)
+			}
+		}
+	}
+}
+
 func TestMaxRedirects(t *testing.T) {
 	ip := func(n int) *int { return &n }
 	cases := []struct {
@@ -612,7 +651,7 @@ func TestMaxRedirects(t *testing.T) {
 		{"0 passes a plain 200", ip(0), 0, "", nil, true, ""},
 		{"2 follows 2", ip(2), 2, "", nil, true, ""},
 		{"2 fails at 3", ip(2), 3, "", nil, false, "stopped after 2 redirects"},
-		{"0 with expected 302 still fails", ip(0), 1, "", config.StatusSet{302}, false, "redirect not followed"},
+		{"0 with expected 302 still fails", ip(0), 1, "", config.Codes(302), false, "redirect not followed"},
 		{"HEAD honours the limit", ip(0), 1, "HEAD", nil, false, "redirect not followed"},
 	}
 	for _, tc := range cases {
@@ -722,7 +761,7 @@ func TestMinCertDays(t *testing.T) {
 		"bad status":    {day, ptr(30), "", 500, "tls: certificate expires in 1 days"},
 		"head":          {day, ptr(30), "HEAD", 200, "tls: certificate expires in 1 days"},
 		"head ok":       {40 * day, ptr(30), "HEAD", 200, ""},
-		"bad status ok": {40 * day, ptr(30), "", 500, "unexpected status 500 Internal Server Error"},
+		"bad status ok": {40 * day, ptr(30), "", 500, "unexpected status 500 Internal Server Error (expected 2xx)"},
 	} {
 		status = tc.status
 		p := probe(srv.URL)

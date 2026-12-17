@@ -957,6 +957,7 @@ func TestListFlag(t *testing.T) {
 		{name: "top-level timeout", args: []string{"-list", "-config", writeCfg(t, `{"api_url":"http://a","timeout_seconds":12,"probes":[{"name":"a","service_id":1,"url":"http://x/a"}]}`)}, env: noenv, code: 0, stdout: "a\t1\tGET\thttp://x/a\t30s\t12s\t2xx\n"},
 		{name: "invalid config", args: []string{"-list", "-config", writeCfg(t, `{}`)}, env: noenv, code: 2, stderr: "invalid config"},
 		{name: "env json", args: []string{"-list"}, env: envJSON, code: 0, stdout: "a\t1\tGET\t" + target.URL + "/a\t30s\t5s\t2xx\n"},
+		{name: "ranges", args: []string{"-list", "-config", writeCfg(t, `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x/a","expected_status":"3xx"},{"name":"b","service_id":1,"url":"http://x/b","expected_status":[204," 200 - 299 ","5xx","200-200"]}]}`)}, env: noenv, code: 0, stdout: "a\t1\tGET\thttp://x/a\t30s\t5s\t3xx\nb\t1\tGET\thttp://x/b\t30s\t5s\t204,2xx,5xx,200\n"},
 		{name: "env json invalid does not fall back", args: []string{"-list"}, env: func(k string) string {
 			switch k {
 			case "PROBE_CONFIG_JSON":
@@ -1000,7 +1001,7 @@ func TestPrintConfigFlag(t *testing.T) {
 	noenv := func(string) string { return "" }
 	good := writeCfg(t, `{"api_url":"`+api.URL+`/","timeout_seconds":7,"probes":[`+
 		`{"name":"a","service_id":1,"url":"`+target.URL+`/a","headers":{"Authorization":"s3cret"}},`+
-		`{"name":"b","service_id":2,"method":"HEAD","url":"`+target.URL+`/b","interval_seconds":10,"timeout_seconds":3,"expected_status":[200,204],"max_redirects":0}]}`)
+		`{"name":"b","service_id":2,"method":"HEAD","url":"`+target.URL+`/b","interval_seconds":10,"timeout_seconds":3,"expected_status":[200,"3xx","500-503"],"max_redirects":0}]}`)
 	envJSON := `{"api_url":"` + api.URL + `","probes":[{"name":"fromenv","service_id":1,"url":"` + target.URL + `/e"}]}`
 
 	// wantConfig checks the printed config: defaults applied, header values masked.
@@ -1013,7 +1014,7 @@ func TestPrintConfigFlag(t *testing.T) {
 		if a.TimeoutSeconds != 7 || a.IntervalSeconds != 0 || a.Method != "" || a.ExpectedStatus != nil || a.MaxRedirects != nil || a.Headers["Authorization"] != "***" || len(a.Headers) != 1 {
 			t.Fatalf("probe a: %+v", a)
 		}
-		if b.TimeoutSeconds != 3 || b.IntervalSeconds != 10 || b.Method != "HEAD" || len(b.ExpectedStatus) != 2 || b.ExpectedStatus[0] != 200 || b.ExpectedStatus[1] != 204 || b.MaxRedirects == nil || *b.MaxRedirects != 0 || b.Headers != nil {
+		if b.TimeoutSeconds != 3 || b.IntervalSeconds != 10 || b.Method != "HEAD" || b.ExpectedStatus.String() != "200,3xx,500-503" || b.MaxRedirects == nil || *b.MaxRedirects != 0 || b.Headers != nil {
 			t.Fatalf("probe b: %+v", b)
 		}
 	}
@@ -1030,7 +1031,7 @@ func TestPrintConfigFlag(t *testing.T) {
 		{name: "valid", args: []string{"-print-config", "-config", good}, env: noenv, code: 0, check: wantConfig},
 		{name: "with -validate -once -json", args: []string{"-print-config", "-validate", "-once", "-json", "-config", good}, env: noenv, code: 0, check: wantConfig},
 		{name: "-list wins", args: []string{"-print-config", "-list", "-config", good}, env: noenv, code: 0,
-			stdout: "a\t1\tGET\t" + target.URL + "/a\t30s\t7s\t2xx\n" + "b\t2\tHEAD\t" + target.URL + "/b\t10s\t3s\t200,204\n"},
+			stdout: "a\t1\tGET\t" + target.URL + "/a\t30s\t7s\t2xx\n" + "b\t2\tHEAD\t" + target.URL + "/b\t10s\t3s\t200,3xx,500-503\n"},
 		{name: "TIDEPOOL_API_URL override", args: []string{"-print-config", "-config", good}, env: func(k string) string {
 			if k == "TIDEPOOL_API_URL" {
 				return "http://override:9/"

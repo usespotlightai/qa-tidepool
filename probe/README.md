@@ -43,15 +43,17 @@ go to stderr and do not change the exit code. It beats `-once` and `-json` (no r
 
 `-list` loads the config exactly as `-validate` does (same sources, defaults and checks; a bad config exits 2
 with the same stderr message), prints one line per probe on stdout in config order and exits 0 without probing or
-reporting. Fields are tab-separated, no header: `name`, `service_id`, `method`, `url`, `interval`, `timeout`, where
-interval (the probe's own or the config default) and timeout are in seconds, e.g. `api\t3\tGET\thttps://x/h\t30s\t5s`.
+reporting. Fields are tab-separated, no header: `name`, `service_id`, `method`, `url`, `interval`, `timeout`, `expected status`, where
+interval (the probe's own or the config default) and timeout are in seconds and expected status is `2xx` when unset, else
+the codes and ranges in config order, comma-separated (a whole hundred as `Nxx`, another range as `lo-hi`), e.g. `api\t3\tGET\thttps://x/h\t30s\t5s\t2xx`.
 Header names and values are never printed. With `-validate`, `-list` wins; warnings are not logged.
 
 `-print-config` loads the config exactly as `-validate` does (same sources, `TIDEPOOL_API_URL` override, defaults
 and checks; a bad config exits 2 with the same stderr message and nothing on stdout), prints the resolved config as
 indented JSON on stdout and exits 0 without probing or reporting. The output is the config file format with defaults
 filled in (`interval_seconds`, `timeout_seconds`, `batch_size` and each probe's `timeout_seconds`); per-probe fields
-left unset stay unset (`interval_seconds: 0`, `method: ""`, `expected_status: 0` for any 2xx, `null` options). Header
+left unset stay unset (`interval_seconds: 0`, `method: ""`, `expected_status: 0` for any 2xx, `null` options); a set `expected_status` prints as a list of codes and range
+strings, with a range written as `"Nxx"` for a whole hundred and `"lo-hi"` otherwise (`[200,"3xx","500-503"]`). Header
 names are shown and every header value is `***`, so the output can be fed back to `-config` unchanged apart from
 the header values. Runtime settings from flags and `PROBE_*` variables (`-retries`, `-dry-run` and so on) are not
 part of it. It beats `-validate`, `-once` and `-json` (no warnings, no result lines); with `-list`, `-list` wins.
@@ -133,14 +135,17 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   probe's effective interval; keep intervals at or under 180s so the API-side probe-down
   window does not go stale: at startup and on reload the probe logs
   `probe interval exceeds API freshness window ... probe=<name>` for each probe whose
-  effective interval is longer), `expected_status`: one code (`200`) or a list of codes
-  (`[200, 204]`) that count as up (default, or `0`: any 2xx; each code 100-599; an empty
-  list is rejected), `method` (case-sensitive `GET` or `HEAD`, default GET), `max_redirects` (default 5; `0` means any redirect is a failure, so a login redirect is down; range 0-20), `body_contains` (default empty: no check), `body_not_contains` (default empty: no check), `headers` (default none: a map of request header names to string values), `retries` (optional integer 0-10; overrides `-retries`/`PROBE_RETRIES` for this probe, `0` disables retries for it; default: the global value), `max_latency_ms` (optional integer, 1 up to `timeout_seconds*1000`; default: no limit), `min_cert_days` (optional integer 1-365, https URLs only, rejected on http; fails the check with `tls: certificate expires in <n> days` when the leaf certificate expires sooner, `<n>` in whole days rounded down; retried like any failure; with redirects the certificate checked is the final hop's; default: no check).
+  effective interval is longer), `expected_status`: one entry or a list of entries
+  that count as up, where an entry is a code (`200`) or a range string: `"1xx"` to `"5xx"` (lowercase `x`) or
+  `"A-B"` (e.g. `"200-299"`, spaces around the numbers allowed, 100 <= A <= B <= 599), e.g. `"2xx"` or
+  `[200, "300-399"]` (default, or `0`: any 2xx; each code 100-599; an empty list is rejected; a code in quotes
+  such as `"200"` is rejected; an invalid range is listed with the other config problems as
+  `expected_status "<value>" is not a valid range`), `method` (case-sensitive `GET` or `HEAD`, default GET), `max_redirects` (default 5; `0` means any redirect is a failure, so a login redirect is down; range 0-20), `body_contains` (default empty: no check), `body_not_contains` (default empty: no check), `headers` (default none: a map of request header names to string values), `retries` (optional integer 0-10; overrides `-retries`/`PROBE_RETRIES` for this probe, `0` disables retries for it; default: the global value), `max_latency_ms` (optional integer, 1 up to `timeout_seconds*1000`; default: no limit), `min_cert_days` (optional integer 1-365, https URLs only, rejected on http; fails the check with `tls: certificate expires in <n> days` when the leaf certificate expires sooner, `<n>` in whole days rounded down; retried like any failure; with redirects the certificate checked is the final hop's; default: no check).
 - `max_latency_ms`: when set, a check whose response is otherwise up but took longer than this many milliseconds fails with `latency <n>ms exceeds max_latency_ms <m>` (`status_code` and the real `latency_ms` are still set). A status, read or body failure is reported first. Such a failure is retried like any other, so with retries it ends in `(after N attempts)`. The startup `probe` line shows each probe's `max_latency_ms` (0 when unset)
 - `body_contains`: when set, the check also fails unless the response body contains this exact,
   case-sensitive string (not trimmed). Only the first 1 MiB of the body is read, so a string
   that appears only after 1 MiB fails. A status mismatch is reported first (`unexpected status
-  ...`); only a response with the expected status and without the string fails with
+  <code> <text> (expected <set>)`, `<set>` as in `-list`, e.g. `unexpected status 503 Service Unavailable (expected 2xx)`); only a response with the expected status and without the string fails with
   `response body does not contain expected string` (`status_code` is still set). Such a failure
   is retried like any other, so with retries it ends in `(after N attempts)`. `body_contains` cannot be used with `method` HEAD (a HEAD response has no body).
 - `body_not_contains`: when set, the check fails if the response body contains this exact,
@@ -156,7 +161,8 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
   `headers` are separate checks and do not trigger the duplicate warning.
 - Unknown fields and invalid values fail at startup with all problems listed.
 - Two probes for the same `service_id` that check the same URL with the same
-  `expected_status` (the same set of codes, in any order) and `method` only log a warning (`duplicate
+  `expected_status` (the same codes and ranges, in any order; `"2xx"` and `"200-299"` are the same range, but
+  overlapping entries are not merged, so `[200, "2xx"]` and `"2xx"` differ) and `method` only log a warning (`duplicate
   probe url probe=<first> duplicate=<later> service_id=N url=...`, one line per later probe,
   each naming the first); the config still loads. URLs match after lowercasing scheme and host, dropping a default port (80/443),
   trailing slashes and the fragment; the query must match exactly. Probes that differ only in

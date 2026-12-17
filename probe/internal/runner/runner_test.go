@@ -496,11 +496,11 @@ func TestReloadFailureLogsAndKeepsConfig(t *testing.T) {
 
 func TestReloadExpectedStatusChangeRunsAtOnce(t *testing.T) {
 	r, _ := build(t, "http://api", "http://x")
-	r.Cfg.Probes[0].ExpectedStatus = config.StatusSet{200}
+	r.Cfg.Probes[0].ExpectedStatus = config.Codes(200)
 	var buf bytes.Buffer
 	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
 	p := r.Cfg.Probes[0]
-	p.ExpectedStatus = config.StatusSet{200, 204}
+	p.ExpectedStatus = config.Codes(200, 204)
 	r.Load = func() (*config.Config, error) { return probeCfg("http://api", p), nil }
 	last := map[string]time.Time{"pa": fixedNow()}
 	r.reload(last)
