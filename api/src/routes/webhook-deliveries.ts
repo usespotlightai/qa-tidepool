@@ -19,6 +19,11 @@ const listQuery = z.strictObject({
   offset: offsetQuerySchema.optional(),
   // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
   since: timestamp('since').optional(),
+  // Inclusive upper bound, same format as `since`; before `since` is a 400.
+  until: timestamp('until').optional(),
+}).refine((q) => q.since === undefined || q.until === undefined || Date.parse(q.until) >= Date.parse(q.since), {
+  message: 'until must not be before since',
+  path: ['until'],
 });
 
 type ListRow = DeliveryRow & { event_type: EventRow['type']; event_created_at: string };
@@ -115,6 +120,11 @@ export function webhookDeliveriesRoutes(
       where.push('d.created_at >= ?');
       args.push(sinceIso);
     }
+    const untilIso = q.until === undefined ? undefined : new Date(q.until).toISOString();
+    if (untilIso !== undefined) {
+      where.push('d.created_at <= ?');
+      args.push(untilIso);
+    }
     const total = (
       db.prepare(`SELECT COUNT(*) AS n ${FROM} WHERE ${where.join(' AND ')}`).get(...args) as { n: number }
     ).n;
@@ -126,8 +136,8 @@ export function webhookDeliveriesRoutes(
     const rows = db
       .prepare(`SELECT ${DELIVERY_COLUMNS} ${FROM} WHERE ${where.join(' AND ')} ORDER BY d.id ${q.order === 'asc' ? 'ASC' : 'DESC'} LIMIT ? OFFSET ?`)
       .all(...args, q.limit, q.offset ?? 0) as ListRow[];
-    if (sinceIso !== undefined || q.offset !== undefined) {
-      console.log(`webhook.deliveries_listed webhook_id=${sub.id}${sinceIso === undefined ? '' : ` since=${sinceIso}`}${offsetLog} returned=${rows.length} total=${total}`);
+    if (sinceIso !== undefined || untilIso !== undefined || q.offset !== undefined) {
+      console.log(`webhook.deliveries_listed webhook_id=${sub.id}${sinceIso === undefined ? '' : ` since=${sinceIso}`}${untilIso === undefined ? '' : ` until=${untilIso}`}${offsetLog} returned=${rows.length} total=${total}`);
     }
     const attempts = attemptsFor(rows.map((r) => r.id));
     const body = JSON.stringify(rows.map((r) => serialize(r, attempts.get(r.id) ?? [])));

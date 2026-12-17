@@ -38,7 +38,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('GET /webhooks/:id/deliveries repeated query parameters', () => {
   describe('single parameters give 200', () => {
-    it.each(['status', 'limit', 'since', 'event_type', 'before', 'offset', 'order'] as const)(
+    it.each(['status', 'limit', 'since', 'until', 'event_type', 'before', 'offset', 'order'] as const)(
       '%s=<value> gives 200',
       async (param) => {
         let qs = '';
@@ -51,6 +51,9 @@ describe('GET /webhooks/:id/deliveries repeated query parameters', () => {
             break;
           case 'since':
             qs = '?since=2026-06-01T12:00:00%2B00:00';
+            break;
+          case 'until':
+            qs = '?until=2026-06-01T12:00:00%2B00:00';
             break;
           case 'event_type':
             qs = '?event_type=incident.created';
@@ -98,6 +101,13 @@ describe('GET /webhooks/:id/deliveries repeated query parameters', () => {
       expect(res.headers.get('x-total-count')).toBeNull();
       const body = (await res.json()) as { issues: { path: string[]; message: string }[] };
       expect(body.issues[0]?.path).toEqual(['since']);
+    });
+
+    it('until=...&until=... gives 400 naming until', async () => {
+      const res = await get('?until=2026-06-01T12:00:00%2B00:00&until=2026-06-01T13:00:00%2B00:00');
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { issues: { path: string[]; message: string }[] };
+      expect(body.issues[0]?.path).toEqual(['until']);
     });
 
     it('event_type=incident.created&event_type=webhook.ping gives 400 naming event_type', async () => {

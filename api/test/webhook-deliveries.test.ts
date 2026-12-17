@@ -234,6 +234,54 @@ describe('GET /webhooks/:id/deliveries', () => {
       expect((await call('GET', `/webhooks/9999/deliveries?since=${T0}`)).status).toBe(404);
     });
 
+    describe('with until', () => {
+      it('until alone is inclusive and excludes later rows', async () => {
+        expect(await ids(`until=${T1}`)).toEqual([d1, d0]);
+        expect(await ids('until=2026-06-01T12:29:59.999Z')).toEqual([d0]);
+      });
+
+      it('since and until give a window, and equal bounds a single instant', async () => {
+        expect(await ids(`since=${T1}&until=${T2}`)).toEqual([d2, d1]);
+        expect(await ids(`since=${T1}&until=${T1}`)).toEqual([d1]);
+      });
+
+      it('honours an offset form', async () => {
+        expect(await ids('until=2026-06-01T14:30:00%2B02:00')).toEqual([d1, d0]);
+      });
+
+      it('X-Total-Count reflects until', async () => {
+        const res = await call('GET', `/webhooks/${sub}/deliveries?until=${T1}&limit=1`);
+        expect(res.headers.get('x-total-count')).toBe('2');
+      });
+
+      it('is a 400 naming until when before since, even for an unknown webhook', async () => {
+        for (const id of [sub, 9999]) {
+          const res = await call('GET', `/webhooks/${id}/deliveries?since=${T2}&until=${T1}`);
+          expect(res.status).toBe(400);
+          const body = (await res.json()) as { issues: { path: string[] }[] };
+          expect(body.issues[0]?.path).toEqual(['until']);
+        }
+      });
+
+      it('compares instants, not strings, across offsets', async () => {
+        expect((await call('GET', `/webhooks/${sub}/deliveries?since=2026-06-01T12:00:00Z&until=2026-06-01T13:30:00%2B02:00`)).status).toBe(400);
+        expect((await call('GET', `/webhooks/${sub}/deliveries?since=2026-06-01T12:00:00Z&until=2026-06-01T14:00:00%2B02:00`)).status).toBe(200);
+      });
+
+      it('is a 400 for a malformed value', async () => {
+        for (const v of ['garbage', '2026-06-01', '']) {
+          expect((await call('GET', `/webhooks/${sub}/deliveries?until=${v}`)).status, v).toBe(400);
+        }
+      });
+
+      it('is logged', async () => {
+        await call('GET', `/webhooks/${sub}/deliveries?until=${T1}`);
+        expect(console.log).toHaveBeenCalledWith(
+          `webhook.deliveries_listed webhook_id=${sub} until=${T1} returned=2 total=2`,
+        );
+      });
+    });
+
     it('logs only when since is given', async () => {
       await call('GET', `/webhooks/${sub}/deliveries`);
       expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('webhook.deliveries_listed'));
