@@ -3257,6 +3257,7 @@ paths:
                       url:
                         type: string
                         format: uri
+                        maxLength: 2000
                       ok: *a18
                       status_code:
                         type:
@@ -3294,7 +3295,7 @@ paths:
                 properties:
                   accepted: *a5
         "400":
-          description: 'Validation failure (`{error, issues}`), including if any `checked_at` is more than 5 minutes after server time (whole batch rejected)'
+          description: 'Validation failure (`{error, issues}`), including a `url` over 2000 characters or any `checked_at` more than 5 minutes after server time (whole batch rejected)'
           content:
             application/json:
               schema:

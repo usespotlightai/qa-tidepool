@@ -120,6 +120,41 @@ describe('POST /probes/results', () => {
     expect(count()).toBe(0);
   });
 
+  const longUrl = (length: number) => {
+    const base = 'https://a.example/';
+    return base + 'x'.repeat(length - base.length);
+  };
+
+  it('accepts a url of exactly 2000 characters', async () => {
+    const id = await mkService();
+    const url = longUrl(2000);
+    expect(url).toHaveLength(2000);
+    const res = await post([result(id, { url })]);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ accepted: 1 });
+    expect(count()).toBe(1);
+  });
+
+  it('rejects a url over 2000 characters, naming the item, and stores nothing', async () => {
+    const id = await mkService();
+    const res = await post([result(id, { probe: 'good' }), result(id, { probe: 'bad', url: longUrl(2001) })]);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: { path: (string | number)[]; message: string }[] };
+    expect(body.error).toBe('invalid request');
+    expect(body.issues).toHaveLength(1);
+    expect(body.issues[0]?.path).toEqual(['results', 1, 'url']);
+    expect(body.issues[0]?.message).toBe('url must be at most 2000 characters');
+    expect(count()).toBe(0);
+  });
+
+  it('rejects a url over 2000 characters with 400 even when the service is unknown', async () => {
+    const id = await mkService();
+    const res = await post([result(id + 5, { url: longUrl(2001) })]);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('invalid request');
+    expect(count()).toBe(0);
+  });
+
   it('allows ok:false with a null error', async () => {
     const id = await mkService();
     const res = await post([result(id, { ok: false, status_code: null, error: null })]);
