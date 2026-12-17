@@ -803,7 +803,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Incident"
+                allOf:
+                  - $ref: "#/components/schemas/Incident"
+                  - type: object
+                    properties:
+                      postmortem_id:
+                        oneOf:
+                          - type: integer
+                          - type: "null"
         "404":
           description: Incident not found
           content:
