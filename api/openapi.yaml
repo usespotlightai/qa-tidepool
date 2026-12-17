@@ -945,6 +945,47 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429": *a2
+    patch:
+      tags:
+        - Incidents
+      summary: Add or remove tags
+      description: "Body is `{add?: string[], remove?: string[]}` with at least one non-empty array. Each tag is trimmed, lower-case, 1-40 chars of `[a-z0-9:_-]`. Other tags are kept. Adding a present tag or removing an absent one is a no-op; a tag in both arrays is rejected. The 10-tag limit applies to the resulting set. Adds a `tags: a, b` timeline note only when the set changes."
+      operationId: patchIncidentTags
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                add:
+                  type: array
+                  items:
+                    type: string
+                    pattern: "^[a-z0-9:_-]{1,40}$"
+                remove:
+                  type: array
+                  items:
+                    type: string
+                    pattern: "^[a-z0-9:_-]{1,40}$"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "400": *a4
+        "404":
+          description: Incident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429": *a2
   /incidents/{id}/watchers:
     put:
       tags:
