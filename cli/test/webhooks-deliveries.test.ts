@@ -54,6 +54,7 @@ function setup(opts: { reply?: () => Response; network?: boolean } = {}) {
     err = '';
     const code = await main([...argv, '--url', 'http://api'], {}, {
       commands: [webhooksCommand],
+      now: () => NOW,
       fetch: f,
       out: (s) => (out += s),
       err: (s) => (err += s),
@@ -62,6 +63,7 @@ function setup(opts: { reply?: () => Response; network?: boolean } = {}) {
   };
   return { run, calls };
 }
+const NOW = Date.parse('2026-01-10T12:00:00.000Z');
 const fail = (status: number, error: string) => () => new Response(JSON.stringify({ error }), { status });
 
 describe('tidepool webhooks deliveries', () => {
@@ -229,5 +231,53 @@ describe('tidepool webhooks ping', () => {
       expect((await run('webhooks', 'ping', ...args)).code).toBe(2);
     }
     expect(calls).toEqual([]);
+  });
+
+  describe('--since', () => {
+    it.each([
+      ['30m', '2026-01-10T11:30:00.000Z'],
+      ['2h', '2026-01-10T10:00:00.000Z'],
+      ['1d', '2026-01-09T12:00:00.000Z'],
+      ['1w', '2026-01-03T12:00:00.000Z'],
+      ['2026-01-02', '2026-01-02T00:00:00.000Z'],
+      ['2026-01-02T03:00:00+02:00', '2026-01-02T01:00:00.000Z'],
+    ])('%s is sent as since=%s', async (value, iso) => {
+      const { run, calls } = setup();
+      expect((await run('webhooks', 'deliveries', '3', '--since', value)).code).toBe(0);
+      expect(calls).toEqual([{ method: 'GET', path: `/webhooks/3/deliveries?since=${encodeURIComponent(iso)}` }]);
+    });
+
+    it('combines with --status, --event and --limit', async () => {
+      const { run, calls } = setup();
+      await run('webhooks', 'deliveries', '3', '--since', '2h', '--status', 'failed', '--event', 'budget.alert', '--limit', '5');
+      const q = new URL('http://x' + calls[0]!.path).searchParams;
+      expect(Object.fromEntries(q)).toMatchObject({ since: '2026-01-10T10:00:00.000Z', status: 'failed', event_type: 'budget.alert', limit: '5' });
+    });
+
+    it('works with --json, and an empty result says so', async () => {
+      expect((await setup().run('webhooks', 'deliveries', '3', '--since', '1d', '--json')).out).toBe(JSON.stringify(list, null, 2) + '\n');
+      const { run } = setup({ reply: () => new Response('[]') });
+      expect(await run('webhooks', 'deliveries', '3', '--since', '1d')).toEqual({ code: 0, out: 'no deliveries\n', err: '' });
+    });
+
+    it.each(['abc', '0h', '-1h', '2x', '2026-13-01', '2026-01-02T03:00:00', ''])('rejects %j without calling the API', async (value) => {
+      const { run, calls } = setup();
+      // `-1h` as a separate argument is read by main's lenient parse as -h (help), so give it with `=`.
+      const r = await run('webhooks', 'deliveries', '3', `--since=${value}`);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain('--since');
+      expect(r.err).toContain('usage: tidepool webhooks deliveries');
+      expect(calls).toEqual([]);
+    });
+
+    it('is mentioned in the usage text', async () => {
+      const { run } = setup();
+      expect((await run('webhooks', 'deliveries', '3', '--bogus')).err).toContain('--since <duration|date>');
+    });
+
+    it('is not accepted by other subcommands', async () => {
+      const { run } = setup();
+      expect((await run('webhooks', 'list', '--since', '1h')).code).toBe(2);
+    });
   });
 });

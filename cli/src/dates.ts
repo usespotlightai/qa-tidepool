@@ -1,4 +1,5 @@
 import { UsageError } from './errors.js';
+import { parseSince } from './commands/timeline.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -25,4 +26,11 @@ function parseGiven(flag: string, value: string, edge: 'start' | 'end'): number 
   throw new UsageError(
     `--${flag} must be a date (YYYY-MM-DD) or an ISO-8601 date-time with a timezone, e.g. 2026-01-07T02:00:00Z: "${value}"`,
   );
+}
+
+/** A time bound: a duration (30m, 2h, 7d, 1w) before `now`, else a date or an ISO-8601 time with an offset. Returns epoch ms. */
+export function resolveBound(flag: string, value: string | undefined, edge: 'start' | 'end', now: number): number | undefined {
+  if (value === undefined) return undefined;
+  if (/^[1-9]\d*[mhdw]$/.test(value)) return now - parseSince(value);
+  return parseOptionalWhen(flag, value, edge);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseOptionalWhen, parseWhen } from '../src/dates.js';
+import { parseOptionalWhen, parseWhen, resolveBound } from '../src/dates.js';
 import { UsageError } from '../src/errors.js';
 
 const USAGE = 'tide export --from <when> --to <when>';
@@ -97,5 +97,17 @@ describe('parseOptionalWhen', () => {
 
   it.each(BAD)('rejects bad input %j', (v) => {
     expect(() => parseOptionalWhen('since', v, 'start')).toThrow(UsageError);
+  });
+});
+
+describe('resolveBound', () => {
+  const now = Date.parse('2026-01-10T12:00:00Z');
+  it('is undefined when absent', () => expect(resolveBound('since', undefined, 'start', now)).toBeUndefined());
+  it('takes a duration before now', () => expect(resolveBound('since', '2h', 'start', now)).toBe(now - 7_200_000));
+  it('takes a date at the edge', () => {
+    expect(resolveBound('until', '2026-01-02', 'end', now)).toBe(Date.parse('2026-01-02T23:59:59.999Z'));
+  });
+  it.each(['0h', '2x', ''])('rejects %j naming the flag', (v) => {
+    expect(() => resolveBound('until', v, 'end', now)).toThrow(/--until/);
   });
 });

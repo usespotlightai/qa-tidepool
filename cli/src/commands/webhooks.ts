@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { createClient, type Client } from '../client.js';
 import type { Command, Context } from '../commands.js';
+import { resolveBound } from '../dates.js';
 import { ApiError, UsageError } from '../errors.js';
 import { formatTime, table } from '../format.js';
 import { resolveService } from '../resolve.js';
@@ -14,7 +15,7 @@ const USAGES = {
   resume: 'tidepool webhooks resume <id> [--json]',
   delete: 'tidepool webhooks delete <id> [--yes] [--json]',
   deliveries:
-    'tidepool webhooks deliveries <id> [--status pending|succeeded|failed] [--event <type>] [--limit <1-200>] [--attempts] [--json]',
+    'tidepool webhooks deliveries <id> [--status pending|succeeded|failed] [--event <type>] [--since <duration|date>] [--limit <1-200>] [--attempts] [--json]',
   redeliver: 'tidepool webhooks redeliver <id> <delivery-id> [--json]',
   ping: 'tidepool webhooks ping <id> [--json]',
 };
@@ -22,7 +23,7 @@ type Sub = keyof typeof USAGES;
 
 const USAGE = ['Usage: tidepool webhooks <subcommand> [options]', '', ...Object.values(USAGES), ''].join('\n');
 
-type Values = { service?: string; paused?: boolean; target?: string; events?: string; description?: string; secret?: string; yes?: boolean; status?: string; event?: string; limit?: string; attempts?: boolean };
+type Values = { service?: string; paused?: boolean; target?: string; events?: string; description?: string; secret?: string; yes?: boolean; status?: string; event?: string; since?: string; limit?: string; attempts?: boolean };
 type Handler = (ctx: Context, client: Client, positionals: string[], json: boolean, values: Values) => Promise<number>;
 
 /** Option keys each subcommand accepts besides --json/--url (the API base, global). A new subcommand adds an entry here. */
@@ -32,11 +33,11 @@ const OPTION_KEYS: Record<Sub, string[]> = {
   pause: [],
   resume: [],
   delete: ['yes'],
-  deliveries: ['status', 'event', 'limit', 'attempts'],
+  deliveries: ['status', 'event', 'since', 'limit', 'attempts'],
   redeliver: [],
   ping: [],
 };
-const ALL_KEYS = ['service', 'paused', 'target', 'events', 'description', 'secret', 'yes', 'status', 'event', 'limit', 'attempts'] as const;
+const ALL_KEYS = ['service', 'paused', 'target', 'events', 'description', 'secret', 'yes', 'status', 'event', 'since', 'limit', 'attempts'] as const;
 
 /** API 400/404/409 messages are printed as given. */
 async function apiErrors(ctx: Context, fn: () => Promise<number>): Promise<number> {
@@ -165,9 +166,19 @@ const deliveries: Handler = async (ctx, client, positionals, json, values) => {
     limit = /^\d+$/.test(values.limit) ? Number(values.limit) : NaN;
     if (!(limit >= 1 && limit <= 200)) throw new UsageError(`--limit must be an integer from 1 to 200: "${values.limit}"`);
   }
+  let since: string | undefined;
+  if (values.since !== undefined) {
+    try {
+      since = new Date(resolveBound('since', values.since, 'start', ctx.now())!).toISOString();
+    } catch (e) {
+      if (e instanceof UsageError) throw new UsageError(`${e.message}\nusage: ${USAGES.deliveries}`);
+      throw e;
+    }
+  }
   const items = await client.listWebhookDeliveries(id, {
     ...(status !== undefined ? { status: status as DeliveryStatus } : {}),
     ...(values.event !== undefined ? { event_type: values.event } : {}),
+    ...(since !== undefined ? { since } : {}),
     ...(limit !== undefined ? { limit } : {}),
   });
   if (json) {
@@ -353,6 +364,7 @@ export const webhooksCommand: Command = {
           yes: { type: 'boolean', short: 'y' },
           status: { type: 'string' },
           event: { type: 'string' },
+          since: { type: 'string' },
           limit: { type: 'string' },
           attempts: { type: 'boolean' },
         },
