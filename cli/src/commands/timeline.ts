@@ -3,8 +3,9 @@ import { parseArgs } from 'node:util';
 import { createClient } from '../client.js';
 import type { Command } from '../commands.js';
 import { ApiError, UsageError } from '../errors.js';
+import { TIMELINE_KINDS, type TimelineKind } from '../types.js';
 
-const USAGE_LINE = 'tidepool timeline <id> [--since <duration>] [--limit <n>] [--json]';
+const USAGE_LINE = 'tidepool timeline <id> [--kind <kind>] [--since <duration>] [--limit <n>] [--json]';
 const UNIT_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 
 /** Parses `30m`, `2h`, `1d` or `1w` into milliseconds. */
@@ -35,6 +36,7 @@ export const timelineCommand: Command = {
       parsed = parseArgs({
         args: ctx.argv,
         options: {
+          kind: { type: 'string' },
           since: { type: 'string' },
           limit: { type: 'string' },
           url: { type: 'string' },
@@ -54,6 +56,10 @@ export const timelineCommand: Command = {
       throw new UsageError(`usage: ${USAGE_LINE}`);
     }
     const id = Number(raw);
+    const kind = values.kind;
+    if (kind !== undefined && !(TIMELINE_KINDS as readonly string[]).includes(kind)) {
+      throw new UsageError(`invalid --kind "${kind}"; allowed: ${TIMELINE_KINDS.join(', ')}\nusage: ${USAGE_LINE}`);
+    }
     const sinceMs = values.since === undefined ? undefined : parseSince(values.since);
 
     const limit = values.limit === undefined ? undefined : parsePositiveInt('--limit', values.limit, `usage: ${USAGE_LINE}`);
@@ -61,7 +67,7 @@ export const timelineCommand: Command = {
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
     let entries;
     try {
-      entries = await client.listTimeline(id);
+      entries = await client.listTimeline(id, { kind: kind as TimelineKind | undefined });
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) {
         ctx.err(`error: ${e.message}\n`);

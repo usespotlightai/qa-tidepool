@@ -44,10 +44,13 @@ export interface Incident {
   severity_capped_from?: Severity | null;
 }
 
+export const TIMELINE_KINDS = ['note', 'status_change', 'escalation', 'notification'] as const;
+export type TimelineKind = (typeof TIMELINE_KINDS)[number];
+
 export interface TimelineEntry {
   id: number;
   incident_id: number;
-  kind: 'note' | 'status_change' | 'escalation' | 'notification';
+  kind: TimelineKind;
   body: string;
   author: string | null;
   created_at: string;
