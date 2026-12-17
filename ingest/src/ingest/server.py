@@ -37,6 +37,13 @@ def _clean_ua(value: str | None) -> str | None:
     return value[:_UA_MAX] if value else None
 
 
+_RECEIVER_MAX = 200
+
+
+def _clean_receiver(value: object) -> str | None:
+    return value[:_RECEIVER_MAX] if isinstance(value, str) and value else None
+
+
 def _allow_for(path: str) -> str:
     if path in SOURCES:
         return "POST"
@@ -205,13 +212,10 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 return
             firing = sum(normalize_status(a.get("status")) == "firing" for a in alerts)
             resolved = sum(normalize_status(a.get("status")) == "resolved" for a in alerts)
-            log(
-                "webhook.received",
-                source=source,
-                alerts=len(alerts),
-                firing=firing,
-                resolved=resolved,
-            )
+            received = {"alerts": len(alerts), "firing": firing, "resolved": resolved}
+            if source == "alertmanager":
+                received["receiver"] = _clean_receiver(body.get("receiver"))
+            log("webhook.received", source=source, **received)
             processed, ignored, failures = process_payload(
                 source,
                 body,
