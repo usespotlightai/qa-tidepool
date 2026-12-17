@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /incidents/:id includes postmortem_id (null when the incident has no postmortem).
 ingest: POST /healthz and /metrics 405 body now says "method not allowed" (was "not found").
 web: incidents list has a title search box (`GET /incidents?q=`, term kept in the URL as `?q=`, applied 250 ms after typing stops, combined with the other filters).
 cli: `incidents list --search <text>` keeps incidents whose title contains the text (case-insensitive, sent to the API as `q`; combines with the other filters).

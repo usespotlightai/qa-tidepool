@@ -401,7 +401,8 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const id = parseId(c.req.param('id'));
     const row = id === undefined ? undefined : find(id);
     if (!row) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
-    const body = JSON.stringify(row);
+    const pm = db.prepare('SELECT id FROM postmortems WHERE incident_id = ?').get(row.id) as { id: number } | undefined;
+    const body = JSON.stringify({ ...row, postmortem_id: pm?.id ?? null });
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.log(`incident.not_modified id=${row.id}`);

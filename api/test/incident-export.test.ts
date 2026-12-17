@@ -52,7 +52,7 @@ describe('GET /incidents/:id/export json', () => {
     expect(body.tags).toEqual([]);
     expect(body.watchers).toEqual([]);
     expect(body.incident).not.toHaveProperty('watchers');
-    const { service_name: _name, tags: _tags, watchers: _watchers, escalationCount: _count, ...got } = await json<Record<string, unknown>>(await send('GET', `/incidents/${id}`));
+    const { service_name: _name, tags: _tags, watchers: _watchers, escalationCount: _count, postmortem_id: _pm, ...got } = await json<Record<string, unknown>>(await send('GET', `/incidents/${id}`));
     expect(body.incident).toEqual(got);
     expect(body.timeline).toEqual(await json(await send('GET', `/incidents/${id}/timeline`)));
   });
