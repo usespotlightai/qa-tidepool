@@ -178,3 +178,147 @@ describe('tidepool oncall', () => {
     });
   });
 });
+
+describe('tidepool oncall set <team>', () => {
+  const saved = { team: 'platform', people: ['Ada', 'Grace'], rotation_start: '2026-01-05' };
+
+  function setupSet(res: () => Response = () => new Response(JSON.stringify(saved))) {
+    const calls: { path: string; method: string | undefined; body: unknown }[] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      calls.push({
+        path: url.replace('http://api', ''),
+        method: init?.method,
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+      });
+      return res();
+    }) as unknown as typeof fetch;
+    let out = '';
+    let err = '';
+    const run = async (...argv: string[]) => {
+      const code = await main([...argv, '--url', 'http://api'], {}, {
+        commands: [oncallCommand],
+        fetch: f,
+        out: (s) => (out += s),
+        err: (s) => (err += s),
+      });
+      return { code, out, err };
+    };
+    return { run, calls };
+  }
+
+  it('POSTs the rotation and prints it', async () => {
+    const { run, calls } = setupSet();
+    expect(await run('oncall', 'set', 'platform', '--people', 'Ada,Grace', '--start', '2026-01-05')).toEqual({
+      code: 0,
+      out: 'Team     platform\nPeople   Ada, Grace\nStart    2026-01-05\n',
+      err: '',
+    });
+    expect(calls).toEqual([
+      { path: '/oncall/platform/rotation', method: 'POST', body: { people: ['Ada', 'Grace'], rotation_start: '2026-01-05' } },
+    ]);
+  });
+
+  it('--json prints the response', async () => {
+    const r = await setupSet().run('oncall', 'set', 'platform', '--people', 'Ada,Grace', '--start', '2026-01-05', '--json');
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out)).toEqual(saved);
+  });
+
+  it('accepts flags before the team and --people=value', async () => {
+    const { run, calls } = setupSet();
+    const r = await run('oncall', 'set', '--start=2026-01-05', '--people=Ada,Grace', 'platform');
+    expect(r.code).toBe(0);
+    expect(calls[0]?.path).toBe('/oncall/platform/rotation');
+  });
+
+  it('accepts the global --timeout and --tz options', async () => {
+    const r = await setupSet().run('oncall', 'set', 'platform', '--people', 'Ada', '--start', '2026-01-05', '--timeout', '5s', '--tz', 'Europe/Berlin');
+    expect(r.code).toBe(0);
+  });
+
+  it('URL-encodes the team', async () => {
+    const { run, calls } = setupSet();
+    await run('oncall', 'set', 'a b/c', '--people', 'Ada', '--start', '2026-01-05');
+    expect(calls.map((c) => c.path)).toEqual(['/oncall/a%20b%2Fc/rotation']);
+  });
+
+  it('trims whitespace around names', async () => {
+    const { run, calls } = setupSet();
+    await run('oncall', 'set', 'platform', '--people', ' Ada , Grace ', '--start', '2026-01-05');
+    expect(calls[0]?.body).toEqual({ people: ['Ada', 'Grace'], rotation_start: '2026-01-05' });
+  });
+
+  it.each([
+    ['Ada,ada', 'ada'],
+    ['Ada,Grace, GRACE ,Linus', 'GRACE'],
+  ])('a duplicate in %s is named and nothing is sent', async (people, dup) => {
+    const { run, calls } = setupSet();
+    expect(await run('oncall', 'set', 'platform', '--people', people, '--start', '2026-01-05')).toEqual({
+      code: 2,
+      out: '',
+      err: `error: duplicate person: ${dup}\n`,
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it.each(['Ada,,Grace', 'Ada,', '', ' '])('an empty name in "%s" is a usage error', async (people) => {
+    const { run, calls } = setupSet();
+    const r = await run('oncall', 'set', 'platform', '--people', people, '--start', '2026-01-05');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('--people has an empty name');
+    expect(calls).toEqual([]);
+  });
+
+  it.each(['2026-02-30', '2026-1-5', '2026-01-05T00:00:00Z', 'tomorrow', ''])('a bad --start "%s" is reported and nothing is sent', async (start) => {
+    const { run, calls } = setupSet();
+    expect(await run('oncall', 'set', 'platform', '--people', 'Ada', '--start', start)).toEqual({
+      code: 2,
+      out: '',
+      err: `error: --start must be a valid date (YYYY-MM-DD): "${start}"\n`,
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    [['set', '--people', 'Ada', '--start', '2026-01-05'], 'usage: tidepool oncall set'],
+    [['set', 'a', 'b', '--people', 'Ada', '--start', '2026-01-05'], 'usage: tidepool oncall set'],
+    [['set', 'platform', '--start', '2026-01-05'], 'missing --people'],
+    [['set', 'platform', '--people', 'Ada'], 'missing --start'],
+    [['set', 'platform', '--people', 'Ada', '--start', '2026-01-05', '--nope'], "Unknown option '--nope'"],
+    [['set', 'platform', '--start', '2026-01-05', '--people'], "Option '--people' argument"],
+  ])('%j is a usage error and makes no request', async (args, message) => {
+    const { run, calls } = setupSet();
+    const r = await run('oncall', ...args);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain(message);
+    expect(calls).toEqual([]);
+  });
+
+  it('a 404 says the team was not found', async () => {
+    const r = await setupSet(() => new Response(JSON.stringify({ error: 'team nope not found' }), { status: 404 })).run(
+      'oncall', 'set', 'nope', '--people', 'Ada', '--start', '2026-01-05',
+    );
+    expect(r).toEqual({ code: 1, out: '', err: 'error: team nope not found\n' });
+  });
+
+  it('a 400 relays the API message', async () => {
+    const r = await setupSet(() => new Response(JSON.stringify({ error: 'too many people' }), { status: 400 })).run(
+      'oncall', 'set', 'platform', '--people', 'Ada', '--start', '2026-01-05',
+    );
+    expect(r).toEqual({ code: 1, out: '', err: 'error: too many people\n' });
+  });
+
+  it('a 500 goes to the generic handler', async () => {
+    const r = await setupSet(() => new Response(JSON.stringify({ error: 'boom' }), { status: 500 })).run(
+      'oncall', 'set', 'platform', '--people', 'Ada', '--start', '2026-01-05',
+    );
+    expect(r).toEqual({ code: 1, out: '', err: 'error: boom (HTTP 500)\n' });
+  });
+
+  it('a network failure says it cannot reach the API', async () => {
+    const r = await setupSet(() => {
+      throw new TypeError('fetch failed');
+    }).run('oncall', 'set', 'platform', '--people', 'Ada', '--start', '2026-01-05');
+    expect(r).toEqual({ code: 1, out: '', err: 'error: cannot reach http://api: fetch failed\n' });
+  });
+});
