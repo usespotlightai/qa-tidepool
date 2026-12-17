@@ -161,6 +161,59 @@ describe('IncidentDetailPage', () => {
     expect(screen.getByText(/by charlie/)).toBeInTheDocument();
   });
 
+  it('shows time to acknowledge and no time to resolve on an acknowledged incident', async () => {
+    setup({
+      getIncident: vi
+        .fn()
+        .mockResolvedValue(makeIncident({ status: 'acknowledged', acknowledged_at: '2026-01-01T10:05:00.000Z' })),
+    });
+    const term = await screen.findByText('Acknowledged after');
+    expect(term.tagName).toBe('DT');
+    expect(term.nextElementSibling).toHaveTextContent(/^5m$/);
+    expect(screen.queryByText('Resolved after')).not.toBeInTheDocument();
+  });
+
+  it('shows time to acknowledge and time to resolve, both from creation, on a resolved incident', async () => {
+    setup({
+      getIncident: vi.fn().mockResolvedValue(
+        makeIncident({
+          status: 'resolved',
+          acknowledged_at: '2026-01-01T10:05:00.000Z',
+          resolved_at: '2026-01-01T11:05:00.000Z',
+        }),
+      ),
+    });
+    expect((await screen.findByText('Acknowledged after')).nextElementSibling).toHaveTextContent(/^5m$/);
+    expect(screen.getByText('Resolved after').nextElementSibling).toHaveTextContent(/^1h 5m$/);
+  });
+
+  it('shows neither duration on a triggered incident', async () => {
+    setup();
+    await screen.findByText('Created');
+    expect(screen.queryByText('Acknowledged after')).not.toBeInTheDocument();
+    expect(screen.queryByText('Resolved after')).not.toBeInTheDocument();
+  });
+
+  it('shows only time to resolve when the incident was never acknowledged', async () => {
+    setup({
+      getIncident: vi
+        .fn()
+        .mockResolvedValue(makeIncident({ status: 'resolved', acknowledged_at: null, resolved_at: '2026-01-01T11:05:00.000Z' })),
+    });
+    expect((await screen.findByText('Resolved after')).nextElementSibling).toHaveTextContent(/^1h 5m$/);
+    expect(screen.queryByText('Acknowledged after')).not.toBeInTheDocument();
+  });
+
+  it('hides time to resolve when resolved_at is before created_at', async () => {
+    setup({
+      getIncident: vi
+        .fn()
+        .mockResolvedValue(makeIncident({ status: 'resolved', resolved_at: '2026-01-01T09:00:00.000Z' })),
+    });
+    await screen.findByText('Resolved');
+    expect(screen.queryByText('Resolved after')).not.toBeInTheDocument();
+  });
+
   it('falls back when the service is unknown', async () => {
     setup({ listServices: vi.fn().mockResolvedValue([]) });
     const link = await screen.findByRole('link', { name: 'Service #1' });
