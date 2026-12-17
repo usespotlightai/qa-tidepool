@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 web: the status page refetches status and uptime every 60 seconds while the tab is visible, and the Updated time follows each refresh.
+ingest: the `signal` log event on shutdown logs the signal name (`SIGTERM` or `SIGINT`) instead of its number.
 cli: `report --service <name|id>` limits the weekly report to one service; an unknown or ambiguous service is a usage error (exit 2).
 probe: `probe.up` carries `down_for` (for example `1m30s`), the time since the cycle that logged `probe.down`.
 api: GET /teams/:team/channels?q= keeps channels whose name contains the text (case-insensitive, literal); X-Total-Count counts the matches.
