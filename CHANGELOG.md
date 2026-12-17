@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: the Notifications page can filter subscriptions by service (`?service_id=<id>`, or `all` for all-services subscriptions), combined with the status filter.
 web: the status page refetches status and uptime every 60 seconds while the tab is visible, and the Updated time follows each refresh.
 cli: `report --service <name|id>` limits the weekly report to one service; an unknown or ambiguous service is a usage error (exit 2).
 probe: `probe.up` carries `down_for` (for example `1m30s`), the time since the cycle that logged `probe.down`.

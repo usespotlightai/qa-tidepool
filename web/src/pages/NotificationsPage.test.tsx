@@ -82,6 +82,64 @@ describe('NotificationsPage', () => {
     });
   });
 
+  describe('service filter', () => {
+    const mixed = () => ({
+      listServices: vi.fn().mockResolvedValue([makeService({ id: 2, name: 'db' }), makeService({ id: 3, name: 'web' })]),
+      listWebhooks: vi.fn().mockResolvedValue([
+        makeWebhook({ id: 1, url: 'https://db.test/h', service_id: 2 }),
+        makeWebhook({ id: 2, url: 'https://web.test/h', service_id: 3, paused: true }),
+        makeWebhook({ id: 3, url: 'https://any.test/h', service_id: null }),
+        makeWebhook({ id: 4, url: 'https://db-paused.test/h', service_id: 2, paused: true }),
+      ]),
+    });
+
+    it('filters to one service and keeps it in the URL', async () => {
+      const user = userEvent.setup();
+      setup(mixed());
+      await screen.findByText('https://db.test/h');
+      await user.selectOptions(screen.getByLabelText('Service filter'), 'db');
+      expect(screen.getByText('https://db.test/h')).toBeInTheDocument();
+      expect(screen.getByText('https://db-paused.test/h')).toBeInTheDocument();
+      expect(screen.queryByText('https://web.test/h')).not.toBeInTheDocument();
+      expect(screen.queryByText('https://any.test/h')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Service filter')).toHaveValue('2');
+    });
+
+    it('preselects from ?service_id=', async () => {
+      setup(mixed(), '/?service_id=3');
+      expect(await screen.findByText('https://web.test/h')).toBeInTheDocument();
+      expect(screen.getByLabelText('Service filter')).toHaveValue('3');
+      expect(screen.queryByText('https://db.test/h')).not.toBeInTheDocument();
+    });
+
+    it('shows only all-service subscriptions for service_id=all', async () => {
+      setup(mixed(), '/?service_id=all');
+      expect(await screen.findByText('https://any.test/h')).toBeInTheDocument();
+      expect(screen.queryByText('https://db.test/h')).not.toBeInTheDocument();
+    });
+
+    it('combines with the status filter', async () => {
+      setup(mixed(), '/?service_id=2&status=paused');
+      expect(await screen.findByText('https://db-paused.test/h')).toBeInTheDocument();
+      expect(screen.queryByText('https://db.test/h')).not.toBeInTheDocument();
+      expect(screen.queryByText('https://web.test/h')).not.toBeInTheDocument();
+    });
+
+    it('ignores an invalid service_id', async () => {
+      setup(mixed(), '/?service_id=abc');
+      expect(await screen.findByText('https://db.test/h')).toBeInTheDocument();
+      expect(screen.getByText('https://web.test/h')).toBeInTheDocument();
+      expect(screen.getByLabelText('Service filter')).toHaveValue('');
+    });
+
+    it('keeps filtering on an unknown service id', async () => {
+      setup(mixed(), '/?service_id=99');
+      expect(await screen.findByText('No subscriptions match the filters.')).toBeInTheDocument();
+      expect(await screen.findByRole('option', { name: 'Service #99' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Service filter')).toHaveValue('99');
+    });
+  });
+
   it('links each row to its delivery log', async () => {
     setup({ listWebhooks: vi.fn().mockResolvedValue([makeWebhook({ id: 7 })]) });
     const link = await screen.findByRole('link', { name: 'Deliveries https://example.com/hook' });
