@@ -147,8 +147,14 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     if (!row) return c.json({ error: `action item ${c.req.param('id')} not found` }, 404);
     const today = now().toISOString().slice(0, 10);
     const overdue = isOverdue(row, today);
+    const body = JSON.stringify({ ...row, overdue });
+    const etag = weakEtag(body);
+    if (etagMatches(c.req.header('if-none-match'), etag)) {
+      console.log(`action_item.not_modified postmortem_id=${row.postmortem_id} action_item_id=${row.id} overdue=${overdue}`);
+      return c.body(null, 304, { ETag: etag });
+    }
     console.log(`action_item.fetched postmortem_id=${row.postmortem_id} action_item_id=${row.id} overdue=${overdue}`);
-    return c.json({ ...row, overdue });
+    return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag });
   });
 
   app.post('/postmortems/:id/action-items', async (c) => {
