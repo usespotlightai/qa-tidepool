@@ -16,6 +16,7 @@ export function SloPage() {
   const [params, setParams] = useSearchParams();
   const urlTeam = params.get('team') ?? '';
   const sort = params.get('sort') === 'budget' ? 'budget' : 'name';
+  const openOnly = params.get('open_alerts') === 'true';
 
   const servicesQuery = useQuery({
     queryKey: queryKeys.services.list({ archived: false }),
@@ -47,6 +48,13 @@ export function SloPage() {
     setParams(next);
   }
 
+  function setOpenOnly(checked: boolean) {
+    const next = new URLSearchParams(params);
+    if (checked) next.set('open_alerts', 'true');
+    else next.delete('open_alerts');
+    setParams(next);
+  }
+
   return (
     <section>
       <h1>SLO</h1>
@@ -69,13 +77,18 @@ export function SloPage() {
             <option value="budget">Least budget left</option>
           </select>
         </label>
+        <label>
+          <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} /> Open alerts only
+        </label>
       </div>
       <AsyncView state={state} isEmpty={(s) => s.length === 0} emptyText="No services found.">
         {(data) => {
-          const reports = sort === 'budget' ? sortByBudget(data) : data;
+          const sorted = sort === 'budget' ? sortByBudget(data) : data;
+          const reports = openOnly ? sorted.filter((r) => r.alert) : sorted;
+          if (reports.length === 0) return <p>No services with an open alert.</p>;
           return (
             <table>
-              <caption>Last {reports[0]?.window_days ?? 30} days</caption>
+              <caption>Last {data[0]?.window_days ?? 30} days</caption>
               <thead>
                 <tr>
                   <th>Service</th>

@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: the SLO page has an Open alerts only checkbox, kept in the URL as `?open_alerts=true`, that hides services without an open budget alert.
 cli: `webhooks deliveries <id> --since <duration|date>` shows only deliveries created at or after a duration ago (30m, 2h, 1d, 1w), a date or an ISO-8601 time.
 api: GET /tags accepts `?sort=count` (most used first, ties by name) beside the default `?sort=name`; any other value is a 400.
 web: the webhook deliveries list shows each delivery's creation time and each attempt's start time in the selected time zone.
