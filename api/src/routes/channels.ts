@@ -23,6 +23,10 @@ const validateListQuery = zValidator('query', listQuerySchema, (result, c) => {
         console.info('channels.list_rejected reason=invalid_order param=order');
         continue;
       }
+      if (issue.path[0] === 'q') {
+        console.info('channels.list_rejected reason=invalid_q param=q');
+        continue;
+      }
       if (issue.code !== 'unrecognized_keys') continue;
       for (const key of issue.keys) {
         console.info(`channels.list_rejected reason=unknown_query_param param=${JSON.stringify(key)}`);
@@ -86,7 +90,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
 
   app.get('/:team/channels', noSniff, referrerPolicy, noStore, corpSameOrigin, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('channels.list_rejected'), validateListQuery, (c) => {
     const startedAt = performance.now();
-    const { kind, since, limit, offset, order } = c.req.valid('query');
+    const { kind, since, limit, offset, order, q } = c.req.valid('query');
     const team = c.req.param('team');
     if (!teamExists(team)) {
       console.info(`channels.list_rejected reason=unknown_team team=${JSON.stringify(team)}`);
@@ -97,7 +101,9 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     // created_at is stored as UTC ISO, so normalise the bound before comparing as strings.
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
     if (sinceIso !== undefined) params.push(sinceIso);
-    const where = `team = ?${kind === undefined ? '' : ' AND kind = ?'}${sinceIso === undefined ? '' : ' AND created_at >= ?'}`;
+    if (q !== undefined) params.push(q);
+    // instr(LOWER()) rather than LIKE keeps % and _ literal.
+    const where = `team = ?${kind === undefined ? '' : ' AND kind = ?'}${sinceIso === undefined ? '' : ' AND created_at >= ?'}${q === undefined ? '' : ' AND instr(LOWER(name), LOWER(?)) > 0'}`;
     // X-Total-Count: the matches before limit and offset, so taken before their params are added.
     const total = (db.prepare(`SELECT COUNT(*) AS n FROM notification_channels WHERE ${where}`).get(...params) as { n: number }).n;
     // SQLite needs LIMIT before OFFSET; -1 means no limit.
@@ -111,7 +117,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
       )
       .all(...params) as ChannelRow[];
     console.info(
-      `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} offset=${offset ?? ''} order=${order ?? ''} count=${rows.length} total=${total} ms=${Math.round(performance.now() - startedAt)}`,
+      `channels.list team=${team} limit=${limit ?? ''} kind=${kind ?? ''} since=${sinceIso ?? '-'} offset=${offset ?? ''} order=${order ?? ''} q_len=${q?.length ?? '-'} count=${rows.length} total=${total} ms=${Math.round(performance.now() - startedAt)}`,
     );
     const body = JSON.stringify(rows.map(toApi));
     const etag = weakEtag(body);
