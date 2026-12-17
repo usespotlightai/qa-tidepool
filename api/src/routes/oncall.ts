@@ -26,6 +26,7 @@ const scheduleCountSchema = z
 
 const scheduleQuery = z.object({
   count: scheduleCountSchema.optional(),
+  from: z.string().refine(isValidIsoDate, 'from must be a valid YYYY-MM-DD date').optional(),
 });
 
 export function loadRotation(db: Db, team: string): Rotation | undefined {
@@ -119,9 +120,10 @@ export function oncallRoutes(db: Db, now: () => Date): Hono {
       const team = c.req.param('team');
       const rotation = loadRotation(db, team);
       if (!rotation) return c.json({ error: `no rotation for team: ${team}` }, 404);
-      const count = c.req.valid('query').count ?? 4;
-      const handovers = upcomingHandovers(rotation, now(), count);
-      console.info(`oncall.schedule team=${team} count=${count}`);
+      const { count = 4, from } = c.req.valid('query');
+      const at = from ? new Date(`${from}T00:00:00Z`) : now();
+      const handovers = upcomingHandovers(rotation, at, count);
+      console.info(`oncall.schedule team=${team} count=${count} from=${from ?? 'none'}`);
       return c.json(handovers);
     },
   );

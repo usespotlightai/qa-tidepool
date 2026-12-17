@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 web: the Notifications page can filter subscriptions by service (`?service_id=<id>`, or `all` for all-services subscriptions), combined with the status filter.
+api: GET /oncall/:team/schedule?from=YYYY-MM-DD lists handovers from that date (00:00 UTC) instead of today; an invalid date is a 400.
 web: the status page refetches status and uptime every 60 seconds while the tab is visible, and the Updated time follows each refresh.
 ingest: the `signal` log event on shutdown logs the signal name (`SIGTERM` or `SIGINT`) instead of its number.
 cli: `report --service <name|id>` limits the weekly report to one service; an unknown or ambiguous service is a usage error (exit 2).

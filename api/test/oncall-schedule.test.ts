@@ -181,4 +181,63 @@ describe('GET /oncall/:team/schedule', () => {
       ends_at: '2025-02-08T00:00:00.000Z',
     });
   });
+
+  describe('?from=', () => {
+    const get = (q: string) => app.request(`/oncall/t/schedule?${q}`);
+    type H = { person: string; starts_at: string; ends_at: string };
+
+    it('lists handovers after the from date with chained timestamps', async () => {
+      const res = await get('from=2026-03-02');
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as H[];
+      expect(body).toHaveLength(4);
+      expect(body[0]).toEqual({ person: 'ann', starts_at: '2026-03-09T00:00:00.000Z', ends_at: '2026-03-16T00:00:00.000Z' });
+      expect(body[1]).toEqual({ person: 'bob', starts_at: '2026-03-16T00:00:00.000Z', ends_at: '2026-03-23T00:00:00.000Z' });
+      expect(body.map((h) => h.person)).not.toEqual(((await (await get('count=4')).json()) as H[]).map((h) => h.person));
+    });
+
+    it('mid-week from starts at the next handover', async () => {
+      const body = (await (await get('from=2026-03-04&count=1')).json()) as H[];
+      expect(body[0]?.starts_at).toBe('2026-03-09T00:00:00.000Z');
+    });
+
+    it('from on a handover day skips that day\'s shift', async () => {
+      const body = (await (await get('from=2026-03-09&count=1')).json()) as H[];
+      expect(body[0]?.starts_at).toBe('2026-03-16T00:00:00.000Z');
+    });
+
+    it('past from and from before rotation_start are allowed', async () => {
+      const past = await get('from=2026-01-08&count=1');
+      expect(past.status).toBe(200);
+      expect(((await past.json()) as H[])[0]?.starts_at).toBe('2026-01-12T00:00:00.000Z');
+      const before = await get('from=2025-06-01&count=2');
+      expect(before.status).toBe(200);
+      const body = (await before.json()) as H[];
+      expect(body).toHaveLength(2);
+      expect(body[0]).toEqual({ person: 'ann', starts_at: '2026-01-05T00:00:00.000Z', ends_at: '2026-01-12T00:00:00.000Z' });
+    });
+
+    it('count applies after from', async () => {
+      expect(((await (await get('from=2026-03-02&count=2')).json()) as H[])).toHaveLength(2);
+    });
+
+    it.each(['2026-02-30', '2026-13-01', '26-01-01', 'abc', '', '2026-1-5'])('rejects from=%s', async (v) => {
+      const res = await get(`from=${v}`);
+      expect(res.status).toBe(400);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      const body = (await res.json()) as { error: string; issues: unknown[] };
+      expect(body.error).toBe('invalid request');
+      expect(body.issues.length).toBeGreaterThan(0);
+    });
+
+    it('rejects a repeated from', async () => {
+      const res = await get('from=2026-03-02&from=2026-03-09');
+      expect(res.status).toBe(400);
+    });
+
+    it('unknown team is still 404 with a valid from', async () => {
+      expect((await app.request('/oncall/nope/schedule?from=2026-03-02')).status).toBe(404);
+    });
+  });
 });
