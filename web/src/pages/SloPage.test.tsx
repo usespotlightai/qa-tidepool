@@ -76,6 +76,57 @@ describe('SloPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('boom');
   });
 
+  describe('open alerts only', () => {
+    const alert = { id: 1, triggered_at: '2026-11-20T10:00:00.000Z', burn_rate_1h: 14.4, threshold: 10 };
+    const data = () => [
+      makeSlo({ service_id: 1, service_name: 'api', alert }),
+      makeSlo({ service_id: 2, service_name: 'db' }),
+    ];
+    const render = (route: string, getSlo: () => Promise<ReturnType<typeof makeSlo>[]> = async () => data()) =>
+      renderWithProviders(<SloPage />, {
+        route,
+        client: makeFakeClient({
+          getSlo: vi.fn(getSlo),
+          listServices: vi.fn(async () => [makeService({ owner_team: 'platform' })]),
+        }),
+      });
+
+    it('hides rows without an alert when checked and puts it in the URL', async () => {
+      render('/slo?team=platform&sort=budget');
+      await screen.findByRole('link', { name: 'db' });
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Open alerts only' }));
+      expect(screen.queryByRole('link', { name: 'db' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'api' })).toBeInTheDocument();
+      expect(screen.getByTestId('location')).toHaveTextContent('open_alerts=true');
+      expect(screen.getByTestId('location')).toHaveTextContent('team=platform');
+      expect(screen.getByTestId('location')).toHaveTextContent('sort=budget');
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Open alerts only' }));
+      expect(await screen.findByRole('link', { name: 'db' })).toBeInTheDocument();
+      expect(screen.getByTestId('location')).not.toHaveTextContent('open_alerts');
+      expect(screen.getByTestId('location')).toHaveTextContent('team=platform');
+      expect(screen.getByTestId('location')).toHaveTextContent('sort=budget');
+    });
+
+    it('loads checked from ?open_alerts=true and ignores other values', async () => {
+      const { unmount } = render('/slo?open_alerts=true&sort=budget');
+      await screen.findByRole('link', { name: 'api' });
+      expect(screen.getByRole('checkbox', { name: 'Open alerts only' })).toBeChecked();
+      expect(screen.queryByRole('link', { name: 'db' })).not.toBeInTheDocument();
+      unmount();
+      render('/slo?open_alerts=1');
+      expect(await screen.findByRole('link', { name: 'db' })).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: 'Open alerts only' })).not.toBeChecked();
+    });
+
+    it('says so when every row is hidden, and keeps the empty text for no data', async () => {
+      const { unmount } = render('/slo?open_alerts=true', async () => [makeSlo()]);
+      expect(await screen.findByText('No services with an open alert.')).toBeInTheDocument();
+      unmount();
+      render('/slo?open_alerts=true', async () => []);
+      expect(await screen.findByText('No services found.')).toBeInTheDocument();
+    });
+  });
+
   describe('team', () => {
     it('shows team options derived from services', async () => {
       renderPage(
