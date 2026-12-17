@@ -1,10 +1,14 @@
+import { parseArgs } from 'node:util';
 import { createClient } from '../client.js';
 import type { Command } from '../commands.js';
 import { ApiError, UsageError } from '../errors.js';
 import { formatTime, table } from '../format.js';
+import type { PostmortemState } from '../types.js';
 
 const USAGE = 'tidepool postmortem <incident id> [--json]';
 const CREATE_USAGE = 'tidepool postmortem create <incident id> [--json]';
+const LIST_USAGE = 'tidepool postmortem list [--state draft|in_review|published] [--json]';
+const STATES: PostmortemState[] = ['draft', 'in_review', 'published'];
 
 function parseId(positionals: string[], usage: string): number {
   const raw = positionals[0];
@@ -35,12 +39,59 @@ async function create(ctx: Parameters<Command['run']>[0]): Promise<number> {
   return 0;
 }
 
+async function list(ctx: Parameters<Command['run']>[0]): Promise<number> {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: ctx.argv,
+      options: {
+        json: { type: 'boolean' },
+        state: { type: 'string' },
+        url: { type: 'string' },
+        tz: { type: 'string' },
+        timeout: { type: 'string' },
+        help: { type: 'boolean', short: 'h' },
+        version: { type: 'boolean' },
+      },
+      allowPositionals: true,
+    });
+  } catch (e) {
+    throw new UsageError(`${e instanceof Error ? e.message : 'invalid arguments'}\nusage: ${LIST_USAGE}`);
+  }
+  const { values, positionals } = parsed;
+  if (positionals.length !== 2) throw new UsageError(`usage: ${LIST_USAGE}`);
+  const state = values.state;
+  if (state !== undefined && !STATES.includes(state as PostmortemState)) {
+    throw new UsageError(`invalid --state "${state}"; allowed: ${STATES.join(', ')}`);
+  }
+  const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
+  const postmortems = await client.listPostmortems(state === undefined ? {} : { state: state as PostmortemState });
+  if (values.json === true) {
+    ctx.out(JSON.stringify(postmortems, null, 2) + '\n');
+  } else if (postmortems.length === 0) {
+    ctx.out(state === undefined ? 'no postmortems\n' : `no ${state} postmortems\n`);
+  } else {
+    ctx.out(
+      table(
+        postmortems.map((p) => ({ incident: `#${p.incident_id}`, state: p.state, created: formatTime(p.created_at, ctx.tz) })),
+        [
+          { header: 'INCIDENT', key: 'incident' },
+          { header: 'STATE', key: 'state' },
+          { header: 'CREATED', key: 'created' },
+        ],
+      ),
+    );
+  }
+  return 0;
+}
+
 export const postmortemCommand: Command = {
   name: 'postmortem',
-  summary: 'Show or create the postmortem of an incident',
-  usage: `${USAGE}\n       ${CREATE_USAGE}`,
+  summary: 'Show, create or list postmortems',
+  usage: `${USAGE}\n       ${CREATE_USAGE}\n       ${LIST_USAGE}`,
   async run(ctx) {
     if (ctx.args[0] === 'create') return create(ctx);
+    if (ctx.args[0] === 'list') return list(ctx);
     const id = parseId(ctx.args.filter((a) => a !== '--json'), USAGE);
     const json = ctx.argv.includes('--json');
 
