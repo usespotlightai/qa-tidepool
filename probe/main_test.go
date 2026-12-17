@@ -933,8 +933,9 @@ func TestListFlag(t *testing.T) {
 	noenv := func(string) string { return "" }
 	good := writeCfg(t, `{"api_url":"`+api.URL+`","interval_seconds":30,"probes":[`+
 		`{"name":"a","service_id":1,"url":"`+target.URL+`/a","headers":{"Authorization":"s3cret"}},`+
-		`{"name":"b","service_id":2,"method":"HEAD","url":"`+target.URL+`/b","interval_seconds":10,"timeout_seconds":3}]}`)
-	want := "a\t1\tGET\t" + target.URL + "/a\t30s\t5s\n" + "b\t2\tHEAD\t" + target.URL + "/b\t10s\t3s\n"
+		`{"name":"b","service_id":2,"method":"HEAD","url":"`+target.URL+`/b","interval_seconds":10,"timeout_seconds":3,"expected_status":[200,204]},`+
+		`{"name":"c","service_id":3,"url":"`+target.URL+`/c","expected_status":204}]}`)
+	want := "a\t1\tGET\t" + target.URL + "/a\t30s\t5s\t2xx\n" + "b\t2\tHEAD\t" + target.URL + "/b\t10s\t3s\t200,204\n" + "c\t3\tGET\t" + target.URL + "/c\t30s\t5s\t204\n"
 	envJSON := func(k string) string {
 		if k == "PROBE_CONFIG_JSON" {
 			return `{"api_url":"` + api.URL + `","probes":[{"name":"a","service_id":1,"url":"` + target.URL + `/a"}]}`
@@ -952,9 +953,9 @@ func TestListFlag(t *testing.T) {
 	}{
 		{name: "valid", args: []string{"-list", "-config", good}, env: noenv, code: 0, stdout: want},
 		{name: "with -validate", args: []string{"-list", "-validate", "-config", good}, env: noenv, code: 0, stdout: want},
-		{name: "top-level timeout", args: []string{"-list", "-config", writeCfg(t, `{"api_url":"http://a","timeout_seconds":12,"probes":[{"name":"a","service_id":1,"url":"http://x/a"}]}`)}, env: noenv, code: 0, stdout: "a\t1\tGET\thttp://x/a\t30s\t12s\n"},
+		{name: "top-level timeout", args: []string{"-list", "-config", writeCfg(t, `{"api_url":"http://a","timeout_seconds":12,"probes":[{"name":"a","service_id":1,"url":"http://x/a"}]}`)}, env: noenv, code: 0, stdout: "a\t1\tGET\thttp://x/a\t30s\t12s\t2xx\n"},
 		{name: "invalid config", args: []string{"-list", "-config", writeCfg(t, `{}`)}, env: noenv, code: 2, stderr: "invalid config"},
-		{name: "env json", args: []string{"-list"}, env: envJSON, code: 0, stdout: "a\t1\tGET\t" + target.URL + "/a\t30s\t5s\n"},
+		{name: "env json", args: []string{"-list"}, env: envJSON, code: 0, stdout: "a\t1\tGET\t" + target.URL + "/a\t30s\t5s\t2xx\n"},
 		{name: "env json invalid does not fall back", args: []string{"-list"}, env: func(k string) string {
 			switch k {
 			case "PROBE_CONFIG_JSON":
