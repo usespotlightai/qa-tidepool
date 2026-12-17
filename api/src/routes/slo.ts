@@ -29,6 +29,7 @@ const listQuerySchema = z.object({
   offset: offsetSchema,
   order: z.enum(['asc', 'desc']).optional(),
   team: z.string().min(1).optional(),
+  alerting: z.literal('true').optional(),
 }).strict();
 
 // services has no created_at; AUTOINCREMENT ids only grow, so id is creation order.
@@ -79,11 +80,18 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
   });
 
   app.get('/slo', noStore, corpSameOrigin, frameDeny, varyAcceptEncoding, echoRequestId, rejectRepeatedQuery('slo.list_rejected'), validateQuery(listQuerySchema), (c) => {
-    const { limit, offset, order, team } = c.req.valid('query');
+    const { limit, offset, order, team, alerting } = c.req.valid('query');
     const at = now();
     evaluateBudgetAlerts(db, at, threshold);
-    const where = team === undefined ? ' WHERE archived_at IS NULL' : ' WHERE archived_at IS NULL AND owner_team = ?';
-    const bound = team === undefined ? [] : [team];
+    const conditions = ['archived_at IS NULL'];
+    const bound: string[] = [];
+    if (team !== undefined) {
+      conditions.push('owner_team = ?');
+      bound.push(team);
+    }
+    // At most one open alert per service (idx_budget_alerts_open), so EXISTS cannot duplicate rows.
+    if (alerting) conditions.push('EXISTS (SELECT 1 FROM budget_alerts a WHERE a.service_id = services.id AND a.resolved_at IS NULL)');
+    const where = ` WHERE ${conditions.join(' AND ')}`;
     const sql = `SELECT id, name, slo_target FROM services${where} ${ORDER_SQL[order ?? 'default']}`;
     // SQLite needs a LIMIT before OFFSET; -1 means no limit.
     const services = (offset
@@ -104,7 +112,7 @@ export function sloRoutes(db: Db, now: () => Date, threshold: number): Hono {
       console.info(`slo.not_modified returned=${services.length} total=${total}`);
       return c.body(null, 304, { ETag: etag, 'Content-Language': 'en' });
     }
-    console.info(`slo.list limit=${limit ?? '-'} offset=${offset ?? '-'} order=${order ?? '-'} team=${team ?? '-'} count=${services.length} total=${total}`);
+    console.info(`slo.list limit=${limit ?? '-'} offset=${offset ?? '-'} order=${order ?? '-'} team=${team ?? '-'} alerting=${alerting ?? '-'} count=${services.length} total=${total}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'Content-Language': 'en' });
   });
 
