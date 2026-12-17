@@ -78,7 +78,7 @@ Config source, first match wins:
 2. `PROBE_CONFIG_JSON`, when not blank. A blank value counts as unset.
 3. `PROBE_CONFIG` (the file).
 
-So when both env vars are set (as on ECS and in the Docker image, which bakes in `PROBE_CONFIG`), the JSON wins. Invalid JSON is an error (exit 2, prefixed `PROBE_CONFIG_JSON:`); it never falls back to the file. Validation is the same as for a file. The startup log line `probe started` has `config_source` (`env:PROBE_CONFIG_JSON` or `file:<path>`); the JSON body is never logged.
+So when both env vars are set (as on ECS and in the Docker image, which bakes in `PROBE_CONFIG`), the JSON wins. Invalid JSON is an error (exit 2, prefixed `PROBE_CONFIG_JSON:`), and so is anything other than whitespace after the closing brace, in the file as well as in `PROBE_CONFIG_JSON`; it never falls back to the file. Validation is the same as for a file. The startup log line `probe started` has `config_source` (`env:PROBE_CONFIG_JSON` or `file:<path>`); the JSON body is never logged.
 Exit codes: `0` ok, `1` reporting failed in `-once` (API unreachable or 5xx), or, with `-fail-on-down`, any check still failing after its retries, `2` config error (also from `-validate`).
 `-fail-on-down` only affects `-once` (it is ignored otherwise); a 4xx from the API still does not fail `-once`.
 SIGINT/SIGTERM stop it gracefully.

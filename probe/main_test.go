@@ -870,6 +870,7 @@ func TestValidateFlag(t *testing.T) {
 		{name: "empty config", args: []string{"-validate", "-config", writeCfg(t, `{}`)}, env: noenv, code: 2, stderr: "invalid config"},
 		{name: "every problem", args: []string{"-validate", "-config", bad}, env: noenv, code: 2, stderrMany: []string{"invalid config", "probes[0]", "probes[1]"}},
 		{name: "no source", args: []string{"-validate"}, env: noenv, code: 2},
+		{name: "trailing data", args: []string{"-validate", "-config", writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`/a"}]} x`)}, env: noenv, code: 2, stderr: "unexpected data after the config object"},
 		{name: "env json valid", args: []string{"-validate"}, env: func(k string) string {
 			if k == "PROBE_CONFIG_JSON" {
 				return `{"api_url":"` + api.URL + `","probes":[{"name":"a","service_id":1,"url":"` + target.URL + `"}]}`
