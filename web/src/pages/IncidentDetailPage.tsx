@@ -260,6 +260,65 @@ function TagsSection({ id, incident }: { id: number; incident: Incident }) {
   );
 }
 
+// The API's RESPONDER_MAX; web does not import API code.
+const RESPONDER_MAX_LENGTH = 100;
+
+function ResponderSection({ id, incident }: { id: number; incident: Incident }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const [name, setName] = useState(incident.responder ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (responder: string | null) => api.updateIncident(id, { responder }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.incidents.detail(id), updated);
+      // List rows show the responder. The API adds no timeline entry for a responder change, so the timeline stays.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.incidents.lists() });
+    },
+  });
+
+  async function submit(responder: string | null) {
+    setError(null);
+    try {
+      await save.mutateAsync(responder);
+    } catch (err) {
+      // The API's 400 is the only check on the name, so show its first issue as is.
+      if (err instanceof ApiError) setError(err.issues[0]?.message ?? err.message);
+      else setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <>
+      <p>Responder: {incident.responder ?? 'Unassigned'}</p>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit(name.trim());
+        }}
+      >
+        <label>
+          Responder name
+          <input value={name} maxLength={RESPONDER_MAX_LENGTH} onChange={(e) => setName(e.target.value)} />
+        </label>{' '}
+        <button type="submit" disabled={save.isPending}>
+          Set responder
+        </button>
+        {incident.responder != null && (
+          <>
+            {' '}
+            <button type="button" disabled={save.isPending} onClick={() => void submit(null)}>
+              Unassign
+            </button>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </>
+  );
+}
+
 function OwnerSection({ id, incident }: { id: number; incident: Incident }) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -525,7 +584,8 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
         <Link to={`/services/${incident.service_id}`}>{service ? service.name : `Service #${incident.service_id}`}</Link>
         {service ? ` (${service.owner_team})` : null}
       </p>
-      <p>Responder: {incident.responder ?? 'Unassigned'}</p>
+      {/* Prefixed: sibling sections key on tags and watchers, which can be '' or a bare name too. */}
+      <ResponderSection key={`responder:${incident.responder ?? ''}`} id={id} incident={incident} />
       <OwnerSection key={`${incident.owner_name}\n${incident.owner_email}`} id={id} incident={incident} />
       <WatchersSection key={(incident.watchers ?? []).join('\n')} id={id} incident={incident} />
       <h2>Escalations</h2>
