@@ -126,7 +126,9 @@ export function rateLimit(opts: RateLimitOptions): MiddlewareHandler {
 
     if (entry.count > opts.max) {
       console.warn(
-        JSON.stringify({ event: 'rate_limited', ip, path: c.req.path, limit: opts.max }),
+        JSON.stringify({
+          event: 'rate_limited', ip, path: c.req.path, method: c.req.method, limit: opts.max,
+        }),
       );
       c.header('Retry-After', String(resetIn));
       setHeaders();
