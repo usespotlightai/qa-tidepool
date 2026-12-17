@@ -14,8 +14,8 @@ const send = (method: string, path: string, body?: unknown) =>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 const json = async <T>(res: Response) => (await res.json()) as T;
-const create = async (title: string) =>
-  json<{ id: number }>(await send('POST', `/postmortems/${pm}/action-items`, { title, owner_email: 'ann@example.io', due_date: '2026-07-01' }));
+const create = async (title: string, due_date = '2026-07-01') =>
+  json<{ id: number }>(await send('POST', `/postmortems/${pm}/action-items`, { title, owner_email: 'ann@example.io', due_date }));
 
 beforeAll(async () => {
   app = createApp(openDb(':memory:'), { now });
@@ -31,7 +31,30 @@ describe('GET /action-items/:id', () => {
     const created = await create('one');
     const res = await send('GET', `/action-items/${created.id}`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(created);
+    expect(await res.json()).toEqual({ ...created, overdue: false });
+  });
+
+  const overdueOf = async (id: number) => (await json<{ overdue: boolean }>(await send('GET', `/action-items/${id}`))).overdue;
+
+  it('is overdue when open and due before today', async () => {
+    expect(await overdueOf((await create('past', '2026-06-14')).id)).toBe(true);
+  });
+
+  it('is not overdue when due today or later', async () => {
+    expect(await overdueOf((await create('today', '2026-06-15')).id)).toBe(false);
+    expect(await overdueOf((await create('later')).id)).toBe(false);
+  });
+
+  it('is not overdue once done', async () => {
+    const { id } = await create('past done', '2026-06-14');
+    await send('PATCH', `/action-items/${id}`, { status: 'done' });
+    expect(await overdueOf(id)).toBe(false);
+  });
+
+  it('matches the overdue of the same item in the list', async () => {
+    const { id } = await create('list match', '2026-06-01');
+    const list = await json<{ id: number; overdue: boolean }[]>(await send('GET', '/action-items'));
+    expect(list.find((i) => i.id === id)?.overdue).toBe(await overdueOf(id));
   });
 
   it('reflects a PATCH to done', async () => {

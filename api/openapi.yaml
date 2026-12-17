@@ -2227,7 +2227,15 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ActionItem"
+                allOf:
+                  - $ref: "#/components/schemas/ActionItem"
+                  - type: object
+                    required:
+                      - overdue
+                    properties:
+                      overdue:
+                        type: boolean
+                        description: Open and due before today in UTC, same rule as GET /action-items.
         "404":
           description: Action item not found
           content:

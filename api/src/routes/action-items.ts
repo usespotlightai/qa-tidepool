@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import type { ActionItemRow, Db } from '../db.js';
+import { isOverdue } from '../domain/action-items.js';
 import { isValidIsoDate } from '../domain/oncall.js';
 import { timestamp } from '../domain/timestamp.js';
 import { queryActionItems, queryActionItemSummary, toByOwner } from '../reports.js';
@@ -144,8 +145,10 @@ export function actionItemsRoutes(db: Db, now: () => Date): Hono {
     const id = parseId(c.req.param('id'));
     const row = id === undefined ? undefined : findItem(id);
     if (!row) return c.json({ error: `action item ${c.req.param('id')} not found` }, 404);
-    console.log(`action_item.fetched postmortem_id=${row.postmortem_id} action_item_id=${row.id}`);
-    return c.json(row as ActionItemRow);
+    const today = now().toISOString().slice(0, 10);
+    const overdue = isOverdue(row, today);
+    console.log(`action_item.fetched postmortem_id=${row.postmortem_id} action_item_id=${row.id} overdue=${overdue}`);
+    return c.json({ ...row, overdue });
   });
 
   app.post('/postmortems/:id/action-items', async (c) => {
