@@ -3,6 +3,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -47,7 +49,8 @@ type Probe struct {
 	timeoutInherited bool
 	// IntervalSeconds 0 means use the config-level interval_seconds.
 	IntervalSeconds int `json:"interval_seconds"`
-	// ExpectedStatus nil (absent or 0) means any 2xx.
+	// ExpectedStatus nil (absent or 0) means any 2xx; entries are codes or
+	// ranges ("2xx", "200-299").
 	ExpectedStatus StatusSet `json:"expected_status"`
 	// BodyContains, when non-empty, must appear (case-sensitive) in the first
 	// 1 MiB of the response body. Empty means no check.
@@ -74,53 +77,190 @@ type Probe struct {
 	MinCertDays *int `json:"min_cert_days"`
 }
 
-// StatusSet is the accepted HTTP status codes. In JSON it is one code or a
-// list of codes; 0 decodes to nil (any 2xx). An explicit [] stays non-nil so
-// validation can reject it.
-type StatusSet []int
+// StatusSet is the accepted HTTP status codes. In JSON it is one entry or a
+// list of entries; an entry is a code (200) or a range string ("2xx",
+// "200-299"). A single 0 decodes to nil (any 2xx). An explicit [] stays
+// non-nil so validation can reject it.
+type StatusSet []StatusRange
 
-// UnmarshalJSON accepts an integer or an array of integers.
+// StatusRange is one expected_status entry: the codes Lo to Hi, inclusive. A
+// plain code n is {n, n}. Bad is the quoted range string when it is not a valid
+// range; validation reports it.
+type StatusRange struct {
+	Lo, Hi int
+	Bad    string
+}
+
+// Codes returns the StatusSet of the given single codes.
+func Codes(codes ...int) StatusSet {
+	s := make(StatusSet, len(codes))
+	for i, c := range codes {
+		s[i] = StatusRange{Lo: c, Hi: c}
+	}
+	return s
+}
+
+const statusSetTypeError = "expected_status must be an integer, a range string or a list of those"
+
+// UnmarshalJSON accepts an entry or an array of entries (see StatusSet).
 func (s *StatusSet) UnmarshalJSON(data []byte) error {
 	data = bytes.TrimSpace(data)
 	if len(data) > 0 && data[0] == '[' {
-		var codes []int
-		if err := json.Unmarshal(data, &codes); err != nil {
-			return fmt.Errorf("expected_status must be an integer or a list of integers: %w", err)
+		var raws []json.RawMessage
+		if err := json.Unmarshal(data, &raws); err != nil {
+			return fmt.Errorf("%s: %w", statusSetTypeError, err)
 		}
-		if codes == nil {
-			codes = []int{}
+		set := StatusSet{}
+		for _, raw := range raws {
+			r, err := parseStatusToken(raw)
+			if err != nil {
+				return err
+			}
+			set = append(set, r)
 		}
-		*s = codes
+		*s = set
 		return nil
 	}
-	var code int
-	if bytes.Equal(data, []byte("null")) || json.Unmarshal(data, &code) != nil {
-		return fmt.Errorf("expected_status must be an integer or a list of integers, got %s", data)
+	if bytes.Equal(data, []byte("null")) {
+		return fmt.Errorf("%s, got %s", statusSetTypeError, data)
 	}
-	if code == 0 {
+	r, err := parseStatusToken(data)
+	if err != nil {
+		return err
+	}
+	if r.Bad == "" && r.Lo == 0 && r.Hi == 0 {
 		*s = nil
 	} else {
-		*s = StatusSet{code}
+		*s = StatusSet{r}
 	}
 	return nil
 }
 
+// parseStatusToken decodes one expected_status entry: an integer, or a string
+// that is not a plain number. A string that is not a valid range is kept in Bad.
+func parseStatusToken(raw json.RawMessage) (StatusRange, error) {
+	var code int
+	if json.Unmarshal(raw, &code) == nil {
+		return StatusRange{Lo: code, Hi: code}, nil
+	}
+	var str string
+	if json.Unmarshal(raw, &str) != nil {
+		return StatusRange{}, fmt.Errorf("%s, got %s", statusSetTypeError, raw)
+	}
+	if _, ok := statusDigits(strings.TrimSpace(str)); ok {
+		return StatusRange{}, fmt.Errorf("%s, got %s (write a code without quotes)", statusSetTypeError, raw)
+	}
+	return parseStatusRange(str), nil
+}
+
+// parseStatusRange parses "Nxx" (N 1-5) or "A-B" (100 <= A <= B <= 599,
+// spaces allowed around A and B).
+func parseStatusRange(str string) StatusRange {
+	if len(str) == 3 && str[0] >= '1' && str[0] <= '5' && str[1:] == "xx" {
+		lo := int(str[0]-'0') * 100
+		return StatusRange{Lo: lo, Hi: lo + 99}
+	}
+	if a, b, ok := strings.Cut(str, "-"); ok {
+		lo, okLo := statusDigits(strings.TrimSpace(a))
+		hi, okHi := statusDigits(strings.TrimSpace(b))
+		if okLo && okHi && lo >= 100 && lo <= hi && hi <= 599 {
+			return StatusRange{Lo: lo, Hi: hi}
+		}
+	}
+	return StatusRange{Bad: strconv.Quote(str)}
+}
+
+// statusDigits parses s when it is 1-9 ASCII digits and nothing else.
+func statusDigits(s string) (int, bool) {
+	if s == "" || len(s) > 9 || strings.Trim(s, "0123456789") != "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(s)
+	return n, err == nil
+}
+
+// Contains reports whether code is in r. A Bad range contains nothing.
+func (r StatusRange) Contains(code int) bool {
+	return r.Bad == "" && code >= r.Lo && code <= r.Hi
+}
+
+// String is the code ("200"), "Nxx" for a whole hundred, else "lo-hi".
+func (r StatusRange) String() string {
+	switch {
+	case r.Bad != "":
+		return r.Bad
+	case r.Lo == r.Hi:
+		return strconv.Itoa(r.Lo)
+	case r.Lo%100 == 0 && r.Hi == r.Lo+99:
+		return fmt.Sprintf("%dxx", r.Lo/100)
+	}
+	return fmt.Sprintf("%d-%d", r.Lo, r.Hi)
+}
+
+// Matches reports whether code is accepted; an empty set accepts any 2xx.
+func (s StatusSet) Matches(code int) bool {
+	if len(s) == 0 {
+		return code >= 200 && code < 300
+	}
+	return slices.ContainsFunc(s, func(r StatusRange) bool { return r.Contains(code) })
+}
+
+// String is "2xx" for an empty set, else the entries in config order,
+// comma-separated.
+func (s StatusSet) String() string {
+	if len(s) == 0 {
+		return "2xx"
+	}
+	parts := make([]string, len(s))
+	for i, r := range s {
+		parts[i] = r.String()
+	}
+	return strings.Join(parts, ",")
+}
+
 // MarshalJSON writes nil as 0, which UnmarshalJSON reads back as nil (any
-// 2xx), and anything else as a list, so the output always parses again.
+// 2xx), and anything else as a list of codes and range strings ("2xx",
+// "200-299"), so the output always parses again to the same set.
 func (s StatusSet) MarshalJSON() ([]byte, error) {
 	if s == nil {
 		return []byte("0"), nil
 	}
-	return json.Marshal([]int(s))
+	entries := make([]any, len(s))
+	for i, r := range s {
+		switch {
+		case r.Bad != "":
+			raw, err := strconv.Unquote(r.Bad)
+			if err != nil {
+				raw = r.Bad
+			}
+			entries[i] = raw
+		case r.Lo == r.Hi:
+			entries[i] = r.Lo
+		default:
+			entries[i] = r.String()
+		}
+	}
+	return json.Marshal(entries)
 }
 
-// key returns a comparable form of s: the sorted codes without duplicates, so
-// [204, 200] and [200, 204, 200] are the same set.
+// key returns a comparable form of s: the ranges sorted by Lo then Hi without
+// duplicates, as lo-hi, so [204, 200] and [200, 204, 200] are the same set and
+// "2xx" and "200-299" are the same range. Overlapping ranges are not merged.
 func (s StatusSet) key() string {
-	codes := slices.Clone(s)
-	slices.Sort(codes)
-	codes = slices.Compact(codes)
-	return fmt.Sprint(codes)
+	rs := slices.Clone(s)
+	slices.SortFunc(rs, func(a, b StatusRange) int {
+		return cmp.Or(cmp.Compare(a.Lo, b.Lo), cmp.Compare(a.Hi, b.Hi), cmp.Compare(a.Bad, b.Bad))
+	})
+	rs = slices.Compact(rs)
+	parts := make([]string, len(rs))
+	for i, r := range rs {
+		if r.Bad != "" {
+			parts[i] = r.Bad
+		} else {
+			parts[i] = fmt.Sprintf("%d-%d", r.Lo, r.Hi)
+		}
+	}
+	return strings.Join(parts, ",")
 }
 
 // rejectedHeaders are names the probe sets itself or that would break the
@@ -493,9 +633,11 @@ func (c *Config) validate() error {
 		if p.ExpectedStatus != nil && len(p.ExpectedStatus) == 0 {
 			add("%s: expected_status must not be an empty list", label)
 		}
-		for _, code := range p.ExpectedStatus {
-			if code < 100 || code > 599 {
-				add("%s: expected_status must be 100-599, got %d", label, code)
+		for _, r := range p.ExpectedStatus {
+			if r.Bad != "" {
+				add(`%s: expected_status %s is not a valid range (use "2xx" or "200-299", codes 100-599, low to high)`, label, r.Bad)
+			} else if r.Lo < 100 || r.Hi > 599 {
+				add("%s: expected_status must be 100-599, got %d", label, r.Lo)
 			}
 		}
 		if p.Method != "" && p.Method != MethodGET && p.Method != MethodHEAD {

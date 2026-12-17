@@ -12,7 +12,6 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -258,9 +257,9 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 		switch {
 		case certExpiryError(p, resp.TLS, start) != "":
 			errText = certExpiryError(p, resp.TLS, start)
-		case !matches(p.ExpectedStatus, code):
+		case !p.ExpectedStatus.Matches(code):
 			errText = fmt.Sprintf("unexpected status %d %s", code, http.StatusText(code))
-			errText = strings.TrimSpace(errText)
+			errText = strings.TrimSpace(errText) + " (expected " + p.ExpectedStatus.String() + ")"
 		case readErr != nil:
 			errText, errDetail = describe(cctx, readErr)
 		case !bodyOK(p, body):
@@ -293,13 +292,6 @@ func (c *Checker) Check(ctx context.Context, p config.Probe) Result {
 // one means no check. Matching is case-sensitive.
 func bodyOK(p config.Probe, body []byte) bool {
 	return p.BodyContains == "" || bytes.Contains(body, []byte(p.BodyContains))
-}
-
-func matches(expected config.StatusSet, code int) bool {
-	if len(expected) == 0 {
-		return code >= 200 && code < 300
-	}
-	return slices.Contains(expected, code)
 }
 
 // describe turns a request error into a short text. detail is the original

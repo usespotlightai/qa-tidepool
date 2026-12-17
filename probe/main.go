@@ -258,10 +258,10 @@ func envOverride(explicit map[string]bool, retries int, retryBase, reportTimeout
 
 // listProbes prints one tab-separated line per probe: name, service_id,
 // method, url, interval, timeout, expected status ("2xx" when unset, else the
-// codes comma-separated). Headers are never printed.
+// codes and ranges comma-separated). Headers are never printed.
 func listProbes(w io.Writer, cfg *config.Config) {
 	for _, p := range cfg.Probes {
-		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%ds\t%ds\t%s\n", p.Name, p.ServiceID, p.EffectiveMethod(), p.URL, cfg.EffectiveInterval(p), p.TimeoutSeconds, expectedStatusLabel(p.ExpectedStatus))
+		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%ds\t%ds\t%s\n", p.Name, p.ServiceID, p.EffectiveMethod(), p.URL, cfg.EffectiveInterval(p), p.TimeoutSeconds, p.ExpectedStatus)
 	}
 }
 
@@ -276,18 +276,6 @@ func printConfig(w io.Writer, cfg *config.Config) int {
 		return 1
 	}
 	return 0
-}
-
-// expectedStatusLabel is "2xx" for an unset status set, else the codes in config order.
-func expectedStatusLabel(s config.StatusSet) string {
-	if len(s) == 0 {
-		return "2xx"
-	}
-	codes := make([]string, len(s))
-	for i, c := range s {
-		codes[i] = strconv.Itoa(c)
-	}
-	return strings.Join(codes, ",")
 }
 
 // envDryRun applies PROBE_DRY_RUN ("true" or "false", case-sensitive) when -dry-run was not given
