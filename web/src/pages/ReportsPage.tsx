@@ -2,12 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useApi } from '../api/ApiContext';
 import { incidentsCsvUrl } from '../api/client';
-import type { DurationStats } from '../api/types';
+import type { DurationStats, Severity } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { VolumeChart } from '../components/VolumeChart';
 import { formatOptionalDuration } from '../format';
 import { useDocumentTitle } from '../useDocumentTitle';
+import { SEVERITIES } from './IncidentsPage';
 
 const DAY_MS = 86_400_000;
 const MAX_DAYS = 366;
@@ -154,6 +155,7 @@ export function ReportsPage() {
   const [team, setTeam] = useState('');
   const [serviceId, setServiceId] = useState('');
   const [includeLoadtest, setIncludeLoadtest] = useState(false);
+  const [severities, setSeverities] = useState<Severity[]>([]);
   const services = toAsyncState(useQuery({ queryKey: queryKeys.services.list(), queryFn: () => api.listServices() }));
   const teams = services.status === 'success' ? [...new Set(services.data.map((s) => s.owner_team))].sort() : [];
 
@@ -210,8 +212,21 @@ export function ReportsPage() {
         <label>
           <input type="checkbox" checked={includeLoadtest} onChange={(e) => setIncludeLoadtest(e.target.checked)} /> Include load-test services
         </label>
+        <fieldset>
+          <legend>CSV severities (none ticked = all; CSV only)</legend>
+          {SEVERITIES.map((sev) => (
+            <label key={sev}>
+              <input
+                type="checkbox"
+                checked={severities.includes(sev)}
+                onChange={(e) => setSeverities((cur) => (e.target.checked ? [...cur, sev] : cur.filter((x) => x !== sev)))}
+              />{' '}
+              {sev}
+            </label>
+          ))}
+        </fieldset>
         {valid ? (
-          <a href={incidentsCsvUrl(fromIso, toIso, team, serviceId, undefined, includeLoadtest)} download>
+          <a href={incidentsCsvUrl(fromIso, toIso, team, serviceId, undefined, includeLoadtest, severities)} download>
             Download CSV
           </a>
         ) : (

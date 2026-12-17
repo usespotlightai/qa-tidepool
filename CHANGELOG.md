@@ -8,6 +8,7 @@ cli: `oncall set <team> --people <name,name,...> --start YYYY-MM-DD [--json]` re
 web: the incident page shows Acknowledged after and Resolved after, the time from creation to each (hidden when the timestamp is missing).
 ingest: severity labels major, medium and minor map to SEV2, SEV3 and SEV4 (previously the default severity, with alert.severity_unmapped logged).
 web: the new-incident form shows how many characters are left in the Title (200 max) under the field.
+web: the Reports page has SEV1 to SEV4 checkboxes that limit the Download CSV link to the ticked severities (none ticked means all); the on-screen reports are not filtered.
 web: the Reports page has Last 7 days, Last 30 days and Last 90 days buttons that set From and To to that many UTC days ending today (today included).
 probe: `-list` adds a last column with the expected status (`2xx` when unset, else the codes comma-separated).
 api: GET /slo accepts `?alerting=true` to return only services with an open budget alert (`X-Total-Count` counts them); any other value is a 400.

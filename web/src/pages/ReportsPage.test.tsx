@@ -77,6 +77,25 @@ describe('ReportsPage', () => {
     expect(new URL(csv().getAttribute('href') ?? '', 'http://x').searchParams.has('include_loadtest')).toBe(false);
   });
 
+  it('limits only the CSV link to the ticked severities', async () => {
+    const client = setup();
+    await screen.findByRole('cell', { name: 'api' });
+    const sevs = () => new URL(csv().getAttribute('href') ?? '', 'http://x').searchParams.getAll('severity');
+    expect(sevs()).toEqual([]);
+    fireEvent.click(screen.getByLabelText('SEV2'));
+    fireEvent.click(screen.getByLabelText('SEV1'));
+    expect(sevs()).toEqual(['SEV1', 'SEV2']);
+    fireEvent.click(screen.getByLabelText('SEV2'));
+    expect(sevs()).toEqual(['SEV1']);
+    expect(client.getResponseTimes).toHaveBeenCalledTimes(1);
+    expect(client.getVolume).toHaveBeenCalledTimes(1);
+    setDates('2026-11-30', '2026-11-01');
+    expect(csv()).not.toHaveAttribute('href');
+    expect(screen.getByLabelText('SEV1')).toBeChecked();
+    setDates('2026-11-01', '2026-11-30');
+    expect(sevs()).toEqual(['SEV1']);
+  });
+
   it('lists services in the service select and refetches with service_id on change', async () => {
     const client = setup();
     await screen.findByRole('cell', { name: 'api' });

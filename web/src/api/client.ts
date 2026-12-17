@@ -146,10 +146,16 @@ function reportQuery(filters: ReportFilters): string {
   return qs ? `?${qs}` : '';
 }
 
-export function incidentsCsvUrl(from: string, to: string, team?: string, serviceId?: string, baseUrl = '/api', includeLoadtest = false): string {
+export function incidentsCsvUrl(from: string, to: string, team?: string, serviceId?: string, baseUrl = '/api', includeLoadtest = false, severities: readonly Severity[] = []): string {
   const filters: ReportFilters = { from, to, team, service_id: serviceId };
   if (includeLoadtest) filters.include_loadtest = 'true';
-  return `${baseUrl}/reports/incidents.csv${reportQuery(filters)}`;
+  const params = new URLSearchParams(reportQuery(filters));
+  // Repeated param, in SEV1..SEV4 order so the URL does not depend on tick order; none means all.
+  for (const sev of ['SEV1', 'SEV2', 'SEV3', 'SEV4'] as const) {
+    if (severities.includes(sev)) params.append('severity', sev);
+  }
+  const qs = params.toString();
+  return `${baseUrl}/reports/incidents.csv${qs ? `?${qs}` : ''}`;
 }
 
 export function incidentExportMarkdownUrl(id: number, baseUrl = '/api'): string {
