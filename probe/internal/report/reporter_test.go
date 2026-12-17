@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -390,5 +391,53 @@ func TestOverflowDuringFlushDoesNotCorruptBuffer(t *testing.T) {
 	if len(r.buf) != 0 {
 		// the flush loop continues until empty, so nothing may remain
 		t.Fatalf("left %d results", len(r.buf))
+	}
+}
+
+func TestReportLogsCarryDuration(t *testing.T) {
+	cases := []struct {
+		name string
+		code int
+		msg  string
+	}{
+		{"ok", 201, "report ok"},
+		{"rejected", 400, "report rejected"},
+		{"server error", 500, "report failed"},
+		{"unexpected status", 302, "report failed"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				time.Sleep(50 * time.Millisecond)
+				w.WriteHeader(c.code)
+			}))
+			defer srv.Close()
+			var logs bytes.Buffer
+			r := &Reporter{Client: srv.Client(), APIURL: srv.URL, BatchSize: 100, Log: slog.New(slog.NewTextHandler(&logs, nil))}
+			r.Add(results(1))
+			_ = r.Flush(context.Background())
+			out := logs.String()
+			m := regexp.MustCompile(`duration=(\S+)`).FindStringSubmatch(out)
+			if !strings.Contains(out, c.msg) || m == nil {
+				t.Fatalf("log = %s", out)
+			}
+			d, err := time.ParseDuration(m[1])
+			if err != nil || d < 50*time.Millisecond {
+				t.Fatalf("duration %q (%v), want >= 50ms", m[1], err)
+			}
+		})
+	}
+}
+
+func TestUnreachableLogsDuration(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close()
+	var logs bytes.Buffer
+	r := &Reporter{Client: http.DefaultClient, APIURL: url, BatchSize: 100, Log: slog.New(slog.NewTextHandler(&logs, nil))}
+	r.Add(results(1))
+	_ = r.Flush(context.Background())
+	if out := logs.String(); !strings.Contains(out, "report failed") || !strings.Contains(out, "duration=") {
+		t.Fatalf("log = %s", out)
 	}
 }
