@@ -19,14 +19,16 @@ const NAME_MAX = 100;
 const OWNER_TEAM_MAX = 64;
 const NAME_NO_LINE_BREAKS = new RegExp('^[^\\r\\n\\u2028\\u2029]*$', 'u');
 
+const prioritySchema = z.number().int().min(1).max(5);
+
 const createSchema = z.object({
   name: z.string().regex(NAME_NO_LINE_BREAKS, 'must not contain line breaks').trim().min(1).max(NAME_MAX),
   owner_team: z.string().trim().min(1).max(OWNER_TEAM_MAX),
+  priority: prioritySchema.optional(),
 });
 
 const patchSchema = createSchema
   .extend({
-    priority: z.number().int().min(1).max(5),
     escalation_timeout_minutes: z.number().int().min(1).max(1440),
     slo_target: z.number().min(90).max(99.999),
   })
@@ -87,12 +89,14 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   };
 
   app.post('/', (c, next) => requireJson(c) ?? next(), validateJson(createSchema), (c) => {
-    const { name, owner_team } = c.get('body');
+    const { name, owner_team, priority } = c.get('body');
     if (nameTaken(name)) return c.json(NAME_TAKEN, 409);
     try {
-      const info = db
-        .prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)')
-        .run(name, owner_team);
+      // Without a priority the column default applies.
+      const info =
+        priority === undefined
+          ? db.prepare('INSERT INTO services (name, owner_team) VALUES (?, ?)').run(name, owner_team)
+          : db.prepare('INSERT INTO services (name, owner_team, priority) VALUES (?, ?, ?)').run(name, owner_team, priority);
       const row = find(Number(info.lastInsertRowid));
       console.info(`service.created id=${row?.id}`);
       c.header('Location', `/services/${row?.id}`);
