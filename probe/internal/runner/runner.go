@@ -47,6 +47,8 @@ type Runner struct {
 	lat latencies
 	// state maps probe name to last-known OK state; touched only by the run loop.
 	state map[string]bool
+	// downSince maps a down probe to when its probe.down was logged; touched only by the run loop.
+	downSince map[string]time.Time
 }
 
 // emitLine wraps a Result with the attempts count for JSON output.
@@ -92,6 +94,10 @@ func (r *Runner) logTransitions(results []check.Result) {
 	if r.state == nil {
 		r.state = make(map[string]bool)
 	}
+	if r.downSince == nil {
+		r.downSince = make(map[string]time.Time)
+	}
+	now := r.now()
 	for _, res := range results {
 		prev, seen := r.state[res.Probe]
 		r.state[res.Probe] = res.OK
@@ -107,6 +113,7 @@ func (r *Runner) logTransitions(results []check.Result) {
 						attrs = append(attrs, "err_detail", res.ErrorDetail)
 					}
 				}
+				r.downSince[res.Probe] = now
 				r.Log.Warn("probe.down", attrs...)
 			}
 		} else if prev && !res.OK {
@@ -120,11 +127,16 @@ func (r *Runner) logTransitions(results []check.Result) {
 					attrs = append(attrs, "err_detail", res.ErrorDetail)
 				}
 			}
+			r.downSince[res.Probe] = now
 			r.Log.Warn("probe.down", attrs...)
 		} else if !prev && res.OK {
 			attrs := []any{"probe", res.Probe, "service_id", res.ServiceID, "url", res.URL}
 			if res.StatusCode != nil {
 				attrs = append(attrs, "status_code", *res.StatusCode)
+			}
+			if since, ok := r.downSince[res.Probe]; ok {
+				attrs = append(attrs, "down_for", now.Sub(since).Round(time.Second).String())
+				delete(r.downSince, res.Probe)
 			}
 			r.Log.Info("probe.up", attrs...)
 		}
@@ -310,6 +322,7 @@ func (r *Runner) reload(last map[string]time.Time) int {
 			if o.URL != p.URL {
 				r.lat.forget(p.Name)
 				delete(r.state, p.Name)
+				delete(r.downSince, p.Name)
 			}
 		}
 		delete(old, p.Name)
@@ -319,6 +332,7 @@ func (r *Runner) reload(last map[string]time.Time) int {
 		delete(last, name)
 		r.lat.forget(name)
 		delete(r.state, name)
+		delete(r.downSince, name)
 	}
 	sort.Strings(removed)
 	r.Cfg = cfg

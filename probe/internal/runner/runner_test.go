@@ -1091,3 +1091,130 @@ func TestCycleSlowCheckLogsAndStillPasses(t *testing.T) {
 		t.Fatalf("unexpected log:\n%s", buf.String())
 	}
 }
+
+// downForSetup builds a runner whose probe reads its URL from *target and whose
+// clock is set by the returned pointer, so tests control the time between cycles.
+func downForSetup(t *testing.T, buf *bytes.Buffer, json bool) (*Runner, *time.Time, *string, func()) {
+	t.Helper()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
+	r, _ := build(t, api.URL, bad.URL)
+	if json {
+		r.Log = slog.New(slog.NewJSONHandler(buf, nil))
+	} else {
+		r.Log = slog.New(slog.NewTextHandler(buf, nil))
+	}
+	r.Checker.Retries = 0
+	clock := fixedNow()
+	r.Now = func() time.Time { return clock }
+	return r, &clock, &good.URL, func() { api.Close(); bad.Close(); good.Close() }
+}
+
+func TestProbeUpLogsDownFor(t *testing.T) {
+	var buf bytes.Buffer
+	r, clock, good, done := downForSetup(t, &buf, false)
+	defer done()
+	cycle := func() {
+		t.Helper()
+		if err := r.Cycle(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cycle() // down at t0
+	*clock = clock.Add(30 * time.Second)
+	cycle() // still down
+	r.Cfg.Probes[0].URL = *good
+	*clock = clock.Add(60 * time.Second)
+	buf.Reset()
+	cycle()
+	if !strings.Contains(buf.String(), "msg=probe.up") || !strings.Contains(buf.String(), "down_for=1m30s") {
+		t.Fatalf("expected probe.up with down_for=1m30s: %s", buf.String())
+	}
+}
+
+func TestProbeUpDownForMeasuredFromLatestDown(t *testing.T) {
+	var buf bytes.Buffer
+	r, clock, good, done := downForSetup(t, &buf, false)
+	defer done()
+	bad := r.Cfg.Probes[0].URL
+	cycle := func(url string, advance time.Duration) {
+		t.Helper()
+		r.Cfg.Probes[0].URL = url
+		*clock = clock.Add(advance)
+		buf.Reset()
+		if err := r.Cycle(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cycle(bad, 0)
+	cycle(*good, 2*time.Minute)
+	cycle(bad, 10*time.Minute)
+	cycle(*good, 45*time.Second)
+	if !strings.Contains(buf.String(), "down_for=45s") {
+		t.Fatalf("second recovery should count from the second down: %s", buf.String())
+	}
+}
+
+func TestProbeFirstSuccessHasNoDownFor(t *testing.T) {
+	var buf bytes.Buffer
+	r, _, good, done := downForSetup(t, &buf, false)
+	defer done()
+	r.Cfg.Probes[0].URL = *good
+	for i := 0; i < 2; i++ {
+		if err := r.Cycle(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if strings.Contains(buf.String(), "down_for") || strings.Contains(buf.String(), "probe.up") {
+		t.Fatalf("a probe that was never down logs no probe.up or down_for: %s", buf.String())
+	}
+}
+
+func TestProbeUpAfterReloadURLChangeHasNoDownFor(t *testing.T) {
+	var buf bytes.Buffer
+	r, clock, good, done := downForSetup(t, &buf, false)
+	defer done()
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	newProbe := r.Cfg.Probes[0]
+	newProbe.URL = *good
+	apiURL := r.Cfg.APIURL
+	r.Load = func() (*config.Config, error) { return probeCfg(apiURL, newProbe), nil }
+	r.reload(map[string]time.Time{})
+	*clock = clock.Add(time.Minute)
+	buf.Reset()
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "down_for") {
+		t.Fatalf("reload with a changed URL should drop the down time: %s", buf.String())
+	}
+}
+
+func TestProbeUpDownForIsStringInJSON(t *testing.T) {
+	var buf bytes.Buffer
+	r, clock, good, done := downForSetup(t, &buf, true)
+	defer done()
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.Cfg.Probes[0].URL = *good
+	*clock = clock.Add(90 * time.Second)
+	buf.Reset()
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var line map[string]any
+	for _, l := range strings.Split(buf.String(), "\n") {
+		if strings.Contains(l, `"msg":"probe.up"`) {
+			if err := json.Unmarshal([]byte(l), &line); err != nil {
+				t.Fatalf("%v: %s", err, l)
+			}
+		}
+	}
+	if v, ok := line["down_for"].(string); !ok || v != "1m30s" {
+		t.Fatalf("down_for should be the string 1m30s: %v", line["down_for"])
+	}
+}
