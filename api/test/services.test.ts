@@ -43,6 +43,22 @@ describe('POST /services', () => {
     });
   });
 
+  it.each([1, 5])('creates a service with priority %i', async (priority) => {
+    const res = await send('POST', '/services', { name: 'p', owner_team: 't', priority });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as Service).priority).toBe(priority);
+    const got = await send('GET', '/services/1');
+    expect(((await got.json()) as Service).priority).toBe(priority);
+  });
+
+  it.each([0, 6, 1.5, 'high', null])('rejects priority %j and creates nothing', async (priority) => {
+    const res = await send('POST', '/services', { name: 'p', owner_team: 't', priority });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('invalid request');
+    const list = await send('GET', '/services');
+    expect(await list.json()).toEqual([]);
+  });
+
   it('sends Location with the 201 and the path resolves', async () => {
     const res = await send('POST', '/services', { name: 'a', owner_team: 't' });
     expect(res.headers.get('location')).toBe('/services/1');

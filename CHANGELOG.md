@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 api: `PATCH /incidents/:id/tags` adds and removes the named tags (`{add?, remove?}`) and keeps the rest.
 cli: `incidents tag <id> --add <tag> --remove <tag>` changes only the named tags (repeatable; cannot be mixed with positional tags or `--clear`).
 terraform: `probe_log_format` variable (`text` or `json`, default `text`) sets the probe task's `PROBE_LOG_FORMAT`.
+api: POST /services takes an optional priority (1-5, default 3).
 api: GET /incidents/:id includes postmortem_id (null when the incident has no postmortem).
 web: action items page has a Team filter (`GET /action-items?team=`, options from the services' owner teams, kept in the URL as `?team=`, combined with the other filters).
 ingest: POST /healthz and /metrics 405 body now says "method not allowed" (was "not found").
