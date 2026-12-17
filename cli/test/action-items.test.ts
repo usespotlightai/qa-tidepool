@@ -24,6 +24,40 @@ function setup(rows: unknown[] = [late, soon], status = 200) {
   return { run, calls, inits };
 }
 
+describe('action-items --done', () => {
+  it('asks for done items', async () => {
+    const { run, calls } = setup();
+    expect((await run('action-items', '--done')).code).toBe(0);
+    expect(calls).toEqual(['/action-items?status=done']);
+  });
+
+  it('combines with --owner and --service', async () => {
+    const a = setup();
+    await a.run('action-items', '--done', '--owner', 'a@x.io');
+    expect(a.calls).toEqual(['/action-items?status=done&owner=a%40x.io']);
+    const b = setup();
+    await b.run('action-items', '--done', '--service', 'Billing');
+    expect(b.calls).toEqual(['/services', '/action-items?status=done&service_id=1']);
+  });
+
+  it('rejects --overdue and the done subcommand with exit 2 and no request', async () => {
+    for (const argv of [['action-items', '--done', '--overdue'], ['action-items', 'done', '5', '--done']]) {
+      const { run, calls } = setup();
+      expect((await run(...argv)).code).toBe(2);
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it('prints rows with --json and says so when empty', async () => {
+    const a = setup([soon]);
+    expect(JSON.parse((await a.run('action-items', '--done', '--json')).out)).toEqual([soon]);
+    const b = setup([]);
+    expect((await b.run('action-items', '--done')).out).toBe('no completed action items\n');
+    const c = setup([]);
+    expect((await c.run('action-items', '--done', '--owner', 'a@x.io', '--service', 'Billing')).out).toBe('no completed action items for a@x.io in Billing\n');
+  });
+});
+
 describe('action-items', () => {
   it('always asks for open items only', async () => {
     const { run, calls } = setup();
