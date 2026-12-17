@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 cli: `timeline <id> --kind <kind>` shows only entries of that kind (note, status_change, escalation, notification); any other value is a usage error.
+probe: optional top-level `timeout_seconds` (default 5) is the timeout of every probe without its own; validated like the per-probe value.
 api: POST /incidents/:id/public-updates sends `Location: /incidents/<id>/public-updates` (the list it joined) with the 201; none on an error response.
 web: postmortem page action item rows have a Mark done / Reopen button next to Delete.
 api: `PATCH /incidents/:id/tags` adds and removes the named tags (`{add?, remove?}`) and keeps the rest.
