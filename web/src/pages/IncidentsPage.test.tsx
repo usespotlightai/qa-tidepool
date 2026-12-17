@@ -590,6 +590,16 @@ describe('IncidentsPage', () => {
       expect(within(form).getByLabelText('Title')).toHaveAttribute('maxLength', '200');
     });
 
+    it('shows how many title characters are left, and describes the title with the count', async () => {
+      setupForm();
+      const form = await openForm();
+      const input = within(form).getByLabelText('Title');
+      expect(within(form).getByText('200 characters remaining')).toHaveAttribute('id', 'new-incident-title-count');
+      expect(input).toHaveAttribute('aria-describedby', 'new-incident-title-count');
+      await userEvent.type(input, 'abc');
+      expect(within(form).getByText('197 characters remaining')).toBeInTheDocument();
+    });
+
     it('shows field errors and does not call the API when service or title is missing', async () => {
       const { createIncident } = setupForm();
       const form = await openForm();
@@ -598,7 +608,7 @@ describe('IncidentsPage', () => {
       expect(within(form).getByText('Choose a service')).toHaveAttribute('role', 'alert');
       expect(within(form).getByText('Enter a title')).toBeInTheDocument();
       expect(within(form).getByLabelText('Service')).toHaveAttribute('aria-invalid', 'true');
-      expect(within(form).getByLabelText('Title')).toHaveAttribute('aria-describedby', 'new-incident-title-error');
+      expect(within(form).getByLabelText('Title')).toHaveAttribute('aria-describedby', 'new-incident-title-error new-incident-title-count');
       expect(createIncident).not.toHaveBeenCalled();
     });
 
