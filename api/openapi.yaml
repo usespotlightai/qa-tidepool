@@ -743,7 +743,7 @@ paths:
       tags:
         - Incidents
       summary: List tags in use
-      description: 'Every tag attached to at least one incident, with the number of incidents carrying it, sorted by tag. Counts include incidents of any status, including those the default `GET /incidents` list hides (resolved more than 30 days ago). `[]` when no tag is in use. A 200 carries a weak `ETag` hashed from the body; a matching `If-None-Match` gets 304 with no body (never on a 400). Sends `Cache-Control: no-store`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Vary: Accept-Encoding` and echoes `X-Request-Id`.'
+      description: 'Every tag attached to at least one incident, with the number of incidents carrying it, ordered by `sort` (default: by tag). Counts include incidents of any status, including those the default `GET /incidents` list hides (resolved more than 30 days ago). `[]` when no tag is in use. A 200 carries a weak `ETag` hashed from the body; a matching `If-None-Match` gets 304 with no body (never on a 400). Sends `Cache-Control: no-store`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Vary: Accept-Encoding` and echoes `X-Request-Id`.'
       operationId: listTags
       parameters:
         - name: q
@@ -752,6 +752,16 @@ paths:
           description: Case-insensitive prefix filter; returns tags starting with this value
           schema:
             type: string
+        - name: sort
+          in: query
+          required: false
+          description: Order of the result. `name` (default) sorts by tag; `count` puts the most used tags first, ties by tag. Any other value, an empty one or a repeated one is a 400
+          schema:
+            type: string
+            enum:
+              - name
+              - count
+            default: name
         - name: If-None-Match
           in: header
           required: false
@@ -801,6 +811,7 @@ paths:
               description: Number of tags that would be returned (after `q`)
               schema:
                 type: integer
+        "400": *a4
         "429": *a2
   /incidents/{id}:
     get:

@@ -102,19 +102,21 @@ function writeSet(
 }
 
 /**
- * Every tag in use with the number of incidents carrying it, any status, sorted by tag.
+ * Every tag in use with the number of incidents carrying it, any status, sorted by tag (`sort` 'name', the default)
+ * or most used first, ties by tag (`sort` 'count').
  * A non-blank `prefix` (trimmed, lower-cased) keeps only tags starting with it; `%` and `_` are literal.
  */
-export function loadTagCounts(db: Db, prefix?: string): { tag: string; count: number }[] {
+export function loadTagCounts(db: Db, prefix?: string, sort: 'name' | 'count' = 'name'): { tag: string; count: number }[] {
+  const orderBy = sort === 'count' ? 'count DESC, tag' : 'tag';
   const p = prefix?.trim().toLowerCase() ?? '';
   if (p === '') {
     return db
-      .prepare('SELECT tag, COUNT(*) AS count FROM incident_tags GROUP BY tag ORDER BY tag')
+      .prepare(`SELECT tag, COUNT(*) AS count FROM incident_tags GROUP BY tag ORDER BY ${orderBy}`)
       .all() as { tag: string; count: number }[];
   }
   return db
     .prepare(
-      'SELECT tag, COUNT(*) AS count FROM incident_tags WHERE substr(tag, 1, length(?)) = ? GROUP BY tag ORDER BY tag',
+      `SELECT tag, COUNT(*) AS count FROM incident_tags WHERE substr(tag, 1, length(?)) = ? GROUP BY tag ORDER BY ${orderBy}`,
     )
     .all(p, p) as { tag: string; count: number }[];
 }

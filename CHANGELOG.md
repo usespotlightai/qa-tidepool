@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /tags accepts `?sort=count` (most used first, ties by name) beside the default `?sort=name`; any other value is a 400.
 web: the incident page has a Responder name field with Set responder and Unassign buttons (sends `responder` in `PATCH /incidents/:id`) and shows the API's validation message.
 ingest: `pagerduty.sync_failed` says the PagerDuty token was rejected (rotate `PAGERDUTY_API_TOKEN`) when the sync gets HTTP 401 or 403.
 probe: report ok, report failed and report rejected log the duration of the batch POST (`duration=…`).
