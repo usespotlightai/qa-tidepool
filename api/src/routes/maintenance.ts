@@ -62,6 +62,7 @@ const allQuery = z.strictObject({
   offset: offsetField,
   since: isoOffset.optional(),
   order: z.enum(['asc', 'desc']).optional(),
+  q: z.string().trim().min(1).max(120).optional(),
 });
 
 const canon = (s: string): string => new Date(s).toISOString();
@@ -73,7 +74,7 @@ const canon = (s: string): string => new Date(s).toISOString();
  */
 export function loadMaintenanceWindows(
   db: Db,
-  opts: { serviceId?: number; from?: Date; to?: Date; createdSince?: Date; excludeCanceled?: boolean; orderByCreated?: 'asc' | 'desc' } = {},
+  opts: { serviceId?: number; from?: Date; to?: Date; createdSince?: Date; excludeCanceled?: boolean; orderByCreated?: 'asc' | 'desc'; titleContains?: string } = {},
 ): MaintenanceRow[] {
   const where: string[] = [];
   const args: (string | number)[] = [];
@@ -94,6 +95,10 @@ export function loadMaintenanceWindows(
     args.push(opts.createdSince.toISOString());
   }
   if (opts.excludeCanceled) where.push('canceled_at IS NULL');
+  if (opts.titleContains !== undefined) {
+    where.push('instr(LOWER(title), LOWER(?)) > 0');
+    args.push(opts.titleContains);
+  }
   const dir = opts.orderByCreated === 'asc' ? 'ASC' : 'DESC';
   const orderBy = opts.orderByCreated ? `created_at ${dir}, id ${dir}` : 'starts_at, id';
   const sql = `SELECT ${COLUMNS} FROM maintenance_windows${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY ${orderBy}`;
@@ -155,8 +160,9 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
     at: Date,
     createdSince?: Date,
     orderByCreated?: 'asc' | 'desc',
+    titleContains?: string,
   ) =>
-    loadMaintenanceWindows(db, { serviceId, createdSince, orderByCreated })
+    loadMaintenanceWindows(db, { serviceId, createdSince, orderByCreated, titleContains })
       .map((r) => toApi(r, at))
       .filter((r) => !state || r.state === state);
 
@@ -241,13 +247,14 @@ export function maintenanceRoutes(db: Db, now: () => Date): Hono {
       now(),
       q.since === undefined ? undefined : new Date(q.since),
       q.order,
+      q.q,
     );
     c.header('X-Total-Count', String(rows.length));
     c.header('Content-Language', 'en');
     const skipped = q.offset ? rows.slice(q.offset) : rows;
     const capped = q.limit === undefined ? skipped : skipped.slice(0, q.limit);
     console.log(
-      `maintenance.list since=${q.since === undefined ? '-' : canon(q.since)} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} order=${q.order ?? '-'} count=${capped.length} total=${rows.length} ms=${Math.round(performance.now() - startedAt)}`,
+      `maintenance.list since=${q.since === undefined ? '-' : canon(q.since)} limit=${q.limit ?? '-'} offset=${q.offset ?? '-'} state=${q.state ?? '-'} service_id=${q.service_id ?? '-'} order=${q.order ?? '-'} q_len=${q.q?.length ?? '-'} count=${capped.length} total=${rows.length} ms=${Math.round(performance.now() - startedAt)}`,
     );
     return c.json(capped);
   });
