@@ -5,6 +5,7 @@ Shipped milestones, newest first. Links are the main PRs.
 ## Unreleased
 api: GET /oncall logs `oncall.listed count=<n>` (teams returned) on each 200; replaces the `oncall.list` line.
 api: GET /action-items/:id includes overdue.
+cli: `action-items --done` lists completed action items instead of open ones, with the same filters and formats; with `--overdue` it is a usage error.
 api: POST /probes/results rejects a url over 2000 characters with a 400 naming the item.
 api: POST /incidents/:id/timeline sends Location: /incidents/<id>/timeline with the 201.
 ingest: `/metrics` has `ingest_webhooks_rejected_total{source,reason}`, counting every rejected webhook (the `webhook.rejected` log line).

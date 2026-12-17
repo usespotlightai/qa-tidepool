@@ -5,11 +5,11 @@ import { ApiError, UsageError } from '../errors.js';
 import { table } from '../format.js';
 import { resolveService } from '../resolve.js';
 
-const USAGE = 'tidepool action-items [--overdue] [--owner <email>] [--service <name|id>] [--json]\n       tidepool action-items done <id> [--json]\n       tidepool action-items reopen <id> [--json]';
+const USAGE = 'tidepool action-items [--overdue] [--done] [--owner <email>] [--service <name|id>] [--json]\n       tidepool action-items done <id> [--json]\n       tidepool action-items reopen <id> [--json]';
 
 export const actionItemsCommand: Command = {
   name: 'action-items',
-  summary: 'List open action items across postmortems, or mark one done or reopen it',
+  summary: 'List open (or, with --done, completed) action items across postmortems, or mark one done or reopen it',
   usage: USAGE,
   async run(ctx) {
     let parsed;
@@ -19,6 +19,7 @@ export const actionItemsCommand: Command = {
         options: {
           json: { type: 'boolean' },
           overdue: { type: 'boolean' },
+          done: { type: 'boolean' },
           owner: { type: 'string' },
           service: { type: 'string' },
           url: { type: 'string' },
@@ -36,7 +37,7 @@ export const actionItemsCommand: Command = {
     const sub = parsed.positionals[1];
     if (sub === 'done' || sub === 'reopen') {
       const raw = parsed.positionals[2];
-      if (parsed.positionals.length !== 3 || raw === undefined || !/^[1-9]\d*$/.test(raw) || values.overdue !== undefined || values.owner !== undefined || values.service !== undefined) {
+      if (parsed.positionals.length !== 3 || raw === undefined || !/^[1-9]\d*$/.test(raw) || values.overdue !== undefined || values.done !== undefined || values.owner !== undefined || values.service !== undefined) {
         throw new UsageError(`usage: ${USAGE}`);
       }
       const id = Number(raw);
@@ -60,6 +61,8 @@ export const actionItemsCommand: Command = {
     const serviceRef = values.service?.trim();
     if (serviceRef === '') throw new UsageError(`--service must not be empty\nusage: ${USAGE}`);
     const overdue = values.overdue === true;
+    const done = values.done === true;
+    if (done && overdue) throw new UsageError(`--done cannot be combined with --overdue: completed items are never overdue\nusage: ${USAGE}`);
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
     let service;
     if (serviceRef !== undefined) {
@@ -74,10 +77,10 @@ export const actionItemsCommand: Command = {
         throw e;
       }
     }
-    // Without a status the API also returns done items, so ask for open ones explicitly.
-    const items = await client.listAllActionItems({ status: 'open', overdue, owner, serviceId: service?.id });
+    // Without a status the API returns both open and done items, so always ask for one.
+    const items = await client.listAllActionItems({ status: done ? 'done' : 'open', overdue, owner, serviceId: service?.id });
     if (values.json === true) ctx.out(JSON.stringify(items, null, 2) + '\n');
-    else if (items.length === 0) ctx.out(`no open action items${owner === undefined ? '' : ` for ${owner}`}${service === undefined ? '' : ` in ${service.name}`}${overdue ? ' (overdue)' : ''}\n`);
+    else if (items.length === 0) ctx.out(`no ${done ? 'completed' : 'open'} action items${owner === undefined ? '' : ` for ${owner}`}${service === undefined ? '' : ` in ${service.name}`}${overdue ? ' (overdue)' : ''}\n`);
     else
       ctx.out(
         table(
