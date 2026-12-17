@@ -14,7 +14,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 | web | `curl -s localhost:8081/healthz` | `ok` |
 | api | `curl -sI localhost:3000/slo` | `x-content-type-options: nosniff` and `vary: Accept-Encoding` and `x-frame-options: DENY` headers (also on a 400, e.g. `?limit=0`) |
 | ingest | `curl -s localhost:8080/healthz` | `{"status":"ok","open_fingerprints":<n>,"version":"<x.y.z>"}`; 503 `{"status":"db unavailable","version":"<x.y.z>"}` if its SQLite file (`INGEST_DB_PATH`, `/data/ingest.sqlite` in the image) is unusable |
-| probe | `docker compose logs --tail=20 probe` | a `probe cycle probes=N up=N down=N recovered=N buffered=0` line about every `interval_seconds` (default 30), and `report ok accepted=N` |
+| probe | `docker compose logs --tail=20 probe` | a `probe cycle probes=N up=N down=N recovered=N buffered=0` line about every `interval_seconds` (default 30), and `report ok accepted=N duration=…` (a `duration` that keeps rising means the API is slowing before reports time out) |
 
 - `GET /healthz` always sends `Cache-Control: no-store`, also on the 503. Check: `curl -sI localhost:3000/healthz | grep -i cache-control` (and again with SQLite unusable for the 503). There is no log line or metric for the header; the 503 still logs the existing `console.error`. `GET /healthz/ping` (and HEAD) also sends `no-store`. Check: `curl -sI localhost:3000/healthz/ping | grep -i cache-control`; no log line or metric for it either. To read the build version, run `curl -s localhost:3000/healthz | jq -r .version`.
 - `GET /public/incidents` always sends `Cache-Control: no-store`, also on 400. Check: `curl -sI localhost:3000/public/incidents | grep -i cache-control` (and again with `?service_id=0` for the 400). There is no log line or metric for the header.
@@ -82,7 +82,7 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 ### 3. Probe cannot report; buffer grows
 - **Symptom:** `report failed retry=true buffered=N` repeating, then `buffer overflow dropped=N`.
 - **Confirm:** `docker compose logs probe | grep -E 'report (failed|rejected)|buffer overflow'`; check the api (`/healthz`).
-- **Do:** fix the api. The probe buffers in memory up to 1000 results, drops the oldest beyond that, retries each tick, and loses the buffer on restart (so do not restart it needlessly). `report failed retry=true status=429` means the api rate limit (100 req/min per IP) was hit: the batch is kept and retried next tick. Other `report rejected dropped=N status=4xx` is not retried: 404 means the `service_id` does not exist (`curl -s localhost:3000/services`), 400 a bad payload. Fix `service_id` in the probe config.
+- **Do:** fix the api. The `report ok`, `report failed` and `report rejected` lines carry `duration`, the time the batch POST took; a rising `duration` means the api is slowing before reports time out. The probe buffers in memory up to 1000 results, drops the oldest beyond that, retries each tick, and loses the buffer on restart (so do not restart it needlessly). `report failed retry=true status=429` means the api rate limit (100 req/min per IP) was hit: the batch is kept and retried next tick. Other `report rejected dropped=N status=4xx` is not retried: 404 means the `service_id` does not exist (`curl -s localhost:3000/services`), 400 a bad payload. Fix `service_id` in the probe config.
 - **Escalate:** api owner if the api is down.
 
 ### 4. A probed endpoint is down or timing out, or the probe won't start

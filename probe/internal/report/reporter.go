@@ -110,22 +110,24 @@ func (r *Reporter) Flush(ctx context.Context) error {
 		buffered := len(r.buf)
 		r.mu.Unlock()
 
+		start := time.Now()
 		status, body, err := r.post(ctx, chunk)
+		d := time.Since(start)
 		switch {
 		case err != nil:
-			r.logger().Warn("report failed", "retry", true, "buffered", buffered, "err", err)
+			r.logger().Warn("report failed", "retry", true, "buffered", buffered, "duration", d, "err", err)
 			return err
 		case status >= 500 || status == http.StatusTooManyRequests:
 			err := fmt.Errorf("api returned %d", status)
-			r.logger().Warn("report failed", "retry", true, "status", status, "buffered", buffered, "err", err, "body", body)
+			r.logger().Warn("report failed", "retry", true, "status", status, "buffered", buffered, "duration", d, "err", err, "body", body)
 			return err
 		case status >= 400:
-			r.logger().Error("report rejected", "dropped", n, "status", status, "body", body)
+			r.logger().Error("report rejected", "dropped", n, "status", status, "duration", d, "body", body)
 		case status >= 200 && status < 300:
-			r.logger().Info("report ok", "accepted", n)
+			r.logger().Info("report ok", "accepted", n, "duration", d)
 		default:
 			err := fmt.Errorf("unexpected api status %d", status)
-			r.logger().Warn("report failed", "retry", true, "buffered", buffered, "err", err)
+			r.logger().Warn("report failed", "retry", true, "buffered", buffered, "duration", d, "err", err)
 			return err
 		}
 		r.mu.Lock()
