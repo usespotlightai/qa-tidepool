@@ -99,6 +99,7 @@ export function makeServiceStats(overrides: Partial<ServiceStats> = {}): Service
     open: { total: 3, by_severity: { SEV1: 0, SEV2: 1, SEV3: 2, SEV4: 0 } },
     created: { last_7_days: 4, last_30_days: 9 },
     last_resolved: { id: 7, resolved_at: '2026-12-01T10:00:00.000Z' },
+    last_incident_at: '2026-12-01T09:00:00.000Z',
     ...overrides,
   };
 }
