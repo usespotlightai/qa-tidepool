@@ -122,7 +122,7 @@ export function channelsRoutes(db: Db, now: () => Date, secrets: SecretBox): Hon
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
   });
 
-  app.get('/:team/channels/:channelId', noStore, (c) => {
+  app.get('/:team/channels/:channelId', noSniff, noStore, (c) => {
     const row = findParam(c.req.param('team'), c.req.param('channelId'));
     return row ? c.json(toApi(row)) : c.json(notFound(c.req.param('channelId')), 404);
   });
