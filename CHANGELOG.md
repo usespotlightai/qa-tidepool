@@ -10,6 +10,7 @@ ingest: `/metrics` has `ingest_webhooks_rejected_total{source,reason}`, counting
 docs: glossary has an On-call rotation entry covering team and service rotations and the endpoints that carry them.
 web: the services list keeps "Show archived" in the URL as `?archived=true`, so it survives a reload and coming back from a service page.
 api: GET /services/:id/stats includes last_incident_at (created_at of the newest incident, null when the service has none).
+docs: glossary has a Postmortem entry covering its states (draft, in_review, published) and the endpoints that carry them.
 cli: `timeline <id> --kind <kind>` shows only entries of that kind (note, status_change, escalation, notification); any other value is a usage error.
 probe: optional top-level `timeout_seconds` (default 5) is the timeout of every probe without its own; validated like the per-probe value.
 api: POST /incidents/:id/public-updates sends `Location: /incidents/<id>/public-updates` (the list it joined) with the 201; none on an error response.
