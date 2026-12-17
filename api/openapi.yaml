@@ -2685,6 +2685,14 @@ paths:
           in: query
           required: false
           schema: *a5
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 120
+          description: Trimmed, case-insensitive substring of the title (`%` and `_` are literal; ASCII case folding only). Combines with the other filters; `X-Total-Count` counts the matches. 400 naming `q` when blank, empty, repeated or longer than 120 characters.
         - name: limit
           in: query
           required: false
@@ -2709,7 +2717,7 @@ paths:
             X-Total-Count:
               schema:
                 type: integer
-              description: Number of maintenance windows matching the filters before `limit`
+              description: Number of maintenance windows matching the filters (including `q`) before `offset` and `limit`
             X-Request-Id:
               schema:
                 type: string
