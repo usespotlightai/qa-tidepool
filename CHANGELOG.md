@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: `http.request` log lines carry `user_agent` (the caller's User-Agent, cut to 200 characters, `null` if absent).
 api: GET /oncall logs `oncall.listed count=<n>` (teams returned) on each 200; replaces the `oncall.list` line.
 api: POST /probes/results rejects a url over 2000 characters with a 400 naming the item.
 api: POST /incidents/:id/timeline sends Location: /incidents/<id>/timeline with the 201.

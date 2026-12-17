@@ -213,6 +213,51 @@ def test_metrics_request_is_logged(ingest, caplog):
     assert logged()
 
 
+def _request_logs(caplog, path="/metrics"):
+    deadline = time.monotonic() + 2  # the line is written after the response is sent
+    while time.monotonic() < deadline:
+        found = [
+            r
+            for r in caplog.records
+            if r.getMessage() == "http.request" and r.fields["path"] == path  # type: ignore[attr-defined]
+        ]
+        if found:
+            return found[-1]
+        time.sleep(0.01)
+    raise AssertionError("no http.request line")
+
+
+def _get_with_ua(base: str, ua: str | None) -> None:
+    import http.client
+
+    host, port = base.removeprefix("http://").split(":")
+    conn = http.client.HTTPConnection(host, int(port), timeout=5)
+    conn.putrequest("GET", "/metrics", skip_accept_encoding=True)
+    if ua is not None:
+        conn.putheader("User-Agent", ua)
+    conn.endheaders()
+    conn.getresponse().read()
+    conn.close()
+
+
+def test_request_log_has_user_agent(ingest, caplog):
+    caplog.set_level("INFO", logger="ingest")
+    _get_with_ua(ingest, "probe/1.2")
+    assert _request_logs(caplog).fields["user_agent"] == "probe/1.2"  # type: ignore[attr-defined]
+
+
+def test_request_log_user_agent_null_when_absent(ingest, caplog):
+    caplog.set_level("INFO", logger="ingest")
+    _get_with_ua(ingest, None)
+    assert _request_logs(caplog).fields["user_agent"] is None  # type: ignore[attr-defined]
+
+
+def test_request_log_user_agent_truncated(ingest, caplog):
+    caplog.set_level("INFO", logger="ingest")
+    _get_with_ua(ingest, "x" * 500)
+    assert _request_logs(caplog).fields["user_agent"] == "x" * 200  # type: ignore[attr-defined]
+
+
 def test_get_unknown_path_still_404(ingest):
     with pytest.raises(urllib.error.HTTPError) as e:
         urllib.request.urlopen(ingest + "/metricz", timeout=5)

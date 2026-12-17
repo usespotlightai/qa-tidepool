@@ -30,6 +30,13 @@ def _route(target: str) -> str:
     return urllib.parse.urlsplit(target).path
 
 
+_UA_MAX = 200
+
+
+def _clean_ua(value: str | None) -> str | None:
+    return value[:_UA_MAX] if value else None
+
+
 def _allow_for(path: str) -> str:
     if path in SOURCES:
         return "POST"
@@ -87,6 +94,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                     path=self.route,
                     status=self._status,
                     duration_ms=round((time.monotonic() - start) * 1000, 1),
+                    user_agent=_clean_ua(self.headers.get("User-Agent")),
                 )
 
         def do_GET(self) -> None:
