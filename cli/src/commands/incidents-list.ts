@@ -1,12 +1,12 @@
 import { parseArgs } from 'node:util';
 import { createClient } from '../client.js';
-import { parseOptionalWhen } from '../dates.js';
+import { resolveBound } from '../dates.js';
 import { UsageError } from '../errors.js';
 import { formatAge, table } from '../format.js';
 import { resolveService } from '../resolve.js';
 import type { Incident, IncidentStatus, Severity } from '../types.js';
 import type { Subcommand } from './incidents.js';
-import { parsePositiveInt, parseSince } from './timeline.js';
+import { parsePositiveInt } from './timeline.js';
 
 const STATUSES = ['triggered', 'acknowledged', 'resolved', 'open', 'all'] as const;
 // Mirrors the API's TITLE_LIMIT for the `q` filter.
@@ -107,25 +107,11 @@ export const incidentsList: Subcommand = {
     if (q === '') throw new UsageError(`--search must not be empty\n${usage}`);
     if (q !== undefined && q.length > SEARCH_LIMIT) throw new UsageError(`--search must be at most ${SEARCH_LIMIT} characters\n${usage}`);
 
-    // Helper to parse a time bound: a duration (30m, 2h, 7d, 1w) relative to now, or a date/ISO-8601 with offset.
-    const resolveBound = (flag: string, value: string | undefined, edge: 'start' | 'end'): number | undefined => {
-      if (value === undefined) return undefined;
-      if (/^[1-9]\d*[mhdw]$/.test(value)) {
-        try {
-          return ctx.now() - parseSince(value);
-        } catch (e) {
-          if (e instanceof UsageError && e.message.includes('--since')) {
-            throw new UsageError(e.message.replace('--since', `--${flag}`));
-          }
-          throw e;
-        }
-      }
-      return parseOptionalWhen(flag, value, edge);
-    };
+    const resolve = (flag: string, value: string | undefined, edge: 'start' | 'end') => resolveBound(flag, value, edge, ctx.now());
 
     // A duration (30m, 2h, 7d, 1w) is relative to now; anything else is a date or an ISO-8601 time with an offset.
-    const createdAfterMs = resolveBound('since', values.since, 'start');
-    const createdBeforeMs = resolveBound('until', values.until, 'end');
+    const createdAfterMs = resolve('since', values.since, 'start');
+    const createdBeforeMs = resolve('until', values.until, 'end');
 
     if (createdAfterMs !== undefined && createdBeforeMs !== undefined && createdBeforeMs < createdAfterMs) {
       throw new UsageError(`--until must not be earlier than --since\n${usage}`);

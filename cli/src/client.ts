@@ -42,6 +42,7 @@ export interface WebhookFilters {
 export interface WebhookDeliveryFilters {
   status?: DeliveryStatus;
   event_type?: string;
+  since?: string;
   limit?: number;
 }
 
