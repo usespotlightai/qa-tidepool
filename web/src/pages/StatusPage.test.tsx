@@ -1,8 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PublicIncident, PublicService, ServiceStatus } from '../api/types';
+import type { PublicIncident, PublicService, PublicStatus, ServiceStatus } from '../api/types';
 import { makeFakeClient, makePublicIncident, makePublicService, makeUptime, renderWithProviders } from '../test-utils';
+import { TIME_ZONE_STORAGE_KEY } from '../TimeZoneContext';
 import { StatusPage } from './StatusPage';
 
 function renderPage(services: PublicService[] | Promise<never>, incidents: PublicIncident[] | Promise<never> = [], generatedAt = '2026-11-30T10:00:00.000Z') {
@@ -276,6 +277,85 @@ describe('StatusPage', () => {
       renderWithUptime(body(leaky), [svc(1, 'operational')]);
       await screen.findAllByTestId('uptime-bar');
       expect(document.body.textContent).not.toMatch(/platform-secret|owner_team|slo_target/);
+    });
+  });
+
+  describe('polling', () => {
+    function setVisibility(state: DocumentVisibilityState) {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    }
+
+    function renderPolling(getPublicStatus: () => Promise<PublicStatus>) {
+      const getPublicUptime = vi.fn().mockResolvedValue({ days: 90, services: [makeUptime(1)] });
+      const client = makeFakeClient({ getPublicStatus, getPublicUptime, getPublicIncidents: vi.fn().mockResolvedValue([]) });
+      renderWithProviders(<StatusPage />, { client, route: '/status' });
+      return { getPublicUptime };
+    }
+    const statusAt = (generated_at: string, name: string): PublicStatus => ({ generated_at, services: [makePublicService({ id: 1, name, status: 'operational' })] });
+
+    afterEach(() => {
+      // Drop the instance override so the prototype's visibilityState applies again.
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+      vi.useRealTimers();
+    });
+
+    it('advances 60s to refetch status and uptime and shows the new Updated time', async () => {
+      window.localStorage.setItem(TIME_ZONE_STORAGE_KEY, 'UTC');
+      const getPublicStatus = vi
+        .fn<() => Promise<PublicStatus>>()
+        .mockResolvedValueOnce(statusAt('2026-11-30T10:00:00.000Z', 'api'))
+        .mockResolvedValueOnce(statusAt('2026-11-30T10:01:00.000Z', 'api-renamed'));
+      const { getPublicUptime } = renderPolling(getPublicStatus);
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await screen.findByText('api');
+      await screen.findAllByTestId('uptime-bar');
+      expect(getPublicStatus).toHaveBeenCalledTimes(1);
+      expect(getPublicUptime).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(59_000);
+      expect(getPublicStatus).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1_000);
+      expect(await screen.findByText('api-renamed')).toBeInTheDocument();
+      await waitFor(() => expect(getPublicUptime).toHaveBeenCalledTimes(2));
+      expect(getPublicStatus).toHaveBeenCalledTimes(2);
+      expect(getPublicUptime).toHaveBeenLastCalledWith(90);
+      expect(screen.getByText(/^Updated/)).toHaveTextContent('Updated 2026-11-30 10:01 UTC');
+    });
+
+    it('a rejected refetch keeps the services and Updated time and shows no alert', async () => {
+      window.localStorage.setItem(TIME_ZONE_STORAGE_KEY, 'UTC');
+      const getPublicStatus = vi
+        .fn<() => Promise<PublicStatus>>()
+        .mockResolvedValueOnce(statusAt('2026-11-30T10:00:00.000Z', 'api'))
+        .mockRejectedValueOnce(new Error('network error'));
+      renderPolling(getPublicStatus);
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await screen.findByText('api');
+      vi.advanceTimersByTime(60_000);
+      await waitFor(() => expect(getPublicStatus).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+      expect(screen.getByText('api')).toBeInTheDocument();
+      expect(screen.getByText(/^Updated/)).toHaveTextContent('Updated 2026-11-30 10:00 UTC');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('does not poll while the tab is hidden and refetches once when it becomes visible', async () => {
+      const getPublicStatus = vi.fn<() => Promise<PublicStatus>>().mockResolvedValue(statusAt('2026-11-30T10:00:00.000Z', 'api'));
+      const { getPublicUptime } = renderPolling(getPublicStatus);
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await screen.findByText('api');
+      await screen.findAllByTestId('uptime-bar');
+      setVisibility('hidden');
+      vi.advanceTimersByTime(180_000);
+      await act(async () => {});
+      expect(getPublicStatus).toHaveBeenCalledTimes(1);
+      expect(getPublicUptime).toHaveBeenCalledTimes(1);
+      setVisibility('visible');
+      await waitFor(() => expect(getPublicStatus).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(getPublicUptime).toHaveBeenCalledTimes(2));
+      await act(async () => {});
+      expect(getPublicStatus).toHaveBeenCalledTimes(2);
+      expect(getPublicUptime).toHaveBeenCalledTimes(2);
     });
   });
 });

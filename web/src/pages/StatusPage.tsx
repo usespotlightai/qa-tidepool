@@ -12,15 +12,30 @@ import { formatUtc } from '../format';
 import { TimeZoneSelect, useTimeZone } from '../TimeZoneContext';
 import { useDocumentTitle } from '../useDocumentTitle';
 
+const STATUS_POLL_MS = 60_000;
+// Shared by the status and uptime queries: poll while visible, refetch when the tab comes back.
+const STATUS_POLL_OPTIONS = {
+  refetchInterval: STATUS_POLL_MS,
+  refetchIntervalInBackground: false,
+  refetchOnWindowFocus: true,
+} as const;
+
 export function StatusPage() {
   useDocumentTitle('Status');
   const api = useApi();
   const { tz } = useTimeZone();
-  const state = toAsyncState(useQuery({ queryKey: queryKeys.public.status(), queryFn: () => api.getPublicStatus() }));
+  const state = toAsyncState(
+    useQuery({ queryKey: queryKeys.public.status(), queryFn: () => api.getPublicStatus(), ...STATUS_POLL_OPTIONS }),
+  );
   const [params, setParams] = useSearchParams();
   const days = params.get('days') === '30' ? 30 : 90;
   const uptime = toAsyncState(
-    useQuery({ queryKey: queryKeys.public.uptime(days), queryFn: () => api.getPublicUptime(days), placeholderData: keepPreviousData }),
+    useQuery({
+      queryKey: queryKeys.public.uptime(days),
+      queryFn: () => api.getPublicUptime(days),
+      placeholderData: keepPreviousData,
+      ...STATUS_POLL_OPTIONS,
+    }),
   );
   const setDays = (next: number) => {
     const p = new URLSearchParams(params);
