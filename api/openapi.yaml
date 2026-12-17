@@ -3356,7 +3356,7 @@ paths:
     get:
       tags:
         - Probes
-      summary: Latest result per probe, optionally filtered by service_id and ok
+      summary: Latest result per probe, optionally filtered by service_id, ok and probe
       operationId: listProbes
       parameters:
         - name: service_id
@@ -3372,13 +3372,20 @@ paths:
           schema:
             type: string
             enum: ["true", "false"]
+        - name: probe
+          in: query
+          required: false
+          description: Keep only the latest results of the probe with this exact name; the match is exact and case-sensitive. An empty value, or a repeat, is a 400.
+          schema:
+            type: string
+            minLength: 1
       description: Responses, errors included, carry the header `Cache-Control` set to `no-store` and the header `X-Content-Type-Options` set to `nosniff`. The 200 carries `X-Total-Count`, the number of rows returned (not paged, so every match).
       responses:
         "200":
           description: Results
           headers:
             X-Total-Count:
-              description: Number of latest results returned (one per probe and service, after any `service_id` and `ok` filter); the list is unpaged
+              description: Number of latest results returned (one per probe and service, after any `service_id`, `ok` and `probe` filter); the list is unpaged
               schema:
                 type: integer
           content:
