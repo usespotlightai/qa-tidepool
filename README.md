@@ -668,7 +668,7 @@ Ids are positive integers. Exit codes: `0` ok, `1` API error (unknown subscripti
 ### tidepool incidents list
 
 ```
-tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--until <date|duration e.g. 7d>] [--limit <n>] [--json]
+tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--search <text>] [--since <date|duration e.g. 7d>] [--until <date|duration e.g. 7d>] [--limit <n>] [--json]
 ```
 
 - `--service` filters by service name (case-insensitive) or id.
@@ -676,6 +676,7 @@ tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|
 - `--severity` filters by `SEV1`..`SEV4`; repeat it to match any of the values (OR). Any invalid value is a usage error.
 - `--owner` filters by incident owner email (case-insensitive, trimmed); unowned incidents never match; combinable with other filters; blank is a usage error.
 - `--tag` filters by tag; repeat it to require all of the tags (AND). A blank value is a usage error.
+- `--search` keeps incidents whose title contains the text: a literal substring (no wildcards; `%` and `_` match themselves), trimmed, case-insensitive for ASCII letters only, at most 200 characters. Sent to the API as `q`, so it applies to both `open` calls and combines with every other filter. Blank, over-long or repeated is a usage error (exit 2).
 - `--json` prints the merged incident array as JSON instead of a table.
 - `--since` keeps incidents created at or after a cutoff: a duration (`30m`, `2h`, `7d`, `1w`, counted back from now), a date (`2026-01-01`, the start of that UTC day) or an ISO-8601 time with an offset. Anything else is a usage error.
 - `--until` keeps incidents created at or before a cutoff: a duration (`30m`, `2h`, `7d`, `1w`, counted back from now), a date (`2026-01-01`, the end of that UTC day) or an ISO-8601 time with an offset. Anything else is a usage error. If both `--since` and `--until` are given, `--until` must not be earlier than `--since`.

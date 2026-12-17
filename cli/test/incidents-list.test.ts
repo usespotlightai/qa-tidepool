@@ -43,8 +43,9 @@ function setup(incidents: Incident[], opts: { fail?: boolean; pageSize?: number;
     const st = u.searchParams.get('status');
     const sid = u.searchParams.get('service_id');
     const sevs = u.searchParams.getAll('severity');
+    const q = u.searchParams.get('q');
     const rows = incidents.filter(
-      (i) => (!st || i.status === st) && (!sid || i.service_id === Number(sid)) && (sevs.length === 0 || sevs.includes(i.severity)),
+      (i) => (!q || i.title.toLowerCase().includes(q.toLowerCase())) && (!st || i.status === st) && (!sid || i.service_id === Number(sid)) && (sevs.length === 0 || sevs.includes(i.severity)),
     );
     if (u.searchParams.get('paged') !== 'true') return new Response(JSON.stringify(rows));
     if (throttled < (opts.limit429 ?? 0) && u.searchParams.has('cursor')) {
@@ -502,5 +503,51 @@ describe('incidents list --limit', () => {
     expect(await t.run(['list', `--limit=${v}`])).toBe(2);
     expect(t.err()).toContain('--limit must be a positive integer');
     expect(t.urls).toHaveLength(0);
+  });
+  describe('--search', () => {
+    const titled = [
+      inc(1, { title: 'DB connection pool exhausted', severity: 'SEV1' }),
+      inc(2, { title: 'Checkout down', severity: 'SEV2' }),
+      inc(3, { title: 'db replica lag 100% busy', status: 'acknowledged', service_id: 2, tags: ['x'] }),
+    ];
+
+    it('sends the trimmed text as q on both open calls and matches case-insensitively', async () => {
+      const t = setup(titled);
+      expect(await t.run(['list', '--search', '  db ', '--json'])).toBe(0);
+      expect(t.incidentCalls().map((u) => u.searchParams.get('q'))).toEqual(['db', 'db']);
+      expect((JSON.parse(t.out()) as Incident[]).map((i) => i.id).sort()).toEqual([1, 3]);
+    });
+
+    it('combines with other filters', async () => {
+      const t = setup(titled);
+      expect(await t.run(['list', '--search', 'DB', '--severity', 'SEV1', '--status', 'all', '--json'])).toBe(0);
+      expect((JSON.parse(t.out()) as Incident[]).map((i) => i.id)).toEqual([1]);
+      const t2 = setup(titled);
+      expect(await t2.run(['list', '--search', 'db', '--service', 'search', '--json'])).toBe(0);
+      expect((JSON.parse(t2.out()) as Incident[]).map((i) => i.id)).toEqual([3]);
+    });
+
+    it('prints no incidents when nothing matches', async () => {
+      const t = setup(titled);
+      expect(await t.run(['list', '--search', 'zzz'])).toBe(0);
+      expect(t.out()).toBe('no incidents\n');
+    });
+
+    it('sends % URL-encoded and unchanged', async () => {
+      const t = setup(titled);
+      expect(await t.run(['list', '--search', '100%', '--status', 'all'])).toBe(0);
+      expect(t.incidentCalls()[0]?.search).toContain('q=100%25');
+      expect(t.incidentCalls()[0]?.searchParams.get('q')).toBe('100%');
+    });
+
+    it.each([[['--search', '']], [['--search', '   ']], [['--search', 'x'.repeat(201)]], [['--search', 'a', '--search', 'b']]])(
+      'rejects %j with exit 2 and no fetch',
+      async (args) => {
+        const t = setup(titled);
+        expect(await t.run(['list', ...args])).toBe(2);
+        expect(t.err()).toContain('--search');
+        expect(t.urls).toHaveLength(0);
+      },
+    );
   });
 });
