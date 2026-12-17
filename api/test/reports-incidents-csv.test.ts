@@ -172,8 +172,53 @@ describe('GET /reports/incidents.csv', () => {
     const calls = (console.log as ReturnType<typeof vi.spyOn>).mock.calls
       .map((c: unknown[]) => String(c[0]))
       .filter((l: string) => l.startsWith('reports.incidents_csv '));
-    expect(calls[0]).toMatch(/ severity=- include_loadtest=false status=triggered\|resolved ms=\d+$/);
-    expect(calls[1]).toMatch(/ status=- ms=\d+$/);
+    expect(calls[0]).toMatch(/ severity=- include_loadtest=false status=triggered\|resolved tag=- ms=\d+$/);
+    expect(calls[1]).toMatch(/ status=- tag=- ms=\d+$/);
+  });
+
+  describe('tag filter', () => {
+    const addTag = (id: number, ...tags: string[]) => {
+      for (const t of tags) db.prepare('INSERT INTO incident_tags (incident_id, tag) VALUES (?, ?)').run(id, t);
+    };
+
+    it('keeps incidents with any given tag, once each, ordered, ANDed with other filters', async () => {
+      const a = addIncident(svcA, '2026-03-01T00:00:03Z', { severity: 'SEV1' });
+      const b = addIncident(svcA, '2026-03-01T00:00:01Z');
+      const c = addIncident(svcB, '2026-03-01T00:00:02Z', { status: 'resolved' });
+      addIncident(svcA, '2026-03-01T00:00:00Z');
+      addTag(a, 'database', 'cache');
+      addTag(b, 'cache');
+      addTag(c, 'database');
+      expect(await idsOf(`${RANGE}&tag=database`)).toEqual([c, a]);
+      expect(await idsOf(`${RANGE}&tag=database&tag=cache`)).toEqual([b, c, a]);
+      expect(await idsOf(`${RANGE}&tag=database&tag=database`)).toEqual([c, a]);
+      expect(await idsOf(`${RANGE}&tag=database&tag=cache&severity=SEV1`)).toEqual([a]);
+      expect(await idsOf(`${RANGE}&tag=database&tag=cache&status=resolved`)).toEqual([c]);
+      expect(await idsOf(`${RANGE}&tag=database&tag=cache&team=discovery`)).toEqual([c]);
+    });
+
+    it('returns only the header row for a well-formed tag nobody carries', async () => {
+      addTag(addIncident(svcA, '2026-03-05T00:00:00Z'), 'cache');
+      expect(await (await get(`${RANGE}&tag=nope`)).text()).toBe(`${HEADER}\r\n`);
+    });
+
+    it.each(['Database', '', 'a%20b', 'a'.repeat(41)])('rejects tag=%s with 400 naming tag', async (v) => {
+      const res = await get(`${RANGE}&tag=${v}`);
+      expect(res.status).toBe(400);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const body = (await res.json()) as { issues: { path: unknown[] }[] };
+      expect(body.issues[0]?.path[0]).toBe('tag');
+    });
+
+    it('logs the tag filter before ms, and - without one', async () => {
+      await get(`${RANGE}&tag=a&tag=b`);
+      await get(RANGE);
+      const calls = (console.log as ReturnType<typeof vi.spyOn>).mock.calls
+        .map((c: unknown[]) => String(c[0]))
+        .filter((l: string) => l.startsWith('reports.incidents_csv '));
+      expect(calls[0]).toMatch(/ tag=a\|b ms=\d+$/);
+      expect(calls[1]).toMatch(/ tag=- ms=\d+$/);
+    });
   });
 
   it('logs the severity filter', async () => {
