@@ -62,3 +62,19 @@ output "alarm_names" {
     aws_cloudwatch_metric_alarm.api_memory[*].alarm_name,
   )
 }
+
+output "target_group_arns" {
+  description = "Target group ARNs by service."
+  value = {
+    web    = aws_lb_target_group.web.arn
+    ingest = aws_lb_target_group.ingest.arn
+  }
+}
+
+output "target_group_arn_suffixes" {
+  description = "Target group ARN suffixes by service, for the TargetGroup dimension of AWS/ApplicationELB CloudWatch metrics."
+  value = {
+    web    = aws_lb_target_group.web.arn_suffix
+    ingest = aws_lb_target_group.ingest.arn_suffix
+  }
+}

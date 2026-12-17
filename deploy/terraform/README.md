@@ -57,6 +57,8 @@ The module creates eleven alarms named `<name>-*` (listed in the `alarm_names` o
 
 **With no `alarm_sns_topic_arn` the alarms exist but notify nobody.** Pass a topic ARN that has a subscription reaching a person (email, chat or pager). The module does not create the topic. Both ALARM and OK transitions are sent to it.
 
+To build your own alarms or dashboards, use the `target_group_arns` and `target_group_arn_suffixes` outputs (keys `web` and `ingest`, always populated, even with `enable_alarms = false`). The suffixes are the `TargetGroup` dimension of the `AWS/ApplicationELB` metrics; the `LoadBalancer` dimension also needs the ALB's `arn_suffix`, which the module does not output.
+
 | Alarm | Fires when | Missing data |
 | --- | --- | --- |
 | `<name>-unhealthy-hosts-web`, `-ingest` | `UnHealthyHostCount` >= 1 for 5 consecutive minutes | not breaching |

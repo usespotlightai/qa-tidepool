@@ -13,3 +13,11 @@ output "service_names" {
 output "alarm_names" {
   value = module.tidepool.alarm_names
 }
+
+output "target_group_arns" {
+  value = module.tidepool.target_group_arns
+}
+
+output "target_group_arn_suffixes" {
+  value = module.tidepool.target_group_arn_suffixes
+}
