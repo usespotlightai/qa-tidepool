@@ -10,9 +10,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -657,6 +659,9 @@ func TestTLSAndDNSMapping(t *testing.T) {
 		{"hostname", x509.HostnameError{Host: "x", Certificate: &x509.Certificate{}}, "tls: hostname mismatch"},
 		{"verification wrapper", &tls.CertificateVerificationError{Err: x509.CertificateInvalidError{Reason: x509.Expired}}, "tls: certificate expired"},
 		{"record header", tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}, "tls: not a TLS server"},
+		{"connection reset", &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}, "connection reset"},
+		{"host unreachable", &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.EHOSTUNREACH)}, "host unreachable"},
+		{"network unreachable", &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ENETUNREACH)}, "network unreachable"},
 	}
 	for _, tc := range cases {
 		c := &Checker{Client: errClient{wrap(tc.err)}, Now: fakeClock()}
