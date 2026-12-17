@@ -1,3 +1,4 @@
+import json
 import urllib.error
 import urllib.request
 
@@ -62,3 +63,21 @@ def test_unknown_path_with_query_405_has_empty_allow(ingest, method):
     code, headers = call(ingest, method, "/nope?x=1")
     assert code == 405
     assert headers["Allow"] == ""
+
+
+def body_of(base, method, path):
+    data = None if method == "GET" else b"{}"
+    req = urllib.request.Request(base + path, method=method, data=data)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+@pytest.mark.parametrize("suffix", ["", "?x=1"])
+@pytest.mark.parametrize("path", ["/healthz", "/metrics"])
+@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "PATCH"])
+def test_get_only_paths_405_body_says_method_not_allowed(ingest, method, path, suffix):
+    code, body = body_of(ingest, method, path + suffix)
+    assert (code, body) == (405, {"error": "method not allowed"})

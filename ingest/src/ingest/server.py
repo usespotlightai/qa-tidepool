@@ -126,7 +126,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             source = SOURCES.get(self.route)
             if source is None:
                 if self.route in ("/healthz", "/metrics"):
-                    self._send_405({"error": "not found"})
+                    self._send_405({"error": "method not allowed"})
                 else:
                     self._send(404, {"error": "not found"})
                 return
