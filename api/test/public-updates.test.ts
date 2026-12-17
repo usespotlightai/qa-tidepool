@@ -75,6 +75,26 @@ describe('public updates', () => {
       status: 'investigating',
       message: 'looking',
     });
+    expect(res.headers.get('location')).toBe(`/incidents/${incidentId}/public-updates`);
+  });
+
+  it('names the canonical id in Location, and sends none on an error', async () => {
+    const res = await send('POST', url(`0${incidentId}`), { status: 'investigating', message: 'm' });
+    expect(res.status).toBe(201);
+    expect(res.headers.get('location')).toBe(`/incidents/${incidentId}/public-updates`);
+    const missing = await send('POST', url(9999), { status: 'investigating', message: 'm' });
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('location')).toBeNull();
+    const wrongType = await app.request(url(), {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: '{"status":"investigating","message":"m"}',
+    });
+    expect(wrongType.status).toBe(415);
+    expect(wrongType.headers.get('location')).toBeNull();
+    const bad = await send('POST', url(), { status: 'nope', message: 'm' });
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('location')).toBeNull();
   });
 
   it('lists newest first, and [] when empty', async () => {

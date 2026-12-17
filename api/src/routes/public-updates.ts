@@ -50,6 +50,8 @@ export function publicUpdatesRoutes(db: Db, now: () => Date): Hono<{ Variables: 
     if (!parsed.ok) return parsed.response;
     const row = addPublicUpdate(db, id, parsed.data.status, parsed.data.message, now());
     console.log(JSON.stringify({ event: 'public_update_created', incident_id: id, status: row.status }));
+    // An update has no URL of its own, so Location names the list it joined.
+    c.header('Location', `/incidents/${id}/public-updates`);
     return c.json(row, 201);
   });
 

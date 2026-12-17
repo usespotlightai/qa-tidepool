@@ -1439,6 +1439,11 @@ paths:
       responses:
         "201":
           description: Created update
+          headers:
+            Location:
+              schema:
+                type: string
+              description: "Path of the list the update joined, `/incidents/{id}/public-updates` (an update has no URL of its own)"
           content:
             application/json:
               schema: *a6
