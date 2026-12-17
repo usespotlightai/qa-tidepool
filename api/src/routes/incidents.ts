@@ -97,6 +97,9 @@ const listQuerySchema = z.object({
   // Trimmed, case-insensitive substring of the title; blank, empty or repeated is a 400. Longer than
   // TITLE_LIMIT cannot match any title.
   q: z.string().trim().min(1).max(TITLE_LIMIT).optional(),
+  // Trimmed, case-insensitive exact match on a watcher email; blank, empty, repeated or longer than 254 is a 400.
+  // No format check: a malformed value simply matches nothing.
+  watcher: z.string().trim().min(1).max(254).optional(),
   // Only `true` is accepted; absent hides resolved incidents older than OLD_RESOLVED_DAYS.
   include_old: z.literal('true').optional(),
   paged: z.literal('true').optional(),
@@ -248,7 +251,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   });
 
   app.get('/', noStore, noSniff, frameDeny, referrerPolicy, varyAcceptEncoding, echoRequestId, validateQuery(listQuerySchema), (c) => {
-    const { service_id, status, severity, owner, assignee, unassigned, tag, q, created_after, created_before, since, paged, include_old, order, offset } = c.req.valid('query');
+    const { service_id, status, severity, owner, assignee, unassigned, tag, q, watcher, created_after, created_before, since, paged, include_old, order, offset } = c.req.valid('query');
     const dir = order === 'asc' ? 'ASC' : 'DESC';
     const cmp = order === 'asc' ? '>' : '<';
     let page: { limit: number; cursor: ReturnType<typeof decodeCursor> } | undefined;
@@ -350,6 +353,11 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       clauses.push('instr(LOWER(title), LOWER(?)) > 0');
       params.push(q);
     }
+    if (watcher !== undefined) {
+      // Subquery, not a JOIN, so an incident is never duplicated and COUNT(*) stays right.
+      clauses.push('id IN (SELECT incident_id FROM incident_watchers WHERE LOWER(email) = LOWER(?))');
+      params.push(watcher);
+    }
     // X-Total-Count: the matches before paging, so taken before the cursor clause is added (a position, not
     // a filter). Its own COUNT, since limit, offset and the cursor all shrink the returned rows.
     const filterWhere = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
@@ -374,7 +382,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       db,
       rows.map((r) => r.id),
     );
-    console.log(`incidents.list since=${sinceIso ?? '-'} created_after=${createdAfterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} order=${order ?? '-'} offset=${offset ?? '-'} q_len=${q?.length ?? '-'} count=${rows.length}`);
+    console.log(`incidents.list since=${sinceIso ?? '-'} created_after=${createdAfterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} order=${order ?? '-'} offset=${offset ?? '-'} q_len=${q?.length ?? '-'} watcher_set=${watcher !== undefined} count=${rows.length}`);
     const items = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
     const respond = (payload: unknown) => {
       const body = JSON.stringify(payload);
@@ -386,12 +394,12 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total), 'Content-Language': 'en' });
     };
     if (!page) {
-      console.info(`incidents.list.legacy limit=${cap ?? '-'} offset=${offset ?? '-'} q_len=${q?.length ?? '-'} total=${total}`);
+      console.info(`incidents.list.legacy limit=${cap ?? '-'} offset=${offset ?? '-'} q_len=${q?.length ?? '-'} watcher_set=${watcher !== undefined} total=${total}`);
       return respond(items);
     }
     const last = rows[rows.length - 1];
     console.info(
-      `incidents.list paged=true order=${order ?? '-'} limit=${page.limit} offset=${offset ?? '-'} returned=${rows.length} has_next=${hasNext} cursor=${page.cursor !== undefined} q_len=${q?.length ?? '-'} total=${total}`,
+      `incidents.list paged=true order=${order ?? '-'} limit=${page.limit} offset=${offset ?? '-'} returned=${rows.length} has_next=${hasNext} cursor=${page.cursor !== undefined} q_len=${q?.length ?? '-'} watcher_set=${watcher !== undefined} total=${total}`,
     );
     return respond({ items, next_cursor: hasNext && last ? encodeCursor(last) : null });
   });
