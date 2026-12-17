@@ -3285,6 +3285,19 @@ paths:
             type: array
             items:
               $ref: "#/components/schemas/IncidentStatus"
+        - name: tag
+          in: query
+          required: false
+          style: form
+          explode: true
+          description: Repeatable (`tag=database&tag=cache`); incidents carrying any of the given tags (OR within the parameter). Exact match, no comma lists; a malformed value is a 400, and a well-formed tag nobody carries gives a header-only CSV. ANDed with `team`, `service_id`, `severity` and `status`. Unlike `GET /incidents?tag=`, which is AND.
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 40
+              pattern: "^[a-z0-9:_-]+$"
       responses:
         "200":
           description: 'CSV attachment (`Content-Disposition: attachment; filename="incidents-<from>_<to>.csv"`)'
