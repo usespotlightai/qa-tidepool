@@ -32,6 +32,7 @@ describe('requests', () => {
     ['acknowledgeIncident', (c) => c.acknowledgeIncident(4), 'POST', '/incidents/4/acknowledge'],
     ['resolveIncident', (c) => c.resolveIncident(4), 'POST', '/incidents/4/resolve'],
     ['listTimeline', (c) => c.listTimeline(4), 'GET', '/incidents/4/timeline'],
+    ['listTimeline kind', (c) => c.listTimeline(4, { kind: 'status_change' }), 'GET', '/incidents/4/timeline?kind=status_change'],
     ['listEscalations', (c) => c.listEscalations(4), 'GET', '/incidents/4/escalations'],
     ['getIncidentPostmortem', (c) => c.getIncidentPostmortem(4), 'GET', '/incidents/4/postmortem'],
     ['createIncidentPostmortem', (c) => c.createIncidentPostmortem(4), 'POST', '/incidents/4/postmortem'],

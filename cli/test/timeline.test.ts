@@ -15,10 +15,13 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 function setup(o: { tl?: TimelineEntry[]; notFound?: boolean } = {}) {
   const urls: string[] = [];
+  const searches: string[] = [];
   const outs: string[] = [];
   const errs: string[] = [];
   const fakeFetch = (async (input: string | URL | Request) => {
-    urls.push(new URL(String(input)).pathname);
+    const u = new URL(String(input));
+    urls.push(u.pathname);
+    searches.push(u.search);
     if (o.notFound) return new Response(JSON.stringify({ error: 'not found' }), { status: 404 });
     return new Response(JSON.stringify(o.tl ?? []));
   }) as typeof fetch;
@@ -29,10 +32,38 @@ function setup(o: { tl?: TimelineEntry[]; notFound?: boolean } = {}) {
       err: (s) => errs.push(s),
       now: () => NOW,
     });
-  return { run, urls, out: () => outs.join(''), err: () => errs.join('') };
+  return { run, urls, searches, out: () => outs.join(''), err: () => errs.join('') };
 }
 
 describe('timeline', () => {
+  it.each(['note', 'status_change', 'escalation', 'notification'])('--kind %s is sent to the API', async (k) => {
+    const t = setup({ tl: [tl(1, '2026-01-01T00:00:00Z', null, 'x', k as TimelineEntry['kind'])] });
+    expect(await t.run(['12', '--kind', k])).toBe(0);
+    expect(t.urls).toEqual(['/incidents/12/timeline']);
+    expect(t.searches).toEqual([`?kind=${k}`]);
+    expect(t.out()).toBe(`2026-01-01T00:00:00.000Z  ${k}  x\n`);
+  });
+
+  it('sends no query string without --kind', async () => {
+    const t = setup();
+    await t.run(['12']);
+    expect(t.searches).toEqual(['']);
+  });
+
+  it.each(['bogus', 'NOTE', ''])('--kind %j is a usage error and makes no request', async (k) => {
+    const t = setup();
+    expect(await t.run(['12', '--kind', k])).toBe(2);
+    expect(t.err()).toMatch(/invalid --kind .*allowed: note, status_change, escalation, notification/s);
+    expect(t.urls).toEqual([]);
+  });
+
+  it('--kind combines with --limit and --json', async () => {
+    const t = setup({ tl: [tl(1, '2026-01-02T11:00:00Z', null, 'a'), tl(2, '2026-01-02T11:30:00Z', null, 'b')] });
+    expect(await t.run(['12', '--kind', 'note', '--limit', '1', '--since', '1d', '--json'])).toBe(0);
+    expect(t.err()).toBe('showing first 1 of 2 entries\n');
+    expect(JSON.parse(t.out())).toHaveLength(1);
+  });
+
   it('prints entries in server order with optional author', async () => {
     const t = setup({
       tl: [

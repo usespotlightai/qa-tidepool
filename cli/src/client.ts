@@ -1,5 +1,5 @@
 import { ApiError, TimeoutError } from './errors.js';
-import type { ActionItem, ActionItemListItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TagCount, TeamNextOnCall, TeamOnCall, SloReport, TimelineEntry, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
+import type { ActionItem, ActionItemListItem, BudgetAlert, Channel, Escalation, Incident, IncidentExport, IncidentStatus, MaintenanceOverlapFilters, MaintenanceState, MaintenanceWindow, Postmortem, PublicStatus, PublicUptime, Service, ServiceOnCall, ServiceStats, Severity, TagCount, TeamNextOnCall, TeamOnCall, SloReport, TimelineEntry, TimelineKind, WeeklyReport, DeliveryStatus, WebhookCreated, WebhookDelivery, WebhookEventType, WebhookPingResult, WebhookSubscription } from './types.js';
 
 export { ApiError };
 
@@ -116,7 +116,7 @@ export interface Client {
   acknowledgeIncident(id: number, opts?: { note?: string; actor?: string }): Promise<Incident>;
   reopenIncident(id: number, opts?: { note?: string }): Promise<Incident>;
   resolveIncident(id: number, opts?: { note?: string; actor?: string }): Promise<Incident>;
-  listTimeline(id: number): Promise<TimelineEntry[]>;
+  listTimeline(id: number, filters?: { kind?: TimelineKind }): Promise<TimelineEntry[]>;
   listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
   setIncidentTags(id: number, tags: string[]): Promise<Incident>;
@@ -353,7 +353,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       if (opts?.note !== undefined) init.body = JSON.stringify({ note: opts.note });
       return request<Incident>(`/incidents/${id}/resolve`, init);
     },
-    listTimeline: (id) => request<TimelineEntry[]>(`/incidents/${id}/timeline`),
+    listTimeline: (id, filters = {}) => {
+      const params = new URLSearchParams();
+      if (filters.kind !== undefined) params.set('kind', filters.kind);
+      const qs = params.toString();
+      return request<TimelineEntry[]>(qs ? `/incidents/${id}/timeline?${qs}` : `/incidents/${id}/timeline`);
+    },
     listEscalations: (id) => request<Escalation[]>(`/incidents/${id}/escalations`),
     getIncidentPostmortem: (id) => request<Postmortem>(`/incidents/${id}/postmortem`),
     createIncidentPostmortem: (id) => request<Postmortem>(`/incidents/${id}/postmortem`, { method: 'POST' }),
