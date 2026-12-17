@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
@@ -802,6 +802,66 @@ describe('IncidentsPage', () => {
       await userEvent.selectOptions(screen.getByLabelText('Status'), 'triggered');
       await screen.findByRole('link', { name: 'Filtered' });
       expect(screen.queryByRole('link', { name: 'Page 2' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('title search', () => {
+    const boxName = { name: 'Search incident titles' };
+
+    it('queries by title only after typing settles, and clearing drops q', async () => {
+      const { listIncidentsPage } = setup();
+      await screen.findByRole('link', { name: 'Something broke' });
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        const box = screen.getByRole('searchbox', boxName);
+        await user.type(box, 'pay');
+        expect(listIncidentsPage).toHaveBeenCalledTimes(1);
+        await act(async () => void vi.advanceTimersByTime(300));
+        expect(listIncidentsPage).toHaveBeenLastCalledWith({ q: 'pay' });
+        await user.clear(box);
+        await act(async () => void vi.advanceTimersByTime(300));
+        expect(listIncidentsPage).toHaveBeenLastCalledWith({});
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('pre-fills from ?q= and keeps it when another filter changes', async () => {
+      const { listIncidentsPage } = setup('/incidents?q=pay');
+      expect(screen.getByRole('searchbox', boxName)).toHaveValue('pay');
+      await screen.findByRole('link', { name: 'Something broke' });
+      expect(listIncidentsPage).toHaveBeenLastCalledWith({ q: 'pay' });
+      await userEvent.selectOptions(screen.getByLabelText('Status'), 'triggered');
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({ q: 'pay', status: 'triggered' }));
+      expect(screen.getByRole('searchbox', boxName)).toHaveValue('pay');
+    });
+
+    it('Clear filters empties the box and the request', async () => {
+      const { listIncidentsPage } = setup('/incidents?q=pay');
+      await userEvent.click(await screen.findByRole('button', { name: 'Clear filters' }));
+      expect(screen.getByRole('searchbox', boxName)).toHaveValue('');
+      await waitFor(() => expect(listIncidentsPage).toHaveBeenLastCalledWith({}));
+      await new Promise((r) => setTimeout(r, 400));
+      expect(screen.getByRole('searchbox', boxName)).toHaveValue('');
+      expect(listIncidentsPage).toHaveBeenLastCalledWith({});
+    });
+
+    it('says when nothing matches the term', async () => {
+      setup('/incidents?q=zzz', []);
+      expect(await screen.findByText('No incidents match "zzz".')).toBeInTheDocument();
+    });
+
+    it('does not send a blank or over-long term', async () => {
+      const { listIncidentsPage } = setup(`/incidents?q=${'a'.repeat(201)}`);
+      await screen.findByRole('link', { name: 'Something broke' });
+      expect(listIncidentsPage).toHaveBeenLastCalledWith({});
+    });
+
+    it('does not send a whitespace-only term', async () => {
+      const { listIncidentsPage } = setup('/incidents?q=%20%20');
+      await screen.findByRole('link', { name: 'Something broke' });
+      expect(listIncidentsPage).toHaveBeenLastCalledWith({});
     });
   });
 });

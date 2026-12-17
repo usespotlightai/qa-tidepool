@@ -25,6 +25,8 @@ export interface IncidentFilters {
   /** Exact responder name, case-insensitive; the API rejects it together with `unassigned`. */
   responder?: string;
   tag?: string[];
+  /** Case-insensitive substring of the title, 1 to 200 characters after trimming. */
+  q?: string;
   /** Also list incidents resolved more than 30 days ago; the API hides them by default. */
   include_old?: boolean;
   /** Only incidents with no responder. */
