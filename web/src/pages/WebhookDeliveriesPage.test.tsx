@@ -4,6 +4,7 @@ import { Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
 import type { WebhookPingResult } from '../api/types';
+import { TIME_ZONE_STORAGE_KEY } from '../TimeZoneContext';
 import { makeAttempt, makeDelivery, makeFakeClient, makeWebhook, renderWithProviders } from '../test-utils';
 import { WebhookDeliveriesPage } from './WebhookDeliveriesPage';
 
@@ -92,6 +93,23 @@ describe('WebhookDeliveriesPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Attempts for delivery 3' }));
     expect(screen.getByText(/Attempt 1: status 500, 77 ms/)).toBeInTheDocument();
     expect(screen.getByText(/Attempt 2: no response.*error: timeout/)).toBeInTheDocument();
+  });
+
+  it('shows creation and attempt start times in the selected time zone', async () => {
+    window.localStorage.setItem(TIME_ZONE_STORAGE_KEY, 'Europe/Berlin');
+    try {
+      setup({
+        listWebhookDeliveries: vi.fn().mockResolvedValue([
+          makeDelivery({ id: 3, status: 'failed', created_at: '2026-11-30T10:00:00.000Z', attempts: [makeAttempt({ started_at: '2026-11-30T10:05:07.000Z' })] }),
+        ]),
+      });
+      const item = (await screen.findByText(/Created/)).closest('li') as HTMLElement;
+      expect(item).toHaveTextContent(/Created .*11:00:00/);
+      await userEvent.click(screen.getByRole('button', { name: 'Attempts for delivery 3' }));
+      expect(within(item).getByText(/Attempt 1:.*started .*11:05:07/)).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem(TIME_ZONE_STORAGE_KEY);
+    }
   });
 
   it('filters by status and resets the list', async () => {

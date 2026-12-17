@@ -237,7 +237,7 @@ function DeliveryLog({ sub, onStale }: { sub: WebhookSubscription; onStale: () =
         <ul>
           {items.map((d) => (
             <li key={d.id}>
-              <DeliveryStatusBadge status={d.status} /> <strong>{d.event.type}</strong> · {d.attempt_count} attempt{d.attempt_count === 1 ? '' : 's'}
+              <DeliveryStatusBadge status={d.status} /> <strong>{d.event.type}</strong> · {d.attempt_count} attempt{d.attempt_count === 1 ? '' : 's'} · Created {formatTime(d.created_at, tz)}
               {d.status === 'pending' && d.next_attempt_at !== null && <> · Next attempt {formatTime(d.next_attempt_at, tz)}</>}{' '}
               <button type="button" aria-expanded={expanded.has(d.id)} aria-label={`Attempts for delivery ${d.id}`} onClick={() => toggle(d.id)}>
                 {expanded.has(d.id) ? 'Hide attempts' : 'Show attempts'}
@@ -254,7 +254,7 @@ function DeliveryLog({ sub, onStale }: { sub: WebhookSubscription; onStale: () =
                     {d.attempts.map((a) => (
                       <li key={a.id}>
                         Attempt {a.attempt}: {a.status_code === null ? 'no response' : `status ${a.status_code}`}, {a.duration_ms} ms
-                        {a.error !== null && `, error: ${a.error}`}
+                        {a.error !== null && `, error: ${a.error}`} · started {formatTime(a.started_at, tz)}
                       </li>
                     ))}
                   </ol>
