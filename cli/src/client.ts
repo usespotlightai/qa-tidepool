@@ -120,6 +120,7 @@ export interface Client {
   listEscalations(id: number): Promise<Escalation[]>;
   addNote(id: number, input: NoteInput): Promise<TimelineEntry>;
   setIncidentTags(id: number, tags: string[]): Promise<Incident>;
+  patchIncidentTags(id: number, delta: { add?: string[]; remove?: string[] }): Promise<Incident>;
   setIncidentWatchers(id: number, watchers: string[]): Promise<Incident>;
   setIncidentOwner(id: number, owner: { name: string; email: string } | null): Promise<Incident>;
   createIncident(input: IncidentInput): Promise<Incident>;
@@ -455,6 +456,12 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ tags }),
+      }),
+    patchIncidentTags: (id, delta) =>
+      request<Incident>(`/incidents/${id}/tags`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(delta),
       }),
     setIncidentWatchers: (id, watchers) =>
       request<Incident>(`/incidents/${id}/watchers`, {

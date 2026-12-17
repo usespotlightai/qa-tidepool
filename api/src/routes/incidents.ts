@@ -16,7 +16,7 @@ import { loadMaintenanceWindows } from './maintenance.js';
 import { addTimelineEntry } from '../timeline.js';
 import { loadWatchers, replaceWatchers, watchersSchema } from '../incident-watchers.js';
 import { countEscalations } from '../escalations.js';
-import { loadTags, loadTagsFor, replaceTags, tagsSchema } from '../incident-tags.js';
+import { loadTags, loadTagsFor, patchTags, replaceTags, tagsDeltaSchema, tagsSchema, TAG_LIMIT } from '../incident-tags.js';
 import { incidentEventData, recordEvent, type EventRow } from '../webhook-events.js';
 import { timestamp } from '../domain/timestamp.js';
 import type { RegisterFn } from './deps.js';
@@ -509,6 +509,21 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
     const result = replaceTags(db, existing.id, c.get('body').tags, now());
     console.info(
       `incident.tags_set incident=${existing.id} count=${result.tags.length} changed=${result.changed}`,
+    );
+    return c.json(find(existing.id));
+  });
+
+  app.patch('/:id/tags', validateJson(tagsDeltaSchema), (c) => {
+    const id = parseId(c.req.param('id'));
+    const existing = id === undefined ? undefined : find(id);
+    if (!existing) return c.json({ error: `incident ${c.req.param('id')} not found` }, 404);
+    const { add = [], remove = [] } = c.get('body');
+    const result = patchTags(db, existing.id, add, remove, now());
+    if (result.over) {
+      return invalidRequest(c, [{ code: 'custom', path: ['add'], message: `at most ${TAG_LIMIT} tags` }]);
+    }
+    console.info(
+      `incident.tags_patched incident=${existing.id} added=${add.length} removed=${remove.length} count=${result.tags.length} changed=${result.changed}`,
     );
     return c.json(find(existing.id));
   });

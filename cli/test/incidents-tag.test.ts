@@ -11,7 +11,8 @@ function setup(opts: { status?: number; error?: string } = {}) {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     calls.push({ method: init?.method ?? 'GET', path: new URL(String(input)).pathname, body });
     if (opts.status) return new Response(JSON.stringify({ error: opts.error ?? 'incident not found' }), { status: opts.status });
-    return new Response(JSON.stringify({ id: 12, title: 't', tags: (body as { tags: string[] }).tags }));
+    const b = body as { tags?: string[]; add?: string[] };
+    return new Response(JSON.stringify({ id: 12, title: 't', tags: b.tags ?? b.add ?? [] }));
   }) as typeof fetch;
   const run = (args: string[]) =>
     main(['incidents', 'tag', ...args], { TIDEPOOL_URL: 'http://api' }, {
@@ -36,6 +37,31 @@ describe('tidepool incidents tag', () => {
     expect(await t.run(['12', '--clear'])).toBe(0);
     expect(t.calls[0]?.body).toEqual({ tags: [] });
     expect(t.out()).toBe('#12 tags: (none)\n');
+  });
+
+  it('--add and --remove send a PATCH delta', async () => {
+    const t = setup();
+    expect(await t.run(['12', '--add', 'a', '--add', 'b', '--remove', 'c'])).toBe(0);
+    expect(t.calls).toEqual([{ method: 'PATCH', path: '/incidents/12/tags', body: { add: ['a', 'b'], remove: ['c'] } }]);
+    expect(t.out()).toBe('#12 tags: a, b\n');
+  });
+
+  it('--remove alone omits add', async () => {
+    const t = setup();
+    expect(await t.run(['12', '--remove', 'c'])).toBe(0);
+    expect(t.calls[0]).toEqual({ method: 'PATCH', path: '/incidents/12/tags', body: { remove: ['c'] } });
+  });
+
+  it.each([
+    [['12', 'x', '--add', 'a']],
+    [['12', '--clear', '--add', 'a']],
+    [['12', '--add', 'a', '--remove', 'a']],
+    [['12', '--add', ' ']],
+    [['12', '--remove', '']],
+  ])('usage error for %j', async (args) => {
+    const t = setup();
+    expect(await t.run(args)).toBe(2);
+    expect(t.calls).toHaveLength(0);
   });
 
   it('--json prints the incident', async () => {
