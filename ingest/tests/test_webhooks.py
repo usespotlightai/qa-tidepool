@@ -398,6 +398,25 @@ def test_p_label_opens_incident_and_unknown_label_is_logged(ingest, fake, caplog
     ]
 
 
+@pytest.mark.parametrize(
+    "label, expected",
+    [
+        ("major", "SEV2"),
+        ("MAJOR", "SEV2"),
+        ("Major", "SEV2"),
+        ("medium", "SEV3"),
+        ("Medium", "SEV3"),
+        ("minor", "SEV4"),
+        ("MINOR", "SEV4"),
+    ],
+)
+def test_major_medium_minor_labels_are_mapped(ingest, fake, caplog, label, expected):
+    with caplog.at_level("WARNING", logger="ingest"):
+        post(ingest, AM, payload(alert("a1", severity=label)))
+    assert fake.incidents[1]["severity"] == expected
+    assert "alert.severity_unmapped" not in caplog.text
+
+
 def _incident_sources(caplog):
     return {
         name: [r.fields["source"] for r in caplog.records if r.getMessage() == name]

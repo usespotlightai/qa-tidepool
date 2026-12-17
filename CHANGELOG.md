@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: severity labels major, medium and minor map to SEV2, SEV3 and SEV4 (previously the default severity, with alert.severity_unmapped logged).
 web: the Reports page has Last 7 days, Last 30 days and Last 90 days buttons that set From and To to that many UTC days ending today (today included).
 web: the SLO page has an Open alerts only checkbox, kept in the URL as `?open_alerts=true`, that hides services without an open budget alert.
 cli: `maintenance cancel <id>` asks for confirmation on a terminal; `--yes`/`-y` skips it. Breaking: without a terminal and without `--yes` it exits 2 and does not cancel, so scripts must add `--yes`.
