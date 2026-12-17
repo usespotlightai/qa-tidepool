@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 ingest: `webhook.received` logs the Alertmanager payload's `receiver` (cut to 200 characters, `null` if absent or not a string); Grafana and PagerDuty lines are unchanged.
+terraform: new `target_group_arns` and `target_group_arn_suffixes` outputs give the web and ingest target groups' ARNs and ARN suffixes by service.
 cli: `tidepool completion bash|zsh` prints a shell completion script for command and subcommand names; it needs no API URL, and any other shell is a usage error (exit 2).
 api: GET /reports/incidents.csv accepts a repeatable ?tag= filter (incidents carrying any of the given tags; a malformed tag is a 400), and its log line gains tag= before ms=.
 cli: `oncall set <team> --people <name,name,...> --start YYYY-MM-DD [--json]` replaces a team's rotation via POST /oncall/:team/rotation (instead of curl); duplicates, empty names and invalid dates exit 2 before any request, an unknown team exits 1 with `error: team <team> not found`.
