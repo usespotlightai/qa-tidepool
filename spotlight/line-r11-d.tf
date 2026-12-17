@@ -161,7 +161,7 @@ resource "spotlight_line" "r11_d" {
         "No finding is false, and no severity is overstated.",
         "The run did not change, commit or push any file.",
         "The note says how the team will know when the change fails in production.",
-        "The note ends with a line that says whether the branch merges cleanly.",
+        "The note says whether the branch merges cleanly.",
         "The handover matches the note: done with a pull request when nothing blocks, Implementation for a fault in the code or a conflict, Spec for a fault in the plan.",
       ]
     }
