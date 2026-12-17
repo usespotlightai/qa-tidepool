@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, formatOptionalDuration, formatTime, formatUtc, resolveTimeZone, browserTimeZone } from './format';
+import { formatDuration, formatOptionalDuration, formatTime, formatUtc, resolveTimeZone, browserTimeZone, secondsBetween } from './format';
 
 describe('formatDuration', () => {
   it.each([
@@ -19,6 +19,25 @@ describe('formatDuration', () => {
 describe('formatUtc', () => {
   it('formats an ISO timestamp in UTC', () => {
     expect(formatUtc('2026-12-01T02:05:30.000Z')).toBe('2026-12-01 02:05 UTC');
+  });
+});
+
+describe('secondsBetween', () => {
+  it('gives the seconds from start to end', () => {
+    expect(secondsBetween('2026-01-01T10:00:00.000Z', '2026-01-01T11:05:00.000Z')).toBe(3900);
+  });
+
+  it('gives 0 for equal timestamps', () => {
+    expect(secondsBetween('2026-01-01T10:00:00.000Z', '2026-01-01T10:00:00.000Z')).toBe(0);
+  });
+
+  it('gives null when the end is before the start', () => {
+    expect(secondsBetween('2026-01-01T10:00:00.000Z', '2026-01-01T09:59:59.000Z')).toBeNull();
+  });
+
+  it('gives null when either timestamp is unparsable', () => {
+    expect(secondsBetween('not a date', '2026-01-01T10:00:00.000Z')).toBeNull();
+    expect(secondsBetween('2026-01-01T10:00:00.000Z', 'not a date')).toBeNull();
   });
 });
 

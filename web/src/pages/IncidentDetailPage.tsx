@@ -9,10 +9,21 @@ import { AsyncView, toAsyncState, type AsyncState } from '../components/AsyncVie
 import { IncidentEditForm } from '../components/IncidentEditForm';
 import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
 import { CharCounter } from '../components/CharCounter';
-import { formatTime } from '../format';
+import { formatDuration, formatTime, secondsBetween } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { availableActions, postmortemApplies, type TransitionAction } from '../transitions';
 import { useDocumentTitle } from '../useDocumentTitle';
+
+// A <dt>/<dd> pair for a duration, or nothing when there is none to show.
+function DurationItem({ label, seconds }: { label: string; seconds: number | null }) {
+  if (seconds === null) return null;
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{formatDuration(seconds)}</dd>
+    </>
+  );
+}
 
 type Loaded =
   | { kind: 'not-found' }
@@ -607,12 +618,14 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
           <>
             <dt>Acknowledged</dt>
             <dd>{formatTime(incident.acknowledged_at, tz)}{incident.acknowledged_by && ` by ${incident.acknowledged_by}`}</dd>
+            <DurationItem label="Acknowledged after" seconds={secondsBetween(incident.created_at, incident.acknowledged_at)} />
           </>
         )}
         {incident.resolved_at && (
           <>
             <dt>Resolved</dt>
             <dd>{formatTime(incident.resolved_at, tz)}{incident.resolved_by && ` by ${incident.resolved_by}`}</dd>
+            <DurationItem label="Resolved after" seconds={secondsBetween(incident.created_at, incident.resolved_at)} />
           </>
         )}
       </dl>

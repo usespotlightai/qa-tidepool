@@ -45,6 +45,12 @@ export function formatDuration(seconds: number): string {
   return parts.length > 0 ? parts.join(' ') : '0s';
 }
 
+// Seconds from `startIso` to `endIso`, or null if either is unparsable or the end is before the start.
+export function secondsBetween(startIso: string, endIso: string): number | null {
+  const diff = (Date.parse(endIso) - Date.parse(startIso)) / 1000;
+  return Number.isNaN(diff) || diff < 0 ? null : diff;
+}
+
 export function formatOptionalDuration(seconds: number | null): string {
   return seconds === null ? 'n/a' : formatDuration(seconds);
 }

@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+web: the incident page shows Acknowledged after and Resolved after, the time from creation to each (hidden when the timestamp is missing).
 ingest: severity labels major, medium and minor map to SEV2, SEV3 and SEV4 (previously the default severity, with alert.severity_unmapped logged).
 web: the Reports page has Last 7 days, Last 30 days and Last 90 days buttons that set From and To to that many UTC days ending today (today included).
 probe: `-list` adds a last column with the expected status (`2xx` when unset, else the codes comma-separated).
