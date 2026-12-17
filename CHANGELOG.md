@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 cli: `webhooks deliveries <id> --since <duration|date>` shows only deliveries created at or after a duration ago (30m, 2h, 1d, 1w), a date or an ISO-8601 time.
+deploy: terraform `enable_container_insights` (default `true`) turns the ECS cluster's Container Insights off to save CloudWatch cost; when off, the four running-task alarms are not created.
 api: GET /tags accepts `?sort=count` (most used first, ties by name) beside the default `?sort=name`; any other value is a 400.
 web: the webhook deliveries list shows each delivery's creation time and each attempt's start time in the selected time zone.
 web: the incident page has a Responder name field with Set responder and Unassign buttons (sends `responder` in `PATCH /incidents/:id`) and shows the API's validation message.
