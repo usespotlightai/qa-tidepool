@@ -122,7 +122,7 @@ describe('tidepool completion', () => {
         oncall: ['next', 'set'],
         postmortem: ['create', 'list'],
         maintenance: ['list', 'create', 'edit', 'cancel', 'overlaps'],
-        webhooks: ['list', 'create', 'pause', 'resume', 'delete', 'deliveries', 'redeliver', 'ping'],
+        webhooks: ['list', 'create', 'update', 'pause', 'resume', 'delete', 'deliveries', 'redeliver', 'ping'],
         channels: ['list', 'add', 'remove', 'rename'],
         export: ['incidents'],
         services: ['list', 'create', 'archive', 'unarchive', 'show', 'update'],

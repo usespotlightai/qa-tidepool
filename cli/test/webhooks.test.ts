@@ -178,6 +178,108 @@ describe('tidepool webhooks create', () => {
   });
 });
 
+describe('tidepool webhooks update', () => {
+  const patches = (calls: { method: string; path: string; body?: unknown }[]) => calls.filter((c) => c.method === 'PATCH');
+
+  it.each([
+    ['--target', ['--target', 'https://hook.example/b'], { url: 'https://hook.example/b' }],
+    ['--events', ['--events', 'incident.resolved'], { event_types: ['incident.resolved'] }],
+    ['--description', ['--description', 'new'], { description: 'new' }],
+    ['--description ""', ['--description', ''], { description: '' }],
+    ['--service by name', ['--service', 'billing'], { service_id: 1 }],
+    ['--service by id', ['--service', '2'], { service_id: 2 }],
+    ['--no-service', ['--no-service'], { service_id: null }],
+  ])('%s sends only that field', async (_n, args, body) => {
+    const { run, calls } = setup({ reply: () => new Response(JSON.stringify(hook)) });
+    const r = await run('webhooks', 'update', '3', ...(args as string[]));
+    expect(r.code).toBe(0);
+    expect(patches(calls)).toHaveLength(1);
+    expect(patches(calls)[0]).toMatchObject({ path: '/webhooks/3', body });
+    expect(patches(calls)[0]?.body).toEqual(body);
+  });
+
+  it('sends every given field together', async () => {
+    const { run, calls } = setup({ reply: () => new Response(JSON.stringify(hook)) });
+    await run('webhooks', 'update', '3', '--target', 'https://hook.example/b', '--events', 'budget.alert', '--description', 'x', '--service', 'search');
+    expect(patches(calls)[0]?.body).toEqual({ url: 'https://hook.example/b', event_types: ['budget.alert'], service_id: 2, description: 'x' });
+  });
+
+  it('trims and dedupes --events', async () => {
+    const { run, calls } = setup({ reply: () => new Response(JSON.stringify(hook)) });
+    await run('webhooks', 'update', '3', '--events', ' budget.alert , incident.created,budget.alert');
+    expect(patches(calls)[0]?.body).toEqual({ event_types: ['budget.alert', 'incident.created'] });
+  });
+
+  it('prints updated webhook and the detail, naming the service', async () => {
+    const { run } = setup({ reply: () => new Response(JSON.stringify(hook)) });
+    expect(await run('webhooks', 'update', '3', '--description', 'd')).toEqual({
+      code: 0,
+      out:
+        'updated webhook 3\n' +
+        'ID           3\n' +
+        'URL          https://hook.example/a\n' +
+        'Events       incident.created, budget.alert\n' +
+        'Service      Billing\n' +
+        'Paused       no\n' +
+        'Description  d\n',
+      err: '',
+    });
+  });
+
+  it('shows all for a subscription without a service', async () => {
+    const { run } = setup({ reply: () => new Response(JSON.stringify(global)) });
+    expect((await run('webhooks', 'update', '4', '--no-service')).out).toContain('Service      all\n');
+  });
+
+  it('--json prints the object', async () => {
+    const { run } = setup({ reply: () => new Response(JSON.stringify(hook)) });
+    const r = await run('webhooks', 'update', '3', '--description', 'd', '--json');
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out)).toEqual(hook);
+  });
+
+  it.each([
+    ['no options', ['webhooks', 'update', '3']],
+    ['missing id', ['webhooks', 'update', '--description', 'x']],
+    ['id 0', ['webhooks', 'update', '0', '--description', 'x']],
+    ['id abc', ['webhooks', 'update', 'abc', '--description', 'x']],
+    ['extra positional', ['webhooks', 'update', '3', '4', '--description', 'x']],
+    ['bad scheme', ['webhooks', 'update', '3', '--target', 'ftp://x']],
+    ['unknown event', ['webhooks', 'update', '3', '--events', 'bogus']],
+    ['empty events', ['webhooks', 'update', '3', '--events', ' , ']],
+    ['--service with --no-service', ['webhooks', 'update', '3', '--service', 'billing', '--no-service']],
+    ['unknown service', ['webhooks', 'update', '3', '--service', 'nope']],
+    ['--secret', ['webhooks', 'update', '3', '--secret', 'abcdefghijklmnop']],
+    ['--paused', ['webhooks', 'update', '3', '--paused']],
+  ])('usage error without a request: %s', async (_n, argv) => {
+    const { run, calls } = setup();
+    const r = await run(...argv);
+    expect(r.code).toBe(2);
+    expect(r.out).toBe('');
+    expect(patches(calls)).toHaveLength(0);
+  });
+
+  it('names the conflict and the missing options', async () => {
+    const { run } = setup();
+    expect((await run('webhooks', 'update', '3')).err).toContain('give at least one of');
+    expect((await run('webhooks', 'update', '3', '--service', '1', '--no-service')).err).toContain('--service and --no-service cannot be used together');
+  });
+
+  it('--no-service is rejected on other subcommands', async () => {
+    const { run } = setup();
+    expect((await run('webhooks', 'list', '--no-service')).code).toBe(2);
+  });
+
+  it.each([
+    [404, 'webhook 9 not found'],
+    [400, 'unknown service 5'],
+    [409, 'subscription already exists'],
+  ])('API %i exits 1 with the message', async (status, msg) => {
+    const { run } = setup({ reply: fail(status, msg) });
+    expect(await run('webhooks', 'update', '9', '--target', 'https://hook.example/b')).toEqual({ code: 1, out: '', err: `error: ${msg}\n` });
+  });
+});
+
 describe.each(['pause', 'resume'] as const)('tidepool webhooks %s', (sub) => {
   const word = sub === 'pause' ? 'paused' : 'resumed';
   it('POSTs to the right path', async () => {
