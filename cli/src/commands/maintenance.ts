@@ -194,6 +194,7 @@ export const maintenanceCommand: Command = {
   name: 'maintenance',
   summary: 'List, create, edit and cancel maintenance windows',
   usage: 'tidepool maintenance <list|create|edit|cancel|overlaps>',
+  subcommands: Object.keys(USAGES),
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({

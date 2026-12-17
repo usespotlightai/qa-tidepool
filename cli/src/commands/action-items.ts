@@ -11,6 +11,8 @@ export const actionItemsCommand: Command = {
   name: 'action-items',
   summary: 'List open (or, with --done, completed) action items across postmortems, or mark one done or reopen it',
   usage: USAGE,
+  // Keep in step with the dispatch in run.
+  subcommands: ['done', 'reopen'],
   async run(ctx) {
     let parsed;
     try {

@@ -34,6 +34,7 @@ export function makeIncidentsCommand(subcommands: Subcommand[]): Command {
     name: 'incidents',
     summary: 'List and work incidents',
     usage: 'tidepool incidents <subcommand>',
+    subcommands: subcommands.map((s) => s.name),
     async run(ctx) {
       // main parses leniently, so take the subcommand from our own parse of argv.
       const { positionals } = parseArgs({

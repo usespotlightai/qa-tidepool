@@ -314,6 +314,7 @@ export const webhooksCommand: Command = {
   name: 'webhooks',
   summary: 'List, create, pause, resume and delete webhook subscriptions; view and redeliver deliveries; send a test ping',
   usage: 'tidepool webhooks <list|create|pause|resume|delete|deliveries|redeliver|ping>',
+  subcommands: Object.keys(USAGES),
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({

@@ -130,8 +130,9 @@ export async function main(
   }
 
   const rawUrl = typeof values.url === 'string' ? values.url : env.TIDEPOOL_URL;
-  const baseUrl = rawUrl?.trim().replace(/\/+$/, '');
-  if (!baseUrl) {
+  // A command that never calls the API (needsApi: false) runs without a URL, e.g. from a shell profile.
+  const baseUrl = command.needsApi === false ? '' : rawUrl?.trim().replace(/\/+$/, '');
+  if (baseUrl === undefined || (baseUrl === '' && command.needsApi !== false)) {
     err('error: no API URL; pass --url or set TIDEPOOL_URL\n');
     return EXIT_USAGE;
   }
@@ -150,7 +151,7 @@ export async function main(
   };
 
   try {
-    return await command.run({ baseUrl, env, args, argv, tz, fetch: timeoutMs === 0 ? doFetch : timedFetch, out, err, now, stdin, writeFile, readFile, sleep });
+    return await command.run({ baseUrl, env, args, argv, tz, commands, fetch: timeoutMs === 0 ? doFetch : timedFetch, out, err, now, stdin, writeFile, readFile, sleep });
   } catch (e) {
     return handleError(e, err);
   }

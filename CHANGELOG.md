@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+cli: `tidepool completion bash|zsh` prints a shell completion script for command and subcommand names; it needs no API URL, and any other shell is a usage error (exit 2).
 cli: `oncall set <team> --people <name,name,...> --start YYYY-MM-DD [--json]` replaces a team's rotation via POST /oncall/:team/rotation (instead of curl); duplicates, empty names and invalid dates exit 2 before any request, an unknown team exits 1 with `error: team <team> not found`.
 web: the incident page shows Acknowledged after and Resolved after, the time from creation to each (hidden when the timestamp is missing).
 ingest: severity labels major, medium and minor map to SEV2, SEV3 and SEV4 (previously the default severity, with alert.severity_unmapped logged).
