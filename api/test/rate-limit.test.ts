@@ -154,7 +154,19 @@ describe('rate limiting', () => {
     await get(app, '/services', '1.1.1.1');
     await get(app, '/services', '1.1.1.1');
     expect(JSON.parse(warn.mock.calls[0]![0] as string)).toEqual({
-      event: 'rate_limited', ip: PEER, path: '/services', limit: 1,
+      event: 'rate_limited', ip: PEER, path: '/services', method: 'GET', limit: 1,
+    });
+  });
+
+  it('logs the method of a rate-limited write', async () => {
+    const { app } = setup(1);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const post = () =>
+      app.request('/services', { method: 'POST' }, { incoming: { socket: { remoteAddress: PEER } } });
+    await post();
+    expect((await post()).status).toBe(429);
+    expect(JSON.parse(warn.mock.calls[0]![0] as string)).toEqual({
+      event: 'rate_limited', ip: PEER, path: '/services', method: 'POST', limit: 1,
     });
   });
 

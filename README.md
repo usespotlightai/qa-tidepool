@@ -236,7 +236,9 @@ is not a valid IP, the key is the peer; if the peer address is unavailable it is
 address). Set `TRUSTED_PROXIES` to the proxy's address or CIDR. The proxy must append to
 the header rather than pass it through (`$proxy_add_x_forwarded_for`, as in
 `web/nginx.conf.template`). The `rate_limited` log's `ip` field shows the key in use; if
-it is always the proxy's address, `TRUSTED_PROXIES` is wrong.
+it is always the proxy's address, `TRUSTED_PROXIES` is wrong. The line also carries the
+request's `method`, `path` and the `limit`, so a 429 on a write can be told from one on
+a read.
 
 ## Incident retention
 

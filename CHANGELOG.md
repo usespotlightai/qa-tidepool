@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: the `rate_limited` log line includes the request `method` beside `ip`, `path` and `limit`.
 probe: a reset connection, no route to host or unreachable network shows "connection reset", "host unreachable" or "network unreachable" instead of the raw Go error; the original stays in the logged `err_detail`.
 ingest: `http.request` log lines carry `user_agent` (the caller's User-Agent, cut to 200 characters, `null` if absent).
 api: GET /oncall logs `oncall.listed count=<n>` (teams returned) on each 200; replaces the `oncall.list` line.
