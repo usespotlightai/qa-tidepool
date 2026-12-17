@@ -9,6 +9,8 @@ import type { Subcommand } from './incidents.js';
 import { parsePositiveInt, parseSince } from './timeline.js';
 
 const STATUSES = ['triggered', 'acknowledged', 'resolved', 'open', 'all'] as const;
+// Mirrors the API's TITLE_LIMIT for the `q` filter.
+const SEARCH_LIMIT = 200;
 export const SEVERITIES: Severity[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
 
 type StatusFilter = (typeof STATUSES)[number];
@@ -34,7 +36,7 @@ function compare(a: Incident, b: Incident): number {
   return severityRank(a.severity) - severityRank(b.severity) || time(b.created_at) - time(a.created_at) || b.id - a.id;
 }
 
-const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--since <date|duration e.g. 7d>] [--until <date|duration e.g. 7d>] [--limit <n>] [--json]';
+const usage = 'tidepool incidents list [--service <name|id>] [--status <triggered|acknowledged|resolved|open|all>] [--severity SEV1..SEV4]... [--owner <email>] [--responder <name> | --unassigned] [--tag <tag>]... [--search <text>] [--since <date|duration e.g. 7d>] [--until <date|duration e.g. 7d>] [--limit <n>] [--json]';
 
 export const incidentsList: Subcommand = {
   name: 'list',
@@ -56,6 +58,7 @@ export const incidentsList: Subcommand = {
           assignee: { type: 'string' },
           unassigned: { type: 'boolean' },
           tag: { type: 'string', multiple: true },
+          search: { type: 'string', multiple: true },
           since: { type: 'string' },
           until: { type: 'string' },
           limit: { type: 'string' },
@@ -99,6 +102,11 @@ export const incidentsList: Subcommand = {
     const tag = values.tag?.map((t) => t.trim());
     if (tag?.some((t) => t === '')) throw new UsageError(`--tag must not be blank\n${usage}`);
 
+    if ((values.search?.length ?? 0) > 1) throw new UsageError(`--search may be given only once\n${usage}`);
+    const q = values.search?.[0]?.trim();
+    if (q === '') throw new UsageError(`--search must not be empty\n${usage}`);
+    if (q !== undefined && q.length > SEARCH_LIMIT) throw new UsageError(`--search must be at most ${SEARCH_LIMIT} characters\n${usage}`);
+
     // Helper to parse a time bound: a duration (30m, 2h, 7d, 1w) relative to now, or a date/ISO-8601 with offset.
     const resolveBound = (flag: string, value: string | undefined, edge: 'start' | 'end'): number | undefined => {
       if (value === undefined) return undefined;
@@ -138,7 +146,7 @@ export const incidentsList: Subcommand = {
     const sleep = ctx.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch, retry429: { sleep, max: 3 } });
     const service_id = values.service === undefined ? undefined : (await resolveService(client, values.service)).id;
-    const base = { service_id, severity, owner, responder, unassigned: values.unassigned === true ? true : undefined, tag, created_after: createdAfter, created_before: createdBefore, max: limit === undefined ? undefined : limit + 1 };
+    const base = { service_id, severity, owner, responder, unassigned: values.unassigned === true ? true : undefined, tag, q, created_after: createdAfter, created_before: createdBefore, max: limit === undefined ? undefined : limit + 1 };
 
     let incidents: Incident[];
     if (status === 'open') {

@@ -13,6 +13,7 @@ export interface IncidentFilters {
   tag?: string[];
   created_after?: string;
   created_before?: string;
+  q?: string;
   /** Stop paging once this many incidents are fetched (not sent to the API). */
   max?: number;
 }
