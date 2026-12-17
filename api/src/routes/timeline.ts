@@ -57,6 +57,7 @@ export function timelineRoutes(db: Db): Hono {
     if (!header.ok) return header.response;
     const entry = addTimelineEntry(db, id, 'note', parsed.data.body, parsed.data.author ?? header.value);
     console.info(`incident.timeline_note_added incident_id=${id} length=${parsed.data.body.length}`);
+    c.header('Location', `/incidents/${id}/timeline`);
     return c.json(entry, 201);
   });
 

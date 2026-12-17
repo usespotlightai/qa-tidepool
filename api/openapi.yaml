@@ -1207,6 +1207,11 @@ paths:
       responses:
         "201":
           description: Created entry
+          headers:
+            Location:
+              schema:
+                type: string
+              description: "Path of the timeline the note joined, `/incidents/{id}/timeline` (a note has no URL of its own)"
           content:
             application/json:
               schema: *a6
