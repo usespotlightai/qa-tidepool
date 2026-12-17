@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
+import { formatTime } from '../format';
+import { TIME_ZONE_STORAGE_KEY } from '../TimeZoneContext';
 import { makeChannel, makeFakeClient, makeSlackChannel, renderWithProviders } from '../test-utils';
 import { ChannelsPage } from './ChannelsPage';
 
@@ -22,6 +24,21 @@ function setup(overrides = {}, route = '/teams/platform/channels') {
 }
 
 describe('ChannelsPage', () => {
+  it('shows when each channel was added in the selected time zone', async () => {
+    window.localStorage.setItem(TIME_ZONE_STORAGE_KEY, 'Asia/Tokyo');
+    try {
+      const iso = '2026-11-30T10:00:00.000Z';
+      setup({ listChannels: vi.fn().mockResolvedValue([makeChannel({ created_at: iso }), makeSlackChannel({ created_at: iso })]) });
+      expect(await screen.findByRole('columnheader', { name: 'Added' })).toBeInTheDocument();
+      const times = await screen.findAllByText(formatTime(iso, 'Asia/Tokyo'));
+      expect(times).toHaveLength(2);
+      expect(formatTime(iso, 'Asia/Tokyo')).not.toBe(formatTime(iso, 'UTC'));
+      expect(times[0]).toHaveAttribute('datetime', iso);
+    } finally {
+      window.localStorage.removeItem(TIME_ZONE_STORAGE_KEY);
+    }
+  });
+
   it('lists channels without any webhook URL', async () => {
     setup({ listChannels: vi.fn().mockResolvedValue([makeChannel(), makeSlackChannel()]) });
     expect(await screen.findByRole('heading', { name: 'Channels for platform' })).toBeInTheDocument();

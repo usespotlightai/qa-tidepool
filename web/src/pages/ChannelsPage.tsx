@@ -6,6 +6,8 @@ import { ApiError, type ChannelFilters, type ChannelInput } from '../api/client'
 import type { Channel, ChannelKind } from '../api/types';
 import { AsyncView, toAsyncState } from '../components/AsyncView';
 import { queryKeys } from '../api/queryKeys';
+import { formatTime } from '../format';
+import { useTimeZone } from '../TimeZoneContext';
 import { useDocumentTitle } from '../useDocumentTitle';
 
 const SLACK_URL_MESSAGE = 'must be an https://hooks.slack.com/services/ URL';
@@ -253,6 +255,7 @@ function AddChannelForm({ team, onCreated }: { team: string; onCreated: () => vo
 
 export function ChannelsPage() {
   const api = useApi();
+  const { tz } = useTimeZone();
   const { team = '' } = useParams();
   useDocumentTitle(team ? `Channels · ${team}` : 'Channels');
   const [params, setParams] = useSearchParams();
@@ -312,6 +315,7 @@ export function ChannelsPage() {
                 <th>Kind</th>
                 <th>Name</th>
                 <th>Target</th>
+                <th>Added</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -321,6 +325,9 @@ export function ChannelsPage() {
                   <td>{c.kind}</td>
                   <RenameCell team={team} channel={c} pendingId={pendingId} onDone={reload} />
                   <td>{c.kind === 'email' ? c.address : 'Webhook set'}</td>
+                  <td>
+                    <time dateTime={c.created_at}>{formatTime(c.created_at, tz)}</time>
+                  </td>
                   <td>
                     <button type="button" aria-label={`Remove ${label(c)}`} disabled={pendingId === c.id} onClick={() => void remove(c)}>
                       Remove
