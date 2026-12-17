@@ -576,10 +576,10 @@ Lists the tags in use with their incident counts, from `GET /tags`, sorted by ta
 Writes the incidents CSV (`GET /reports/incidents.csv`) to stdout exactly as the API sent it, so redirecting works. Errors and hints go to stderr. Incidents of `loadtest-` services are left out, as in the API default; the command has no flag to include them.
 
 ```
-tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>] [--severity SEV1..SEV4]... > incidents.csv
+tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>] [--severity SEV1..SEV4]... [--status triggered|acknowledged|resolved]... > incidents.csv
 ```
 
-`--from` and `--to` are required: `YYYY-MM-DD` (from is the start of that UTC day, to the end of it) or a full ISO-8601 date-time with a timezone. `--service` is the numeric service id. Exit codes: `0` success, `1` API error (for example a range over 366 days) or unreachable API, `2` missing or invalid flag, `--from` after `--to`, or an unknown subcommand.
+`--from` and `--to` are required: `YYYY-MM-DD` (from is the start of that UTC day, to the end of it) or a full ISO-8601 date-time with a timezone. `--service` is the numeric service id. `--severity` and `--status` are repeatable (values are OR-ed within a flag, the two flags are ANDed); an unknown value (case-sensitive) is a usage error naming the allowed values. Exit codes: `0` success, `1` API error (for example a range over 366 days) or unreachable API, `2` missing or invalid flag or value, `--from` after `--to`, or an unknown subcommand.
 
 ### tidepool export <id>
 

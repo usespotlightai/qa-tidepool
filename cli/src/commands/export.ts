@@ -3,10 +3,12 @@ import { createClient } from '../client.js';
 import type { Command, Context } from '../commands.js';
 import { parseWhen } from '../dates.js';
 import { UsageError } from '../errors.js';
+import type { IncidentStatus } from '../types.js';
 
 const USAGE_LINE =
-  'tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>] [--severity SEV1..SEV4]...';
+  'tidepool export incidents --from <date|ISO> --to <date|ISO> [--team <name>] [--service <id>] [--severity SEV1..SEV4]... [--status triggered|acknowledged|resolved]...';
 const SEVERITIES: string[] = ['SEV1', 'SEV2', 'SEV3', 'SEV4'];
+const STATUSES: IncidentStatus[] = ['triggered', 'acknowledged', 'resolved'];
 const ID_USAGE_LINE = 'tidepool export <id> [--format json|md] [--out|--output <file>]  (export one incident)';
 const USAGE = ['Usage: tidepool export <subcommand> [options]', '', USAGE_LINE, ID_USAGE_LINE, ''].join('\n');
 
@@ -78,6 +80,7 @@ export const exportCommand: Command = {
           team: { type: 'string' },
           service: { type: 'string' },
           severity: { type: 'string', multiple: true },
+          status: { type: 'string', multiple: true },
           url: { type: 'string' },
           tz: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
@@ -102,6 +105,12 @@ export const exportCommand: Command = {
       if (!SEVERITIES.includes(s)) throw new UsageError(`invalid --severity "${s}"; allowed: ${SEVERITIES.join(', ')}`);
       if (!severity.includes(s)) severity.push(s);
     }
+    const status: IncidentStatus[] = [];
+    for (const s of values.status ?? []) {
+      const known = STATUSES.find((k) => k === s);
+      if (known === undefined) throw new UsageError(`invalid --status "${s}"; allowed: ${STATUSES.join(', ')}`);
+      if (!status.includes(known)) status.push(known);
+    }
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
     const csv = await client.exportIncidentsCsv({
       from: new Date(from).toISOString(),
@@ -109,6 +118,7 @@ export const exportCommand: Command = {
       ...(values.team !== undefined ? { team: values.team } : {}),
       ...(values.service !== undefined ? { service_id: Number(values.service) } : {}),
       ...(severity.length > 0 ? { severity } : {}),
+      ...(status.length > 0 ? { status } : {}),
     });
     ctx.out(csv);
     return 0;

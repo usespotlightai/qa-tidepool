@@ -7,6 +7,7 @@ api: GET /tags accepts `?sort=count` (most used first, ties by name) beside the 
 web: the incident page has a Responder name field with Set responder and Unassign buttons (sends `responder` in `PATCH /incidents/:id`) and shows the API's validation message.
 ingest: `pagerduty.sync_failed` says the PagerDuty token was rejected (rotate `PAGERDUTY_API_TOKEN`) when the sync gets HTTP 401 or 403.
 probe: report ok, report failed and report rejected log the duration of the batch POST (`duration=…`).
+cli: `export incidents --status triggered|acknowledged|resolved` (repeatable) filters the CSV by status; an unknown value is a usage error (exit 2).
 api: GET /oncall/:team/schedule?from=YYYY-MM-DD lists handovers from that date (00:00 UTC) instead of today; an invalid date is a 400.
 web: the service page has a Delete service button that asks for confirmation, sends `DELETE /services/:id` and returns to the services list; a service with incidents shows the API's 409 message suggesting archiving.
 web: the Notifications page can filter subscriptions by service (`?service_id=<id>`, or `all` for all-services subscriptions), combined with the status filter.

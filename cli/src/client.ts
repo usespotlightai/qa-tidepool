@@ -63,6 +63,7 @@ export interface ReportFilters {
   team?: string;
   service_id?: number;
   severity?: string[];
+  status?: string[];
 }
 
 export interface WeeklyReportFilters {
@@ -237,6 +238,7 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       if (filters.team !== undefined) params.set('team', filters.team);
       if (filters.service_id !== undefined) params.set('service_id', String(filters.service_id));
       for (const s of filters.severity ?? []) params.append('severity', s);
+      for (const s of filters.status ?? []) params.append('status', s);
       return requestText(`/reports/incidents.csv?${params.toString()}`);
     },
     getWeeklyReport: (filters = {}) => {
