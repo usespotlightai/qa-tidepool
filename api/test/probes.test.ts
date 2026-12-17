@@ -487,3 +487,62 @@ describe('GET /probes?ok=', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('GET /probes?probe=', () => {
+  const list = async (q: string) => {
+    const res = await send('GET', `/probes${q}`);
+    return { res, body: (await res.json()) as { probe: string; service_id: number; ok: boolean; latency_ms: number }[] };
+  };
+
+  it('keeps only the latest result per service of that exact probe', async () => {
+    const a = await mkService('a');
+    const b = await mkService('b');
+    await post([
+      result(a, { probe: 'http', latency_ms: 1, checked_at: '2026-01-10T09:00:00Z' }),
+      result(a, { probe: 'http', latency_ms: 2, checked_at: '2026-01-10T09:30:00Z' }),
+      result(b, { probe: 'http' }),
+      result(a, { probe: 'dns' }),
+    ]);
+    const { res, body } = await list('?probe=http');
+    expect(body.map((r) => `${r.service_id}/${r.probe}/${r.latency_ms}`)).toEqual([`${a}/http/2`, `${b}/http/12`]);
+    expect(res.headers.get('x-total-count')).toBe('2');
+  });
+
+  it('returns [] with count 0 for an unknown name or a different case', async () => {
+    const a = await mkService('a');
+    await post([result(a, { probe: 'http' })]);
+    for (const q of ['?probe=nope', '?probe=HTTP', '?probe=http%20']) {
+      const { res, body } = await list(q);
+      expect(res.status).toBe(200);
+      expect(body).toEqual([]);
+      expect(res.headers.get('x-total-count')).toBe('0');
+    }
+  });
+
+  it('combines with service_id and ok on the latest result', async () => {
+    const a = await mkService('a');
+    const b = await mkService('b');
+    await post([
+      result(a, { probe: 'http', ok: false, status_code: 500, checked_at: '2026-01-10T09:00:00Z' }),
+      result(a, { probe: 'http', ok: true, checked_at: '2026-01-10T09:30:00Z' }),
+      result(b, { probe: 'http', ok: false, status_code: 500 }),
+      result(b, { probe: 'dns', ok: false, status_code: 500 }),
+    ]);
+    expect((await list(`?probe=http&service_id=${a}`)).body.map((r) => r.service_id)).toEqual([a]);
+    expect((await list('?probe=http&ok=false')).body.map((r) => r.service_id)).toEqual([b]);
+    expect((await list(`?probe=http&ok=false&service_id=${a}`)).body).toEqual([]);
+  });
+
+  it.each(['probe=', 'probe=a&probe=b'])('is a 400 for %s, still no-store and nosniff', async (q) => {
+    const res = await send('GET', `/probes?${q}`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('sends no-store and nosniff on the filtered 200', async () => {
+    const res = await send('GET', '/probes?probe=x');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+});
