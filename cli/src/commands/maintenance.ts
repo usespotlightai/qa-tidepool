@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { createClient, type Client } from '../client.js';
 import type { Command, Context } from '../commands.js';
+import { readConfirmation } from '../confirm.js';
 import { ApiError, UsageError } from '../errors.js';
 import { formatTime, table } from '../format.js';
 import { parseWhen } from '../dates.js';
@@ -12,7 +13,7 @@ const USAGES = {
   create:
     'tidepool maintenance create <service> --title <t> --start <iso> --end <iso> [--description <d>] [--json]',
   edit: 'tidepool maintenance edit <id> [--title <t>] [--start <iso>] [--end <iso>] [--description <d>] [--json]',
-  cancel: 'tidepool maintenance cancel <id> [--json]',
+  cancel: 'tidepool maintenance cancel <id> [--yes] [--json]',
   overlaps: 'tidepool maintenance overlaps --from <date|iso> --to <date|iso> [--service <id|name>] [--json]',
 };
 const STATES: MaintenanceState[] = ['scheduled', 'active', 'completed', 'canceled'];
@@ -150,10 +151,20 @@ async function edit(
   return 0;
 }
 
-async function cancel(ctx: Context, client: Client, positionals: string[], json: boolean) {
+async function cancel(ctx: Context, client: Client, positionals: string[], json: boolean, yes: boolean) {
   const raw = positionals[0];
   if (positionals.length !== 1 || raw === undefined || !/^[1-9]\d*$/.test(raw)) {
     throw new UsageError(`usage: ${USAGES.cancel} (id must be a positive integer)`);
+  }
+  if (!yes) {
+    if (ctx.stdin.isTTY !== true) {
+      throw new UsageError('refusing to cancel without confirmation: pass --yes');
+    }
+    ctx.err(`Cancel maintenance window ${raw}? [y/N] `);
+    if (!(await readConfirmation(ctx))) {
+      ctx.err('aborted\n');
+      return 1;
+    }
   }
   const w = await client.cancelMaintenance(Number(raw));
   ctx.out(json ? JSON.stringify(w, null, 2) + '\n' : `canceled maintenance window ${w.id}: ${w.title}\n`);
@@ -218,6 +229,7 @@ export const maintenanceCommand: Command = {
           from: { type: 'string' },
           to: { type: 'string' },
           service: { type: 'string' },
+          yes: { type: 'boolean', short: 'y' },
         },
         allowPositionals: true,
       });
@@ -232,6 +244,7 @@ export const maintenanceCommand: Command = {
         (k) => !allowed.includes(k) && values[k as 'state'] !== undefined,
       );
       if (extra.length > 0) throw new UsageError(`unknown option --${extra[0]}\nusage: ${USAGES[name]}`);
+      if (values.yes !== undefined && name !== 'cancel') throw new UsageError(`unknown option --yes\nusage: ${USAGES[name]}`);
     };
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
     const json = values.json === true;
@@ -253,7 +266,7 @@ export const maintenanceCommand: Command = {
         return overlaps(ctx, client, rest, json, values);
       }
       flags([]);
-      return cancel(ctx, client, rest, json);
+      return cancel(ctx, client, rest, json, values.yes === true);
     });
   },
 };

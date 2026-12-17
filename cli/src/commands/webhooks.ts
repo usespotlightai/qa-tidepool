@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { createClient, type Client } from '../client.js';
 import type { Command, Context } from '../commands.js';
+import { readConfirmation } from '../confirm.js';
 import { resolveBound } from '../dates.js';
 import { ApiError, UsageError } from '../errors.js';
 import { formatTime, table } from '../format.js';
@@ -268,22 +269,6 @@ const ping: Handler = async (ctx, client, positionals, json) => {
     throw e;
   }
 };
-
-async function readConfirmation(ctx: Context): Promise<boolean> {
-  const decoder = new TextDecoder();
-  let line = '';
-  for await (const chunk of ctx.stdin) {
-    const text = typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
-    line += text;
-    const newlineIndex = line.indexOf('\n');
-    if (newlineIndex !== -1) {
-      line = line.substring(0, newlineIndex);
-      break;
-    }
-  }
-  const response = line.trim().toLowerCase();
-  return response === 'y' || response === 'yes';
-}
 
 const del: Handler = async (ctx, client, positionals, json, values) => {
   if (positionals.length !== 1) throw new UsageError(`usage: ${USAGES.delete}`);
