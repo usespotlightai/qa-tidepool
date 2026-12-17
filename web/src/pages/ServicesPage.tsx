@@ -31,7 +31,7 @@ export function ServicesPage() {
   const team = params.get('team') ?? '';
   const sort: SortKey | null = params.get('sort') === 'name' || params.get('sort') === 'priority' ? (params.get('sort') as SortKey) : null;
   const dir: SortDir = params.get('dir') === 'desc' ? 'desc' : 'asc';
-  const [archived, setArchived] = useState(false);
+  const archived = params.get('archived') === 'true';
   const [showCreateForm, setShowCreateForm] = useState(false);
   const q = (params.get('q') ?? '').trim();
   const [text, setText] = useState(params.get('q') ?? '');
@@ -106,7 +106,7 @@ export function ServicesPage() {
           <input type="search" aria-label="Search services" value={text} onChange={(e) => setText(e.target.value)} />
         </label>
         <label>
-          <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Show archived
+          <input type="checkbox" checked={archived} onChange={(e) => setFilter('archived', e.target.checked ? 'true' : '')} /> Show archived
         </label>
         <label>
           Owner team

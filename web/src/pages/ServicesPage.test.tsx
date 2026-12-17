@@ -46,6 +46,56 @@ describe('ServicesPage', () => {
     expect(await screen.findByRole('link', { name: 'data eng' })).toHaveAttribute('href', '/teams/data%20eng/channels');
   });
 
+  describe('Show archived in the URL', () => {
+    function render(route: string) {
+      const listServices = vi.fn().mockResolvedValue([makeService()]);
+      renderWithProviders(<ServicesPage />, { client: makeFakeClient({ listServices }), route });
+      return listServices;
+    }
+
+    it('ticking puts archived=true in the URL, unticking removes it', async () => {
+      const listServices = render('/services');
+      await screen.findByText('api');
+      const user = userEvent.setup();
+      await user.click(screen.getByLabelText('Show archived'));
+      expect(screen.getByTestId('location')).toHaveTextContent('/services?archived=true');
+      await waitFor(() => expect(listServices).toHaveBeenLastCalledWith({ archived: true }));
+      await user.click(screen.getByLabelText('Show archived'));
+      expect(screen.getByTestId('location').textContent).toBe('/services');
+      await waitFor(() => expect(listServices).toHaveBeenLastCalledWith({ archived: false }));
+    });
+
+    it('reads archived=true from the URL on load', async () => {
+      const listServices = render('/services?archived=true');
+      await screen.findByText('api');
+      expect(screen.getByLabelText('Show archived')).toBeChecked();
+      expect(listServices).toHaveBeenLastCalledWith({ archived: true });
+    });
+
+    it.each(['false', '1', ''])('treats archived=%s as unticked', async (v) => {
+      const listServices = render(`/services?archived=${v}`);
+      await screen.findByText('api');
+      expect(screen.getByLabelText('Show archived')).not.toBeChecked();
+      expect(listServices).toHaveBeenLastCalledWith({ archived: false });
+    });
+
+    it('keeps the other params when ticking', async () => {
+      render('/services?team=platform&sort=name&dir=desc&q=ap');
+      await screen.findByText('api');
+      await userEvent.setup().click(screen.getByLabelText('Show archived'));
+      const loc = screen.getByTestId('location').textContent ?? '';
+      for (const part of ['team=platform', 'sort=name', 'dir=desc', 'q=ap', 'archived=true']) expect(loc).toContain(part);
+    });
+
+    it('keeps archived when a search term settles', async () => {
+      render('/services?archived=true');
+      await screen.findByText('api');
+      await userEvent.setup().type(screen.getByRole('searchbox', { name: 'Search services' }), 'x');
+      await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('q=x'));
+      expect(screen.getByTestId('location').textContent).toContain('archived=true');
+    });
+  });
+
   it('hides archived services by default and shows them, badged, when toggled on', async () => {
     const listServices = vi
       .fn()
