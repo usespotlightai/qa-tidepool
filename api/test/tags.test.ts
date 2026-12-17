@@ -160,4 +160,68 @@ describe('GET /tags', () => {
       expect(res.headers.get('cache-control')).toBe('no-store');
     });
   });
+
+  describe('?sort', () => {
+    const seed = async () => {
+      const a = await open();
+      const b = await open();
+      const c = await open();
+      await put(a, ['alpha', 'zeta', 'mid']);
+      await put(b, ['zeta', 'mid']);
+      await put(c, ['zeta']);
+    };
+
+    it('sorts by name by default and with sort=name', async () => {
+      await seed();
+      const names = ['alpha', 'mid', 'zeta'];
+      expect(((await list()) as { tag: string }[]).map((t) => t.tag)).toEqual(names);
+      const res = await app.request('/tags?sort=name');
+      expect(((await res.json()) as { tag: string }[]).map((t) => t.tag)).toEqual(names);
+    });
+
+    it('sorts by count, most used first, ties by name', async () => {
+      await seed();
+      const res = await app.request('/tags?sort=count');
+      expect(await res.json()).toEqual([
+        { tag: 'zeta', count: 3 },
+        { tag: 'mid', count: 2 },
+        { tag: 'alpha', count: 1 },
+      ]);
+    });
+
+    it('breaks count ties by name', async () => {
+      const a = await open();
+      await put(a, ['b', 'a', 'c']);
+      const res = await app.request('/tags?sort=count');
+      expect(((await res.json()) as { tag: string }[]).map((t) => t.tag)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('filters by q first, then sorts', async () => {
+      const a = await open();
+      const b = await open();
+      await put(a, ['x-a', 'x-b', 'other']);
+      await put(b, ['x-b', 'other']);
+      const res = await app.request('/tags?q=x&sort=count');
+      expect(await res.json()).toEqual([
+        { tag: 'x-b', count: 2 },
+        { tag: 'x-a', count: 1 },
+      ]);
+    });
+
+    it.each(['sort=', 'sort=bogus', 'sort=COUNT', 'sort=name&sort=count'])('rejects %s with 400 and no X-Total-Count', async (qs) => {
+      const res = await app.request(`/tags?${qs}`, { headers: { 'if-none-match': '*' } });
+      expect(res.status).toBe(400);
+      expect(res.headers.get('X-Total-Count')).toBeNull();
+    });
+
+    it('has a different ETag per order and answers 304 on a match', async () => {
+      await seed();
+      const byName = await app.request('/tags?sort=name');
+      const byCount = await app.request('/tags?sort=count');
+      const etag = byCount.headers.get('ETag')!;
+      expect(etag).not.toBe(byName.headers.get('ETag'));
+      const res = await app.request('/tags?sort=count', { headers: { 'if-none-match': etag } });
+      expect(res.status).toBe(304);
+    });
+  });
 });

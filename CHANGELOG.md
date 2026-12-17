@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /tags accepts `?sort=count` (most used first, ties by name) beside the default `?sort=name`; any other value is a 400.
 web: the incident page has a Responder name field with Set responder and Unassign buttons (sends `responder` in `PATCH /incidents/:id`) and shows the API's validation message.
 web: the Notifications page can filter subscriptions by service (`?service_id=<id>`, or `all` for all-services subscriptions), combined with the status filter.
 web: the status page refetches status and uptime every 60 seconds while the tab is visible, and the Updated time follows each refresh.
