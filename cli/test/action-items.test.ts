@@ -114,6 +114,45 @@ describe('action-items', () => {
     expect((await setup([]).run('action-items', '--service', 'Billing', '--owner', 'a@x.io', '--overdue')).out).toBe('no open action items for a@x.io in Billing (overdue)\n');
   });
 
+  it('--team sends team, trimmed', async () => {
+    for (const ref of ['Payments', ' Payments ']) {
+      const { run, calls } = setup();
+      expect((await run('action-items', '--team', ref)).code).toBe(0);
+      expect(calls).toEqual(['/action-items?status=open&team=Payments']);
+    }
+  });
+
+  it('rejects a blank or missing --team without a request', async () => {
+    for (const argv of [['--team', ''], ['--team', '   '], ['--team']]) {
+      const { run, calls } = setup();
+      const r = await run('action-items', ...argv);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain('usage: tidepool action-items');
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it('a blank --team names the flag', async () => {
+    expect((await setup().run('action-items', '--team', ' ')).err).toContain('--team must not be empty');
+  });
+
+  it('combines --team with --overdue, --owner, --done and --service', async () => {
+    const a = setup();
+    await a.run('action-items', '--team', 'Payments', '--overdue', '--owner', 'a@x.io');
+    expect(a.calls).toEqual(['/action-items?status=open&overdue=true&owner=a%40x.io&team=Payments']);
+    const b = setup();
+    await b.run('action-items', '--done', '--team', 'Payments');
+    expect(b.calls).toEqual(['/action-items?status=done&team=Payments']);
+    const c = setup();
+    await c.run('action-items', '--team', 'Payments', '--service', 'Billing');
+    expect(c.calls).toEqual(['/services', '/action-items?status=open&service_id=1&team=Payments']);
+  });
+
+  it('the empty-state message names the team', async () => {
+    expect((await setup([]).run('action-items', '--team', 'Payments')).out).toBe('no open action items in team Payments\n');
+    expect((await setup([]).run('action-items', '--service', 'Billing', '--owner', 'a@x.io', '--team', 'Payments', '--overdue')).out).toBe('no open action items for a@x.io in Billing in team Payments (overdue)\n');
+  });
+
   it('--json prints the API rows, [] when empty', async () => {
     expect(JSON.parse((await setup().run('action-items', '--json')).out)).toEqual([late, soon]);
     expect((await setup([]).run('action-items', '--json')).out).toBe('[]\n');
@@ -188,7 +227,7 @@ describe('action-items', () => {
       expect(out).toBe('');
     });
 
-    it.each([['done'], ['done', '0'], ['done', 'abc'], ['done', '1.5'], ['done', '4', '5'], ['done', '4', '--overdue'], ['reopen', '4', '--owner', 'a@x.io'], ['done', '4', '--service', 'x'], ['foo'], ['foo', '4']])('rejects %j without a request', async (...args) => {
+    it.each([['done'], ['done', '0'], ['done', 'abc'], ['done', '1.5'], ['done', '4', '5'], ['done', '4', '--overdue'], ['reopen', '4', '--owner', 'a@x.io'], ['done', '4', '--service', 'x'], ['done', '4', '--team', 'x'], ['reopen', '4', '--team', 'x'], ['foo'], ['foo', '4']])('rejects %j without a request', async (...args) => {
       const { run, calls } = setup();
       expect((await run('action-items', ...args)).code).toBe(2);
       expect(calls).toEqual([]);
