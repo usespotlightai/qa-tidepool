@@ -3720,7 +3720,7 @@ paths:
       tags:
         - Channels
       summary: Get a notification channel
-      description: "Every response carries `Cache-Control: no-store`."
+      description: "Every response carries `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`."
       operationId: getChannel
       parameters:
         - name: team
@@ -3737,12 +3737,24 @@ paths:
       responses:
         "200":
           description: Channel
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                const: nosniff
+              description: Always `nosniff`
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Channel"
         "404":
           description: Channel not found
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                const: nosniff
+              description: Always `nosniff`
           content:
             application/json:
               schema:
