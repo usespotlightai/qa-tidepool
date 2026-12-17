@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: POST /healthz and /metrics 405 body now says "method not allowed" (was "not found").
 web: incidents list has a title search box (`GET /incidents?q=`, term kept in the URL as `?q=`, applied 250 ms after typing stops, combined with the other filters).
 probe: add optional per-probe `body_not_contains` to fail when the response body contains a forbidden string (case-sensitive, first 1 MiB only); cannot be used with method HEAD.
 cli: `incidents list --until <date|duration e.g. 7d>` filters incidents created at or before a cutoff (complementary to `--since`; rejects if `--until` is earlier than `--since`).
