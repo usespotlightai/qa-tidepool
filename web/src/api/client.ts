@@ -56,6 +56,7 @@ export interface ActionItemFilters {
   status?: ActionItemStatus | '';
   owner?: string;
   service_id?: number;
+  team?: string;
 }
 
 export interface ActionItemInput {
