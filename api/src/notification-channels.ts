@@ -32,6 +32,7 @@ export const listQuerySchema = z.object({
   limit: z.coerce.number({ message: LIMIT_MSG }).int(LIMIT_MSG).min(1, LIMIT_MSG).max(100, LIMIT_MSG).optional(),
   offset: offsetQuerySchema.optional(),
   order: z.enum(['asc', 'desc'], { message: 'order must be asc or desc' }).optional(),
+  q: z.string().trim().min(1).max(64).optional(),
 }).strict();
 
 /** On create, a supplied name is trimmed and must not be blank; an omitted one defaults to ''. */
