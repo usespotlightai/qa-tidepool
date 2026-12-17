@@ -140,6 +140,8 @@ export const oncallCommand: Command = {
   name: 'oncall',
   summary: "Show who is on call for a service, or for every team with --all; set a team's rotation with set",
   usage: USAGE,
+  // Keep in step with the dispatch in run; `<name|id>` is not completed.
+  subcommands: ['next', 'set'],
   async run(ctx) {
     const ref = ctx.args.filter((a) => a !== '--json');
     if (ctx.argv.includes('--all')) {

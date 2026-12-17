@@ -51,6 +51,23 @@ describe('url resolution', () => {
     expect(t.seen).toHaveLength(0);
   });
 
+  it('runs a command with needsApi: false without a URL, with an empty baseUrl and the registry', async () => {
+    const seen: Context[] = [];
+    const local: Command = { name: 'local', summary: 's', usage: 'u', needsApi: false, run: async (ctx) => (seen.push(ctx), 0) };
+    let err = '';
+    expect(await main(['local'], {}, { commands: [local], err: (s) => (err += s) })).toBe(0);
+    expect(await main(['local', '--url', 'http://a'], {}, { commands: [local], err: (s) => (err += s) })).toBe(0);
+    expect(err).toBe('');
+    expect(seen.map((c) => c.baseUrl)).toEqual(['', '']);
+    expect(seen[0]?.commands).toEqual([local]);
+  });
+
+  it('passes the registry to commands', async () => {
+    const t = setup();
+    await t.call(['fake', '--url', 'http://a']);
+    expect(t.seen[0]?.commands.map((c) => c.name)).toEqual(['fake']);
+  });
+
   it('trims trailing slashes', async () => {
     const t = setup();
     await t.call(['fake', '--url', 'http://a///']);

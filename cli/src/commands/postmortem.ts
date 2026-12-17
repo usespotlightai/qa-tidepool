@@ -89,6 +89,8 @@ export const postmortemCommand: Command = {
   name: 'postmortem',
   summary: 'Show, create or list postmortems',
   usage: `${USAGE}\n       ${CREATE_USAGE}\n       ${LIST_USAGE}`,
+  // Keep in step with the dispatch in run.
+  subcommands: ['create', 'list'],
   async run(ctx) {
     if (ctx.args[0] === 'create') return create(ctx);
     if (ctx.args[0] === 'list') return list(ctx);

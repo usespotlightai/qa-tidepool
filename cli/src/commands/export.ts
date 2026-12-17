@@ -54,6 +54,8 @@ export const exportCommand: Command = {
   name: 'export',
   summary: 'Export incidents as CSV, or one incident as JSON or Markdown',
   usage: `${USAGE_LINE}\n${ID_USAGE_LINE}`,
+  // Keep in step with the dispatch in run; `<id>` is not completed.
+  subcommands: ['incidents'],
   async run(ctx) {
     const sub = parseArgs({
       args: ctx.argv,

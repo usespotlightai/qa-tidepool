@@ -140,6 +140,7 @@ export const channelsCommand: Command = {
   name: 'channels',
   summary: "List, add, rename and remove a team's notification channels",
   usage: 'tidepool channels <list|add|rename|remove>',
+  subcommands: Object.keys(USAGES),
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({

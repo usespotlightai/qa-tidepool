@@ -13,6 +13,7 @@ import { timelineCommand } from './commands/timeline.js';
 import { actionItemsCommand } from './commands/action-items.js';
 import { importCommand } from './commands/import.js';
 import { tagsCommand } from './commands/tags.js';
+import { completionCommand } from './commands/completion.js';
 
 export type IO = {
   fetch: typeof fetch;
@@ -41,14 +42,20 @@ export type Context = IO & {
   argv: string[];
   /** IANA zone (or `UTC`) that timestamps are printed in. */
   tz: string;
+  /** Every registered command, for commands that list their siblings (such as `completion`). */
+  commands: Command[];
 };
 
 export type Command = {
   name: string;
   summary: string;
   usage: string;
+  /** Literal subcommand names (no `<id>`-style placeholders), for shell completion. */
+  subcommands?: string[];
+  /** `false` lets the command run without an API URL; `baseUrl` is then `''`. */
+  needsApi?: false;
   run(ctx: Context): Promise<number>;
 };
 
 /** Commands the dispatcher knows about. Later tasks register theirs here. */
-export const commands: Command[] = [incidentsCommand, oncallCommand, sloCommand, postmortemCommand, maintenanceCommand, statusCommand, webhooksCommand, channelsCommand, exportCommand, reportCommand, timelineCommand, importCommand, servicesCommand, actionItemsCommand, tagsCommand];
+export const commands: Command[] = [incidentsCommand, oncallCommand, sloCommand, postmortemCommand, maintenanceCommand, statusCommand, webhooksCommand, channelsCommand, exportCommand, reportCommand, timelineCommand, importCommand, servicesCommand, actionItemsCommand, tagsCommand, completionCommand];

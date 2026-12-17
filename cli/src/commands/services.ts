@@ -152,6 +152,7 @@ export const servicesCommand: Command = {
   name: 'services',
   summary: 'List services, create, show details, update, and archive or unarchive one',
   usage: 'tidepool services <list|create|show|update|archive|unarchive>',
+  subcommands: Object.keys(USAGES),
   async run(ctx) {
     // main parses leniently (an option value would leak into ctx.args), so use our own strict parse.
     const sub = parseArgs({
