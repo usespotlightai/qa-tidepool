@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+cli: `report --service <name|id>` limits the weekly report to one service; an unknown or ambiguous service is a usage error (exit 2).
 api: GET /action-items/:id sends a weak ETag and answers a matching If-None-Match with a bodiless 304 that keeps no-store and nosniff.
 api: GET /teams/:team/channels/:channelId sends X-Content-Type-Options: nosniff on every response.
 terraform: add optional `pagerduty_api_token_secret_arn` variable to pass `PAGERDUTY_API_TOKEN` to ingest from Secrets Manager.

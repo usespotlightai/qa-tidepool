@@ -70,6 +70,7 @@ export interface WeeklyReportFilters {
   to?: string;
   week?: string;
   team?: string;
+  service_id?: number;
   include_loadtest?: boolean;
 }
 
@@ -244,6 +245,7 @@ export function createClient({ baseUrl, fetch: doFetch, retry429 }: ClientOption
       if (filters.to !== undefined) params.set('to', filters.to);
       if (filters.week !== undefined) params.set('week', filters.week);
       if (filters.team !== undefined) params.set('team', filters.team);
+      if (filters.service_id !== undefined) params.set('service_id', String(filters.service_id));
       if (filters.include_loadtest === true) params.set('include_loadtest', 'true');
       const qs = params.toString();
       return request<WeeklyReport>(qs ? `/reports/weekly?${qs}` : '/reports/weekly');

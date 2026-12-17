@@ -3,10 +3,11 @@ import { createClient } from '../client.js';
 import type { Command } from '../commands.js';
 import { parseOptionalWhen } from '../dates.js';
 import { UsageError } from '../errors.js';
+import { resolveService } from '../resolve.js';
 import { formatDuration, formatPercent, formatTime, table } from '../format.js';
 import type { WeeklyReport } from '../types.js';
 
-const USAGE = 'tidepool report [[--from <date|ISO>] [--to <date|ISO>] | [--week <YYYY-Www>]] [--team <name>] [--include-loadtest] [--json]';
+const USAGE = 'tidepool report [[--from <date|ISO>] [--to <date|ISO>] | [--week <YYYY-Www>]] [--team <name>] [--service <name|id>] [--include-loadtest] [--json]';
 
 /** Compact duration such as `45s`, `12m30s`, `1h5m`, `2d3h`; `-` for null. Zero smaller units are kept below the top unit only when needed (`1h`, `5m`). */
 export function compactDuration(seconds: number | null): string {
@@ -138,6 +139,7 @@ export const reportCommand: Command = {
           to: { type: 'string' },
           week: { type: 'string' },
           team: { type: 'string' },
+          service: { type: 'string' },
           'include-loadtest': { type: 'boolean' },
           json: { type: 'boolean' },
           url: { type: 'string' },
@@ -160,12 +162,15 @@ export const reportCommand: Command = {
     const to = parseOptionalWhen('to', values.to, 'end');
     if (from !== undefined && to !== undefined && from > to) throw new UsageError('--from must not be after --to');
     if (values.team !== undefined && values.team.trim() === '') throw new UsageError('--team must not be empty');
+    if (values.service !== undefined && values.service.trim() === '') throw new UsageError('--service must not be empty');
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
+    const svc = values.service !== undefined ? await resolveService(client, values.service) : undefined;
     const report = await client.getWeeklyReport({
       ...(from !== undefined ? { from: new Date(from).toISOString() } : {}),
       ...(to !== undefined ? { to: new Date(to).toISOString() } : {}),
       ...(values.week !== undefined ? { week: values.week } : {}),
       ...(values.team !== undefined ? { team: values.team } : {}),
+      ...(svc !== undefined ? { service_id: svc.id } : {}),
       ...(values['include-loadtest'] === true ? { include_loadtest: true } : {}),
     });
     ctx.out(values.json === true ? JSON.stringify(report, null, 2) + '\n' : renderReport(report, ctx.tz));
