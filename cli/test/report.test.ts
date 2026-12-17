@@ -43,10 +43,17 @@ const empty = {
   action_items: { open_count: 0, overdue_count: 0, items: [] },
 };
 
+const services = [
+  { id: 1, name: 'Billing' },
+  { id: 2, name: 'Search' },
+  { id: 3, name: 'search' },
+];
+
 function setup(res: () => Response | Promise<Response> = () => new Response(JSON.stringify(report))) {
   const urls: string[] = [];
   const f = (async (url: string) => {
     urls.push(url.replace('http://api', ''));
+    if (url.startsWith('http://api/services')) return new Response(JSON.stringify(services));
     return res();
   }) as unknown as typeof fetch;
   let out = '';
@@ -179,5 +186,41 @@ describe('tidepool report', () => {
     const r = await setup(res as () => Response).run('report');
     expect(r.code).toBe(1);
     expect(r.err).toMatch(/^error: /);
+  });
+
+  it('--service resolves a name case-insensitively and sends service_id', async () => {
+    const { run, urls } = setup();
+    expect((await run('report', '--service', 'billing')).code).toBe(0);
+    expect(urls).toEqual(['/services', '/reports/weekly?service_id=1']);
+  });
+
+  it('--service with digits is an id, and combines with the other filters in order', async () => {
+    const { run, urls } = setup();
+    expect((await run('report', '--week', '2026-W01', '--team', 'core', '--service', '2', '--include-loadtest')).code).toBe(0);
+    expect(urls[1]).toBe('/reports/weekly?week=2026-W01&team=core&service_id=2&include_loadtest=true');
+  });
+
+  it('--service unknown is a usage error and makes no report request', async () => {
+    const { run, urls } = setup();
+    const r = await run('report', '--service', 'nope');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('unknown service "nope"; available: Billing, Search, search');
+    expect(urls).toEqual(['/services']);
+  });
+
+  it('--service with an ambiguous name exits 2', async () => {
+    const { run, urls } = setup();
+    const r = await run('report', '--service', 'SEARCH');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('ambiguous service');
+    expect(urls).toEqual(['/services']);
+  });
+
+  it('--service blank exits 2 with no request', async () => {
+    const { run, urls } = setup();
+    const r = await run('report', '--service', ' ');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('--service must not be empty');
+    expect(urls).toEqual([]);
   });
 });
