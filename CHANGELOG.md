@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: POST /probes/results rejects a url over 2000 characters with a 400 naming the item.
 api: POST /incidents/:id/timeline sends Location: /incidents/<id>/timeline with the 201.
 ingest: `/metrics` has `ingest_webhooks_rejected_total{source,reason}`, counting every rejected webhook (the `webhook.rejected` log line).
 cli: `timeline <id> --kind <kind>` shows only entries of that kind (note, status_change, escalation, notification); any other value is a usage error.

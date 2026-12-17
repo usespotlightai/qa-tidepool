@@ -12,7 +12,7 @@ const MAX_LATENCY_MS = 600_000;
 const resultSchema = z.object({
   probe: z.string().trim().min(1).max(100),
   service_id: z.number().int().positive(),
-  url: z.string().url(),
+  url: z.string().url().max(2000, 'url must be at most 2000 characters'),
   ok: z.boolean(),
   status_code: z.number().int().min(100).max(599).nullable(),
   latency_ms: z.number().int().min(0),
