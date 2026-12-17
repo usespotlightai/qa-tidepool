@@ -65,6 +65,24 @@ describe('tidepool export incidents', () => {
     expect(new URL(`http://x${urls[0]}`).searchParams.getAll('severity')).toEqual(['SEV1', 'SEV2']);
   });
 
+  it('sends each --status as a repeated param, deduped, with --severity', async () => {
+    const { run, urls } = setup();
+    const r = await run('export', 'incidents', '--from', '2026-01-01', '--to', '2026-01-31', '--status', 'resolved', '--status', 'triggered', '--status', 'resolved', '--severity', 'SEV1');
+    expect(r.code).toBe(0);
+    const q = new URL(`http://x${urls[0]}`).searchParams;
+    expect(q.getAll('status')).toEqual(['resolved', 'triggered']);
+    expect(q.getAll('severity')).toEqual(['SEV1']);
+  });
+
+  it('rejects an unknown or wrong-case --status without calling the API', async () => {
+    const { run, urls } = setup();
+    const r = await run('export', 'incidents', '--from', '2026-01-01', '--to', '2026-01-31', '--status', 'Resolved');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('--status');
+    expect(r.err).toContain('triggered, acknowledged, resolved');
+    expect(urls).toEqual([]);
+  });
+
   it('rejects an unknown --severity without calling the API', async () => {
     const { run, urls } = setup();
     const r = await run('export', 'incidents', '--from', '2026-01-01', '--to', '2026-01-31', '--severity', 'sev1');
