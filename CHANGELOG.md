@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: test that every operation in openapi.yaml has an operationId and none repeats (missing ones and duplicates are named, since duplicates break client generators).
 docs: the README CLI chapter has a `tidepool services` section (list, show, archive and unarchive usage, `--archived`, `--team`, `--search` and `--json`, an example and exit codes); the Service archiving paragraph now points to it.
 ingest: GET /healthz (200 and 503) and GET /metrics answer with `Cache-Control: no-store` so a proxy does not cache them; 405, 404 and webhook answers are unchanged.
 docs: glossary has a Maintenance window entry covering its states, the 7-day limit, what an active window changes and the endpoints that carry it.
