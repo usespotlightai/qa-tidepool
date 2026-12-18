@@ -39,6 +39,51 @@ describe('GET /incidents/:id/escalations', () => {
     expect(await res.json()).toEqual([]);
   });
 
+  describe('order', () => {
+    const seed = () => {
+      const t = new Date('2026-01-01T00:00:00Z');
+      for (const n of ['a', 'b', 'c']) addEscalation(db, incidentId, input(n), t);
+      addEscalation(db, otherId, input('z'), t);
+    };
+    const names = async (q: string) =>
+      ((await (await send('GET', url() + q)).json()) as EscalationRow[]).map((e) => e.to_name);
+
+    it('defaults to and accepts asc', async () => {
+      seed();
+      expect(await names('')).toEqual(['to-a', 'to-b', 'to-c']);
+      expect(await names('?order=asc')).toEqual(['to-a', 'to-b', 'to-c']);
+    });
+
+    it('desc is newest first, same total, only this incident', async () => {
+      seed();
+      expect(await names('?order=desc')).toEqual(['to-c', 'to-b', 'to-a']);
+      const asc = await send('GET', url() + '?order=asc');
+      const desc = await send('GET', url() + '?order=desc');
+      expect(desc.headers.get('x-total-count')).toBe('3');
+      expect(asc.headers.get('x-total-count')).toBe('3');
+    });
+
+    it.each(['?order=', '?order=DESC', '?order=newest', '?order=asc&order=desc'])(
+      '400 for %s, with the safety headers',
+      async (q) => {
+        seed();
+        const res = await send('GET', url() + q);
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as { error: string; issues: { path: string[] }[] };
+        expect(body.error).toBe('invalid request');
+        expect(body.issues[0]?.path).toEqual(['order']);
+        expect(res.headers.get('cache-control')).toBe('no-store');
+        expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(res.headers.get('x-frame-options')).toBe('DENY');
+      },
+    );
+
+    it('404 wins over a bad order', async () => {
+      expect((await send('GET', url(9999) + '?order=x')).status).toBe(404);
+      expect((await send('GET', url('abc') + '?order=x')).status).toBe(404);
+    });
+  });
+
   it('lists rows oldest first, including identical timestamps', async () => {
     const t = new Date('2026-01-01T00:00:00Z');
     addEscalation(db, incidentId, input('a'), t);
