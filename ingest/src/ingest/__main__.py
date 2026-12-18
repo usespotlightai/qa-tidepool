@@ -6,7 +6,7 @@ import sys
 import threading
 from types import FrameType
 
-from .config import Config, ConfigError
+from .config import Config, ConfigError, check_db_dir
 from .logging_ import log, setup_logging
 from .pagerduty_sync import PagerDutyClient, start_sync
 from .pruner import start_pruner
@@ -23,6 +23,11 @@ def main() -> int:
         log("startup.failed", level=logging.ERROR, error=str(e))
         return 2
     setup_logging(config.log_level)
+    try:
+        check_db_dir(config.db_path)
+    except ConfigError as e:
+        log("startup.failed", level=logging.ERROR, error=str(e), path=config.db_path)
+        return 2
     store = Store(config.db_path)
     stop_pruner: threading.Event | None = None
     if config.retention_days:

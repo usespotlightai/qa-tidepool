@@ -12,6 +12,18 @@ class ConfigError(ValueError):
     pass
 
 
+def check_db_dir(db_path: str) -> None:
+    """Raise ConfigError unless the directory that will hold db_path exists and is writable."""
+    parent = os.path.dirname(os.path.abspath(db_path))
+    if not os.path.exists(parent):
+        raise ConfigError(f"INGEST_DB_PATH directory {parent} does not exist")
+    if not os.path.isdir(parent):
+        raise ConfigError(f"INGEST_DB_PATH directory {parent} is not a directory")
+    # SQLite creates its journal/WAL files beside the database, so it needs write and search.
+    if not os.access(parent, os.W_OK | os.X_OK):
+        raise ConfigError(f"INGEST_DB_PATH directory {parent} is not writable")
+
+
 def _int(
     env: Mapping[str, str], name: str, default: int | None, allow_zero: bool = False
 ) -> int | None:
