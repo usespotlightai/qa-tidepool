@@ -41,6 +41,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	retryBase := fs.Duration("retry-base", 200*time.Millisecond, "base delay of the exponential backoff between retries (full jitter, capped at 10s)")
 	concurrency := fs.Int("concurrency", 10, "max checks running in parallel per cycle")
 	maxBuffer := fs.Int("max-buffer", report.DefaultMaxBuffer, "max results buffered while the API is unreachable; oldest dropped beyond it")
+	interval := fs.Int("interval", 0, "override the config-level interval_seconds (>= 1); per-probe interval_seconds are unchanged")
 	list := fs.Bool("list", false, "print one line per probe (name, service_id, method, url, interval, timeout, expected status) and exit 0; does not probe or report")
 	printCfg := fs.Bool("print-config", false, "print the resolved config as JSON on stdout (header values shown as ***) and exit 0; does not probe or report")
 	validate := fs.Bool("validate", false, "load and check the config, print any problems and exit (0 valid, 2 invalid); does not probe or report")
@@ -71,6 +72,14 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		fmt.Fprintln(os.Stderr, "probe: -retries/PROBE_RETRIES must be >= 0, -retry-base/PROBE_RETRY_BASE must be > 0, -report-timeout/PROBE_REPORT_TIMEOUT must be > 0, -concurrency/PROBE_CONCURRENCY must be >= 1, and -max-buffer/PROBE_MAX_BUFFER must be >= 1")
 		return 2
 	}
+	var cfgOpts []config.Option
+	if explicit["interval"] {
+		if *interval < 1 {
+			fmt.Fprintln(os.Stderr, "probe: -interval must be >= 1")
+			return 2
+		}
+		cfgOpts = append(cfgOpts, config.WithInterval(*interval))
+	}
 	lvl, err := parseLogLevel(*logLevel)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "probe: -log-level: %v\n", err)
@@ -93,7 +102,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	}
 	log := slog.New(h)
 
-	cfg, source, err := config.ResolveReader(*cfgPath, explicit["config"], getenv, stdin)
+	cfg, source, err := config.ResolveReader(*cfgPath, explicit["config"], getenv, stdin, cfgOpts...)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
 		return 2
@@ -152,7 +161,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
 	if path, ok := strings.CutPrefix(source, "file:"); ok {
-		r.Load = func() (*config.Config, error) { return config.Load(path, getenv) }
+		r.Load = func() (*config.Config, error) { return config.Load(path, getenv, cfgOpts...) }
 	}
 	go func() {
 		for {
@@ -175,7 +184,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 			}
 		}
 	}()
-	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "concurrency", *concurrency, "max_buffer", *maxBuffer, "log_level", lvl, "log_format", format, "dry_run", *dryRun, "version", version.Version)
+	log.Info("probe started", "config_source", source, "probes", len(cfg.Probes), "interval_seconds", cfg.IntervalSeconds, "interval_override", explicit["interval"], "tick_seconds", cfg.TickSeconds(), "retries", *retries, "retry_base", *retryBase, "report_timeout", *reportTimeout, "concurrency", *concurrency, "max_buffer", *maxBuffer, "log_level", lvl, "log_format", format, "dry_run", *dryRun, "version", version.Version)
 	for _, p := range cfg.Probes {
 		log.Info("probe", "probe", p.Name, "url", p.URL, "method", p.EffectiveMethod(), "max_redirects", p.EffectiveMaxRedirects(), "retries", p.EffectiveRetries(*retries), "max_latency_ms", p.MaxLatencyMSOrZero(), "headers", p.HeaderNames())
 	}

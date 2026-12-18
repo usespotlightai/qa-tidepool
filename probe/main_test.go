@@ -616,6 +616,123 @@ func TestSIGHUPReloadsFile(t *testing.T) {
 	}
 }
 
+func TestIntervalFlag(t *testing.T) {
+	noenv := func(string) string { return "" }
+	cfg := writeCfg(t, `{"api_url":"http://a","interval_seconds":30,"probes":[{"name":"a","service_id":1,"url":"http://x/a"}]}`)
+	cases := []struct {
+		name   string
+		args   []string
+		code   int
+		stdout string
+		stderr string
+	}{
+		{name: "zero", args: []string{"-validate", "-interval", "0", "-config", cfg}, code: 2, stderr: "probe: -interval must be >= 1"},
+		{name: "negative", args: []string{"-validate", "-interval", "-1", "-config", cfg}, code: 2, stderr: "probe: -interval must be >= 1"},
+		{name: "fraction", args: []string{"-validate", "-interval", "1.5", "-config", cfg}, code: 2, stderr: "invalid value"},
+		{name: "not a number", args: []string{"-validate", "-interval", "abc", "-config", cfg}, code: 2, stderr: "invalid value"},
+		{name: "inherited timeout above override", args: []string{"-validate", "-interval", "1", "-config", cfg}, code: 2, stderr: "probes[0] (a): timeout_seconds (5, from config) must be <= interval_seconds (1)"},
+		{name: "valid", args: []string{"-validate", "-interval", "7", "-config", cfg}, code: 0, stdout: "config ok: source=file:" + cfg + " probes=1\n"},
+		{name: "print-config", args: []string{"-print-config", "-interval", "7", "-config", cfg}, code: 0, stdout: `"interval_seconds": 7,`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var out bytes.Buffer
+			var code int
+			errOut := captureStderr(t, func() { code = run(c.args, noenv, &out) })
+			if code != c.code {
+				t.Fatalf("exit %d, want %d; stderr: %s", code, c.code, errOut)
+			}
+			if !strings.Contains(out.String(), c.stdout) {
+				t.Fatalf("stdout %q, want %q", out.String(), c.stdout)
+			}
+			if !strings.Contains(errOut, c.stderr) {
+				t.Fatalf("stderr: %s, want %q", errOut, c.stderr)
+			}
+		})
+	}
+}
+
+// TestIntervalFlagSurvivesSIGHUP checks that -interval is logged at start and
+// still applies after a reload re-reads the file (which says 30s).
+func TestIntervalFlagSurvivesSIGHUP(t *testing.T) {
+	hits := make(chan string, 100)
+	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { hits <- r.URL.Path }))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	mk := func(path string) string {
+		return `{"api_url":"` + api.URL + `","interval_seconds":30,"timeout_seconds":1,"probes":[{"name":"a","service_id":1,"url":"` + target.URL + path + `"}]}`
+	}
+	cfg := writeCfg(t, mk("/one"))
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stderr
+	os.Stderr = w
+	defer func() { os.Stderr = orig }()
+	started := make(chan string, 1)
+	go func() {
+		sc := bufio.NewScanner(r)
+		for sc.Scan() {
+			if strings.Contains(sc.Text(), "probe started") {
+				started <- sc.Text()
+				break
+			}
+		}
+		io.Copy(io.Discard, r)
+	}()
+	done := make(chan int)
+	go func() {
+		done <- run([]string{"-interval", "1", "-config", cfg}, func(string) string { return "" }, io.Discard)
+	}()
+	var line string
+	select {
+	case line = <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no probe started line")
+	}
+	for _, want := range []string{"interval_seconds=1 ", "interval_override=true"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("probe started line %q lacks %q", line, want)
+		}
+	}
+	// wait skips hits for other paths (runs before the reload took effect).
+	wait := func(want string) {
+		t.Helper()
+		deadline := time.After(10 * time.Second)
+		for {
+			select {
+			case got := <-hits:
+				if got == want {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("no hit for %s", want)
+			}
+		}
+	}
+	wait("/one")
+	wait("/one") // a second run within 10s: the 1s override, not the file's 30s
+	p, _ := os.FindProcess(os.Getpid())
+	if err := os.WriteFile(cfg, []byte(mk("/two")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.Signal(syscall.SIGHUP)
+	wait("/two") // the changed probe runs at once after the reload
+	wait("/two") // and again within 10s, so the reloaded config kept the override
+	p.Signal(syscall.SIGTERM)
+	select {
+	case c := <-done:
+		if c != 0 {
+			t.Fatalf("exit %d", c)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("did not stop")
+	}
+	w.Close()
+}
+
 func TestSIGHUPIgnoredForEnvJSON(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer target.Close()
@@ -713,6 +830,13 @@ func TestStdinConfig(t *testing.T) {
 		code, _, errOut := runCaptured(t, []string{"-once", "-config", "-"})
 		if code != 0 || targetHits.Load() != before+1 {
 			t.Fatalf("exit %d, hits %d, stderr %s", code, targetHits.Load()-before, errOut)
+		}
+	})
+	t.Run("interval", func(t *testing.T) {
+		setStdin(t, js)
+		code, out, errOut := runCaptured(t, []string{"-print-config", "-config", "-", "-interval", "7"})
+		if code != 0 || !strings.Contains(out, `"interval_seconds": 7,`) {
+			t.Fatalf("exit %d, stdout %q, stderr %s", code, out, errOut)
 		}
 	})
 	for _, c := range []struct{ name, stdin, stderr string }{
@@ -1039,6 +1163,7 @@ func TestListFlag(t *testing.T) {
 	}{
 		{name: "valid", args: []string{"-list", "-config", good}, env: noenv, code: 0, stdout: want},
 		{name: "with -validate", args: []string{"-list", "-validate", "-config", good}, env: noenv, code: 0, stdout: want},
+		{name: "with -interval", args: []string{"-list", "-interval", "7", "-config", good}, env: noenv, code: 0, stdout: "a\t1\tGET\t" + target.URL + "/a\t7s\t5s\t2xx\n" + "b\t2\tHEAD\t" + target.URL + "/b\t10s\t3s\t200,204\n" + "c\t3\tGET\t" + target.URL + "/c\t7s\t5s\t204\n"},
 		{name: "top-level timeout", args: []string{"-list", "-config", writeCfg(t, `{"api_url":"http://a","timeout_seconds":12,"probes":[{"name":"a","service_id":1,"url":"http://x/a"}]}`)}, env: noenv, code: 0, stdout: "a\t1\tGET\thttp://x/a\t30s\t12s\t2xx\n"},
 		{name: "invalid config", args: []string{"-list", "-config", writeCfg(t, `{}`)}, env: noenv, code: 2, stderr: "invalid config"},
 		{name: "env json", args: []string{"-list"}, env: envJSON, code: 0, stdout: "a\t1\tGET\t" + target.URL + "/a\t30s\t5s\t2xx\n"},

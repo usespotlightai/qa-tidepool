@@ -503,6 +503,59 @@ func TestPerProbeInterval(t *testing.T) {
 	}
 }
 
+func TestWithInterval(t *testing.T) {
+	for _, tc := range []struct{ name, json string }{
+		{"over config value", `{"api_url":"http://a","interval_seconds":30,"probes":[{"name":"a","service_id":1,"url":"http://x"},{"name":"b","service_id":1,"url":"http://x","interval_seconds":20}]}`},
+		{"over default", `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x"},{"name":"b","service_id":1,"url":"http://x","interval_seconds":20}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := Parse([]byte(tc.json), nil, WithInterval(7))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.IntervalSeconds != 7 || c.EffectiveInterval(c.Probes[0]) != 7 || c.EffectiveInterval(c.Probes[1]) != 20 {
+				t.Fatalf("interval %d, probes %v", c.IntervalSeconds, c.Probes)
+			}
+		})
+	}
+	// The override is validated like a config value: an inherited 5s timeout exceeds 1s.
+	_, err := Parse([]byte(`{"api_url":"http://a","interval_seconds":30,"probes":[{"name":"a","service_id":1,"url":"http://x"}]}`), nil, WithInterval(1))
+	if err == nil || !strings.Contains(err.Error(), "probes[0] (a): timeout_seconds (5, from config) must be <= interval_seconds (1)") {
+		t.Fatalf("err %v", err)
+	}
+	// A probe with its own interval is untouched by the override.
+	if _, err := Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","interval_seconds":10}]}`), nil, WithInterval(1)); err != nil {
+		t.Fatalf("own interval: %v", err)
+	}
+}
+
+func TestWithIntervalLoadAndResolve(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.json")
+	if err := os.WriteFile(path, []byte(good), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(path, nil, WithInterval(9))
+	if err != nil || c.IntervalSeconds != 9 {
+		t.Fatalf("Load: %v %v", c, err)
+	}
+	c, _, err = Resolve(path, true, nil, WithInterval(9))
+	if err != nil || c.IntervalSeconds != 9 {
+		t.Fatalf("Resolve file: %v %v", c, err)
+	}
+	c, _, err = Resolve("", false, env(map[string]string{"PROBE_CONFIG_JSON": good}), WithInterval(9))
+	if err != nil || c.IntervalSeconds != 9 {
+		t.Fatalf("Resolve env json: %v %v", c, err)
+	}
+	c, src, err := ResolveReader("-", true, nil, strings.NewReader(good), WithInterval(9))
+	if err != nil || src != "stdin" || c.IntervalSeconds != 9 {
+		t.Fatalf("ResolveReader stdin: %v %q %v", c, src, err)
+	}
+	_, _, err = ResolveReader("-", true, nil, strings.NewReader(good), WithInterval(1))
+	if err == nil || !strings.Contains(err.Error(), "stdin: invalid config:") || !strings.Contains(err.Error(), "from config) must be <= interval_seconds (1)") {
+		t.Fatalf("ResolveReader stdin WithInterval(1): want timeout error, got %v", err)
+	}
+}
+
 func TestPerProbeIntervalInvalid(t *testing.T) {
 	_, err := Parse([]byte(`{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","interval_seconds":-1}]}`), nil)
 	if err == nil || !strings.Contains(err.Error(), "probes[0] (a): interval_seconds must be > 0") {
