@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /services takes `?priority=1..5`, keeping services with exactly that priority (ANDed with the other filters; `X-Total-Count` counts the matches); an empty, non-integer, out-of-range or repeated `priority` is a 400.
 api: GET /action-items accepts `q`, a trimmed, case-insensitive substring of the title (ANDed with the other filters; `X-Total-Count` counts the matches); a blank or repeated `q` is a 400.
 api: GET /postmortems takes `?q=` (1..200 characters, trimmed), keeping postmortems whose summary contains the text case-insensitively; `X-Total-Count` counts the matches; a blank, over-long or repeated `q` is a 400.
 terraform: add `alb_drop_invalid_header_fields` variable (default `true`) so the ALB drops HTTP header fields with invalid names or values instead of forwarding them; existing deployments change on their next apply, and `false` restores forwarding.
