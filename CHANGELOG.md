@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 ingest: GET /healthz (200 and 503) and GET /metrics answer with `Cache-Control: no-store` so a proxy does not cache them; 405, 404 and webhook answers are unchanged.
+docs: glossary has a Maintenance window entry covering its states, the 7-day limit, what an active window changes and the endpoints that carry it.
 ingest: a webhook whose alerts list holds a non-object element gets 400 "alerts[<i>] must be an object" naming the first bad (0-based) index; other bad shapes keep the old message.
 ingest: exits 2 with `startup.failed` (error and `path`) instead of a sqlite3 traceback when the directory of `INGEST_DB_PATH` is missing, not a directory or not writable.
 probe: `-interval <seconds>` (>= 1) replaces the config-level `interval_seconds` (per-probe intervals unchanged, kept across SIGHUP reload, checked against timeouts like a config value); `0`, negative or non-integer values exit 2, and `probe started` logs `interval_override`.
