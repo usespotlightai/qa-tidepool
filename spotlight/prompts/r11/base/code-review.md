@@ -91,6 +91,9 @@ Check that the branch still merges into the branch it started from:
     git fetch origin
     git merge-tree --write-tree HEAD refs/spotlight/base-branch
 
+Use refs/spotlight/base-branch, not refs/spotlight/base: that is where the
+branch forked, and a merge with it never conflicts.
+
 A conflict is a finding: pass the task back to Implementation to rebase it.
 This is also true when a message says that the pull request conflicts with
 its base. Do not rebase, and do not ask a person to rebase. Write the note to
@@ -98,8 +101,9 @@ Implementation: name each conflicting file and how to resolve it. Then hand
 the task over with `spotlight handover --next implementation`.
 
 Say in your note what you found, most serious first, each finding with its
-severity, or say plainly that you found nothing. Then end the note with these
-lines, also when you found nothing:
+severity, or say plainly that you found nothing. The note is the text you pass
+to `spotlight handover --note`, not your chat message. End it with these lines,
+also when you found nothing:
 
     How we will know it fails in production: the signal, or that none exists.
     Merges cleanly: yes, or no and the conflicting files.
