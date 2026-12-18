@@ -197,7 +197,7 @@ Archiving retires a service without deleting it: history stays, and new incident
 
 **Web.** The services page has a "Show archived" checkbox and marks archived services "Archived". The service page has an "Archive service" / "Unarchive service" button.
 
-**CLI.** `tidepool services list [--archived] [--team <name>] [--json]` (with `--archived`, only archived services; with `--team`, only services whose owner team is exactly that name, case-sensitive; a blank name is a usage error), `tidepool services create <name> --team <team> [--json]` (creates a service, prints its id and name; a 409 name conflict exits 1 with the API message), `tidepool services show <name|id> [--json]` (shows service details and open incident statistics), `tidepool services archive <name|id> [--json]` and `tidepool services unarchive <name|id> [--json]`. List, show, archive and unarchive find archived services by name. Archive and unarchive print "already archived" or "not archived" when there is nothing to do.
+**CLI.** `tidepool services list --archived` lists archived services, and `tidepool services archive <name|id>` and `tidepool services unarchive <name|id>` archive and unarchive one; see [tidepool services](#tidepool-services) for these and `services show`. `tidepool services create <name> --team <team> [--json]` creates a service and prints its id and name; a 409 name conflict exits 1 with the API message.
 
 ## Planned maintenance and public status
 
@@ -698,6 +698,41 @@ ID  URL                     EVENTS                         SERVICE  PAUSED
 **ping** sends one test ping now (also to paused subscriptions) and prints `ping webhook <id>: <status> in <n>ms`, or `ping webhook <id>: failed (status <code>|<error>, <n>ms)` and exit 1 when the delivery fails. `--json` prints the API's `{delivery, attempt}`; the exit code still follows the attempt.
 
 Ids are positive integers. Exit codes: `0` ok, `1` API error (unknown subscription, 404; paused on redeliver, 409; e.g. `error: <message>`), `2` usage error (unknown option, missing `--target` or `--events`, `update` without an option or with both `--service` and `--no-service`, bad event or status, bad id, limit outside 1–200).
+
+### tidepool services
+
+List services, show one, and archive or unarchive one. (`create` and `update` are described in the `cli/` entry at the top of this README.)
+
+```
+tidepool services list [--archived] [--team <name>] [--search <text>] [--json]
+tidepool services show <name|id> [--json]
+tidepool services archive <name|id> [--json]
+tidepool services unarchive <name|id> [--json]
+```
+
+- `--archived` (`list` only): show only archived services. Without it, archived services are hidden.
+- `--team <name>` (`list` only): only services whose owner team is exactly that name (case-sensitive, trimmed). A blank value is a usage error.
+- `--search <text>` (`list` only): only services whose name contains the text (sent to the API as `q`: trimmed, case-insensitive for ASCII letters, `%` and `_` match themselves). A blank value is a usage error. It combines with `--team` and `--archived`.
+- `--json`: print the API data instead of text: the service array for `list`, `{service, stats}` for `show`, and the service for `archive` and `unarchive`.
+
+`<name|id>` is an id when it is all digits, otherwise an exact, case-insensitive name; archived services are found too.
+
+```
+$ tidepool services list --team billing --search pay
+ID  NAME          TEAM     ARCHIVED
+4   Payments API  billing
+
+$ tidepool services archive "Payments API"
+archived Payments API (id 4)
+```
+
+**list** prints `ID`, `NAME`, `TEAM` and `ARCHIVED` (the archive date, blank for active services). When nothing matches it prints `no services`, with `archived`, `for team "<name>"` and `matching "<text>"` added for the filters given (for example `no archived services for team "billing" matching "pay"`), and exits 0.
+
+**show** prints the service's name and id, then Owner team, Priority, Escalation timeout, Archived (date or `-`), Open incidents (total and by severity), Created 7d / 30d, and Last resolved (incident id and time in `--tz`, or `-`).
+
+**archive** and **unarchive** are idempotent: they print `archived <name> (id <id>)` or `unarchived <name> (id <id>)`, or, when there is nothing to do, `<name> is already archived` or `<name> is not archived` without calling the API again.
+
+Exit codes: `0` ok (also when nothing matches or there is nothing to archive or unarchive), `1` API or network error (`error: <message>`), `2` usage error (unknown service, with the available names listed; ambiguous name; missing or extra argument; blank `--team` or `--search`; an unknown subcommand or option, including `--archived`, `--team` or `--search` on `show`, `archive` or `unarchive`).
 
 ### tidepool incidents list
 
