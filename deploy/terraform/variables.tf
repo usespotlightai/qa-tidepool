@@ -115,6 +115,17 @@ variable "web_memory" {
   default     = 512
 }
 
+variable "web_desired_count" {
+  type        = number
+  description = "Number of web tasks (1-10). Web is stateless; api and ingest always run one task (SQLite single writer)."
+  default     = 1
+
+  validation {
+    condition     = var.web_desired_count >= 1 && var.web_desired_count <= 10 && floor(var.web_desired_count) == var.web_desired_count
+    error_message = "web_desired_count must be a whole number from 1 to 10."
+  }
+}
+
 variable "ingest_cpu" {
   type        = number
   description = "Fargate CPU units for ingest."

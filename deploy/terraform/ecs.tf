@@ -120,7 +120,7 @@ resource "aws_ecs_service" "web" {
   cluster                = aws_ecs_cluster.this.id
   task_definition        = aws_ecs_task_definition.web.arn
   launch_type            = "FARGATE"
-  desired_count          = 1
+  desired_count          = var.web_desired_count
   tags                   = var.tags
 
   network_configuration {

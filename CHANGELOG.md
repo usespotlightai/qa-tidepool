@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+terraform: new `web_desired_count` variable (default 1, a whole number from 1 to 10) sets the number of web tasks; api and ingest stay at one task (SQLite single writer).
 api: test that every operation in openapi.yaml has an operationId and none repeats (missing ones and duplicates are named, since duplicates break client generators).
 docs: the README CLI chapter has a `tidepool services` section (list, show, archive and unarchive usage, `--archived`, `--team`, `--search` and `--json`, an example and exit codes); the Service archiving paragraph now points to it.
 ingest: GET /healthz (200 and 503) and GET /metrics answer with `Cache-Control: no-store` so a proxy does not cache them; 405, 404 and webhook answers are unchanged.
