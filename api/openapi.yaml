@@ -605,6 +605,14 @@ paths:
                 force_severity:
                   type: boolean
                   default: false
+                tags:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+                    maxLength: 40
+                    pattern: "^[a-z0-9:_-]+$"
+                  description: "Optional. Same rules as `PUT /incidents/{id}/tags`. Each tag is trimmed; the list is deduplicated and sorted. Uppercase is rejected, the 10-tag limit is counted after duplicates collapse, and any invalid tag makes the whole request a 400 (no incident is created). A non-empty list adds a `tags: a, b` timeline note."
               required:
                 - service_id
                 - title
