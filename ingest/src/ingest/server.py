@@ -52,6 +52,9 @@ def _allow_for(path: str) -> str:
     return ""
 
 
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
 def make_server(config: Config, store: Store, client: TidepoolClient) -> ThreadingHTTPServer:
     lock = threading.Lock()
     metrics = Metrics()
@@ -85,6 +88,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
             self._status = status
@@ -120,7 +124,11 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 try:
                     open_fingerprints = store.count_open()
                 except sqlite3.Error:
-                    self._send(503, {"status": "db unavailable", "version": __version__})
+                    self._send(
+                        503,
+                        {"status": "db unavailable", "version": __version__},
+                        headers=_NO_STORE,
+                    )
                 else:
                     self._send(
                         200,
@@ -129,6 +137,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                             "open_fingerprints": open_fingerprints,
                             "version": __version__,
                         },
+                        headers=_NO_STORE,
                     )
             elif self.route == "/metrics":
                 self._send_text(200, metrics.render(), CONTENT_TYPE)
