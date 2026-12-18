@@ -8,6 +8,10 @@ resource "spotlight_line" "r11_e" {
   key     = "r11-e"
   name    = "R11 E"
 
+  search {
+    monthly_ceiling = 300 # Round 11: the openapi plant search needs $143 and $20.36 of $150 was left; Spotlight asked for at least 272.64 (18 Dec)
+  }
+
   repository {
     name  = local.repository
     image = local.runner_image
