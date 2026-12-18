@@ -1582,6 +1582,16 @@ paths:
       operationId: listEscalations
       parameters:
         - *a3
+        - name: order
+          in: query
+          required: false
+          description: Sort direction by escalation id; `desc` is newest first. Any other, empty or repeated value is a 400 naming `order`, checked after the 404.
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            default: asc
       responses:
         "200":
           description: Escalations
@@ -1595,6 +1605,7 @@ paths:
               schema:
                 type: array
                 items: *a6
+        "400": *a4
         "404":
           description: Incident not found
           content:
