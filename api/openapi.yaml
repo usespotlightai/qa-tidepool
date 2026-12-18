@@ -2153,6 +2153,13 @@ paths:
             type: string
             enum: [asc, desc]
           description: Sort by created_at then id in this direction. Default is due_date, then id.
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, done]
+          description: Return only items with this status. Any other value, or a repeated `status`, is a 400.
         - name: limit
           in: query
           required: false
@@ -2184,7 +2191,7 @@ paths:
               schema:
                 type: string
             X-Total-Count:
-              description: Number of items after `since` and before `limit`
+              description: Number of items after `since` and `status`, before `limit` and `offset`
               schema:
                 type: integer
         "304":
@@ -2198,11 +2205,11 @@ paths:
               schema:
                 type: string
             X-Total-Count:
-              description: Number of items after `since` and before `limit`
+              description: Number of items after `since` and `status`, before `limit` and `offset`
               schema:
                 type: integer
         "400":
-          description: Invalid query
+          description: Invalid query (including a `status` other than `open` or `done`)
           headers:
             X-Request-Id:
               schema:
