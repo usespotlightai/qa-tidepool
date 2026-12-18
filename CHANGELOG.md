@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+docs: the README CLI chapter has a `tidepool services` section (list, show, archive and unarchive usage, `--archived`, `--team`, `--search` and `--json`, an example and exit codes); the Service archiving paragraph now points to it.
 ingest: GET /healthz (200 and 503) and GET /metrics answer with `Cache-Control: no-store` so a proxy does not cache them; 405, 404 and webhook answers are unchanged.
 ingest: a webhook whose alerts list holds a non-object element gets 400 "alerts[<i>] must be an object" naming the first bad (0-based) index; other bad shapes keep the old message.
 ingest: exits 2 with `startup.failed` (error and `path`) instead of a sqlite3 traceback when the directory of `INGEST_DB_PATH` is missing, not a directory or not writable.
