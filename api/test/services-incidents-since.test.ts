@@ -18,7 +18,7 @@ const addIncident = (s: number, createdAt: string, severity = 'SEV2', status = '
   );
 const get = async (qs: string, id = svc) => {
   const res = await app.request(`/services/${id}/incidents?${qs}`);
-  const body = (await res.json()) as any;
+  const body = (await res.json()) as unknown;
   return { res, body, ids: Array.isArray(body) ? (body as { id: number }[]).map((r) => r.id) : [], total: res.headers.get('X-Total-Count') };
 };
 
