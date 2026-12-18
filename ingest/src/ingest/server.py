@@ -202,12 +202,21 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                     return
                 body = {"alerts": [converted_alert]}
             alerts = body.get("alerts") if isinstance(body, dict) else None
-            if not isinstance(alerts, list) or not all(isinstance(a, dict) for a in alerts):
+            if not isinstance(alerts, list):
                 self._reject(
                     source,
                     "bad_shape",
                     400,
                     {"error": "body must be an object with an alerts array"},
+                )
+                return
+            bad = next((i for i, a in enumerate(alerts) if not isinstance(a, dict)), None)
+            if bad is not None:
+                self._reject(
+                    source,
+                    "bad_shape",
+                    400,
+                    {"error": f"alerts[{bad}] must be an object"},
                 )
                 return
             firing = sum(normalize_status(a.get("status")) == "firing" for a in alerts)
