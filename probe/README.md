@@ -18,6 +18,7 @@ gofmt -l .        # must print nothing
 ```
 PROBE_CONFIG=probe.json ./probe          # poll forever
 ./probe -config probe.json -once         # one cycle, then exit
+gen-config | ./probe -config -           # read the config from stdin
 ```
 
 Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-max-buffer`, `-validate`, `-list`, `-print-config`, `-log-level`, `-log-format`, `-dry-run`, `-version`.
@@ -85,11 +86,11 @@ The effective values are on the `probe started` log line as `retries`, `retry_ba
 Env: `PROBE_CONFIG_JSON` (the config itself, as JSON), `PROBE_CONFIG` (path to a config file), `TIDEPOOL_API_URL` (overrides `api_url`), `PROBE_RETRIES`, `PROBE_RETRY_BASE`, `PROBE_REPORT_TIMEOUT`, `PROBE_CONCURRENCY`, `PROBE_MAX_BUFFER`, `PROBE_LOG_FORMAT`.
 
 Config source, first match wins:
-1. `-config <path>` given on the command line (the file).
+1. `-config <path>` given on the command line (the file), or `-config -` to read the JSON from stdin. A file literally named `-` must be passed as `./-`.
 2. `PROBE_CONFIG_JSON`, when not blank. A blank value counts as unset.
 3. `PROBE_CONFIG` (the file).
 
-So when both env vars are set (as on ECS and in the Docker image, which bakes in `PROBE_CONFIG`), the JSON wins. Invalid JSON is an error (exit 2, prefixed `PROBE_CONFIG_JSON:`), and so is anything other than whitespace after the closing brace, in the file as well as in `PROBE_CONFIG_JSON`; it never falls back to the file. Validation is the same as for a file. The startup log line `probe started` has `config_source` (`env:PROBE_CONFIG_JSON` or `file:<path>`); the JSON body is never logged.
+So when both env vars are set (as on ECS and in the Docker image, which bakes in `PROBE_CONFIG`), the JSON wins. Invalid JSON is an error (exit 2, prefixed `PROBE_CONFIG_JSON:`), and so is anything other than whitespace after the closing brace, in the file as well as in `PROBE_CONFIG_JSON`; it never falls back to the file. Validation is the same as for a file. With `-config -`, stdin is read to the end once (also for `-validate`, `-list` and `-print-config`); errors are prefixed `stdin:`, and empty or blank stdin is an error (`stdin: config is empty`, exit 2), never a fallback to the env vars. The startup log line `probe started` has `config_source` (`env:PROBE_CONFIG_JSON`, `stdin` or `file:<path>`); the JSON body is never logged.
 Exit codes: `0` ok, `1` reporting failed in `-once` (API unreachable or 5xx), or, with `-fail-on-down`, any check still failing after its retries, `2` config error (also from `-validate`).
 `-fail-on-down` only affects `-once` (it is ignored otherwise); a 4xx from the API still does not fail `-once`.
 SIGINT/SIGTERM stop it gracefully.
@@ -176,8 +177,8 @@ config: `api_url`, `batch_size`, intervals and probes (not `-retries`/`-retry-ba
 `PROBE_RETRIES`/`PROBE_RETRY_BASE`, which are read once at startup). The
 buffer is kept; new or changed probes run at once. An invalid file is logged
 (`config reload failed err=...`) and the old config keeps running. A reload waits for the
-running cycle to finish. With `$PROBE_CONFIG_JSON` there is nothing to re-read: SIGHUP logs
-`SIGHUP ignored` and does nothing.
+running cycle to finish. With `$PROBE_CONFIG_JSON` or `-config -` there is nothing to re-read: SIGHUP logs
+`SIGHUP ignored: config comes from PROBE_CONFIG_JSON` (or `...from stdin`) and does nothing.
 
 Probes are scheduled on a tick equal to the gcd of all intervals (logged as `tick_seconds`),
 so a probe can start up to one tick late.

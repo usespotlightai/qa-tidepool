@@ -24,13 +24,16 @@ import (
 	"github.com/usespotlightai/qa-tidepool/probe/internal/version"
 )
 
+// stdin is where -config - reads the config; tests replace it.
+var stdin io.Reader = os.Stdin
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Getenv, os.Stdout))
 }
 
 func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
-	cfgPath := fs.String("config", "", "path to JSON config; beats $PROBE_CONFIG_JSON and $PROBE_CONFIG (default $PROBE_CONFIG_JSON, then $PROBE_CONFIG)")
+	cfgPath := fs.String("config", "", "path to JSON config, or - to read it from stdin; beats $PROBE_CONFIG_JSON and $PROBE_CONFIG (default $PROBE_CONFIG_JSON, then $PROBE_CONFIG)")
 	once := fs.Bool("once", false, "run a single cycle and exit non-zero if reporting failed")
 	failOnDown := fs.Bool("fail-on-down", false, "with -once, exit 1 if any check is still failing after its retries")
 	jsonOut := fs.Bool("json", false, "print each probe result as one JSON object per line on stdout")
@@ -90,7 +93,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	}
 	log := slog.New(h)
 
-	cfg, source, err := config.Resolve(*cfgPath, explicit["config"], getenv)
+	cfg, source, err := config.ResolveReader(*cfgPath, explicit["config"], getenv, stdin)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "probe: %v\n", err)
 		return 2
@@ -158,7 +161,11 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 				return
 			case <-hup:
 				if r.Load == nil {
-					log.Info("SIGHUP ignored: config comes from PROBE_CONFIG_JSON")
+					if source == "stdin" {
+						log.Info("SIGHUP ignored: config comes from stdin")
+					} else {
+						log.Info("SIGHUP ignored: config comes from PROBE_CONFIG_JSON")
+					}
 					continue
 				}
 				select {

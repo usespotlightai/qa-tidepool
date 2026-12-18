@@ -426,6 +426,68 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+func TestResolveReaderStdin(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "c.json")
+	fileCfg := strings.Replace(good, "http://api:3000", "http://from-file", 1)
+	if err := os.WriteFile(file, []byte(fileCfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stdinCfg := strings.Replace(good, "http://api:3000", "http://from-stdin", 1)
+	tests := []struct {
+		name   string
+		stdin  string
+		env    map[string]string
+		api    string
+		errHas []string
+	}{
+		{"valid", stdinCfg, nil, "http://from-stdin", nil},
+		{"beats env json and file", stdinCfg, map[string]string{"PROBE_CONFIG_JSON": good, "PROBE_CONFIG": file}, "http://from-stdin", nil},
+		{"empty no fallback", "", map[string]string{"PROBE_CONFIG_JSON": good, "PROBE_CONFIG": file}, "", []string{"stdin: config is empty"}},
+		{"blank no fallback", " \n\t", map[string]string{"PROBE_CONFIG_JSON": good}, "", []string{"stdin: config is empty"}},
+		{"invalid json", "{", nil, "", []string{"stdin: parse config:"}},
+		{"trailing data", stdinCfg + " SECRET", nil, "", []string{"stdin: parse config:", "unexpected data"}},
+		{"validation", `{"api_url":"http://a","batch_size":500,"probes":[]}`, nil, "", []string{"stdin: invalid config:", "batch_size must be <= 100", "at least one probe"}},
+		{"api url override", stdinCfg, map[string]string{"TIDEPOOL_API_URL": "http://override"}, "http://override", nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, src, err := ResolveReader("-", true, env(tc.env), strings.NewReader(tc.stdin))
+			if src != "stdin" {
+				t.Errorf("source = %q, want stdin", src)
+			}
+			if tc.errHas != nil {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				for _, s := range tc.errHas {
+					if !strings.Contains(err.Error(), s) {
+						t.Errorf("error %q missing %q", err, s)
+					}
+				}
+				if strings.Contains(err.Error(), "SECRET") {
+					t.Errorf("error echoes the body: %q", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.APIURL != tc.api {
+				t.Errorf("got api=%q, want %q", cfg.APIURL, tc.api)
+			}
+		})
+	}
+	// Stdin is only read for -config -: a path, or no flag, ignores it.
+	cfg, src, err := ResolveReader(file, true, env(nil), strings.NewReader(stdinCfg))
+	if err != nil || src != "file:"+file || cfg.APIURL != "http://from-file" {
+		t.Errorf("file flag: api=%v source=%q err=%v", cfg, src, err)
+	}
+	cfg, src, err = ResolveReader("", false, env(map[string]string{"PROBE_CONFIG_JSON": good}), strings.NewReader(stdinCfg))
+	if err != nil || src != "env:PROBE_CONFIG_JSON" || cfg.APIURL != "http://api:3000" {
+		t.Errorf("no flag: api=%v source=%q err=%v", cfg, src, err)
+	}
+}
+
 func TestPerProbeInterval(t *testing.T) {
 	c, err := Parse([]byte(`{"api_url":"http://a","interval_seconds":30,"probes":[
 		{"name":"a","service_id":1,"url":"http://x"},

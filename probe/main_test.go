@@ -646,6 +646,91 @@ func TestSIGHUPIgnoredForEnvJSON(t *testing.T) {
 	}
 }
 
+// setStdin makes -config - read s for the rest of the test.
+func setStdin(t *testing.T, s string) {
+	t.Helper()
+	orig := stdin
+	stdin = strings.NewReader(s)
+	t.Cleanup(func() { stdin = orig })
+}
+
+func TestSIGHUPIgnoredForStdin(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	setStdin(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`"}]}`)
+	errOut := captureStderr(t, func() {
+		done := make(chan int)
+		go func() { done <- run([]string{"-config", "-"}, func(string) string { return "" }, io.Discard) }()
+		time.Sleep(300 * time.Millisecond)
+		p, _ := os.FindProcess(os.Getpid())
+		p.Signal(syscall.SIGHUP)
+		time.Sleep(200 * time.Millisecond)
+		select {
+		case c := <-done:
+			t.Fatalf("exited with %d on SIGHUP", c)
+		default:
+		}
+		p.Signal(syscall.SIGTERM)
+		if c := <-done; c != 0 {
+			t.Fatalf("exit %d", c)
+		}
+	})
+	for _, want := range []string{"config_source=stdin", "SIGHUP ignored: config comes from stdin"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr lacks %q: %s", want, errOut)
+		}
+	}
+}
+
+func TestStdinConfig(t *testing.T) {
+	var targetHits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { targetHits.Add(1) }))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	js := `{"api_url":"` + api.URL + `","probes":[{"name":"a","service_id":1,"url":"` + target.URL + `","headers":{"Authorization":"Bearer SECRET"}}]}`
+	file := writeCfg(t, strings.Replace(js, `"name":"a"`, `"name":"from-file"`, 1))
+
+	t.Run("validate", func(t *testing.T) {
+		setStdin(t, js)
+		code, out, errOut := runCapturedEnv(t, []string{"-validate", "-config", "-"}, map[string]string{"PROBE_CONFIG": file})
+		if code != 0 || out != "config ok: source=stdin probes=1\n" {
+			t.Fatalf("exit %d, stdout %q, stderr %s", code, out, errOut)
+		}
+	})
+	t.Run("print-config", func(t *testing.T) {
+		setStdin(t, js)
+		code, out, errOut := runCaptured(t, []string{"-print-config", "-config", "-"})
+		if code != 0 || !strings.Contains(out, `"name": "a"`) || strings.Contains(out, "SECRET") {
+			t.Fatalf("exit %d, stdout %q, stderr %s", code, out, errOut)
+		}
+	})
+	t.Run("once", func(t *testing.T) {
+		setStdin(t, js)
+		before := targetHits.Load()
+		code, _, errOut := runCaptured(t, []string{"-once", "-config", "-"})
+		if code != 0 || targetHits.Load() != before+1 {
+			t.Fatalf("exit %d, hits %d, stderr %s", code, targetHits.Load()-before, errOut)
+		}
+	})
+	for _, c := range []struct{ name, stdin, stderr string }{
+		{"empty", "", "probe: stdin: config is empty"},
+		{"blank", " \n", "probe: stdin: config is empty"},
+		{"invalid", "{", "probe: stdin: parse config:"},
+		{"trailing data", js + " SECRET", "unexpected data after the config object"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			setStdin(t, c.stdin)
+			code, out, errOut := runCapturedEnv(t, []string{"-validate", "-config", "-"}, map[string]string{"PROBE_CONFIG": file})
+			if code != 2 || out != "" || !strings.Contains(errOut, c.stderr) || strings.Contains(errOut, "SECRET") {
+				t.Fatalf("exit %d, stdout %q, stderr %s; want 2 and %q", code, out, errOut, c.stderr)
+			}
+		})
+	}
+}
+
 // captureStderr runs f with os.Stderr redirected to a file and returns what
 // was written. run builds its logger on os.Stderr, so this sees its log lines.
 func captureStderr(t *testing.T, f func()) string {

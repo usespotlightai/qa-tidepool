@@ -384,10 +384,31 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 // -config flag (flagSet) wins; otherwise PROBE_CONFIG_JSON when non-blank;
 // otherwise the file named by PROBE_CONFIG. Invalid JSON is reported, never
 // replaced by a fallback to the file. source describes what was used, for
-// logging; it never contains the JSON body.
+// logging; it never contains the JSON body. -config - reads from os.Stdin
+// (see ResolveReader).
 func Resolve(flagPath string, flagSet bool, getenv func(string) string) (cfg *Config, source string, err error) {
+	return ResolveReader(flagPath, flagSet, getenv, os.Stdin)
+}
+
+// ResolveReader is Resolve with the reader used for -config - (source
+// "stdin"). Blank input is an error, never a fallback to the env or a file.
+func ResolveReader(flagPath string, flagSet bool, getenv func(string) string, stdin io.Reader) (cfg *Config, source string, err error) {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
+	}
+	if flagSet && flagPath == "-" {
+		data, err := io.ReadAll(stdin)
+		if err != nil {
+			return nil, "stdin", fmt.Errorf("stdin: read config: %w", err)
+		}
+		if len(bytes.TrimSpace(data)) == 0 {
+			return nil, "stdin", errors.New("stdin: config is empty")
+		}
+		cfg, err = Parse(data, getenv)
+		if err != nil {
+			return nil, "stdin", fmt.Errorf("stdin: %w", err)
+		}
+		return cfg, "stdin", nil
 	}
 	if flagSet {
 		cfg, err = Load(flagPath, getenv)
