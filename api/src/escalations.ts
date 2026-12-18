@@ -31,9 +31,17 @@ export function addEscalation(
 }
 
 // id is strictly increasing, so it orders entries even when created_at ties.
-export function listEscalations(db: Db, incidentId: number): EscalationRow[] {
+const DIRECTIONS = { asc: 'ASC', desc: 'DESC' } as const;
+
+export function listEscalations(
+  db: Db,
+  incidentId: number,
+  order: keyof typeof DIRECTIONS = 'asc',
+): EscalationRow[] {
   return db
-    .prepare(`SELECT ${COLUMNS} FROM incident_escalations WHERE incident_id = ? ORDER BY id ASC`)
+    .prepare(
+      `SELECT ${COLUMNS} FROM incident_escalations WHERE incident_id = ? ORDER BY id ${DIRECTIONS[order]}`,
+    )
     .all(incidentId) as EscalationRow[];
 }
 

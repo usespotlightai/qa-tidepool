@@ -6,6 +6,7 @@ Shipped milestones, newest first. Links are the main PRs.
 api: GET /action-items accepts `q`, a trimmed, case-insensitive substring of the title (ANDed with the other filters; `X-Total-Count` counts the matches); a blank or repeated `q` is a 400.
 api: GET /postmortems takes `?q=` (1..200 characters, trimmed), keeping postmortems whose summary contains the text case-insensitively; `X-Total-Count` counts the matches; a blank, over-long or repeated `q` is a 400.
 api: GET /postmortems/:id/action-items accepts `?status=open|done` to return only items with that status; `X-Total-Count` counts the filtered items and any other value is a 400.
+api: GET /incidents/:id/escalations accepts ?order=asc|desc (default asc; desc is newest first by id); any other, empty or repeated value is a 400 naming `order`, after the 404 check.
 terraform: add `alb_drop_invalid_header_fields` variable (default `true`) so the ALB drops HTTP header fields with invalid names or values instead of forwarding them; existing deployments change on their next apply, and `false` restores forwarding.
 terraform: new `web_desired_count` variable (default 1, a whole number from 1 to 10) sets the number of web tasks; api and ingest stay at one task (SQLite single writer).
 api: test that every operation in openapi.yaml has an operationId and none repeats (missing ones and duplicates are named, since duplicates break client generators).

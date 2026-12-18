@@ -61,6 +61,7 @@ describe('incident escalations', () => {
     });
     addEscalation(db, 1, { from_name: 'B', to_name: 'C', to_email: 'c@x.io' }, at);
     expect(listEscalations(db, 1).map((e) => e.to_name)).toEqual(['B', 'C']);
+    expect(listEscalations(db, 1, 'desc').map((e) => e.to_name)).toEqual(['C', 'B']);
     expect(listEscalations(db, 2)).toEqual([]);
     expect(() =>
       addEscalation(db, 99, { from_name: 'A', to_name: 'B', to_email: 'b@x.io' }, at),
