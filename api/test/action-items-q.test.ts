@@ -91,6 +91,6 @@ describe('GET /action-items?q=', () => {
     const a = await send('GET', '/action-items?q=alert');
     const b = await send('GET', '/action-items');
     expect(a.headers.get('ETag')).not.toBe(b.headers.get('ETag'));
-    expect(logSpy.mock.calls.some((c) => String(c[0]).includes('q="alert"'))).toBe(true);
+    expect(logSpy.mock.calls.some((c: unknown[]) => String(c[0]).includes('q="alert"'))).toBe(true);
   });
 });
