@@ -42,6 +42,27 @@ export function checkCoverage(routes: readonly RouteLike[], doc: Doc): { missing
   };
 }
 
+/** `missing`: operations with no non-empty operationId. `duplicates`: operationId -> the operations sharing it. */
+export function checkOperationIds(doc: Doc): { missing: string[]; duplicates: Record<string, string[]> } {
+  const byId = new Map<string, string[]>();
+  const missing: string[] = [];
+  for (const [path, item] of Object.entries(doc.paths)) {
+    for (const [method, op] of Object.entries(item)) {
+      if (!(METHODS as readonly string[]).includes(method)) continue;
+      const key = `${method} ${path}`;
+      const id = (op as { operationId?: unknown } | null)?.operationId;
+      if (typeof id !== 'string' || id === '') {
+        missing.push(key);
+        continue;
+      }
+      byId.set(id, [...(byId.get(id) ?? []), key]);
+    }
+  }
+  const duplicates: Record<string, string[]> = {};
+  for (const [id, keys] of byId) if (keys.length > 1) duplicates[id] = keys.sort();
+  return { missing: missing.sort(), duplicates };
+}
+
 const app = createApp(openDb(':memory:'), { rateLimit: { max: 100, windowMs: 60_000 } });
 const clone = (doc: Doc): Doc => structuredClone(doc);
 
@@ -84,6 +105,26 @@ describe('openapi.yaml', () => {
     const doc = clone(loadDoc());
     doc.paths['/nope'] = { get: {} };
     expect(checkCoverage(app.routes, doc)).toEqual({ missing: [], extra: ['get /nope'] });
+  });
+
+  it('gives every operation a unique operationId', () => {
+    expect(checkOperationIds(loadDoc())).toEqual({ missing: [], duplicates: {} });
+  });
+
+  it('reports operations that share an operationId', () => {
+    const doc = clone(loadDoc());
+    const ping = doc.paths['/webhooks/{id}/ping']!['post'] as { operationId: string };
+    (doc.paths['/services/{id}']!['delete'] as { operationId: string }).operationId = ping.operationId;
+    expect(checkOperationIds(doc)).toEqual({
+      missing: [],
+      duplicates: { [ping.operationId]: ['delete /services/{id}', 'post /webhooks/{id}/ping'] },
+    });
+  });
+
+  it('reports an operation with no operationId as missing', () => {
+    const doc = clone(loadDoc());
+    delete (doc.paths['/services/{id}']!['delete'] as { operationId?: string }).operationId;
+    expect(checkOperationIds(doc)).toEqual({ missing: ['delete /services/{id}'], duplicates: {} });
   });
 
   it('normalises path parameters', () => {
