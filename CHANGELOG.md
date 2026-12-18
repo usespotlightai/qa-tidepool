@@ -4,6 +4,7 @@ Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
 probe: `-interval <seconds>` (>= 1) replaces the config-level `interval_seconds` (per-probe intervals unchanged, kept across SIGHUP reload, checked against timeouts like a config value); `0`, negative or non-integer values exit 2, and `probe started` logs `interval_override`.
+ingest: add INGEST_HOST (default `0.0.0.0`, blank counts as unset) to choose the listen address, e.g. `127.0.0.1` behind a sidecar; it must be an IPv4 address (an invalid value exits 2 at startup), and the startup log line gains host.
 probe: `-config -` reads the JSON config from stdin (source `stdin`, errors prefixed `stdin:`, empty stdin exits 2); SIGHUP then logs `SIGHUP ignored: config comes from stdin`. A config file named `-` must now be passed as `./-`.
 probe: `expected_status` accepts range strings (`"2xx"`, `"200-299"`) alone or in the list beside codes; an invalid range is reported with the other config problems, `-list` shows ranges, and a status mismatch error now ends with the expected set (`unexpected status 503 Service Unavailable (expected 2xx)`).
 probe: `-print-config` prints the resolved config (after defaults and the `TIDEPOOL_API_URL` override) as JSON on stdout with header values as `***`, and exits 0; a bad config exits 2 as with `-validate`.

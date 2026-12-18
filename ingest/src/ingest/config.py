@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 from collections.abc import Mapping
@@ -55,6 +56,18 @@ def _default_severity(env: Mapping[str, str]) -> str:
     return value
 
 
+def _host(env: Mapping[str, str]) -> str:
+    raw = env.get("INGEST_HOST")
+    if raw is None or raw.strip() == "":
+        return "0.0.0.0"
+    value = raw.strip()
+    try:
+        ipaddress.IPv4Address(value)
+    except ValueError:
+        raise ConfigError(f"INGEST_HOST must be an IPv4 address, got {raw!r}") from None
+    return value
+
+
 @dataclass(frozen=True)
 class Config:
     api_url: str
@@ -72,6 +85,7 @@ class Config:
     log_level: int = logging.INFO
     default_severity: str = "SEV3"
     max_body_bytes: int = 1048576
+    host: str = "0.0.0.0"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -103,6 +117,7 @@ class Config:
         assert max_body is not None
         log_level = _log_level(env)
         default_severity = _default_severity(env)
+        host = _host(env)
         return cls(
             api_url=api_url,
             port=port,
@@ -120,4 +135,5 @@ class Config:
             log_level=log_level,
             default_severity=default_severity,
             max_body_bytes=max_body,
+            host=host,
         )

@@ -64,6 +64,7 @@ def main() -> int:
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     startup_fields = {
+        "host": server.server_address[0],
         "port": server.server_address[1],
         "api_url": config.api_url,
         "retention_days": config.retention_days,
