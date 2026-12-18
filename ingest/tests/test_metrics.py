@@ -195,6 +195,11 @@ def test_server_exposes_metrics(fake, store):
         srv.server_close()
 
 
+def test_metrics_is_not_cacheable(ingest):
+    with urllib.request.urlopen(ingest + "/metrics", timeout=5) as r:
+        assert (r.status, r.headers["Cache-Control"]) == (200, "no-store")
+
+
 def test_metrics_request_is_logged(ingest, caplog):
     caplog.set_level("INFO", logger="ingest")
     scrape(ingest)

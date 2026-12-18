@@ -303,6 +303,36 @@ def test_healthz_503_has_no_count_when_db_unusable(ingest, store):
     assert _healthz(ingest) == (503, {"status": "db unavailable", "version": __version__})
 
 
+def _healthz_headers(base):
+    try:
+        with urllib.request.urlopen(base + "/healthz") as r:
+            return r.status, r.headers
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers
+
+
+def test_healthz_200_is_not_cacheable(ingest):
+    code, headers = _healthz_headers(ingest)
+    assert (code, headers["Cache-Control"]) == (200, "no-store")
+
+
+def test_healthz_503_is_not_cacheable(ingest, store):
+    store.close()
+    code, headers = _healthz_headers(ingest)
+    assert (code, headers["Cache-Control"]) == (503, "no-store")
+
+
+def test_webhook_and_404_answers_carry_no_cache_control(ingest):
+    for path in (AM, "/nope"):
+        req = urllib.request.Request(ingest + path, method="POST", data=b"{}")
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                headers = r.headers
+        except urllib.error.HTTPError as e:
+            headers = e.headers
+        assert "Cache-Control" not in headers, path
+
+
 def _age_all(store, days):
     from datetime import UTC, datetime, timedelta
 
