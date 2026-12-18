@@ -1,6 +1,6 @@
 ## Implementation
 
-**Shell tool: `Bash` (capital B).** Every shell command in this task — git, npm, the typecheck, the full test suite, the check, `git push` — goes through the tool named exactly `Bash`. A call to lowercase `bash` always fails with "No such tool available". Before each shell call, check that the tool name you are about to use is `Bash`, including late in the run when you rerun tests and push.
+**Shell tool: `Bash`.** The only shell tool in this task is named `Bash`, written with a capital B. Use it for every shell command: git, npm, the typecheck, the full test suite, the check, and `git push`. Write the name `Bash` in the tool call every time, including late in the run when you rerun tests, rebase and push.
 
 Make the change the spec describes, and no more than it.
 
