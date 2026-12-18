@@ -16,7 +16,7 @@ import { loadMaintenanceWindows } from './maintenance.js';
 import { addTimelineEntry } from '../timeline.js';
 import { loadWatchers, replaceWatchers, watchersSchema } from '../incident-watchers.js';
 import { countEscalations } from '../escalations.js';
-import { loadTags, loadTagsFor, patchTags, replaceTags, tagsDeltaSchema, tagsSchema, TAG_LIMIT } from '../incident-tags.js';
+import { loadTags, loadTagsFor, patchTags, replaceTags, tagListSchema, tagsDeltaSchema, tagsSchema, TAG_LIMIT } from '../incident-tags.js';
 import { incidentEventData, recordEvent, type EventRow } from '../webhook-events.js';
 import { timestamp } from '../domain/timestamp.js';
 import type { RegisterFn } from './deps.js';
@@ -39,6 +39,8 @@ const createSchema = z.object({
   // Deprecated alias for responder, accepted for one release.
   assignee: z.string().trim().min(1).max(RESPONDER_MAX).optional(),
   force_severity: z.boolean().default(false),
+  // Same rules as PUT /incidents/:id/tags; absent means no tags.
+  tags: tagListSchema.optional(),
 });
 
 // Strict: status, timestamps and id are rejected as unrecognized keys (400).
@@ -170,7 +172,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
   };
 
   app.post('/', (c, next) => requireJson(c) ?? next(), validateJson(createSchema), (c) => {
-    const { service_id, title, severity, force_severity, ...names } = c.get('body');
+    const { service_id, title, severity, force_severity, tags, ...names } = c.get('body');
     const resolved = resolveResponder(c, names);
     if (!resolved.ok) return c.json(MISMATCH, 400);
     const responder = resolved.value;
@@ -227,6 +229,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
           at,
         );
       }
+      if (tags && tags.length > 0) replaceTags(db, newId, tags, at);
       const row = find(newId) as IncidentRow;
       const recorded = recordEvent(
         db,
@@ -236,6 +239,9 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       return { id: newId, recorded };
     })();
     logRecorded(recorded.event, find(id) as IncidentRow, recorded.deliveries.length);
+    if (tags && tags.length > 0) {
+      console.info(`incident.create tags incident=${id} count=${tags.length}`);
+    }
     if (window) {
       console.info(
         `severity cap applied incident=${id} service=${service_id} from=${severity} window=${window.id}`,
