@@ -24,7 +24,7 @@ with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty
 | `TIDEPOOL_API_URL` | required; must start with `http://` or `https://` | Base URL of the Tidepool API, e.g. `http://localhost:3000` |
 | `INGEST_PORT` | `8080` | Listen port (1-65535) |
 | `INGEST_HOST` | `0.0.0.0` | Listen address; blank counts as unset. Must be an IPv4 literal (hostnames such as `localhost` and IPv6 are rejected); an invalid value makes ingest exit 2 at startup. Use `127.0.0.1` behind a sidecar. The image's `HEALTHCHECK` calls `127.0.0.1`, so it fails if this is set to any other specific address. The `startup` log line carries the bound `host` |
-| `INGEST_DB_PATH` | `ingest.sqlite` | SQLite file holding fingerprint -> incident |
+| `INGEST_DB_PATH` | `ingest.sqlite` | SQLite file holding fingerprint -> incident. Its directory (the current directory for a bare file name) must exist and be writable; otherwise ingest logs `startup.failed` with the `path` and exits 2. The directory is not created |
 | `INGEST_DEFAULT_SERVICE_ID` | unset | Service used when no label maps to one |
 | `PAGERDUTY_WEBHOOK_SECRET` | unset | Signing secret of the PagerDuty webhook subscription. Unset: `POST /webhooks/pagerduty` answers 503 |
 | `PAGERDUTY_API_TOKEN` | unset | PagerDuty REST API token. Set: ingest creates, nightly and at startup, any PagerDuty service missing from Tidepool (matched by name, case-insensitively; `owner_team` is the first PD team, else `unassigned`). Existing services are never changed, and PagerDuty services whose status is `disabled` are not created. Unset: sync is off |

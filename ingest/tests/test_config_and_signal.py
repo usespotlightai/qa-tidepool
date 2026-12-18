@@ -392,3 +392,34 @@ def test_startup_failed_on_invalid_host(tmp_path, fake):
         if proc.poll() is None:
             proc.kill()
         proc.stdout.close()
+
+
+def test_startup_failed_on_missing_db_dir(tmp_path, fake):
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    db_path = str(tmp_path / "missing" / "s.sqlite")
+    env = {
+        **os.environ,
+        "PYTHONPATH": src,
+        "TIDEPOOL_API_URL": fake.url,
+        "INGEST_PORT": str(_free_port()),
+        "INGEST_DB_PATH": db_path,
+    }
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "ingest"],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        bufsize=0,
+    )
+    try:
+        rec = _read_event(proc, "startup.failed")
+        assert rec["level"] == "error"
+        assert rec["path"] == db_path
+        assert str(tmp_path / "missing") in rec["error"]
+        assert proc.wait(timeout=10) == 2
+        assert b"Traceback" not in proc.stderr.read()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.stdout.close()
+        proc.stderr.close()
