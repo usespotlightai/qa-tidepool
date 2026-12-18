@@ -21,7 +21,7 @@ PROBE_CONFIG=probe.json ./probe          # poll forever
 gen-config | ./probe -config -           # read the config from stdin
 ```
 
-Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-max-buffer`, `-validate`, `-list`, `-print-config`, `-log-level`, `-log-format`, `-dry-run`, `-version`.
+Flags: `-config`, `-once`, `-fail-on-down`, `-json`, `-retries`, `-retry-base`, `-report-timeout`, `-concurrency`, `-max-buffer`, `-interval`, `-validate`, `-list`, `-print-config`, `-log-level`, `-log-format`, `-dry-run`, `-version`.
 
 `-dry-run` runs the checks and logs each result as `probe.result ... reported=false`, but never
 reports to the API (the results `POST /probes/results` is the probe's only API call), so a config can be
@@ -34,6 +34,14 @@ flag is not given; a given flag always wins, and a blank value counts as unset. 
 `probe: PROBE_DRY_RUN: invalid value "<v>"` and exits 2.
 
 `-version` prints `tidepool-probe <version>` and exits 0.
+
+`-interval N` replaces the config-level `interval_seconds` (whole seconds, >= 1), so a config can be tried at
+another rate without editing it; probes with their own `interval_seconds` keep it. It is applied after defaults and
+checked like a value from the file: a probe whose timeout (its own, the config's `timeout_seconds` or the default 5)
+exceeds it fails validation and exits 2. It applies whatever the config source (file, `PROBE_CONFIG_JSON` or
+`-config -`). `0`, a negative value or a non-integer (`1.5`, `abc`) exits 2. It applies
+to `-list`, `-print-config` and `-validate`, and is kept across a SIGHUP reload. There is no env var for it. The
+`probe started` line shows the effective `interval_seconds` and `interval_override` (`true` when the flag is given).
 
 `-validate` loads the config exactly as a normal start does (config source, `TIDEPOOL_API_URL`, and the
 `-retries`/`-retry-base`/`-report-timeout` flags and `PROBE_*` overrides with their range checks), then exits
@@ -174,7 +182,8 @@ probes cut short ("canceled") are not printed. Without `-json`, nothing is writt
 
 `SIGHUP` re-reads the config file (`-config` or `$PROBE_CONFIG`) and replaces the whole
 config: `api_url`, `batch_size`, intervals and probes (not `-retries`/`-retry-base`, nor
-`PROBE_RETRIES`/`PROBE_RETRY_BASE`, which are read once at startup). The
+`PROBE_RETRIES`/`PROBE_RETRY_BASE`, which are read once at startup). `-interval` still replaces the
+re-read file's `interval_seconds`. The
 buffer is kept; new or changed probes run at once. An invalid file is logged
 (`config reload failed err=...`) and the old config keeps running. A reload waits for the
 running cycle to finish. With `$PROBE_CONFIG_JSON` or `-config -` there is nothing to re-read: SIGHUP logs

@@ -367,9 +367,19 @@ func (c *Config) TickSeconds() int {
 	return g
 }
 
-// Load reads the JSON file at path, applies the TIDEPOOL_API_URL override and
-// defaults, and validates. All problems are reported in one error.
-func Load(path string, getenv func(string) string) (*Config, error) {
+// Option changes a parsed config after defaults are applied and before it is
+// validated, so an override is checked like a value from the file.
+type Option func(*Config)
+
+// WithInterval replaces the config-level interval_seconds; per-probe
+// interval_seconds are unchanged.
+func WithInterval(seconds int) Option {
+	return func(c *Config) { c.IntervalSeconds = seconds }
+}
+
+// Load reads the JSON file at path, applies the TIDEPOOL_API_URL override,
+// defaults and opts, and validates. All problems are reported in one error.
+func Load(path string, getenv func(string) string, opts ...Option) (*Config, error) {
 	if path == "" {
 		return nil, errors.New("no config file: set PROBE_CONFIG_JSON, set PROBE_CONFIG or pass -config")
 	}
@@ -377,7 +387,7 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
-	return Parse(data, getenv)
+	return Parse(data, getenv, opts...)
 }
 
 // Resolve picks the config source and loads it. Precedence: an explicit
@@ -385,14 +395,14 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 // otherwise the file named by PROBE_CONFIG. Invalid JSON is reported, never
 // replaced by a fallback to the file. source describes what was used, for
 // logging; it never contains the JSON body. -config - reads from os.Stdin
-// (see ResolveReader).
-func Resolve(flagPath string, flagSet bool, getenv func(string) string) (cfg *Config, source string, err error) {
-	return ResolveReader(flagPath, flagSet, getenv, os.Stdin)
+// (see ResolveReader). opts are applied as in Parse, whatever the source.
+func Resolve(flagPath string, flagSet bool, getenv func(string) string, opts ...Option) (cfg *Config, source string, err error) {
+	return ResolveReader(flagPath, flagSet, getenv, os.Stdin, opts...)
 }
 
 // ResolveReader is Resolve with the reader used for -config - (source
 // "stdin"). Blank input is an error, never a fallback to the env or a file.
-func ResolveReader(flagPath string, flagSet bool, getenv func(string) string, stdin io.Reader) (cfg *Config, source string, err error) {
+func ResolveReader(flagPath string, flagSet bool, getenv func(string) string, stdin io.Reader, opts ...Option) (cfg *Config, source string, err error) {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
@@ -404,30 +414,30 @@ func ResolveReader(flagPath string, flagSet bool, getenv func(string) string, st
 		if len(bytes.TrimSpace(data)) == 0 {
 			return nil, "stdin", errors.New("stdin: config is empty")
 		}
-		cfg, err = Parse(data, getenv)
+		cfg, err = Parse(data, getenv, opts...)
 		if err != nil {
 			return nil, "stdin", fmt.Errorf("stdin: %w", err)
 		}
 		return cfg, "stdin", nil
 	}
 	if flagSet {
-		cfg, err = Load(flagPath, getenv)
+		cfg, err = Load(flagPath, getenv, opts...)
 		return cfg, "file:" + flagPath, err
 	}
 	if js := strings.TrimSpace(getenv("PROBE_CONFIG_JSON")); js != "" {
-		cfg, err = Parse([]byte(js), getenv)
+		cfg, err = Parse([]byte(js), getenv, opts...)
 		if err != nil {
 			return nil, "env:PROBE_CONFIG_JSON", fmt.Errorf("PROBE_CONFIG_JSON: %w", err)
 		}
 		return cfg, "env:PROBE_CONFIG_JSON", nil
 	}
 	path := getenv("PROBE_CONFIG")
-	cfg, err = Load(path, getenv)
+	cfg, err = Load(path, getenv, opts...)
 	return cfg, "file:" + path, err
 }
 
 // Parse is Load without the file read.
-func Parse(data []byte, getenv func(string) string) (*Config, error) {
+func Parse(data []byte, getenv func(string) string, opts ...Option) (*Config, error) {
 	var c Config
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -447,6 +457,9 @@ func Parse(data []byte, getenv func(string) string) (*Config, error) {
 	c.APIURL = strings.TrimRight(strings.TrimSpace(c.APIURL), "/")
 	if c.IntervalSeconds == 0 {
 		c.IntervalSeconds = DefaultIntervalSeconds
+	}
+	for _, o := range opts {
+		o(&c)
 	}
 	// A negative top-level value is left for validate to report once.
 	if c.TimeoutSeconds == 0 {
