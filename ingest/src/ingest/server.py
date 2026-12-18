@@ -238,7 +238,7 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             else:
                 self._send(200, {"processed": processed, "ignored": ignored})
 
-    server = ThreadingHTTPServer(("0.0.0.0", config.port), Handler)
+    server = ThreadingHTTPServer((config.host, config.port), Handler)
     server.daemon_threads = True
     server.metrics = metrics  # type: ignore[attr-defined]
     return server

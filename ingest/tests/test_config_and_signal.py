@@ -40,6 +40,10 @@ def test_defaults():
         {"TIDEPOOL_API_URL": "http://x", "INGEST_DEFAULT_SEVERITY": "SEV5"},
         {"TIDEPOOL_API_URL": "http://x", "INGEST_DEFAULT_SEVERITY": "critical"},
         {"TIDEPOOL_API_URL": "http://x", "INGEST_DEFAULT_SEVERITY": "P1"},
+        {"TIDEPOOL_API_URL": "http://x", "INGEST_HOST": "localhost"},
+        {"TIDEPOOL_API_URL": "http://x", "INGEST_HOST": "::1"},
+        {"TIDEPOOL_API_URL": "http://x", "INGEST_HOST": "999.1.1.1"},
+        {"TIDEPOOL_API_URL": "http://x", "INGEST_HOST": "x"},
     ],
 )
 def test_bad_config(env):
@@ -310,6 +314,79 @@ def test_startup_failed_on_invalid_default_severity(tmp_path, fake):
     )
     try:
         assert _read_event(proc, "startup.failed")
+        assert proc.wait(timeout=10) == 2
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.stdout.close()
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (None, "0.0.0.0"),
+        ("", "0.0.0.0"),
+        ("  ", "0.0.0.0"),
+        ("127.0.0.1", "127.0.0.1"),
+        (" 127.0.0.1 ", "127.0.0.1"),
+    ],
+)
+def test_host_env(value, expected):
+    env = _env()
+    if value is not None:
+        env["INGEST_HOST"] = value
+    assert Config.from_env(env).host == expected
+
+
+@pytest.mark.parametrize("value", ["localhost", "::1", "999.1.1.1", "x"])
+def test_bad_host(value):
+    with pytest.raises(ConfigError, match="INGEST_HOST must be an IPv4 address"):
+        Config.from_env(_env(INGEST_HOST=value))
+
+
+@pytest.mark.parametrize("host,expected", [(None, "0.0.0.0"), ("127.0.0.1", "127.0.0.1")])
+def test_startup_logs_host(tmp_path, fake, host, expected):
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    env = {
+        **os.environ,
+        "PYTHONPATH": src,
+        "TIDEPOOL_API_URL": fake.url,
+        "INGEST_PORT": str(_free_port()),
+        "INGEST_DB_PATH": str(tmp_path / "s.sqlite"),
+    }
+    env.pop("INGEST_HOST", None)
+    if host is not None:
+        env["INGEST_HOST"] = host
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "ingest"], env=env, stdout=subprocess.PIPE, bufsize=0
+    )
+    try:
+        assert _read_event(proc, "startup")["host"] == expected
+    finally:
+        proc.send_signal(signal.SIGTERM)
+        try:
+            proc.wait(timeout=10)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.stdout.close()
+
+
+def test_startup_failed_on_invalid_host(tmp_path, fake):
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    env = {
+        **os.environ,
+        "PYTHONPATH": src,
+        "TIDEPOOL_API_URL": fake.url,
+        "INGEST_PORT": str(_free_port()),
+        "INGEST_DB_PATH": str(tmp_path / "s.sqlite"),
+        "INGEST_HOST": "bogus",
+    }
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "ingest"], env=env, stdout=subprocess.PIPE, bufsize=0
+    )
+    try:
+        assert "INGEST_HOST" in _read_event(proc, "startup.failed")["error"]
         assert proc.wait(timeout=10) == 2
     finally:
         if proc.poll() is None:

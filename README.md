@@ -53,7 +53,7 @@ docker run -d --network tidepool -v ingest-data:/data -e TIDEPOOL_API_URL=http:/
 docker run -d --network tidepool -e TIDEPOOL_API_URL=http://api:3000 -v $PWD/probe.json:/etc/probe/config.json:ro tidepool-probe
 ```
 
-- ingest: listens on `INGEST_PORT` (default 8080), keeps its SQLite file at `INGEST_DB_PATH` (default `/data/ingest.sqlite`; mount a volume on `/data`). `TIDEPOOL_API_URL` is required; the container exits at startup if it is missing or does not start with `http://` or `https://`. Runs as non-root and has a `/healthz` healthcheck.
+- ingest: listens on `INGEST_HOST` (default `0.0.0.0`; an IPv4 address such as `127.0.0.1` behind a sidecar; the healthcheck calls `127.0.0.1`, so any other specific address makes it fail) and `INGEST_PORT` (default 8080), keeps its SQLite file at `INGEST_DB_PATH` (default `/data/ingest.sqlite`; mount a volume on `/data`). `TIDEPOOL_API_URL` is required; the container exits at startup if it is missing or does not start with `http://` or `https://`. Runs as non-root and has a `/healthz` healthcheck.
 - probe: no listener and no healthcheck. Reads its JSON config from `PROBE_CONFIG_JSON` if set, else the file at `PROBE_CONFIG` (default `/etc/probe/config.json`, mounted). Distroless image, non-root, no shell.
 - Neither image adds authentication to the API (a known gap): keep them on a private network.
 
