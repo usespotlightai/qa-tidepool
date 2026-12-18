@@ -265,6 +265,13 @@ variable "alb_idle_timeout" {
   }
 }
 
+variable "alb_drop_invalid_header_fields" {
+  type        = bool
+  description = "Drop HTTP header fields with invalid names or values at the ALB instead of forwarding them."
+  default     = true
+  nullable    = false
+}
+
 variable "enable_alarms" {
   type        = bool
   description = "Create the CloudWatch alarms. Set to false to create none."

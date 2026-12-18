@@ -6,6 +6,7 @@ resource "aws_lb" "this" {
   security_groups            = [aws_security_group.alb.id]
   enable_deletion_protection = var.alb_deletion_protection
   idle_timeout               = var.alb_idle_timeout
+  drop_invalid_header_fields = var.alb_drop_invalid_header_fields
   tags                       = var.tags
 
   dynamic "access_logs" {
