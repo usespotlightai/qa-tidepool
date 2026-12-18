@@ -12,12 +12,12 @@ export const tagSchema = z
   .max(40)
   .regex(/^[a-z0-9:_-]+$/);
 
-export const tagsSchema = z.strictObject({
-  tags: z
-    .array(tagSchema)
-    .transform((tags) => [...new Set(tags)].sort())
-    .refine((tags) => tags.length <= TAG_LIMIT, { message: `at most ${TAG_LIMIT} tags` }),
-});
+export const tagListSchema = z
+  .array(tagSchema)
+  .transform((tags) => [...new Set(tags)].sort())
+  .refine((tags) => tags.length <= TAG_LIMIT, { message: `at most ${TAG_LIMIT} tags` });
+
+export const tagsSchema = z.strictObject({ tags: tagListSchema });
 
 // Delta body for PATCH: each list is deduplicated; at least one tag overall, and no tag in both lists.
 export const tagsDeltaSchema = z

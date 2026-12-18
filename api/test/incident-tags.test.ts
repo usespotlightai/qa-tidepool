@@ -212,3 +212,70 @@ describe('PATCH /incidents/:id/tags', () => {
     expect(((await res.json()) as Inc).tags).toEqual(['a', 'b']);
   });
 });
+
+describe('POST /incidents with tags', () => {
+  const create = (extra: Record<string, unknown>) =>
+    send('POST', '/incidents', { service_id: 1, title: 'y', severity: 'SEV3', responder: 'sam', ...extra });
+  const count = () => (db.prepare('SELECT COUNT(*) AS n FROM incidents').get() as { n: number }).n;
+  const noteCount = (incident: number) =>
+    (db.prepare("SELECT COUNT(*) AS n FROM incident_timeline WHERE incident_id = ? AND body LIKE 'tags:%'").get(incident) as {
+      n: number;
+    }).n;
+
+  it('creates with normalized tags and returns them', async () => {
+    const res = await create({ tags: [' vendor:stripe ', 'db', 'db'] });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as Inc;
+    expect(body.tags).toEqual(['db', 'vendor:stripe']);
+    expect(((await (await send('GET', `/incidents/${body.id}`)).json()) as Inc).tags).toEqual(['db', 'vendor:stripe']);
+    expect(noteCount(body.id)).toBe(1);
+  });
+
+  it('omitted or empty tags give none and no note', async () => {
+    for (const extra of [{}, { tags: [] }]) {
+      const res = await create(extra);
+      expect(res.status).toBe(201);
+      const body = (await res.json()) as Inc;
+      expect(body.tags).toEqual([]);
+      expect(noteCount(body.id)).toBe(0);
+    }
+  });
+
+  it.each([
+    ['uppercase', ['DB']],
+    ['empty', ['']],
+    ['whitespace', ['  ']],
+    ['too long', ['a'.repeat(41)]],
+    ['bad character', ['a b']],
+    ['eleven distinct', Array.from({ length: 11 }, (_, i) => `t${i}`)],
+    ['non-array', 'db'],
+    ['non-string element', [1]],
+  ])('rejects %s tags without creating an incident', async (_name, tags) => {
+    const before = count();
+    const res = await create({ tags });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: { path: unknown[] }[] };
+    expect(body.issues.some((i) => i.path[0] === 'tags')).toBe(true);
+    expect(count()).toBe(before);
+  });
+
+  it('accepts 10 distinct tags, and 11 entries that collapse to 10', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => `t${i}`);
+    expect((await create({ tags: ten })).status).toBe(201);
+    expect((await create({ tags: [...ten, 't0'] })).status).toBe(201);
+  });
+
+  it('keeps tags on a maintenance-capped incident', async () => {
+    db.prepare(
+      `INSERT INTO maintenance_windows (service_id, title, starts_at, ends_at, created_at, updated_at) VALUES (1, 'm', '2025-12-31T00:00:00Z', '2026-01-02T00:00:00Z', '2025-12-30T00:00:00Z', '2025-12-30T00:00:00Z')`,
+    ).run();
+    const res = await create({ severity: 'SEV1', tags: ['db'] });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as Inc & { severity_capped_from: string | null };
+    expect(body.severity).toBe('SEV3');
+    expect(body.tags).toEqual(['db']);
+    const all = db.prepare('SELECT body FROM incident_timeline WHERE incident_id = ?').all(body.id) as { body: string }[];
+    expect(all.some((r) => r.body.startsWith('Severity capped'))).toBe(true);
+    expect(all.filter((r) => r.body === 'tags: db')).toHaveLength(1);
+  });
+});
