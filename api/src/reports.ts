@@ -160,6 +160,7 @@ export type ActionItemFilter = {
   owner?: string | undefined;
   serviceId?: number | undefined;
   team?: string | undefined;
+  q?: string | undefined;
   incidentId?: number | undefined;
   includeLoadtest?: boolean | undefined;
   since?: string | undefined;
@@ -199,6 +200,10 @@ export function queryActionItems(db: Db, today: string, f: ActionItemFilter): Ac
   if (f.team !== undefined) {
     where.push('s.owner_team = ?');
     params.push(f.team);
+  }
+  if (f.q !== undefined) {
+    where.push('instr(LOWER(ai.title), LOWER(?)) > 0');
+    params.push(f.q);
   }
   if (f.since !== undefined) {
     where.push('ai.created_at >= ?');
