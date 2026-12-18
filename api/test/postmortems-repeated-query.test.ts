@@ -13,7 +13,7 @@ beforeEach(() => {
 
 describe('GET /postmortems repeated query parameters', () => {
   it('accepts a single occurrence of each parameter', async () => {
-    for (const q of ['?state=draft', '?service_id=1', '?incident_id=1', '?order=asc', '?limit=1', '?offset=1', '?since=2026-06-01T00:00:00Z']) {
+    for (const q of ['?state=draft', '?service_id=1', '?incident_id=1', '?order=asc', '?q=a', '?limit=1', '?offset=1', '?since=2026-06-01T00:00:00Z']) {
       expect((await get(q)).status, q).toBe(200);
     }
   });
@@ -24,6 +24,7 @@ describe('GET /postmortems repeated query parameters', () => {
       ['?state=draft&state=draft', 'state'],
       ['?service_id=1&service_id=2', 'service_id'],
       ['?incident_id=1&incident_id=2', 'incident_id'],
+      ['?q=a&q=b', 'q'],
       ['?order=asc&order=desc', 'order'],
       ['?limit=1&limit=2', 'limit'],
       ['?offset=1&offset=2', 'offset'],
