@@ -148,6 +148,14 @@ paths:
             type: integer
             minimum: 0
             maximum: 10000
+        - name: priority
+          in: query
+          required: false
+          description: Keeps only services with exactly this priority. An empty, non-integer, out-of-range or repeated value is a 400
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
       responses:
         "200":
           description: Services ordered by id

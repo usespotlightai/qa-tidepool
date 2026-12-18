@@ -108,8 +108,8 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
   });
 
   app.get('/', noStore, referrerPolicy, (c) => {
-    // Only limit and offset are strict about repeats; a repeated q or team keeps today's behaviour.
-    for (const name of ['limit', 'offset']) {
+    // Only limit, offset and priority are strict about repeats; a repeated q or team keeps today's behaviour.
+    for (const name of ['limit', 'offset', 'priority']) {
       if ((c.req.queries(name)?.length ?? 0) > 1) {
         return invalidRequest(c, [{ code: 'custom', path: [name], message: `${name} must not be repeated` }]);
       }
@@ -126,9 +126,16 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       console.warn(`services.invalid_query param=archived value=${JSON.stringify(archivedRaw).slice(0, 32)}`);
       return invalidRequest(c, [{ code: 'custom', path: ['archived'], message: "archived must be 'true' or 'false'" }]);
     }
+    // Exact match only: an empty value, 0, 6, 3.0, 03 or +3 is a 400.
+    const priorityRaw = c.req.query('priority');
+    if (priorityRaw !== undefined && !/^[1-5]$/.test(priorityRaw)) {
+      console.warn(`services.invalid_query param=priority value=${JSON.stringify(priorityRaw).slice(0, 32)}`);
+      return invalidRequest(c, [{ code: 'custom', path: ['priority'], message: 'priority must be an integer from 1 to 5' }]);
+    }
+    const priority = priorityRaw === undefined ? undefined : Number(priorityRaw);
     const orderBy = sort === 'name' ? 'LOWER(name), id' : 'id';
     const clauses: string[] = [];
-    const params: string[] = [];
+    const params: (string | number)[] = [];
     if (archivedRaw !== 'true') clauses.push('archived_at IS NULL');
     if (team) {
       clauses.push('owner_team = ?');
@@ -146,6 +153,10 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       clauses.push('instr(LOWER(name), LOWER(?)) > 0');
       params.push(q);
     }
+    if (priority !== undefined) {
+      clauses.push('priority = ?');
+      params.push(priority);
+    }
     const where = clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '';
     const paged = limit !== undefined || offset !== undefined;
     const rows = db
@@ -157,10 +168,10 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const body = JSON.stringify(rows);
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.log(`services.not_modified count=${rows.length} total=${total}`);
+      console.log(`services.not_modified priority=${priority ?? '-'} count=${rows.length} total=${total}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    console.log(`services.listed count=${rows.length} total=${total}`);
+    console.log(`services.listed priority=${priority ?? '-'} count=${rows.length} total=${total}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
