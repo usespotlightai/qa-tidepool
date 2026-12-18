@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /action-items accepts `q`, a trimmed, case-insensitive substring of the title (ANDed with the other filters; `X-Total-Count` counts the matches); a blank or repeated `q` is a 400.
 terraform: add `alb_drop_invalid_header_fields` variable (default `true`) so the ALB drops HTTP header fields with invalid names or values instead of forwarding them; existing deployments change on their next apply, and `false` restores forwarding.
 terraform: new `web_desired_count` variable (default 1, a whole number from 1 to 10) sets the number of web tasks; api and ingest stay at one task (SQLite single writer).
 api: test that every operation in openapi.yaml has an operationId and none repeats (missing ones and duplicates are named, since duplicates break client generators).
