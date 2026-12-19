@@ -5,6 +5,14 @@ variable "runner_pool_dev-host_token" {
   default     = null
 }
 
+variable "runner_pool_pando-host_token" {
+  description = "The token the runner pool pando-host claims with; left null, the pool keeps the token it has"
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+  default     = null
+}
+
 variable "spotlight_review_hook_url" {
   description = "HTTPS endpoint that is asked before a pull request that changes spotlight/** opens; leave empty to create no hook"
   type        = string

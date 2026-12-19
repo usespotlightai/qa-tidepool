@@ -6,11 +6,13 @@ resource "spotlight_runner_pool" "dev-host" {
 }
 
 # Round 11 Pando test: a host on the dev stack's engine whose working copy hook keeps sandboxes in Pando volumes.
-# No token here: Spotlight issues one when it creates the pool, and it goes only into the host's start.
+# Its token comes from the host's own env file at apply time; Terraform sends it write-only and keeps no copy.
 resource "spotlight_runner_pool" "pando-host" {
-  workspace_id = spotlight_workspace.tidepool-labs.id
-  key          = "pando-host"
-  labels       = []
+  workspace_id  = spotlight_workspace.tidepool-labs.id
+  key           = "pando-host"
+  labels        = []
+  token         = var.runner_pool_pando-host_token
+  token_version = 1
 
   working_copies = {
     store = "pando-qa"
