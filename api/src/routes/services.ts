@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db, IncidentRow, ServiceRow } from '../db.js';
 import { isValidIsoDate } from '../domain/oncall.js';
+import { timestamp } from '../domain/timestamp.js';
 import { currentServiceOnCall, type ServiceRotation } from '../domain/service-oncall.js';
 import { invalidRequest, offsetQuerySchema, parseId, requireJson, validateJson } from '../validation.js';
 import { statusSchema } from '../domain/types.js';
@@ -35,7 +36,7 @@ const patchSchema = createSchema
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field required' });
 
-const incidentsQuerySchema = z.object({ status: statusSchema.optional(), severity: severityQuerySchema, offset: offsetQuerySchema.optional(), ...limitQuerySchema.shape });
+const incidentsQuerySchema = z.object({ status: statusSchema.optional(), severity: severityQuerySchema, offset: offsetQuerySchema.optional(), since: timestamp('since').optional(), ...limitQuerySchema.shape });
 
 const pagingQuerySchema = z.object({ ...limitQuerySchema.shape, offset: offsetQuerySchema.optional() });
 
@@ -250,9 +251,11 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     if (!existing) return c.json({ error: `service ${c.req.param('id')} not found` }, 404);
     // queries() keeps every value of a repeated key; status stays first-value-wins as before.
     const raw = c.req.queries();
-    const parsed = incidentsQuerySchema.safeParse({ status: raw.status?.[0], severity: raw.severity, limit: raw.limit?.[0], offset: raw.offset?.[0] });
+    if ((raw.since?.length ?? 0) > 1) return invalidRequest(c, [{ code: 'custom', path: ['since'], message: 'since must not be repeated' }]);
+    const parsed = incidentsQuerySchema.safeParse({ status: raw.status?.[0], severity: raw.severity, limit: raw.limit?.[0], offset: raw.offset?.[0], since: raw.since?.[0] });
     if (!parsed.success) return invalidRequest(c, parsed.error.issues);
-    const { status, limit, offset } = parsed.data;
+    const { status, limit, offset, since } = parsed.data;
+    const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
     const severity = [...new Set(parsed.data.severity ?? [])];
     const clauses = ['service_id = ?'];
     const params: (string | number)[] = [existing.id];
@@ -264,6 +267,10 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       clauses.push(`severity IN (${severity.map(() => '?').join(',')})`);
       params.push(...severity);
     }
+    if (sinceIso !== undefined) {
+      clauses.push('created_at >= ?');
+      params.push(sinceIso);
+    }
     const { total } = db.prepare(`SELECT COUNT(*) AS total FROM incidents WHERE ${clauses.join(' AND ')}`).get(...params) as { total: number };
     const limitSql = limit === undefined ? '' : ' LIMIT ?';
     const offsetSql = offset !== undefined ? `${limitSql === '' ? ' LIMIT -1' : ''} OFFSET ?` : '';
@@ -272,7 +279,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       .prepare(`SELECT ${INCIDENT_COLUMNS} FROM incidents WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC, id DESC${limitSql}${offsetSql}`)
       .all(...sqlParams) as IncidentRow[];
     const tags = loadTagsFor(db, rows.map((r) => r.id));
-    console.log(`services.incidents.list service=${existing.id} status=${status ?? '-'} severity=${severity.length > 0 ? severity.join(',') : '-'} limit=${limit ?? '-'} offset=${offset ?? '-'} count=${rows.length} total=${total}`);
+    console.log(`services.incidents.list service=${existing.id} status=${status ?? '-'} severity=${severity.length > 0 ? severity.join(',') : '-'} since=${sinceIso ?? '-'} limit=${limit ?? '-'} offset=${offset ?? '-'} count=${rows.length} total=${total}`);
     return c.json(rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] })), 200, { 'X-Total-Count': String(total) });
   });
 

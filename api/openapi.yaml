@@ -331,10 +331,17 @@ paths:
       tags:
         - Services
       summary: List a service's incidents
-      description: Newest first, bare array. Not paged (`limit` is a cap, not a page); old resolved incidents are not hidden. `X-Total-Count` is the number of matching incidents, before `limit` and `offset`.
+      description: Newest first, bare array. Not paged (`limit` is a cap, not a page); old resolved incidents are not hidden. `X-Total-Count` is the number of matching incidents, before `limit` and `offset`. Takes an optional `since` (ISO-8601 with offset) keeping only incidents created at or after it, ANDed with the other filters; `X-Total-Count` counts only those matches. An invalid, offset-less, empty or repeated `since` is a 400. An unknown service is a 404 first.
       operationId: listServiceIncidents
       parameters:
         - *a3
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Inclusive lower bound on created_at. ISO-8601 with offset; encode `+` as %2B. 400 if invalid, offset-less, empty or repeated.
         - name: status
           in: query
           required: false
@@ -367,7 +374,7 @@ paths:
           description: The service's incidents, with tags
           headers:
             X-Total-Count:
-              description: Number of the service's incidents matching the filters, before `limit` and `offset`
+              description: Number of the service's incidents matching the filters (including `since`), before `limit` and `offset`
               schema:
                 type: integer
           content:
