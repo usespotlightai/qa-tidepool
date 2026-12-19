@@ -16,6 +16,6 @@ resource "spotlight_runner_pool" "pando-host" {
 
   working_copies = {
     store = "pando-qa"
-    base  = "base-v1" # built by `spotlight host base base-v1 --line core/r11-pando`
+    base  = "base-v2" # built by `spotlight host base base-v2 --line core/r11-pando --from base-v1`
   }
 }
