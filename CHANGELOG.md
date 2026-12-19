@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: GET /webhooks takes `?q=`, keeping subscriptions whose description contains the text case-insensitively (ANDed with the other filters; `X-Total-Count` counts the matches); a blank or repeated `q` is a 400.
 api: GET /services takes `?priority=1..5`, keeping services with exactly that priority (ANDed with the other filters; `X-Total-Count` counts the matches); an empty, non-integer, out-of-range or repeated `priority` is a 400.
 api: POST /incidents accepts an optional `tags` array, validated and normalized like PUT /incidents/:id/tags (a bad tag is a 400 and no incident is created); the 201 carries the tags.
 api: GET /action-items accepts `q`, a trimmed, case-insensitive substring of the title (ANDed with the other filters; `X-Total-Count` counts the matches); a blank or repeated `q` is a 400.

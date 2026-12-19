@@ -4059,6 +4059,13 @@ paths:
           required: false
           schema:
             $ref: "#/components/schemas/WebhookEventType"
+        - name: q
+          in: query
+          required: false
+          description: Trimmed, case-insensitive substring of the description. A blank or repeated value is a 400.
+          schema:
+            type: string
+            minLength: 1
       responses:
         "200":
           description: Subscriptions (no secret)
