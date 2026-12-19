@@ -19,3 +19,29 @@ resource "spotlight_runner_pool" "pando-host" {
     base  = "base-v2" # built by `spotlight host base base-v2 --line core/r11-pando --from base-v1`
   }
 }
+
+# Round 11 multi-host Pando test: two pools share the R2 store r2-qa. r2-a has two VM hosts, r2-b one host on the
+# dev stack's engine. Their tokens come from the hosts' own 0600 files at apply time and are sent write-only.
+resource "spotlight_runner_pool" "r2-a" {
+  workspace_id  = spotlight_workspace.tidepool-labs.id
+  key           = "r2-a"
+  labels        = []
+  token         = var.runner_pool_r2-a_token
+  token_version = 1
+
+  working_copies = {
+    store = "r2-qa"
+  }
+}
+
+resource "spotlight_runner_pool" "r2-b" {
+  workspace_id  = spotlight_workspace.tidepool-labs.id
+  key           = "r2-b"
+  labels        = []
+  token         = var.runner_pool_r2-b_token
+  token_version = 1
+
+  working_copies = {
+    store = "r2-qa"
+  }
+}
