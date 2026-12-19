@@ -87,7 +87,9 @@ describe('GET postmortem', () => {
     const created = (await (await send('POST', `/incidents/${id}/postmortem`)).json()) as { id: number };
     const byIncident = await send('GET', `/incidents/${id}/postmortem`);
     expect(byIncident.status).toBe(200);
-    expect(await (await send('GET', `/postmortems/${created.id}`)).json()).toEqual(await byIncident.json());
+    const { open_action_items: openCount, ...byId } = (await (await send('GET', `/postmortems/${created.id}`)).json()) as { open_action_items: number };
+    expect(openCount).toBe(0);
+    expect(byId).toEqual(await byIncident.json());
     expect(((await (await send('GET', `/incidents/${id}/postmortem`)).json()) as { action_items: unknown[] }).action_items).toEqual([]);
     { const r = await send('GET', '/postmortems/99'); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: 'postmortem 99 not found' }); }
     { const r = await send('GET', '/postmortems/abc'); expect(r.status).toBe(404); expect(await r.json()).toEqual({ error: 'postmortem abc not found' }); }

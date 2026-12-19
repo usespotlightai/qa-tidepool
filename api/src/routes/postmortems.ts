@@ -176,7 +176,8 @@ export function postmortemsRoutes(db: Db, now: () => Date): Hono {
     const row = id === undefined ? undefined : findPostmortem(id);
     if (!row) return c.json({ error: `postmortem ${c.req.param('id')} not found` }, 404);
     const actionItems = listActionItems(db, row.id);
-    const body = JSON.stringify({ ...serializePostmortem(row), action_items: actionItems });
+    const openActionItems = actionItems.filter((i) => i.status === 'open').length;
+    const body = JSON.stringify({ ...serializePostmortem(row), action_items: actionItems, open_action_items: openActionItems });
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
       console.log(`postmortem.not_modified id=${row.id}`);

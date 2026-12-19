@@ -1805,6 +1805,9 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/ActionItem"
+                      open_action_items:
+                        type: integer
+                        description: Number of the postmortem's action items with status `open`
         "404":
           description: Postmortem not found
           content:
