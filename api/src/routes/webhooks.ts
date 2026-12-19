@@ -86,6 +86,10 @@ export function webhooksRoutes(db: Db, now: () => Date, fetchFn: typeof fetch, s
       where.push('EXISTS (SELECT 1 FROM json_each(event_types) WHERE value = ?)');
       args.push(q.event_type);
     }
+    if (q.q !== undefined) {
+      where.push('instr(LOWER(description), LOWER(?)) > 0');
+      args.push(q.q);
+    }
     const sql = `SELECT ${COLUMNS} FROM webhook_subscriptions${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id`;
     const rows = db.prepare(sql).all(...args) as SubscriptionRow[];
     const fields: Record<string, unknown> = { event: 'webhooks.listed', count: rows.length };

@@ -168,6 +168,31 @@ describe('GET /webhooks?event_type=', () => {
   });
 });
 
+describe('GET /webhooks?q=', () => {
+  it('matches the description case-insensitively and counts matches', async () => {
+    const a = await create({ description: 'Pager for Billing' });
+    await create({ url: 'https://example.com/b', description: 'slack' });
+    const c = await create({ url: 'https://example.com/c', description: 'billing audit', service_id: svc });
+    const res = await call('GET', '/webhooks?q=%20BILLING%20');
+    expect(((await res.json()) as Sub[]).map((s) => s.id)).toEqual([a.id, c.id]);
+    expect(res.headers.get('X-Total-Count')).toBe('2');
+    const both = await call('GET', `/webhooks?q=billing&service_id=${svc}`);
+    expect(((await both.json()) as Sub[]).map((s) => s.id)).toEqual([c.id]);
+    expect(both.headers.get('X-Total-Count')).toBe('1');
+    const none = await call('GET', '/webhooks?q=zzz');
+    expect(await none.json()).toEqual([]);
+    expect(none.headers.get('X-Total-Count')).toBe('0');
+  });
+
+  it('rejects a blank or repeated q', async () => {
+    for (const q of ['', '%20%20', 'a&q=b']) {
+      const res = await call('GET', `/webhooks?q=${q}`);
+      expect(res.status).toBe(400);
+      expect(res.headers.get('X-Total-Count')).toBeNull();
+    }
+  });
+});
+
 describe('PATCH /webhooks/:id', () => {
   it('edits fields without exposing the secret', async () => {
     const s = await create();
