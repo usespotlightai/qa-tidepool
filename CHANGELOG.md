@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+test: web/src/transitions.test.ts covers postmortemApplies for every status and severity (true only for resolved SEV1 and SEV2).
 api: POST /services accepts an optional `escalation_timeout_minutes` (integer 1-1440, same rule as PATCH; default 15) and returns it on the created service.
 api: GET /postmortems/:id includes `open_action_items`, the number of the postmortem's action items with status open.
 api: GET /services/:id/stats includes `resolved: { last_7_days, last_30_days }`, the service's incidents whose resolved_at falls in each window.
