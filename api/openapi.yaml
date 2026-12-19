@@ -95,6 +95,11 @@ paths:
                   minimum: 1
                   maximum: 5
                   default: 3
+                escalation_timeout_minutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1440
+                  default: 15
               required:
                 - name
                 - owner_team

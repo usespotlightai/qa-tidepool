@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+api: POST /services accepts an optional `escalation_timeout_minutes` (integer 1-1440, same rule as PATCH; default 15) and returns it on the created service.
 api: GET /postmortems/:id includes `open_action_items`, the number of the postmortem's action items with status open.
 api: GET /services/:id/stats includes `resolved: { last_7_days, last_30_days }`, the service's incidents whose resolved_at falls in each window.
 api: GET /webhooks takes `?q=`, keeping subscriptions whose description contains the text case-insensitively (ANDed with the other filters; `X-Total-Count` counts the matches); a blank or repeated `q` is a 400.
