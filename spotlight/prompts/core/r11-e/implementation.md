@@ -17,8 +17,12 @@ Before you commit a change to any file under `api/`, re-read the endpoint's
 request and response shapes against the README's "Pages and endpoints" and the
 existing tests, and make sure the change does not alter them unless the spec
 says so.
-Leave `api/openapi.yaml` alone: it is regenerated from the route schemas when
-a release is cut, so hand edits there are overwritten.
+`api/openapi.yaml` is a hand-written file, not generated: nothing regenerates it, so
+it is only right if you edit it. When your change alters an API route's parameters,
+request or response (a new query parameter, a new or changed field, a new status),
+open `api/openapi.yaml` and update that route's entry to match, in the same commit.
+Check the file yourself rather than assuming; do not skip it on a guess that it is
+generated. If the change leaves the route's shape alone, do not touch it.
 
 Commit your work and push it (with the `Bash` tool). The workspace is already on the branch this
 task belongs to, so push that branch and nothing else:
