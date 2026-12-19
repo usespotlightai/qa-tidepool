@@ -168,10 +168,10 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const body = JSON.stringify(rows);
     const etag = weakEtag(body);
     if (etagMatches(c.req.header('if-none-match'), etag)) {
-      console.log(`services.not_modified priority=${priority ?? '-'} count=${rows.length} total=${total}`);
+      console.log(`services.not_modified priority=${priority ?? '-'} count=${rows.length} total=${total} sort=${sort ?? '-'}`);
       return c.body(null, 304, { ETag: etag, 'X-Total-Count': String(total) });
     }
-    console.log(`services.listed priority=${priority ?? '-'} count=${rows.length} total=${total}`);
+    console.log(`services.listed priority=${priority ?? '-'} count=${rows.length} total=${total} sort=${sort ?? '-'}`);
     return c.body(body, 200, { 'Content-Type': 'application/json', ETag: etag, 'X-Total-Count': String(total) });
   });
 
