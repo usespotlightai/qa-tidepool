@@ -51,6 +51,26 @@ describe('POST /services', () => {
     expect(((await got.json()) as Service).priority).toBe(priority);
   });
 
+  it.each([1, 30, 1440])('creates a service with escalation_timeout_minutes %i', async (escalation_timeout_minutes) => {
+    const res = await send('POST', '/services', { name: 'e', owner_team: 't', escalation_timeout_minutes });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as Service).escalation_timeout_minutes).toBe(escalation_timeout_minutes);
+    const got = await send('GET', '/services/1');
+    expect(((await got.json()) as Service).escalation_timeout_minutes).toBe(escalation_timeout_minutes);
+  });
+
+  it('creates with both priority and escalation_timeout_minutes', async () => {
+    const res = await send('POST', '/services', { name: 'e', owner_team: 't', priority: 2, escalation_timeout_minutes: 45 });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ priority: 2, escalation_timeout_minutes: 45 });
+  });
+
+  it.each([0, -1, -30, 1441, 1.5, '30', null])('rejects escalation_timeout_minutes %j and creates nothing', async (escalation_timeout_minutes) => {
+    const res = await send('POST', '/services', { name: 'e', owner_team: 't', escalation_timeout_minutes });
+    expect(res.status).toBe(400);
+    expect(await (await send('GET', '/services')).json()).toEqual([]);
+  });
+
   it.each([0, 6, 1.5, 'high', null])('rejects priority %j and creates nothing', async (priority) => {
     const res = await send('POST', '/services', { name: 'p', owner_team: 't', priority });
     expect(res.status).toBe(400);
