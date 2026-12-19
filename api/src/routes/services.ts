@@ -221,6 +221,11 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
         'SELECT COALESCE(SUM(created_at >= ?), 0) AS d7, COUNT(*) AS d30 FROM incidents WHERE service_id = ? AND created_at >= ?',
       )
       .get(since7, existing.id, since30) as { d7: number; d30: number };
+    const resolved = db
+      .prepare(
+        'SELECT COALESCE(SUM(resolved_at >= ?), 0) AS d7, COUNT(*) AS d30 FROM incidents WHERE service_id = ? AND resolved_at >= ?',
+      )
+      .get(since7, existing.id, since30) as { d7: number; d30: number };
     const last = db
       .prepare(
         "SELECT id, resolved_at FROM incidents WHERE service_id = ? AND status = 'resolved' ORDER BY resolved_at DESC, id DESC LIMIT 1",
@@ -232,6 +237,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       service_id: existing.id,
       open: { total: openRows.reduce((t, r) => t + r.n, 0), by_severity },
       created: { last_7_days: created.d7, last_30_days: created.d30 },
+      resolved: { last_7_days: resolved.d7, last_30_days: resolved.d30 },
       last_resolved: last ?? null,
       last_incident_at: newest.t ?? null,
     });
