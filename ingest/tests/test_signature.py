@@ -53,3 +53,9 @@ def test_v0_ignored_next_to_valid_v1():
 
 def test_wrong_secret():
     assert verify_pagerduty("other", RAW, "v1=" + sig()) is False
+
+
+@pytest.mark.parametrize("raw", [RAW + b" ", b'{"event": {"id": "E2"}}'])
+def test_body_changed_after_signing(raw):
+    header = "v1=" + sig()
+    assert verify_pagerduty(SECRET, raw, header) is False
