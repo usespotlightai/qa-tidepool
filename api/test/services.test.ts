@@ -65,7 +65,7 @@ describe('POST /services', () => {
     expect(await res.json()).toMatchObject({ priority: 2, escalation_timeout_minutes: 45 });
   });
 
-  it.each([0, 1441, 1.5, '30', null])('rejects escalation_timeout_minutes %j and creates nothing', async (escalation_timeout_minutes) => {
+  it.each([0, -1, -30, 1441, 1.5, '30', null])('rejects escalation_timeout_minutes %j and creates nothing', async (escalation_timeout_minutes) => {
     const res = await send('POST', '/services', { name: 'e', owner_team: 't', escalation_timeout_minutes });
     expect(res.status).toBe(400);
     expect(await (await send('GET', '/services')).json()).toEqual([]);
