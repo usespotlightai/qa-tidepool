@@ -100,6 +100,21 @@ resource "spotlight_line" "r11_pando" {
   }
 
   reaction {
+    happening = "github.checks.failed"
+    to        = "implementation"
+  }
+
+  reaction {
+    happening = "github.pull_request.changes-requested"
+    to        = "code-review"
+  }
+
+  reaction {
+    happening = "github.pull_request.commented"
+    to        = "code-review"
+  }
+
+  reaction {
     happening = "github.pull_request.closed-unmerged"
     to        = "backlog"
   }
