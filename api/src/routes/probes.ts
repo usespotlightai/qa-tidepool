@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import type { Db } from '../db.js';
+import { timestamp } from '../domain/timestamp.js';
 import { noSniff, noStore } from '../http.js';
 import { invalidRequest, rejectRepeatedQuery, validateJson } from '../validation.js';
 import type { RegisterFn } from './deps.js';
@@ -25,6 +26,8 @@ const listQuerySchema = z.object({
   service_id: z.coerce.number().int().positive().optional(),
   ok: z.enum(['true', 'false']).optional(),
   probe: z.string().min(1).optional(),
+  // Inclusive, ISO-8601 with an offset (encode `+` as %2B in a query string).
+  since: timestamp('since').optional(),
 });
 
 const batchSchema = z.object({ results: z.array(resultSchema).min(1).max(100) });
@@ -156,8 +159,10 @@ export function probesRoutes(db: Db, now: () => Date): Hono {
     const q = c.req.valid('query');
     const latest = latestProbeResults(db, q.service_id);
     const byOk = q.ok === undefined ? latest : latest.filter((r) => r.ok === (q.ok === 'true' ? 1 : 0));
-    const rows = q.probe === undefined ? byOk : byOk.filter((r) => r.probe === q.probe);
-    console.log(`probes.listed service_id=${q.service_id ?? '-'} ok=${q.ok ?? '-'} probe=${q.probe ?? '-'} count=${rows.length}`);
+    const sinceMs = q.since === undefined ? undefined : Date.parse(q.since);
+    const byProbe = q.probe === undefined ? byOk : byOk.filter((r) => r.probe === q.probe);
+    const rows = sinceMs === undefined ? byProbe : byProbe.filter((r) => Date.parse(r.checked_at) >= sinceMs);
+    console.log(`probes.listed service_id=${q.service_id ?? '-'} ok=${q.ok ?? '-'} probe=${q.probe ?? '-'} since=${sinceMs === undefined ? '-' : new Date(sinceMs).toISOString()} count=${rows.length}`);
     const body = rows.map((r) => ({ ...r, ok: r.ok === 1, last_checked_at: r.checked_at ?? null }));
     return c.json(body, 200, { 'X-Total-Count': String(rows.length) });
   });
