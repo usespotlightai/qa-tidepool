@@ -395,12 +395,12 @@ paths:
         - *a3
       responses:
         "200":
-          description: Open incidents by severity, incidents created in the last 7 and 30 days, the last resolved incident, and the created_at of the newest incident (or null)
+          description: Open incidents by severity, incidents created and incidents resolved (by resolved_at) in the last 7 and 30 days, the last resolved incident, and the created_at of the newest incident (or null)
           content:
             application/json:
               schema:
                 type: object
-                required: [service_id, open, created, last_resolved, last_incident_at]
+                required: [service_id, open, created, resolved, last_resolved, last_incident_at]
                 properties:
                   service_id:
                     type: integer
@@ -419,6 +419,12 @@ paths:
                           SEV3: {type: integer}
                           SEV4: {type: integer}
                   created:
+                    type: object
+                    required: [last_7_days, last_30_days]
+                    properties:
+                      last_7_days: {type: integer}
+                      last_30_days: {type: integer}
+                  resolved:
                     type: object
                     required: [last_7_days, last_30_days]
                     properties:

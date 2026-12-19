@@ -36,6 +36,7 @@ describe('GET /services/:id/stats', () => {
       service_id: 1,
       open: { total: 0, by_severity: { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 } },
       created: { last_7_days: 0, last_30_days: 0 },
+      resolved: { last_7_days: 0, last_30_days: 0 },
       last_resolved: null,
       last_incident_at: null,
     });
@@ -58,6 +59,17 @@ describe('GET /services/:id/stats', () => {
     add(1, 'SEV4', 'resolved', ago(DAY), ago(1000));
     const { body } = await stats();
     expect(body.created).toEqual({ last_7_days: 2, last_30_days: 4 });
+  });
+
+  it('counts resolved incidents by resolved_at with inclusive 7 and 30 day boundaries', async () => {
+    add(1, 'SEV4', 'resolved', ago(40 * DAY), ago(7 * DAY));
+    add(1, 'SEV4', 'resolved', ago(40 * DAY), ago(7 * DAY + 1000));
+    add(1, 'SEV4', 'resolved', ago(40 * DAY), ago(30 * DAY));
+    add(1, 'SEV4', 'resolved', ago(40 * DAY), ago(30 * DAY + 1000));
+    add(1, 'SEV4', 'triggered', ago(DAY));
+    add(2, 'SEV4', 'resolved', ago(DAY), ago(1000));
+    const { body } = await stats();
+    expect(body.resolved).toEqual({ last_7_days: 1, last_30_days: 3 });
   });
 
   it('picks the latest resolved_at, id as tiebreak', async () => {
