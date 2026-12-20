@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+test: cli/test/confirm.test.ts covers readConfirmation (y/yes in any case, trimming, n, empty input, EOF without newline, split chunks, first line only).
 test: web/src/transitions.test.ts covers postmortemApplies for every status and severity (true only for resolved SEV1 and SEV2).
 test: unit tests for the ISO-8601 timestamp query schema used by the from/to/since fields.
 api: POST /services accepts an optional `escalation_timeout_minutes` (integer 1-1440, same rule as PATCH; default 15) and returns it on the created service.
