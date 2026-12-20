@@ -48,3 +48,19 @@ resource "spotlight_runner_pool" "r2-b" {
     base  = "r2-base-v2"
   }
 }
+
+# Round 11 push-pool test: no hosts. For each run Spotlight calls the provision endpoint, a test provisioner on the dev
+# stack's network (qa-report/tools/r11/push), which starts a one-run runner container. Only line r11-push names `push`.
+# The signing secret comes from the provisioner's 0600 file at apply time and is sent write-only.
+resource "spotlight_runner_pool" "push" {
+  workspace_id = spotlight_workspace.tidepool-labs.id
+  key          = "push"
+  labels       = ["push"]
+  max_runs     = 4
+
+  provision = {
+    url            = "https://provision.dev.usespotlight.ai/spotlight"
+    secret         = var.runner_pool_push_provision_secret
+    secret_version = 1
+  }
+}
