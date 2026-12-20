@@ -8,6 +8,7 @@ test: web/src/transitions.test.ts covers postmortemApplies for every status and 
 test: unit tests for patchTags (api/test/patch-tags.test.ts): adds, removes, ignores an absent tag, refuses past TAG_LIMIT.
 test: unit tests for the ISO-8601 timestamp query schema used by the from/to/since fields.
 test: api/test/webhook-subscriptions.test.ts covers `toApi` (never returns the secret, parses stored event types) and `generateSecret` (64 hex characters, different on each call).
+test: unit tests for the escalation helpers (api/test/escalation-helpers.test.ts): addEscalation stores names and email, listEscalations orders by id (desc is newest first), countEscalations counts one incident.
 api: POST /services accepts an optional `escalation_timeout_minutes` (integer 1-1440, same rule as PATCH; default 15) and returns it on the created service.
 api: GET /postmortems/:id includes `open_action_items`, the number of the postmortem's action items with status open.
 api: GET /services/:id/stats includes `resolved: { last_7_days, last_30_days }`, the service's incidents whose resolved_at falls in each window.
