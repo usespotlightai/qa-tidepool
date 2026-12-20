@@ -78,6 +78,7 @@ resource "spotlight_egress" "push" {
 
 # Round 11 push-pool failure test: a second push pool with the same label, at its own path of the test provisioner.
 # Pools are tried by key, so `push` is asked first and `push-b` after it, as when the first declines.
+# It names no egress, so a run that injects workspace secrets must not go to it.
 resource "spotlight_runner_pool" "push-b" {
   workspace_id = spotlight_workspace.tidepool-labs.id
   key          = "push-b"
@@ -88,6 +89,5 @@ resource "spotlight_runner_pool" "push-b" {
     url            = "https://provision.dev.usespotlight.ai/spotlight-b"
     secret         = var.runner_pool_push_provision_secret
     secret_version = 1
-    egress         = spotlight_egress.push.id
   }
 }
