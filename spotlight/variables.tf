@@ -34,3 +34,11 @@ variable "spotlight_review_hook_url" {
   type        = string
   default     = ""
 }
+
+variable "runner_pool_push_provision_secret" {
+  description = "The signing secret of the push pool's provision calls; left null, the pool keeps the secret it has"
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+  default     = null
+}
