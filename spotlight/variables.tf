@@ -42,3 +42,19 @@ variable "runner_pool_push_provision_secret" {
   ephemeral   = true
   default     = null
 }
+
+variable "egress_push_token" {
+  description = "The token the push egress calls Spotlight with; left null, the egress keeps the token it has"
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+  default     = null
+}
+
+variable "secret_claude_code_oauth_token" {
+  description = "The value of the workspace secret CLAUDE_CODE_OAUTH_TOKEN; left null, the secret keeps its value"
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+  default     = null
+}

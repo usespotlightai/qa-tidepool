@@ -62,5 +62,16 @@ resource "spotlight_runner_pool" "push" {
     url            = "https://provision.dev.usespotlight.ai/spotlight"
     secret         = var.runner_pool_push_provision_secret
     secret_version = 1
+    egress         = spotlight_egress.push.id
   }
+}
+
+# Round 11 push-pool egress test: `spotlight egress serve` on the dev stack's network (qa-report/tools/r11/push/egress-up.sh).
+# The pool names it, so its runners get only the egress and a proxy credential, and the workspace's secrets are injected there.
+resource "spotlight_egress" "push" {
+  workspace_id  = spotlight_workspace.tidepool-labs.id
+  key           = "push"
+  url           = "https://egress.dev.usespotlight.ai"
+  token         = var.egress_push_token
+  token_version = 1
 }
