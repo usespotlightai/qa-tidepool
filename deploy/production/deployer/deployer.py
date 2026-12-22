@@ -172,7 +172,7 @@ def answer(
 
 
 def handler(
-    secret: str, operator: str, freeze: Freeze, deploys: Deploys
+    secret: str, operator: str, freeze: Freeze, deploys: Deploys, clock_ahead: int = 0
 ) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args: Any) -> None:
@@ -200,7 +200,7 @@ def handler(
                 return self._send(413, {"error": "too large"})
             raw = self.rfile.read(size)
             if self.path == "/hooks/spotlight":
-                if not signed(secret, self.headers, raw, time.time()):
+                if not signed(secret, self.headers, raw, time.time() + clock_ahead):
                     log("hook.refused")
                     return self._send(401, {"error": "bad signature"})
                 return self._send(*answer(freeze, deploys, self.headers, json.loads(raw)))
@@ -221,7 +221,11 @@ def main() -> None:
     freeze = Freeze(Path(os.environ.get("STATE_DIR", "/state")) / "freeze")
     deploys = Deploys(Path(os.environ["DEPLOY_DIR"]))
     threading.Thread(target=deploys.work, daemon=True).start()
-    serving = handler(os.environ["HOOK_SECRET"], os.environ["OPERATOR_TOKEN"], freeze, deploys)
+    # Seconds the clock of Spotlight is ahead: 0, except for a dev stack with a shifted clock.
+    clock_ahead = int(os.environ.get("SPOTLIGHT_CLOCK_AHEAD") or 0)
+    serving = handler(
+        os.environ["HOOK_SECRET"], os.environ["OPERATOR_TOKEN"], freeze, deploys, clock_ahead
+    )
     log("startup", port=8090)
     ThreadingHTTPServer(("0.0.0.0", 8090), serving).serve_forever()
 

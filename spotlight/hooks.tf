@@ -23,7 +23,7 @@ resource "spotlight_hook" "spotlight-config-needs-review" {
   timeout_seconds = 20
 }
 
-# The deployer runs in the private network of production, so a Spotlight host carries these calls.
+# The deployer runs in the private network of production, so a Spotlight host in it carries these calls.
 resource "spotlight_hook" "deploy-on-merge" {
   team_id = spotlight_team.core.id
   key     = "deploy-on-merge"
@@ -36,8 +36,9 @@ resource "spotlight_hook" "deploy-on-merge" {
     {
       name = "deploy"
       request = {
-        url  = "${local.deployer_url}/hooks/spotlight"
-        from = "network"
+        url     = "${local.deployer_url}/hooks/spotlight"
+        from    = "network"
+        runners = [local.production_network]
       }
     },
   ]
@@ -60,8 +61,9 @@ resource "spotlight_hook" "deploy-freeze" {
     {
       name = "ask"
       request = {
-        url  = "${local.deployer_url}/hooks/spotlight"
-        from = "network"
+        url     = "${local.deployer_url}/hooks/spotlight"
+        from    = "network"
+        runners = [local.production_network]
       }
     },
   ]
