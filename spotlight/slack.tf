@@ -2,7 +2,7 @@
 # questions, finished tasks, inbox requests and notices are posted back. Its secrets come from 0600 files at apply time.
 module "slack" {
   source  = "usespotlightai/slack/spotlight"
-  version = "0.1.0-rc.14"
+  version = "0.1.0-rc.15"
 
   workspace     = spotlight_workspace.tidepool-labs.slug
   team          = spotlight_team.core.key
