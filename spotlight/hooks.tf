@@ -22,3 +22,53 @@ resource "spotlight_hook" "spotlight-config-needs-review" {
   failure         = "block"
   timeout_seconds = 20
 }
+
+# The deployer runs in the private network of production, so a Spotlight host carries these calls.
+resource "spotlight_hook" "deploy-on-merge" {
+  team_id = spotlight_team.core.id
+  key     = "deploy-on-merge"
+  on      = "pull-request.merged"
+  match = {
+    repositories = ["usespotlightai/qa-tidepool"]
+    paths        = ["api/**", "web/**", "ingest/**", "probe/**"]
+  }
+  steps = [
+    {
+      name = "deploy"
+      request = {
+        url  = "${local.deployer_url}/hooks/spotlight"
+        from = "network"
+      }
+    },
+  ]
+  signing = {
+    secret_wo         = var.deployer_hook_secret
+    secret_wo_version = 1
+  }
+}
+
+# Blocks when the deployer does not answer, because an unknown freeze is a freeze.
+resource "spotlight_hook" "deploy-freeze" {
+  team_id = spotlight_team.core.id
+  key     = "deploy-freeze"
+  on      = "pull-request.opening"
+  match = {
+    repositories = ["usespotlightai/qa-tidepool"]
+    paths        = ["api/**", "web/**", "ingest/**", "probe/**"]
+  }
+  steps = [
+    {
+      name = "ask"
+      request = {
+        url  = "${local.deployer_url}/hooks/spotlight"
+        from = "network"
+      }
+    },
+  ]
+  signing = {
+    secret_wo         = var.deployer_hook_secret
+    secret_wo_version = 1
+  }
+  failure         = "block"
+  timeout_seconds = 20
+}

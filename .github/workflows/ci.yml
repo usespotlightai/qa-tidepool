@@ -49,6 +49,7 @@ jobs:
               - '.github/workflows/ci.yml'
             python:
               - 'ingest/**'
+              - 'deploy/production/deployer/**'
               - '.github/workflows/ci.yml'
             go:
               - 'probe/**'
@@ -107,6 +108,10 @@ jobs:
         working-directory: ingest
       - run: pytest
         working-directory: ingest
+      - run: |
+          ruff check --config ingest/pyproject.toml deploy/production/deployer
+          ruff format --check --config ingest/pyproject.toml deploy/production/deployer
+          pytest deploy/production/deployer
 
   go:
     needs: changes

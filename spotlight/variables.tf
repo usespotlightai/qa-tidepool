@@ -74,3 +74,11 @@ variable "slack_bot_token" {
   ephemeral   = true
   default     = null
 }
+
+variable "deployer_hook_secret" {
+  description = "HOOK_SECRET of deploy/production/.env, which signs the calls to the deployer"
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+  default     = null
+}
