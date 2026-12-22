@@ -82,3 +82,11 @@ variable "deployer_hook_secret" {
   ephemeral   = true
   default     = null
 }
+
+variable "grafana_webhook_secret" {
+  description = "SPOTLIGHT_WEBHOOK_SECRET of deploy/production/.env, which signs Grafana's alerts"
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+  default     = null
+}

@@ -4,5 +4,11 @@ contactPoints:
     name: tidepool
     receivers:
       - { uid: tidepool, type: webhook, settings: { url: "http://ingest:8080/webhooks/grafana", httpMethod: POST } }
+      - uid: spotlight
+        type: webhook
+        settings:
+          url: $SPOTLIGHT_WEBHOOK_URL
+          httpMethod: POST
+          hmacConfig: { secret: $SPOTLIGHT_WEBHOOK_SECRET, header: X-Grafana-Alerting-Signature, timestampHeader: X-Grafana-Alerting-Timestamp }
 policies:
   - { orgId: 1, receiver: tidepool, group_by: [alertname, service], group_wait: 5s, group_interval: 30s, repeat_interval: 4h }
