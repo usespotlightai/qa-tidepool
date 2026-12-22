@@ -1,6 +1,9 @@
 locals {
   repository = "usespotlightai/qa-tidepool"
 
+  # Resolves only on the network of production (deploy/production/compose.spotlight.yml).
+  deployer_url = "http://deployer.tidepool.internal:8090"
+
   # Skip native build scripts: better-sqlite3 ships prebuilt binaries.
   setup_command = "npm ci --ignore-scripts || npm install --ignore-scripts"
 

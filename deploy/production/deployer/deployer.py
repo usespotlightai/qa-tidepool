@@ -1,4 +1,4 @@
-"""Deploys main to production when Spotlight says a pull request merged, and holds pull requests during a freeze."""
+"""Deploys main when Spotlight says a pull request merged. Holds pull requests during a freeze."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ class Freeze:
 
 
 class Deploys:
-    """Runs one deploy at a time. Each one takes the newest main, and goes back to the version before when it fails."""
+    """Runs one deploy of the newest main at a time. Goes back to the version before on failure."""
 
     def __init__(self, repo: Path, run: Any = subprocess.run, note: Any = None) -> None:
         self.repo, self._run, self._note = repo, run, note or post_note
@@ -131,7 +131,10 @@ class Deploys:
 
 def said(result: dict[str, Any]) -> str:
     if result["state"] == "deployed":
-        return f"Deployed `{result['to']}` to production in {result['seconds']} s. Every health check passes."
+        return (
+            f"Deployed `{result['to']}` to production in {result['seconds']} s. "
+            "Every health check passes."
+        )
     if result["state"] == "current":
         return f"Production already runs `{result['to']}`."
     return (

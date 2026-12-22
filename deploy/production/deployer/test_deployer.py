@@ -30,7 +30,7 @@ def test_takes_only_a_fresh_request_signed_with_the_secret():
 
 
 class Repo:
-    """Git and Docker as the deployer calls them: main is at `after`, and `broken` versions do not start."""
+    """Git and Docker as the deployer calls them. `broken` versions do not start."""
 
     def __init__(self, before="a" * 40, after="b" * 40, broken=()):
         self.head, self.after, self.broken, self.started = before, after, broken, []
