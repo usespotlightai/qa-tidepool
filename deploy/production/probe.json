@@ -1,0 +1,8 @@
+{
+  "interval_seconds": 30,
+  "probes": [
+    {"name": "api-healthz", "service_id": 1, "url": "http://api:3000/healthz"},
+    {"name": "web-healthz", "service_id": 2, "url": "http://web/healthz"},
+    {"name": "ingest-healthz", "service_id": 3, "url": "http://ingest:8080/healthz"}
+  ]
+}

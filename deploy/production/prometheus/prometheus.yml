@@ -1,0 +1,16 @@
+global: { scrape_interval: 15s, evaluation_interval: 15s }
+scrape_configs:
+  - job_name: ingest
+    static_configs: [{ targets: [ingest:8080], labels: { service: ingest } }]
+  - job_name: health
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    static_configs:
+      - { targets: ["http://api:3000/healthz"], labels: { service: api } }
+      - { targets: ["http://web/healthz"], labels: { service: web } }
+      - { targets: ["http://ingest:8080/healthz"], labels: { service: ingest } }
+      - { targets: ["http://api:3000/incidents"], labels: { service: api, path: incidents } }
+    relabel_configs:
+      - { source_labels: [__address__], target_label: __param_target }
+      - { source_labels: [__param_target], target_label: instance }
+      - { target_label: __address__, replacement: "blackbox:9115" }
