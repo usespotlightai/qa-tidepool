@@ -28,7 +28,7 @@ def test_webhook_405_allows_post(ingest, method, path):
 @pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "PATCH"])
 def test_get_only_paths_allow_get(ingest, method, path):
     code, headers = call(ingest, method, path)
-    assert (code, headers["Allow"]) == (405, "GET")
+    assert (code, headers["Allow"]) == (405, "GET, HEAD")
 
 
 @pytest.mark.parametrize("method", ["PUT", "DELETE", "PATCH"])
@@ -55,7 +55,7 @@ def test_webhook_with_query_405_allows_post(ingest, method, path):
 @pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "PATCH"])
 def test_get_only_paths_with_query_allow_get(ingest, method, path):
     code, headers = call(ingest, method, path + "?x=1")
-    assert (code, headers["Allow"]) == (405, "GET")
+    assert (code, headers["Allow"]) == (405, "GET, HEAD")
 
 
 @pytest.mark.parametrize("method", ["PUT", "DELETE", "PATCH"])
@@ -81,3 +81,20 @@ def body_of(base, method, path):
 def test_get_only_paths_405_body_says_method_not_allowed(ingest, method, path, suffix):
     code, body = body_of(ingest, method, path + suffix)
     assert (code, body) == (405, {"error": "method not allowed"})
+
+
+@pytest.mark.parametrize("suffix", ["", "?x=1"])
+@pytest.mark.parametrize("path", ["/healthz", "/metrics"])
+def test_head_matches_get_without_body(ingest, path, suffix):
+    def fetch(method):
+        req = urllib.request.Request(ingest + path + suffix, method=method)
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, r.headers, r.read()
+
+    get_status, get_headers, get_body = fetch("GET")
+    head_status, head_headers, head_body = fetch("HEAD")
+    assert head_status == get_status == 200
+    assert head_body == b""
+    assert get_body
+    for name in ("Content-Type", "Content-Length", "Cache-Control"):
+        assert head_headers[name] == get_headers[name]
