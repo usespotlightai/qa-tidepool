@@ -29,7 +29,7 @@ with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty
 | `PAGERDUTY_WEBHOOK_SECRET` | unset | Signing secret of the PagerDuty webhook subscription. Unset: `POST /webhooks/pagerduty` answers 503 |
 | `PAGERDUTY_API_TOKEN` | unset | PagerDuty REST API token. Set: ingest creates, nightly and at startup, any PagerDuty service missing from Tidepool (matched by name, case-insensitively; `owner_team` is the first PD team, else `unassigned`). Existing services are never changed, and PagerDuty services whose status is `disabled` are not created. Unset: sync is off |
 | `INGEST_PD_SYNC_HOUR_UTC` | `2` | Hour (0-23, UTC) of the daily sync |
-| `PAGERDUTY_API_URL` | `https://api.pagerduty.com` | PagerDuty API base URL (for tests/EU region) |
+| `PAGERDUTY_API_URL` | `https://api.pagerduty.com` | PagerDuty API base URL (for tests/EU region); must start with `http://` or `https://`, else ingest exits at startup |
 | `INGEST_RETENTION_DAYS` | `30` | Forget resolved fingerprints this many days after they were resolved; `0` turns pruning off |
 | `INGEST_PRUNE_INTERVAL_SECONDS` | `3600` | How often the pruner runs (it also runs once at startup) |
 | `INGEST_SERVICES_CACHE_SECONDS` | `60` | How long the `GET /services` list is cached for matching the `service` label by name; a service created in Tidepool is not matched until it expires. `0` turns the cache off: every alert matched by name then calls the API, which counts against its 100 req/min per-IP limit (a 429 is retried via 502). Negative or non-numeric: ingest exits at startup |
