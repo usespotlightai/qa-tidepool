@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: exits at startup (code 2) if `PAGERDUTY_API_URL` is set and does not start with `http://` or `https://`.
 ingest: HEAD /healthz and /metrics answer with the same status and headers as GET and no body (was 501); the 405 `Allow` on those paths is now `GET, HEAD`.
 test: unit tests for the incident watchers schema (WATCHER_LIMIT and unknown keys rejected) and replaceWatchers.
 test: web/src/transitions.test.ts covers postmortemApplies for every status and severity (true only for resolved SEV1 and SEV2).

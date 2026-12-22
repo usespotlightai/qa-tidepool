@@ -59,6 +59,17 @@ def test_api_url_needs_http_scheme(url):
         Config.from_env({"TIDEPOOL_API_URL": url})
 
 
+@pytest.mark.parametrize("url", ["api.pagerduty.com", "ftp://x", "http://", "//x"])
+def test_pagerduty_api_url_needs_http_scheme(url):
+    with pytest.raises(ConfigError, match="PAGERDUTY_API_URL"):
+        Config.from_env({"TIDEPOOL_API_URL": "http://x", "PAGERDUTY_API_URL": url})
+
+
+def test_pagerduty_api_url_accepted():
+    c = Config.from_env({"TIDEPOOL_API_URL": "http://x", "PAGERDUTY_API_URL": "http://pd:1/"})
+    assert c.pagerduty_api_url == "http://pd:1"
+
+
 @pytest.mark.parametrize(
     "url,want",
     [("HTTPS://api:3000/", "HTTPS://api:3000"), ("http://api:3000", "http://api:3000")],
