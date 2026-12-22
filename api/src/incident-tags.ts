@@ -120,3 +120,15 @@ export function loadTagCounts(db: Db, prefix?: string, sort: 'name' | 'count' = 
     )
     .all(p, p) as { tag: string; count: number }[];
 }
+
+/** Sources that raised three or more of these incidents, each with the time of its last one, for the logs. */
+export function burstsBySource(rows: { id: number; created_at: string }[], tags: Map<number, string[]>): string[] {
+  const raised = new Map<string, string[]>();
+  for (const row of rows) {
+    const source = tags.get(row.id)?.find((tag) => tag.startsWith('source:'));
+    if (source) raised.set(source, [...(raised.get(source) ?? []), row.created_at].sort());
+  }
+  return [...raised]
+    .filter(([, times]) => times.length >= 3)
+    .map(([source, times]) => `${source} count=${times.length} last=${new Date(times[times.length] as string).toISOString()}`);
+}
