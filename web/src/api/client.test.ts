@@ -501,6 +501,41 @@ describe('api client', () => {
     expect(err).toMatchObject({ status: 500 });
   });
 
+  // The next tests pin current behaviour: a 2xx non-JSON body surfaces the raw
+  // SyntaxError from res.json(), and a rejected fetch passes through unwrapped.
+  const calls = {
+    listServices: (c: ReturnType<typeof createApiClient>) => c.listServices(),
+    createService: (c: ReturnType<typeof createApiClient>) =>
+      c.createService({ name: 'api', owner_team: 'platform' }),
+  };
+
+  it.each(Object.keys(calls) as (keyof typeof calls)[])(
+    '%s rejects with a raw SyntaxError when a 2xx body is not JSON',
+    async (name) => {
+      const f = vi.fn<typeof fetch>(
+        async () =>
+          new Response('<!doctype html><html></html>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          }),
+      );
+      const err = await calls[name](createApiClient({ fetch: f })).catch((e: unknown) => e);
+      expect(err).not.toBeInstanceOf(ApiError);
+      expect(err).toBeInstanceOf(SyntaxError);
+    },
+  );
+
+  it.each(Object.keys(calls) as (keyof typeof calls)[])(
+    '%s rejects with the same error when fetch rejects',
+    async (name) => {
+      const failure = new TypeError('Failed to fetch');
+      const f = vi.fn<typeof fetch>().mockRejectedValue(failure);
+      const err = await calls[name](createApiClient({ fetch: f })).catch((e: unknown) => e);
+      expect(err).toBe(failure);
+      expect(err).not.toBeInstanceOf(ApiError);
+    },
+  );
+
   it('calls the postmortem endpoints with the right method and body', async () => {
     const f = stub(200, {});
     const client = createApiClient({ fetch: f });
