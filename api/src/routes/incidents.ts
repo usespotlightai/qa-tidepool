@@ -16,7 +16,7 @@ import { loadMaintenanceWindows } from './maintenance.js';
 import { addTimelineEntry } from '../timeline.js';
 import { loadWatchers, replaceWatchers, watchersSchema } from '../incident-watchers.js';
 import { countEscalations } from '../escalations.js';
-import { loadTags, loadTagsFor, patchTags, replaceTags, tagListSchema, tagsDeltaSchema, tagsSchema, TAG_LIMIT } from '../incident-tags.js';
+import { loadTags, loadTagsFor, patchTags, replaceTags, sourceNames, tagListSchema, tagsDeltaSchema, tagsSchema, TAG_LIMIT } from '../incident-tags.js';
 import { incidentEventData, recordEvent, type EventRow } from '../webhook-events.js';
 import { timestamp } from '../domain/timestamp.js';
 import type { RegisterFn } from './deps.js';
@@ -388,7 +388,7 @@ export function incidentsRoutes(db: Db, now: () => Date = () => new Date()): Hon
       db,
       rows.map((r) => r.id),
     );
-    console.log(`incidents.list since=${sinceIso ?? '-'} created_after=${createdAfterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} order=${order ?? '-'} offset=${offset ?? '-'} q_len=${q?.length ?? '-'} watcher_set=${watcher !== undefined} count=${rows.length}`);
+    console.log(`incidents.list since=${sinceIso ?? '-'} created_after=${createdAfterIso ?? '-'} created_before=${beforeIso ?? '-'} include_old=${include_old !== undefined} order=${order ?? '-'} offset=${offset ?? '-'} q_len=${q?.length ?? '-'} watcher_set=${watcher !== undefined} count=${rows.length} sources=${sourceNames(tags.values())}`);
     const items = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
     const respond = (payload: unknown) => {
       const body = JSON.stringify(payload);

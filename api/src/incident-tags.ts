@@ -120,3 +120,17 @@ export function loadTagCounts(db: Db, prefix?: string, sort: 'name' | 'count' = 
     )
     .all(p, p) as { tag: string; count: number }[];
 }
+
+const SOURCE_NAMES = { pagerduty: 'PagerDuty', probe: 'Probe', manual: 'Manual' };
+
+/** The names of the systems that raised these incidents, for the logs, from their `source:` tags. */
+export function sourceNames(tags: Iterable<string[]>): string {
+  const names = new Set<string>();
+  for (const list of tags) {
+    for (const tag of list) {
+      if (!tag.startsWith('source:')) continue;
+      names.add(SOURCE_NAMES[tag.slice('source:'.length) as keyof typeof SOURCE_NAMES].replaceAll(' ', '-'));
+    }
+  }
+  return [...names].sort().join(',') || '-';
+}
