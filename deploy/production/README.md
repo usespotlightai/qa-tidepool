@@ -27,6 +27,22 @@ Prometheus calls the health check of `api`, `web` and `ingest` every 15 seconds 
 
 Grafana sends each alert to `ingest`, which opens an incident on the Tidepool service with the name in the alert's `service` label, and resolves it when the alert clears. So Tidepool needs a service named `api`, one named `web` and one named `ingest`. While `ingest` or `api` is down, Grafana retries, and no incident opens.
 
+## Deploys
+
+The deployer (http://localhost:18090) deploys the newest `main` when a Spotlight hook says that a pull request merged. It deploys `api`, `web`, `ingest` and `probe`, one deploy at a time. When a service does not get healthy, it goes back to the version before. It says how the deploy went on the Spotlight task. A change to anything else in `deploy/production` needs `up.sh`.
+
+`GET /deploys` lists the last 50. During a freeze, the deployer denies every pull request Spotlight is about to open:
+
+```sh
+. deploy/production/.env
+curl -X POST localhost:18090/freeze -H "authorization: Bearer $OPERATOR_TOKEN" -d '{"reason":"holidays"}'
+curl -X POST localhost:18090/freeze -H "authorization: Bearer $OPERATOR_TOKEN" -d '{}'   # ends it
+```
+
+The deployer can start containers on this machine, so it takes a hook only with a valid signature. The secret is `HOOK_SECRET` in `.env`. Run production from its own checkout, because the deployer changes the checked-out commit.
+
+A Spotlight host carries the hook's calls. Its egress allow-list must name `deployer.tidepool.internal`, and `up.sh` needs `SPOTLIGHT_NETWORK`, the Docker network of that host's sandboxes.
+
 ## Roll back
 
 Check out the commit to go back to and run `up.sh` again.
