@@ -65,6 +65,7 @@ services:
       DEPLOY_DIR: ${DEPLOY_DIR:?}
       HOOK_SECRET: ${HOOK_SECRET:?}
       OPERATOR_TOKEN: ${OPERATOR_TOKEN:?}
+      SPOTLIGHT_URL: ${SPOTLIGHT_URL:-}
       SPOTLIGHT_CLOCK_AHEAD: ${SPOTLIGHT_CLOCK_AHEAD:-0}
     volumes: ["${DEPLOY_DIR}:${DEPLOY_DIR}", deployer-state:/state, /var/run/docker.sock:/var/run/docker.sock]
 

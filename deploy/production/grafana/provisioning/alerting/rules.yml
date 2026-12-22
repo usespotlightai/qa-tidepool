@@ -123,7 +123,7 @@
               },
               "model": {
                 "refId": "A",
-                "expr": "sum by (service) (count_over_time({service=~\"api|web|ingest\"} |~ `(?i)(\\berror\\b|exception|\" 5\\d\\d )` [2m]))",
+                "expr": "sum by (service) (count_over_time({service=~\"api|web|ingest\"} |~ `(?i)(\\berror\\b|_error\\b|exception|\" 5\\d\\d )` [2m]))",
                 "queryType": "instant"
               }
             },

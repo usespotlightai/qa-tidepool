@@ -10,6 +10,7 @@ import os
 import subprocess
 import threading
 import time
+import urllib.parse
 import urllib.request
 from collections import OrderedDict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -145,6 +146,9 @@ def said(result: dict[str, Any]) -> str:
 
 def post_note(callback: tuple[str, str], body: str) -> None:
     url, token = callback
+    reachable = os.environ.get("SPOTLIGHT_URL")
+    if reachable:  # where Spotlight answers from here, if not at its own address
+        url = reachable.rstrip("/") + urllib.parse.urlsplit(url).path
     request = urllib.request.Request(
         url + "/notes",
         data=json.dumps({"body": body}).encode(),
