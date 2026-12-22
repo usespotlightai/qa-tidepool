@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+ingest: HEAD /healthz and /metrics answer with the same status and headers as GET and no body; their 405 `Allow` is now `GET, HEAD`.
 test: unit tests for the incident watchers schema (WATCHER_LIMIT and unknown keys rejected) and replaceWatchers.
 test: web/src/transitions.test.ts covers postmortemApplies for every status and severity (true only for resolved SEV1 and SEV2).
 test: unit tests for patchTags (api/test/patch-tags.test.ts): adds, removes, ignores an absent tag, refuses past TAG_LIMIT.

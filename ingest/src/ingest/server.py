@@ -48,7 +48,7 @@ def _allow_for(path: str) -> str:
     if path in SOURCES:
         return "POST"
     if path in ("/healthz", "/metrics"):
-        return "GET"
+        return "GET, HEAD"
     return ""
 
 
@@ -77,7 +77,8 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             for name, value in (headers or {}).items():
                 self.send_header(name, value)
             self.end_headers()
-            self.wfile.write(data)
+            if self.command != "HEAD":
+                self.wfile.write(data)
             self._status = status
 
         def _send_405(self, payload: dict[str, Any]) -> None:
@@ -90,7 +91,8 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            self.wfile.write(data)
+            if self.command != "HEAD":
+                self.wfile.write(data)
             self._status = status
 
         def _timed(self, fn: Any) -> None:
@@ -109,6 +111,9 @@ def make_server(config: Config, store: Store, client: TidepoolClient) -> Threadi
                 )
 
         def do_GET(self) -> None:
+            self._timed(self._get)
+
+        def do_HEAD(self) -> None:
             self._timed(self._get)
 
         def do_POST(self) -> None:

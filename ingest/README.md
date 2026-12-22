@@ -8,13 +8,13 @@ incidents through the existing API. Python 3.11, standard library only (no runti
 | `POST /webhooks/alertmanager` | Alertmanager v4 webhook payload |
 | `POST /webhooks/grafana` | Grafana unified alerting webhook payload |
 | `POST /webhooks/pagerduty` | PagerDuty Webhooks V3 event (`incident.triggered`, `incident.acknowledged`, `incident.resolved`) |
-| `GET /healthz` | `{"status":"ok","open_fingerprints":<n>}` (`n` is the number of fingerprints in state open), `{"status":"db unavailable"}` with 503 if the local SQLite file is unusable; both carry `Cache-Control: no-store` |
-| `GET /metrics` | Prometheus text format (`text/plain; version=0.0.4`): alert counters per source (see Metrics), with `Cache-Control: no-store`. `POST` is 405 |
+| `GET /healthz` (`HEAD` too: same status and headers, no body) | `{"status":"ok","open_fingerprints":<n>}` (`n` is the number of fingerprints in state open), `{"status":"db unavailable"}` with 503 if the local SQLite file is unusable; both carry `Cache-Control: no-store` |
+| `GET /metrics` (`HEAD` too: same status and headers, no body) | Prometheus text format (`text/plain; version=0.0.4`): alert counters per source (see Metrics), with `Cache-Control: no-store`. `POST` is 405 |
 
 Query strings in URLs are ignored when routing (e.g., `/webhooks/alertmanager?team=pay` matches `/webhooks/alertmanager`).
 
 Webhook responses: `200 {"processed": n, "ignored": n}`; `202` for an unsupported PagerDuty event type; `400` for a body that is not a JSON object
-with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty when `PAGERDUTY_WEBHOOK_SECRET` is unset; `413` above `INGEST_MAX_BODY_BYTES` (default 1 MiB); `405` for any other method, with `Allow: POST` (`Allow: GET` on `/healthz` and `/metrics`, empty `Allow` on unknown paths); `502` when the Tidepool API failed in a retryable way
+with an `alerts` array; `401` for a bad PagerDuty signature; `503` for PagerDuty when `PAGERDUTY_WEBHOOK_SECRET` is unset; `413` above `INGEST_MAX_BODY_BYTES` (default 1 MiB); `405` for any other method, with `Allow: POST` (`Allow: GET, HEAD` on `/healthz` and `/metrics`, empty `Allow` on unknown paths); `502` when the Tidepool API failed in a retryable way
 (see Retries).
 
 ## Configuration
