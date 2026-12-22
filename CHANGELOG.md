@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+probe: optional per-probe `enabled` (default true); `false` pauses the probe (still validated, never checked or reported) and the `probe started` line counts such probes as `disabled`.
 test: unit tests for the incident watchers schema (WATCHER_LIMIT and unknown keys rejected) and replaceWatchers.
 test: web/src/transitions.test.ts covers postmortemApplies for every status and severity (true only for resolved SEV1 and SEV2).
 test: unit tests for patchTags (api/test/patch-tags.test.ts): adds, removes, ignores an absent tag, refuses past TAG_LIMIT.

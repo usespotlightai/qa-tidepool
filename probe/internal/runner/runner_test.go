@@ -1218,3 +1218,36 @@ func TestProbeUpDownForIsStringInJSON(t *testing.T) {
 		t.Fatalf("down_for should be the string 1m30s: %v", line["down_for"])
 	}
 }
+
+func TestDisabledProbeIsNotCheckedOrReported(t *testing.T) {
+	var posted atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		b, _ := io.ReadAll(req.Body)
+		if strings.Contains(string(b), "/off") {
+			t.Errorf("disabled probe reported: %s", b)
+		}
+		posted.Add(1)
+		w.WriteHeader(201)
+	}))
+	defer api.Close()
+	var hits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/off" {
+			hits.Add(1)
+		}
+	}))
+	defer target.Close()
+	r, _ := build(t, api.URL, target.URL+"/on", target.URL+"/off")
+	off := false
+	r.Cfg.Probes[1].Enabled = &off
+
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.due(map[string]time.Time{}); len(got) != 1 || got[0].Name != "pa" {
+		t.Fatalf("due: %+v", got)
+	}
+	if hits.Load() != 0 || posted.Load() != 1 {
+		t.Fatalf("hits on disabled probe %d, posts %d", hits.Load(), posted.Load())
+	}
+}

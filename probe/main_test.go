@@ -1572,3 +1572,46 @@ func TestDryRunEnv(t *testing.T) {
 		t.Fatalf("env bogus: exit %d, want 2", c)
 	}
 }
+
+func TestProbeStartedCountsDisabled(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	cfg := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+target.URL+`"},{"name":"b","service_id":1,"url":"`+target.URL+`/b","enabled":false}]}`)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stderr
+	os.Stderr = w
+	defer func() { os.Stderr = orig }()
+	started := make(chan string, 1)
+	go func() {
+		sc := bufio.NewScanner(r)
+		for sc.Scan() {
+			if strings.Contains(sc.Text(), "probe started") {
+				started <- sc.Text()
+				break
+			}
+		}
+		io.Copy(io.Discard, r)
+	}()
+	done := make(chan int)
+	go func() { done <- run([]string{"-config", cfg}, func(string) string { return "" }, io.Discard) }()
+	var line string
+	select {
+	case line = <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no probe started line")
+	}
+	p, _ := os.FindProcess(os.Getpid())
+	p.Signal(syscall.SIGTERM)
+	if c := <-done; c != 0 {
+		t.Fatalf("exit %d", c)
+	}
+	w.Close()
+	if !strings.Contains(line, "probes=2 disabled=1 ") {
+		t.Fatalf("probe started line %q lacks probes=2 disabled=1", line)
+	}
+}

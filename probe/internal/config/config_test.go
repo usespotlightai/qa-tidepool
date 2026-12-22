@@ -977,3 +977,28 @@ func TestRedacted(t *testing.T) {
 		t.Fatalf("receiver mutated: %+v", c)
 	}
 }
+
+func TestProbeEnabled(t *testing.T) {
+	js := `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x/a"},{"name":"b","service_id":1,"url":"http://x/b","enabled":false},{"name":"c","service_id":1,"url":"http://x/c","enabled":true}]}`
+	c, err := Parse([]byte(js), env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Probes[0].IsEnabled() || c.Probes[1].IsEnabled() || !c.Probes[2].IsEnabled() {
+		t.Fatalf("enabled: %v %v %v", c.Probes[0].IsEnabled(), c.Probes[1].IsEnabled(), c.Probes[2].IsEnabled())
+	}
+	if n := c.DisabledCount(); n != 1 {
+		t.Fatalf("disabled %d, want 1", n)
+	}
+}
+
+func TestDisabledProbeIsStillValidated(t *testing.T) {
+	js := `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"not a url","enabled":false}]}`
+	if _, err := Parse([]byte(js), env(nil)); err == nil {
+		t.Fatal("want error for a disabled probe with a bad url")
+	}
+	js = `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x","enabled":"no"}]}`
+	if _, err := Parse([]byte(js), env(nil)); err == nil {
+		t.Fatal("want error for a non-boolean enabled")
+	}
+}

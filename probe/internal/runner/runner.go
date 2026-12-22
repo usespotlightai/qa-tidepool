@@ -86,7 +86,18 @@ func RealTicker(d time.Duration) (<-chan time.Time, func()) {
 // Cycle checks every probe concurrently, then flushes the buffer. It returns
 // the flush error, if any.
 func (r *Runner) Cycle(ctx context.Context) error {
-	return r.cycleProbes(ctx, r.Cfg.Probes)
+	return r.cycleProbes(ctx, r.enabled(r.Cfg.Probes))
+}
+
+// enabled returns the probes that are not disabled.
+func (r *Runner) enabled(probes []config.Probe) []config.Probe {
+	var out []config.Probe
+	for _, p := range probes {
+		if p.IsEnabled() {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // logTransitions logs when a probe's state flips between up and down.
@@ -269,6 +280,9 @@ func (r *Runner) due(last map[string]time.Time) []config.Probe {
 	slack := time.Duration(r.Cfg.TickSeconds()) * time.Second / 2
 	var out []config.Probe
 	for _, p := range r.Cfg.Probes {
+		if !p.IsEnabled() {
+			continue
+		}
 		t, ok := last[p.Name]
 		if !ok || now.Sub(t) >= time.Duration(r.Cfg.EffectiveInterval(p))*time.Second-slack {
 			out = append(out, p)

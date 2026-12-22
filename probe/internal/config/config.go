@@ -75,6 +75,9 @@ type Probe struct {
 	// MinCertDays fails the check when the leaf TLS certificate expires in
 	// fewer days: 1-365, https URLs only. nil (absent) means no check.
 	MinCertDays *int `json:"min_cert_days"`
+	// Enabled false pauses the probe: it is validated but never checked or
+	// reported. nil (absent) means enabled.
+	Enabled *bool `json:"enabled"`
 }
 
 // StatusSet is the accepted HTTP status codes. In JSON it is one entry or a
@@ -343,6 +346,22 @@ func (p Probe) MaxLatencyMSOrZero() int {
 		return *p.MaxLatencyMS
 	}
 	return 0
+}
+
+// IsEnabled reports whether the probe is checked: true unless enabled is false.
+func (p Probe) IsEnabled() bool {
+	return p.Enabled == nil || *p.Enabled
+}
+
+// DisabledCount returns how many probes have enabled set to false.
+func (c *Config) DisabledCount() int {
+	n := 0
+	for _, p := range c.Probes {
+		if !p.IsEnabled() {
+			n++
+		}
+	}
+	return n
 }
 
 // EffectiveRetries returns the probe's own retries, or global when unset.
