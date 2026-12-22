@@ -10,6 +10,7 @@ add TIDEPOOL_SECRET_KEY "$(openssl rand -hex 32)"
 add GRAFANA_ADMIN_PASSWORD "$(openssl rand -hex 16)"
 add HOOK_SECRET "whsec_$(openssl rand -base64 32)"
 add OPERATOR_TOKEN "$(openssl rand -hex 24)"
+add SPOTLIGHT_WEBHOOK_SECRET "$(openssl rand -hex 32)"
 add DEPLOY_DIR "$(git rev-parse --show-toplevel)"
 [ -z "${SPOTLIGHT_NETWORK:-}" ] || add COMPOSE_FILE compose.yml:compose.spotlight.yml
 export TIDEPOOL_VERSION="${TIDEPOOL_VERSION:-$(git rev-parse --short=12 HEAD)}"

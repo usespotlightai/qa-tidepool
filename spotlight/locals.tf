@@ -3,6 +3,7 @@ locals {
 
   # Resolves only on the network of production (deploy/production/compose.spotlight.yml).
   deployer_url = "http://deployer.tidepool.internal:8090"
+  grafana_url  = "http://grafana.tidepool.internal:3000"
 
   # The label of the pools whose hosts are on that network.
   production_network = "tidepool-prod"

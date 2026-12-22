@@ -102,6 +102,11 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_UNIFIED_ALERTING_MIN_INTERVAL: 10s
+      # Reachable only from this machine and the network of production, where agents read it.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      SPOTLIGHT_WEBHOOK_URL: ${SPOTLIGHT_WEBHOOK_URL:-http://ingest:8080/healthz}
+      SPOTLIGHT_WEBHOOK_SECRET: ${SPOTLIGHT_WEBHOOK_SECRET:?}
     volumes: [./grafana/provisioning:/etc/grafana/provisioning:ro, ./grafana/dashboards:/var/lib/grafana/dashboards:ro, grafana-data:/var/lib/grafana]
     depends_on: [prometheus, loki]
 
