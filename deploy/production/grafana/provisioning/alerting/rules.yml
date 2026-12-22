@@ -21,7 +21,7 @@
               },
               "model": {
                 "refId": "A",
-                "expr": "min by (service) (probe_success)",
+                "expr": "min by (service, path) (probe_success)",
                 "instant": true,
                 "range": false
               }
@@ -53,7 +53,7 @@
             "severity": "critical"
           },
           "annotations": {
-            "summary": "{{ $labels.service }} does not answer its health check.",
+            "summary": "{{ $labels.service }} does not answer {{ if $labels.path }}GET /{{ $labels.path }}{{ else }}its health check{{ end }}.",
             "__dashboardUid__": "tidepool",
             "__panelId__": "1"
           }
