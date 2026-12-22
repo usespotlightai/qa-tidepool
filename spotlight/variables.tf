@@ -58,3 +58,19 @@ variable "secret_claude_code_oauth_token" {
   ephemeral   = true
   default     = null
 }
+
+variable "slack_signing_secret" {
+  description = "The signing secret of the Slack app Spotlight QA; left null, the secret keeps its value"
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+  default     = null
+}
+
+variable "slack_bot_token" {
+  description = "The bot token of the Slack app Spotlight QA; left null, the secret keeps its value"
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+  default     = null
+}
