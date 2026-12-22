@@ -35,7 +35,9 @@ class FakeTidepool:
                 pass
 
             def _reply(self, status: int, payload: Any) -> None:
-                data = json.dumps(payload).encode()
+                self._reply_raw(status, json.dumps(payload).encode())
+
+            def _reply_raw(self, status: int, data: bytes) -> None:
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
@@ -57,6 +59,9 @@ class FakeTidepool:
                     fail = fake.failures.pop(0) if fake.failures else None
                     if fail == "drop":
                         self.connection.close()
+                        return
+                    if isinstance(fail, tuple) and fail[0] == "body":
+                        self._reply_raw(200, fail[1])
                         return
                     if fail:
                         self._reply(fail, {"error": "injected"})
