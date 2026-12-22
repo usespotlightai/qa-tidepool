@@ -130,5 +130,5 @@ export function burstsBySource(rows: { id: number; created_at: string }[], tags:
   }
   return [...raised]
     .filter(([, times]) => times.length >= 3)
-    .map(([source, times]) => `${source} count=${times.length} last=${new Date(times[times.length] as string).toISOString()}`);
+    .map(([source, times]) => `${source} count=${times.length} last=${new Date(times[times.length - 1] as string).toISOString()}`);
 }
