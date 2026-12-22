@@ -144,6 +144,13 @@ func (r *Runner) logTransitions(results []check.Result) {
 }
 
 func (r *Runner) cycleProbes(ctx context.Context, probes []config.Probe) error {
+	enabled := make([]config.Probe, 0, len(probes))
+	for _, p := range probes {
+		if p.IsEnabled() {
+			enabled = append(enabled, p)
+		}
+	}
+	probes = enabled
 	results := make([]check.Result, len(probes))
 	start := time.Now()
 	var sem chan struct{}

@@ -1218,3 +1218,20 @@ func TestProbeUpDownForIsStringInJSON(t *testing.T) {
 		t.Fatalf("down_for should be the string 1m30s: %v", line["down_for"])
 	}
 }
+
+func TestCycleSkipsDisabledProbe(t *testing.T) {
+	var hits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hits.Add(1) }))
+	defer target.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	r, _ := build(t, api.URL, target.URL, target.URL)
+	off := false
+	r.Cfg.Probes[1].Enabled = &off
+	if err := r.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("target hit %d times, want 1 (disabled probe must not be checked)", got)
+	}
+}

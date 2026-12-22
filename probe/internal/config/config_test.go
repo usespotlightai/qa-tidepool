@@ -977,3 +977,32 @@ func TestRedacted(t *testing.T) {
 		t.Fatalf("receiver mutated: %+v", c)
 	}
 }
+
+func TestEnabled(t *testing.T) {
+	cfg := func(v string) string {
+		return `{"api_url":"http://a","probes":[{"name":"a","service_id":1,"url":"http://x"` + v + `},{"name":"b","service_id":1,"url":"http://y"}]}`
+	}
+	for name, tc := range map[string]struct {
+		in       string
+		enabled  bool
+		disabled int
+	}{"absent": {"", true, 0}, "true": {`,"enabled":true`, true, 0}, "false": {`,"enabled":false`, false, 1}} {
+		c, err := Parse([]byte(cfg(tc.in)), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := c.Probes[0].IsEnabled(); got != tc.enabled {
+			t.Errorf("%s: IsEnabled %v want %v", name, got, tc.enabled)
+		}
+		if got := c.DisabledCount(); got != tc.disabled {
+			t.Errorf("%s: DisabledCount %d want %d", name, got, tc.disabled)
+		}
+	}
+	// A disabled probe is still validated.
+	if _, err := Parse([]byte(cfg(`,"enabled":false,"timeout_seconds":-1`)), nil); err == nil {
+		t.Error("disabled probe with invalid timeout accepted")
+	}
+	if _, err := Parse([]byte(cfg(`,"enabled":"no"`)), nil); err == nil || !strings.Contains(err.Error(), "cannot unmarshal") {
+		t.Errorf("string enabled: err %v", err)
+	}
+}
