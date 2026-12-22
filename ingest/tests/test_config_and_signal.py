@@ -44,6 +44,8 @@ def test_defaults():
         {"TIDEPOOL_API_URL": "http://x", "INGEST_HOST": "::1"},
         {"TIDEPOOL_API_URL": "http://x", "INGEST_HOST": "999.1.1.1"},
         {"TIDEPOOL_API_URL": "http://x", "INGEST_HOST": "x"},
+        {"TIDEPOOL_API_URL": "http://x", "PAGERDUTY_API_URL": "api.pagerduty.com"},
+        {"TIDEPOOL_API_URL": "http://x", "PAGERDUTY_API_URL": "ftp://pd"},
     ],
 )
 def test_bad_config(env):
@@ -423,3 +425,10 @@ def test_startup_failed_on_missing_db_dir(tmp_path, fake):
             proc.kill()
         proc.stdout.close()
         proc.stderr.close()
+
+
+def test_pagerduty_api_url_accepts_http_and_https():
+    c = Config.from_env({"TIDEPOOL_API_URL": "http://x", "PAGERDUTY_API_URL": "http://pd:9/"})
+    assert c.pagerduty_api_url == "http://pd:9"
+    c = Config.from_env({"TIDEPOOL_API_URL": "http://x"})
+    assert c.pagerduty_api_url == "https://api.pagerduty.com"

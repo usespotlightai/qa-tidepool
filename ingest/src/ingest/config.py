@@ -110,6 +110,14 @@ class Config:
             raise ConfigError(
                 f"TIDEPOOL_API_URL must start with http:// or https://, got {api_url!r}"
             )
+        pagerduty_api_url = (
+            (env.get("PAGERDUTY_API_URL") or "").strip().rstrip("/") or "https://api.pagerduty.com"
+        )
+        pd_parts = urlsplit(pagerduty_api_url)
+        if pd_parts.scheme.lower() not in ("http", "https") or not pd_parts.hostname:
+            raise ConfigError(
+                f"PAGERDUTY_API_URL must start with http:// or https://, got {pagerduty_api_url!r}"
+            )
         port = _int(env, "INGEST_PORT", 8080)
         assert port is not None
         if port > 65535:
@@ -140,8 +148,7 @@ class Config:
             pagerduty_webhook_secret=(env.get("PAGERDUTY_WEBHOOK_SECRET") or "").strip() or None,
             pagerduty_api_token=(env.get("PAGERDUTY_API_TOKEN") or "").strip() or None,
             pagerduty_sync_hour_utc=sync_hour,
-            pagerduty_api_url=(env.get("PAGERDUTY_API_URL") or "").strip().rstrip("/")
-            or "https://api.pagerduty.com",
+            pagerduty_api_url=pagerduty_api_url,
             services_cache_s=services_cache_s,
             api_timeout_s=api_timeout_s,
             log_level=log_level,
