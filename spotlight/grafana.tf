@@ -63,6 +63,8 @@ resource "spotlight_integration" "grafana" {
             happening = "grafana.alert.resolved"
             label     = "Alert resolved"
             summary   = "The Grafana alert stopped firing."
+            message   = "$${{ \"The alert stopped firing at \" + item.endsAt + \".\" }}"
+            answers   = true # so a run that waits on a person hears it and goes on
             marks     = [{ kind = "grafana.alert", value = local.grafana_incident }]
           }
         },
