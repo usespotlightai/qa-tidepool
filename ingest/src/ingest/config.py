@@ -112,9 +112,9 @@ class Config:
         if not api_url:
             raise ConfigError("TIDEPOOL_API_URL is required")
         _check_http_url("TIDEPOOL_API_URL", api_url)
-        pagerduty_api_url = (
-            (env.get("PAGERDUTY_API_URL") or "").strip().rstrip("/") or "https://api.pagerduty.com"
-        )
+        pagerduty_api_url = (env.get("PAGERDUTY_API_URL") or "").strip().rstrip(
+            "/"
+        ) or "https://api.pagerduty.com"
         _check_http_url("PAGERDUTY_API_URL", pagerduty_api_url)
         port = _int(env, "INGEST_PORT", 8080)
         assert port is not None
