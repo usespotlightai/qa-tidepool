@@ -73,3 +73,20 @@ export function formatUtc(iso: string, tz?: string): string {
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')} ${get('timeZoneName')}`;
 }
+
+// Plain-text incident summary for pasting into other tools. Line breaks in the title are flattened so the summary keeps its five lines.
+export function formatIncidentSummary(
+  incident: { title: string; severity: string; status: string; created_at: string },
+  serviceName: string,
+  url: string,
+  tz?: string,
+): string {
+  const title = incident.title.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  return [
+    `[${incident.severity}] ${title}`,
+    `Status: ${incident.status}`,
+    `Service: ${serviceName}`,
+    `Started: ${formatUtc(incident.created_at, tz)}`,
+    `Link: ${url}`,
+  ].join('\n');
+}

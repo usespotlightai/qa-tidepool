@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiContext';
 import { ApiError, incidentExportMarkdownUrl, type NoteInput, type PublicUpdateInput } from '../api/client';
@@ -9,7 +9,7 @@ import { AsyncView, toAsyncState, type AsyncState } from '../components/AsyncVie
 import { IncidentEditForm } from '../components/IncidentEditForm';
 import { SeverityBadge, StatusBadge, TagChips } from '../components/Badges';
 import { CharCounter } from '../components/CharCounter';
-import { formatDuration, formatTime, secondsBetween } from '../format';
+import { formatDuration, formatIncidentSummary, formatTime, secondsBetween } from '../format';
 import { useTimeZone } from '../TimeZoneContext';
 import { availableActions, postmortemApplies, type TransitionAction } from '../transitions';
 import { useDocumentTitle } from '../useDocumentTitle';
@@ -489,6 +489,29 @@ interface DetailProps {
   backTo: string;
 }
 
+function CopySummaryButton({ text }: { text: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  async function copy() {
+    let next: 'copied' | 'failed' = 'copied';
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      next = 'failed';
+    }
+    setState(next);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState('idle'), 2000);
+  }
+  return (
+    <>
+      <button type="button" onClick={copy}>Copy summary</button>
+      <span role="status">{state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed' : ''}</span>
+    </>
+  );
+}
+
 function IncidentDetail({ id, incident, service, timeline, escalations, backTo }: DetailProps) {
   const { tz } = useTimeZone();
   const api = useApi();
@@ -585,6 +608,15 @@ function IncidentDetail({ id, incident, service, timeline, escalations, backTo }
             <SeverityBadge severity={incident.severity} /> <StatusBadge status={incident.status} />
             {' '}
             <button type="button" onClick={() => setEditing(true)}>Edit</button>
+            {' '}
+            <CopySummaryButton
+              text={formatIncidentSummary(
+                incident,
+                service ? service.name : `Service #${incident.service_id}`,
+                `${window.location.origin}/incidents/${incident.id}`,
+                tz,
+              )}
+            />
           </p>
           <TagChips tags={incident.tags} />
         </>
