@@ -1,7 +1,8 @@
 # Linear and Sentry of Tidepool Labs. Their secrets come from 0600 files at apply time. The modules refuse a plan
 # without the values, so the secrets are defined here.
 module "linear" {
-  source = "git::https://github.com/usespotlightai/terraform-spotlight-linear.git?ref=fix/own-comments" # until its release
+  source  = "usespotlightai/linear/spotlight"
+  version = "0.1.0-rc.6"
 
   workspace     = spotlight_workspace.tidepool-labs.slug
   team          = spotlight_team.core.key
