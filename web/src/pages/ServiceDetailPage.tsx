@@ -62,6 +62,8 @@ export function ServiceDetailPage() {
   const loaded = toAsyncState(
     useQuery<Loaded>({
       queryKey: queryKeys.services.detail(id ?? 0),
+      // Once deleted, stop observing: a mounted observer would otherwise re-create the removed entry and refetch a 404.
+      enabled: !remove.isSuccess,
       queryFn: async () => {
         if (id === undefined) return { kind: 'not-found' };
         try {
