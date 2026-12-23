@@ -13,7 +13,7 @@ resource "spotlight_line" "core_incident" {
 
   repository {
     name  = local.repository
-    image = local.runner_image
+    image = "spotlight-runner:dev-claude-code" # those hosts have only the stock runner, with Node
     setup = local.setup_command
   }
 
