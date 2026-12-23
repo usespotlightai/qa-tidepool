@@ -40,6 +40,7 @@ describe('GET /services/:id/stats', () => {
       last_resolved: null,
       last_incident_at: null,
       last_incident: null,
+      last_incident_owner_initials: null,
     });
   });
 
@@ -111,6 +112,13 @@ describe('GET /services/:id/stats', () => {
     add(1, 'SEV4', 'resolved', ago(2 * DAY), ago(DAY));
     const tied = add(1, 'SEV4', 'triggered', ago(2 * DAY));
     expect((await stats()).body.last_incident).toEqual({ id: tied, status: 'triggered', created_at: ago(2 * DAY) });
+  });
+
+  it('last_incident_owner_initials abbreviates the owner of the newest incident', async () => {
+    const id = add(1, 'SEV2', 'triggered', ago(DAY));
+    expect((await stats()).body.last_incident_owner_initials).toBeNull();
+    db.prepare("UPDATE incidents SET owner_name = 'Ana Silva', owner_email = 'ana@example.com' WHERE id = ?").run(id);
+    expect((await stats()).body.last_incident_owner_initials).toBe('AS');
   });
 
   it('last_incident is null when only another service has incidents', async () => {
