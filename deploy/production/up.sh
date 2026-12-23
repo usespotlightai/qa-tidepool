@@ -15,4 +15,5 @@ add DEPLOY_DIR "$(git rev-parse --show-toplevel)"
 [ -z "${SPOTLIGHT_NETWORK:-}" ] || add COMPOSE_FILE compose.yml:compose.spotlight.yml
 export TIDEPOOL_VERSION="${TIDEPOOL_VERSION:-$(git rev-parse --short=12 HEAD)}"
 docker compose up -d --build --wait "$@"
+docker compose restart grafana # it reads its rules only when it starts
 echo "Tidepool $TIDEPOOL_VERSION is up: http://localhost:18081 (Grafana: http://localhost:13001)"

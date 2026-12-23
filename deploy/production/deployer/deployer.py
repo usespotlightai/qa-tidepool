@@ -152,7 +152,11 @@ def post_note(callback: tuple[str, str], body: str) -> None:
     request = urllib.request.Request(
         url + "/notes",
         data=json.dumps({"body": body}).encode(),
-        headers={"content-type": "application/json", "authorization": f"Bearer {token}"},
+        headers={
+            "content-type": "application/json",
+            "authorization": f"Bearer {token}",
+            "user-agent": "tidepool-deployer",  # proxies may refuse the default one
+        },
     )
     try:
         urllib.request.urlopen(request, timeout=10).close()
