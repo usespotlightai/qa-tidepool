@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, formatIncidentSummary, formatOptionalDuration, formatTime, formatUtc, resolveTimeZone, browserTimeZone, secondsBetween } from './format';
+import { formatDuration, formatIncidentSummary, formatOptionalDuration, formatRelative, formatTime, formatUtc, resolveTimeZone, browserTimeZone, secondsBetween } from './format';
 
 describe('formatDuration', () => {
   it.each([
@@ -96,5 +96,21 @@ describe('formatIncidentSummary', () => {
     const text = formatIncidentSummary({ ...incident, title: 'a\r\nb\n\nc' }, 'api', 'u');
     expect(text.split('\n')).toHaveLength(5);
     expect(text.split('\n')[0]).toBe('[SEV1] a b c');
+  });
+});
+
+describe('formatRelative', () => {
+  const now = Date.parse('2026-12-10T12:00:00.000Z');
+  it.each([
+    ['2026-12-10T11:59:30.000Z', 'just now'],
+    ['2026-12-10T11:59:00.000Z', '1 minute ago'],
+    ['2026-12-10T11:01:00.000Z', '59 minutes ago'],
+    ['2026-12-10T11:00:00.000Z', '1 hour ago'],
+    ['2026-12-09T12:00:00.000Z', '1 day ago'],
+    ['2026-12-07T12:00:00.000Z', '3 days ago'],
+    ['2026-12-10T12:05:00.000Z', 'just now'],
+    ['not a date', 'not a date'],
+  ])('%s -> %s', (iso, out) => {
+    expect(formatRelative(iso, now)).toBe(out);
   });
 });

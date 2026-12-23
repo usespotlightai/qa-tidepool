@@ -405,7 +405,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [service_id, open, created, resolved, last_resolved, last_incident_at]
+                required: [service_id, open, created, resolved, last_resolved, last_incident_at, last_incident]
                 properties:
                   service_id:
                     type: integer
@@ -443,6 +443,14 @@ paths:
                       id: {type: integer}
                       resolved_at: {type: string}
                   last_incident_at: {type: string, nullable: true}
+                  last_incident:
+                    type: object
+                    nullable: true
+                    required: [id, status, created_at]
+                    properties:
+                      id: {type: integer}
+                      status: {type: string, enum: [triggered, acknowledged, resolved]}
+                      created_at: {type: string}
         "404":
           description: Service not found
           content:
