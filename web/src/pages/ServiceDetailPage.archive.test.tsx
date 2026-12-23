@@ -35,8 +35,8 @@ describe('ServiceDetailPage archiving', () => {
     const archived = makeService({ archived_at: '2026-01-01T00:00:00Z' });
     const { client, invalidate } = setup(makeService(), { archiveService: vi.fn().mockResolvedValue(archived) });
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Archive service' }));
-    expect(client.archiveService).toHaveBeenCalledWith(1);
     expect(await screen.findByRole('button', { name: 'Unarchive service' })).toBeInTheDocument();
+    expect(client.archiveService).toHaveBeenCalledWith(1);
     expect(screen.getByText('Archived')).toBeInTheDocument();
     const keys = invalidate.mock.calls.map(([f]) => (f as { queryKey: unknown }).queryKey);
     expect(keys).toContainEqual(queryKeys.services.lists());
@@ -49,8 +49,8 @@ describe('ServiceDetailPage archiving', () => {
       unarchiveService: vi.fn().mockResolvedValue(makeService()),
     });
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Unarchive service' }));
-    expect(client.unarchiveService).toHaveBeenCalledWith(1);
     expect(await screen.findByRole('button', { name: 'Archive service' })).toBeInTheDocument();
+    expect(client.unarchiveService).toHaveBeenCalledWith(1);
     expect(screen.queryByText('Archived')).not.toBeInTheDocument();
   });
 

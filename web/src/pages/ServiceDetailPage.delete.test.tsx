@@ -40,8 +40,8 @@ describe('ServiceDetailPage deleting', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { client, invalidate, queryClient } = setup(makeService(), { deleteService: vi.fn().mockResolvedValue(undefined) });
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Delete service' }));
-    expect(client.deleteService).toHaveBeenCalledWith(1);
     expect(await screen.findByRole('heading', { name: 'Services list' })).toBeInTheDocument();
+    expect(client.deleteService).toHaveBeenCalledWith(1);
     const keys = invalidate.mock.calls.map(([f]) => (f as { queryKey: unknown }).queryKey);
     expect(keys).toContainEqual(queryKeys.services.lists());
     expect(keys).not.toContainEqual(queryKeys.services.all);

@@ -43,8 +43,8 @@ describe('ServiceDetailPage editing', () => {
     await user.clear(input);
     await user.type(input, '  Renamed ');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(client.updateService).toHaveBeenCalledWith(1, { name: 'Renamed' });
     expect(await screen.findByRole('heading', { name: 'Renamed' })).toBeInTheDocument();
+    expect(client.updateService).toHaveBeenCalledWith(1, { name: 'Renamed' });
     expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
     const keys = invalidate.mock.calls.map(([f]) => (f as { queryKey: unknown }).queryKey);
     expect(keys).toContainEqual(queryKeys.services.lists());
@@ -62,8 +62,8 @@ describe('ServiceDetailPage editing', () => {
     await user.clear(input);
     await user.type(input, 'newteam');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(client.updateService).toHaveBeenCalledWith(1, { owner_team: 'newteam' });
     expect(await screen.findByText('Channels for newteam')).toBeInTheDocument();
+    expect(client.updateService).toHaveBeenCalledWith(1, { owner_team: 'newteam' });
   });
 
   it('shows the 409 message, keeps the form open and the typed values', async () => {
