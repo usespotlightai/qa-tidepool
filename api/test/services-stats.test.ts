@@ -121,6 +121,14 @@ describe('GET /services/:id/stats', () => {
     expect((await stats()).body.last_incident_owner_initials).toBe('AS');
   });
 
+  it('last_incident_owner_initials handles a one-word owner name', async () => {
+    const id = add(1, 'SEV2', 'acknowledged', ago(DAY));
+    db.prepare("UPDATE incidents SET owner_name = 'oncall', owner_email = 'oncall@example.com' WHERE id = ?").run(id);
+    const { res, body } = await stats();
+    expect(res.status).toBe(200);
+    expect(body.last_incident_owner_initials).toBe('O');
+  });
+
   it('last_incident is null when only another service has incidents', async () => {
     add(2, 'SEV1', 'triggered', ago(1000));
     expect((await stats()).body.last_incident).toBeNull();
