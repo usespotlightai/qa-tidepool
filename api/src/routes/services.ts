@@ -76,7 +76,7 @@ const rotationToApi = (r: ServiceRotation) => ({
 
 /** The initials of a person's name, as in "AS" for "Ana Silva". */
 function initials(name: string): string {
-  const [first, last] = name.trim().split(/\s+/) as [string, string];
+  const [first = '', last = ''] = name.trim().split(/\s+/);
   return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
 }
 
