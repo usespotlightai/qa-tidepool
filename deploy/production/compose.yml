@@ -17,7 +17,7 @@ services:
     build: { context: ../.., dockerfile: api/Dockerfile }
     ports: ["127.0.0.1:13000:3000"]
     environment:
-      TRUSTED_PROXIES: 172.31.200.10
+      TRUSTED_PROXIES: 172.31.200.200
       TIDEPOOL_SECRET_KEY: ${TIDEPOOL_SECRET_KEY:?}
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_RELEASE: ${TIDEPOOL_VERSION:?}
@@ -36,7 +36,7 @@ services:
     build: { context: ../.., dockerfile: web/Dockerfile }
     ports: ["127.0.0.1:18081:80"]
     environment: { API_UPSTREAM: http://api:3000 }
-    networks: { prod: { ipv4_address: 172.31.200.10 } }
+    networks: { prod: { ipv4_address: 172.31.200.200 } }
     depends_on: { api: { condition: service_healthy } }
 
   ingest:
