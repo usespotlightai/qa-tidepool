@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, formatOptionalDuration, formatTime, formatUtc, resolveTimeZone, browserTimeZone, secondsBetween } from './format';
+import { formatDuration, formatIncidentSummary, formatOptionalDuration, formatTime, formatUtc, resolveTimeZone, browserTimeZone, secondsBetween } from './format';
 
 describe('formatDuration', () => {
   it.each([
@@ -76,5 +76,25 @@ describe('time zones', () => {
     expect(resolveTimeZone('Europe/Paris')).toBe('Europe/Paris');
     expect(resolveTimeZone('bogus')).toBe(browserTimeZone());
     expect(resolveTimeZone(null)).toBe(browserTimeZone());
+  });
+});
+
+describe('formatIncidentSummary', () => {
+  const incident = { title: 'DB down', severity: 'SEV1', status: 'triggered', created_at: '2026-01-01T10:00:00.000Z' };
+
+  it('lists every field', () => {
+    expect(formatIncidentSummary(incident, 'api', 'https://x.test/incidents/3')).toBe(
+      '[SEV1] DB down\nStatus: triggered\nService: api\nStarted: 2026-01-01 10:00 UTC\nLink: https://x.test/incidents/3',
+    );
+  });
+
+  it('honours the time zone', () => {
+    expect(formatIncidentSummary(incident, 'api', 'u', 'Europe/Berlin')).toMatch(/Started: 2026-01-01 11:00 (CET|GMT\+1)\n/);
+  });
+
+  it('flattens a multi-line title', () => {
+    const text = formatIncidentSummary({ ...incident, title: 'a\r\nb\n\nc' }, 'api', 'u');
+    expect(text.split('\n')).toHaveLength(5);
+    expect(text.split('\n')[0]).toBe('[SEV1] a b c');
   });
 });
