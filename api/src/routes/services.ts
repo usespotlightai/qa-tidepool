@@ -74,6 +74,12 @@ const rotationToApi = (r: ServiceRotation) => ({
   start_date: r.start_date,
 });
 
+/** The initials of a person's name, as in "AS" for "Ana Silva". */
+function initials(name: string): string {
+  const [first, last] = name.trim().split(/\s+/) as [string, string];
+  return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
+}
+
 export function servicesRoutes(db: Db, now: () => Date): Hono {
   const app = new Hono();
 
@@ -245,6 +251,9 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
     const newest = db
       .prepare('SELECT id, status, created_at FROM incidents WHERE service_id = ? ORDER BY created_at DESC, id DESC LIMIT 1')
       .get(existing.id) as { id: number; status: string; created_at: string } | undefined;
+    const owner = db
+      .prepare('SELECT owner_name FROM incidents WHERE service_id = ? ORDER BY created_at DESC, id DESC LIMIT 1')
+      .get(existing.id) as { owner_name: string | null } | undefined;
     console.info(`service.stats id=${existing.id}`);
     return c.json({
       service_id: existing.id,
@@ -254,6 +263,7 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       last_resolved: last ?? null,
       last_incident_at: newest?.created_at ?? null,
       last_incident: newest ?? null,
+      last_incident_owner_initials: owner?.owner_name ? initials(owner.owner_name) : null,
     });
   });
 
