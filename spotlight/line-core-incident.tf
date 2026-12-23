@@ -7,6 +7,10 @@ resource "spotlight_line" "core_incident" {
   role    = "incident"
   runners = [local.outside_production]
 
+  working_copies = {
+    store = "r2-qa" # those hosts keep their working copies here
+  }
+
   repository {
     name  = local.repository
     image = local.runner_image
