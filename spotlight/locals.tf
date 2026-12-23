@@ -4,9 +4,13 @@ locals {
   # Resolves only on the network of production (deploy/production/compose.spotlight.yml).
   deployer_url = "http://deployer.tidepool.internal:8090"
   grafana_url  = "http://grafana.tidepool.internal:3000"
+  tidepool_url = "http://api.tidepool.internal:3000"
 
   # The label of the pools whose hosts are on that network.
   production_network = "tidepool-prod"
+
+  # The label of the pools whose hosts cannot reach that network.
+  outside_production = "outside-prod"
 
   # Skip native build scripts: better-sqlite3 ships prebuilt binaries.
   setup_command = "npm ci --ignore-scripts || npm install --ignore-scripts"

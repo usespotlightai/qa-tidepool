@@ -18,6 +18,7 @@ module "slack" {
 
   routes = {
     delivery = local.slack_channels.engineering
+    incident = local.slack_channels.engineering
     review   = local.slack_channels.engineering
   }
 }

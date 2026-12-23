@@ -45,7 +45,7 @@ curl -X POST localhost:18090/freeze -H "authorization: Bearer $OPERATOR_TOKEN" -
 
 The deployer can start containers on this machine, so it takes a hook only with a valid signature. The secret is `HOOK_SECRET` in `.env`. A dev stack with a shifted clock needs `SPOTLIGHT_CLOCK_AHEAD` there, in seconds, or every signature is too old, and `SPOTLIGHT_URL` when Spotlight's own address does not resolve in a container. Run production from its own checkout, because the deployer changes the checked-out commit.
 
-A Spotlight host carries the hook's calls. Its egress allow-list must name `deployer.tidepool.internal`, and `up.sh` needs `SPOTLIGHT_NETWORK`, the Docker network of that host's sandboxes.
+A Spotlight host carries the hook's calls. Its egress allow-list must name `api.tidepool.internal`, `deployer.tidepool.internal` and `grafana.tidepool.internal`, and `up.sh` needs `SPOTLIGHT_NETWORK`, the Docker network of that host's sandboxes.
 
 ## Roll back
 

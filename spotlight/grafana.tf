@@ -50,7 +50,7 @@ resource "spotlight_integration" "grafana" {
             summary   = "A Grafana alert fired."
             marks     = [{ kind = "grafana.alert", value = local.grafana_incident }]
             opens = {
-              lineRole    = "delivery"
+              lineRole    = "incident"
               title       = "$${{ item.labels.alertname + (has(item.labels.service) ? \": \" + item.labels.service : \"\") }}"
               description = "$${{ item.annotations.summary + \"\\n\\nFiring in production since \" + item.startsAt + \". Find the cause with the grafana tools before you change code.\" }}"
             }
