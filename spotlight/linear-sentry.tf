@@ -62,7 +62,7 @@ resource "spotlight_secret" "sentry_auth_token" {
 variable "linear_client_id" {
   description = "The client ID of the Linear app Spotlight QA"
   type        = string
-  default     = null
+  default     = "205ce2fdd7ecfa4e524ae821f897c66f"
 }
 
 variable "linear_client_secret" {
