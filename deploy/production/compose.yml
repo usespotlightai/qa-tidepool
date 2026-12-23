@@ -19,6 +19,8 @@ services:
     environment:
       TRUSTED_PROXIES: 172.31.200.10
       TIDEPOOL_SECRET_KEY: ${TIDEPOOL_SECRET_KEY:?}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_RELEASE: ${TIDEPOOL_VERSION:?}
     volumes: [api-data:/data]
     stop_grace_period: 15s
     healthcheck:

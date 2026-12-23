@@ -27,6 +27,10 @@ Prometheus calls the health check of `api`, `web` and `ingest` every 15 seconds 
 
 Grafana sends each alert to `ingest`, which opens an incident on the Tidepool service with the name in the alert's `service` label, and resolves it when the alert clears. So Tidepool needs a service named `api`, one named `web` and one named `ingest`. While `ingest` or `api` is down, Grafana retries, and no incident opens.
 
+## Errors in Sentry
+
+Set `SENTRY_DSN` in `deploy/production/.env` and run `up.sh`. The API then reports each unexpected error with its route and the deployed commit. It sends no request data.
+
 ## Deploys
 
 The deployer (http://localhost:18090) deploys the newest `main` when a Spotlight hook says that a pull request merged. It deploys `api`, `web`, `ingest` and `probe`, one deploy at a time. When a service does not get healthy, it goes back to the version before. It says how the deploy went on the Spotlight task. A change to anything else in `deploy/production` needs `up.sh`.

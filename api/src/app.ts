@@ -13,7 +13,7 @@ import { version } from './version.js';
 
 export function createApp(
   db: Db,
-  opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number; trustedProxies?: TrustedProxies }; sloBurnThreshold?: number; webhookFetch?: typeof fetch; webhookResolve?: Resolver; webhookTimeoutMs?: number; secretKey?: Buffer; previousSecretKey?: Buffer } = {},
+  opts: { now?: () => Date; rateLimit?: { max: number; windowMs: number; trustedProxies?: TrustedProxies }; sloBurnThreshold?: number; webhookFetch?: typeof fetch; webhookResolve?: Resolver; webhookTimeoutMs?: number; secretKey?: Buffer; previousSecretKey?: Buffer; reportError?: (err: unknown, route: string) => void } = {},
 ): Hono {
   const app = new Hono();
   const now = opts.now ?? (() => new Date());
@@ -38,6 +38,7 @@ export function createApp(
     if (err instanceof SecretKeyMissingError) return c.json({ error: err.message }, 503);
     const path = (routePath(c) && routePath(c) !== '*') ? routePath(c) : '-';
     console.error(`unhandled_error method=${c.req.method} path=${path}`, err);
+    opts.reportError?.(err, `${c.req.method} ${path}`);
     return c.json({ error: 'internal error' }, 500);
   });
   return app;
