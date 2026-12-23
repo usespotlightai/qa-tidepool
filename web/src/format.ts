@@ -32,6 +32,19 @@ export function formatTime(iso: string, tz?: string): string {
   return date.toLocaleString(undefined, { timeZone: tz, timeZoneName: 'short' });
 }
 
+// "3 days ago" for an ISO timestamp, relative to `nowMs`. A future time reads "just now"; unparsable input is returned as is.
+export function formatRelative(iso: string, nowMs: number = Date.now()): string {
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return iso;
+  const seconds = Math.floor((nowMs - then) / 1000);
+  const units: [string, number][] = [['day', 86400], ['hour', 3600], ['minute', 60]];
+  for (const [label, size] of units) {
+    const n = Math.floor(seconds / size);
+    if (n >= 1) return `${n} ${label}${n === 1 ? '' : 's'} ago`;
+  }
+  return 'just now';
+}
+
 // Compact absolute duration with at most the two largest units, e.g. "1h 5m". The caller adds any sign.
 export function formatDuration(seconds: number): string {
   let rest = Math.round(Math.abs(seconds));

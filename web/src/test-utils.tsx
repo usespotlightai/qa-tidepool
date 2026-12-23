@@ -102,6 +102,7 @@ export function makeServiceStats(overrides: Partial<ServiceStats> = {}): Service
     created: { last_7_days: 4, last_30_days: 9 },
     last_resolved: { id: 7, resolved_at: '2026-12-01T10:00:00.000Z' },
     last_incident_at: '2026-12-01T09:00:00.000Z',
+    last_incident: { id: 9, status: 'resolved', created_at: '2026-12-01T09:00:00.000Z' },
     ...overrides,
   };
 }

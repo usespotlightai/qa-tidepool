@@ -39,6 +39,7 @@ describe('GET /services/:id/stats', () => {
       resolved: { last_7_days: 0, last_30_days: 0 },
       last_resolved: null,
       last_incident_at: null,
+      last_incident: null,
     });
   });
 
@@ -97,6 +98,24 @@ describe('GET /services/:id/stats', () => {
     expect((await stats()).body.last_incident_at).toBe(ago(2 * DAY));
     add(1, 'SEV2', 'resolved', ago(DAY), ago(500));
     expect((await stats()).body.last_incident_at).toBe(ago(DAY));
+  });
+
+  it.each(['triggered', 'acknowledged', 'resolved'])('last_incident carries id, status and created_at for a %s incident', async (status) => {
+    add(2, 'SEV1', 'triggered', ago(1000));
+    const id = add(1, 'SEV3', status, ago(DAY), status === 'resolved' ? ago(500) : null);
+    expect((await stats()).body.last_incident).toEqual({ id, status, created_at: ago(DAY) });
+  });
+
+  it('last_incident is the newest of any status, the higher id on a created_at tie', async () => {
+    add(1, 'SEV4', 'triggered', ago(3 * DAY));
+    add(1, 'SEV4', 'resolved', ago(2 * DAY), ago(DAY));
+    const tied = add(1, 'SEV4', 'triggered', ago(2 * DAY));
+    expect((await stats()).body.last_incident).toEqual({ id: tied, status: 'triggered', created_at: ago(2 * DAY) });
+  });
+
+  it('last_incident is null when only another service has incidents', async () => {
+    add(2, 'SEV1', 'triggered', ago(1000));
+    expect((await stats()).body.last_incident).toBeNull();
   });
 
   it.each(['999', 'abc'])('404 naming the service for id %s', async (id) => {

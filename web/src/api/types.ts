@@ -57,6 +57,7 @@ export interface ServiceStats {
   created: { last_7_days: number; last_30_days: number };
   last_resolved: { id: number; resolved_at: string } | null;
   last_incident_at: string | null;
+  last_incident: { id: number; status: IncidentStatus; created_at: string } | null;
 }
 
 export interface ServiceOnCall {

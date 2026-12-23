@@ -242,7 +242,9 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
         "SELECT id, resolved_at FROM incidents WHERE service_id = ? AND status = 'resolved' ORDER BY resolved_at DESC, id DESC LIMIT 1",
       )
       .get(existing.id) as { id: number; resolved_at: string } | undefined;
-    const newest = db.prepare('SELECT MAX(created_at) AS t FROM incidents WHERE service_id = ?').get(existing.id) as { t: string | null };
+    const newest = db
+      .prepare('SELECT id, status, created_at FROM incidents WHERE service_id = ? ORDER BY created_at DESC, id DESC LIMIT 1')
+      .get(existing.id) as { id: number; status: string; created_at: string } | undefined;
     console.info(`service.stats id=${existing.id}`);
     return c.json({
       service_id: existing.id,
@@ -250,7 +252,8 @@ export function servicesRoutes(db: Db, now: () => Date): Hono {
       created: { last_7_days: created.d7, last_30_days: created.d30 },
       resolved: { last_7_days: resolved.d7, last_30_days: resolved.d30 },
       last_resolved: last ?? null,
-      last_incident_at: newest.t ?? null,
+      last_incident_at: newest?.created_at ?? null,
+      last_incident: newest ?? null,
     });
   });
 
