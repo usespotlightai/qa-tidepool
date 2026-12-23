@@ -37,6 +37,7 @@ module "sentry" {
   workspace     = spotlight_workspace.tidepool-labs.slug
   team          = spotlight_team.core.key
   organization  = "tidepool-labs-4q"
+  sentry_url    = "https://de.sentry.io" # the organization is in the EU region
   spotlight_url = "https://spotlight-qa.usespotlight.ai"
 
   create_secrets     = false
@@ -54,7 +55,7 @@ resource "spotlight_secret" "sentry_client_secret" {
 resource "spotlight_secret" "sentry_auth_token" {
   workspace_id     = spotlight_workspace.tidepool-labs.id
   name             = "SENTRY_AUTH_TOKEN"
-  bindings         = [{ host = "sentry.io", location = "header", name = "authorization", prefix = "Bearer " }]
+  bindings         = [{ host = "de.sentry.io", location = "header", name = "authorization", prefix = "Bearer " }]
   value_wo         = var.sentry_auth_token
   value_wo_version = 1
 }
