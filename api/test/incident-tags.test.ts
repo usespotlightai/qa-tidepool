@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
+import { burstsBySource } from '../src/incident-tags.js';
 import { openDb, type Db, type IncidentRow } from '../src/db.js';
 
 type Inc = IncidentRow & { tags: string[] };
@@ -277,5 +278,39 @@ describe('POST /incidents with tags', () => {
     const all = db.prepare('SELECT body FROM incident_timeline WHERE incident_id = ?').all(body.id) as { body: string }[];
     expect(all.some((r) => r.body.startsWith('Severity capped'))).toBe(true);
     expect(all.filter((r) => r.body === 'tags: db')).toHaveLength(1);
+  });
+});
+
+describe('burstsBySource', () => {
+  const tagMap = (n: number, tag: (i: number) => string) =>
+    new Map(Array.from({ length: n }, (_, i) => [i + 1, [tag(i)]] as [number, string[]]));
+
+  it('reports three incidents from one source with the latest time, whatever the row order', () => {
+    const rows = [
+      { id: 1, created_at: '2026-01-01T00:02:00.000Z' },
+      { id: 2, created_at: '2026-01-01T00:03:00.000Z' },
+      { id: 3, created_at: '2026-01-01T00:01:00.000Z' },
+    ];
+    expect(burstsBySource(rows, tagMap(3, () => 'source:x'))).toEqual(['source:x count=3 last=2026-01-01T00:03:00.000Z']);
+  });
+
+  it('reports nothing below three per source', () => {
+    const rows = [1, 2, 3].map((n) => ({ id: n, created_at: `2026-01-01T00:0${n}:00.000Z` }));
+    expect(burstsBySource(rows.slice(0, 2), tagMap(2, () => 'source:x'))).toEqual([]);
+    expect(burstsBySource(rows, tagMap(3, (i) => `source:s${i}`))).toEqual([]);
+  });
+
+  it('GET /incidents answers 200 and logs the burst', async () => {
+    for (let n = 0; n < 2; n++) {
+      const r = await send('POST', '/incidents', { service_id: 1, title: 'y', severity: 'SEV2', responder: 'sam' });
+      expect(r.status).toBe(201);
+    }
+    for (let n = 1; n <= 3; n++) expect((await put(['source:x'], n)).status).toBe(200);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const res = await send('GET', '/incidents');
+    const lines = log.mock.calls.map((c) => String(c[0]));
+    log.mockRestore();
+    expect(res.status).toBe(200);
+    expect(lines.some((l) => /^incidents\.burst source:x count=3 last=\d{4}-/.test(l))).toBe(true);
   });
 });
