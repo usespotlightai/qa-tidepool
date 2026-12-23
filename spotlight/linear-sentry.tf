@@ -31,14 +31,16 @@ resource "spotlight_secret" "linear_signing_secret" {
 }
 
 module "sentry" {
-  source  = "usespotlightai/sentry/spotlight"
-  version = "0.1.0-rc.4"
+  source = "git::https://github.com/usespotlightai/terraform-spotlight-sentry.git?ref=feat/resolve-tool" # until its release
 
   workspace     = spotlight_workspace.tidepool-labs.slug
   team          = spotlight_team.core.key
   organization  = "tidepool-labs-4q"
   sentry_url    = "https://de.sentry.io" # the organization is in the EU region
   spotlight_url = "https://spotlight-qa.usespotlight.ai"
+
+  line_role    = "incident"
+  resolve_tool = true
 
   create_secrets     = false
   client_secret_name = spotlight_secret.sentry_client_secret.name

@@ -26,7 +26,7 @@ resource "spotlight_runner_pool" "pando-host" {
 resource "spotlight_runner_pool" "r2-a" {
   workspace_id  = spotlight_workspace.tidepool-labs.id
   key           = "r2-a"
-  labels        = []
+  labels        = [local.outside_production]
   token         = var.runner_pool_r2-a_token
   token_version = 1
 
@@ -39,7 +39,7 @@ resource "spotlight_runner_pool" "r2-a" {
 resource "spotlight_runner_pool" "r2-b" {
   workspace_id  = spotlight_workspace.tidepool-labs.id
   key           = "r2-b"
-  labels        = []
+  labels        = [local.outside_production]
   token         = var.runner_pool_r2-b_token
   token_version = 1
 

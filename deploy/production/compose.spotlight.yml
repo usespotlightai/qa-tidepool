@@ -1,5 +1,7 @@
-# Puts the deployer and Grafana on the network of a Spotlight host, which carries the calls marked `from = "network"`.
+# Puts the API, the deployer and Grafana on the network of a Spotlight host, which carries the calls marked `from = "network"`.
 services:
+  api:
+    networks: { prod: {}, spotlight: { aliases: [api.tidepool.internal] } }
   deployer:
     networks: { prod: {}, spotlight: { aliases: [deployer.tidepool.internal] } }
   grafana:
