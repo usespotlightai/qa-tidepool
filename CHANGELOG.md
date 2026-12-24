@@ -3,6 +3,7 @@
 Shipped milestones, newest first. Links are the main PRs.
 
 ## Unreleased
+terraform: new `alb_ssl_policy` variable sets the HTTPS listener SSL policy (default unchanged, `ELBSecurityPolicy-TLS13-1-2-2021-06`).
 terraform: add optional `ingest_retention_days` variable (default 30, 0 turns pruning off, negatives rejected) passed to ingest as `INGEST_RETENTION_DAYS`.
 ingest: exits at startup (code 2) if `PAGERDUTY_API_URL` is set and does not start with `http://` or `https://`.
 ingest: HEAD /healthz and /metrics answer with the same status and headers as GET and no body (was 501); the 405 `Allow` on those paths is now `GET, HEAD`.

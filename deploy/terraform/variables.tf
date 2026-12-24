@@ -59,6 +59,12 @@ variable "certificate_arn" {
   default     = null
 }
 
+variable "alb_ssl_policy" {
+  type        = string
+  description = "SSL negotiation policy for the HTTPS listener. Only used when certificate_arn is set."
+  default     = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+}
+
 variable "api_cpu" {
   type        = number
   description = "Fargate CPU units for api."
