@@ -104,6 +104,17 @@ variable "api_retention_days" {
   }
 }
 
+variable "ingest_retention_days" {
+  type        = number
+  description = "Days ingest keeps resolved fingerprints, passed to ingest as INGEST_RETENTION_DAYS. 0 turns pruning off."
+  default     = 30
+
+  validation {
+    condition     = var.ingest_retention_days >= 0 && var.ingest_retention_days == floor(var.ingest_retention_days)
+    error_message = "ingest_retention_days must be a non-negative integer (0 turns pruning off)."
+  }
+}
+
 variable "web_cpu" {
   type        = number
   description = "Fargate CPU units for web."

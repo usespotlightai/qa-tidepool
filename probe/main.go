@@ -130,7 +130,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 
 	r := &runner.Runner{
 		Cfg:         cfg,
-		Checker:     &check.Checker{Client: check.NewClient(), Now: time.Now, Retries: *retries, RetryBase: *retryBase},
+		Checker:     &check.Checker{Client: check.NewClient(), Now: time.Now, Retries: *retries, RetryBase: *retryBase, Log: log},
 		Reporter:    &report.Reporter{Client: &http.Client{Timeout: *reportTimeout}, APIURL: cfg.APIURL, BatchSize: cfg.BatchSize, MaxBuffer: *maxBuffer, FlushTimeout: *reportTimeout, Log: log},
 		NewTicker:   runner.RealTicker,
 		Concurrency: *concurrency,

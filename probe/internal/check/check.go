@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -77,6 +78,8 @@ type Checker struct {
 	Sleep func(ctx context.Context, d time.Duration) error
 	// Rand returns a value in [0, n); nil uses math/rand/v2.
 	Rand func(n int64) int64
+	// Log receives one debug line per attempt; nil logs nothing.
+	Log *slog.Logger
 }
 
 func realSleep(ctx context.Context, d time.Duration) error {
@@ -121,6 +124,7 @@ func (c *Checker) CheckWithRetry(ctx context.Context, p config.Probe) Result {
 		res := c.Check(ctx, p)
 		attempts++
 		res.Attempts = attempts
+		c.logAttempt(ctx, res, attempts)
 		if res.OK || ctx.Err() != nil || (res.Error != nil && *res.Error == "canceled") {
 			return res
 		}
@@ -141,6 +145,22 @@ func (c *Checker) CheckWithRetry(ctx context.Context, p config.Probe) Result {
 			return res
 		}
 	}
+}
+
+func (c *Checker) logAttempt(ctx context.Context, res Result, attempt int) {
+	if c.Log == nil {
+		return
+	}
+	var status any
+	if res.StatusCode != nil {
+		status = *res.StatusCode
+	}
+	errText := ""
+	if res.Error != nil {
+		errText = *res.Error
+	}
+	c.Log.DebugContext(ctx, "probe.attempt", "probe", res.Probe, "attempt", attempt, "ok", res.OK,
+		"status_code", status, "latency_ms", res.LatencyMS, "error", errText)
 }
 
 // withAttempts appends the attempt count, truncating the text so the whole

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -282,5 +283,23 @@ func TestRetryCertExpiry(t *testing.T) {
 	r := c.CheckWithRetry(context.Background(), p)
 	if r.OK || r.Error == nil || *r.Error != "tls: certificate expires in 2 days (after 3 attempts)" {
 		t.Fatalf("%+v %v", r, r.Error)
+	}
+}
+
+func TestRetryLogsEachAttemptAtDebug(t *testing.T) {
+	var buf strings.Builder
+	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	d, s := &seqDoer{codes: []int{500, 200}}, &sleeps{}
+	c := retrying(d, 2, s, maxRand)
+	c.Log = log
+	c.CheckWithRetry(context.Background(), probe("http://x"))
+	out := buf.String()
+	if n := strings.Count(out, "msg=probe.attempt"); n != 2 {
+		t.Fatalf("want 2 probe.attempt lines, got %d:\n%s", n, out)
+	}
+	for _, want := range []string{"attempt=1", "ok=false", "status_code=500", "attempt=2", "ok=true", "status_code=200", "latency_ms="} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
 	}
 }

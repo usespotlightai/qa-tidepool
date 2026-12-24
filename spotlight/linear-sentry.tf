@@ -31,7 +31,7 @@ resource "spotlight_secret" "linear_signing_secret" {
 }
 
 module "sentry" {
-  source = "git::https://github.com/usespotlightai/terraform-spotlight-sentry.git?ref=feat/resolve-tool" # until its release
+  source = "git::https://github.com/usespotlightai/terraform-spotlight-sentry.git?ref=cee18f05845f346b987afd2be5d8d414dd0ff9a0" # until its release
 
   workspace     = spotlight_workspace.tidepool-labs.slug
   team          = spotlight_team.core.key

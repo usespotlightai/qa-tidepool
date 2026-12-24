@@ -214,7 +214,7 @@ so probe traffic can be filtered in access logs. The version is the `Version` co
 ## Logs and alerting
 
 `-log-level debug|info|warn|error` (default `info`, case-insensitive; anything else exits 2) sets the
-minimum level logged. Nothing logs at debug yet, so `debug` behaves like `info`. At `warn`, `probe cycle`,
+minimum level logged. At `debug`, every check attempt logs `probe.attempt` (`probe`, `attempt`, `ok`, `status_code`, `latency_ms`, `error`), so retries are visible. At `warn`, `probe cycle`,
 `probe.up`, `report ok`, `config reloaded` and the startup lines are hidden, so alerting on `probe.up`
 stops working; `probe.down` stays. At `error` `probe.down` is hidden too. There is no env var for the level.
 The `probe started` line shows the effective `log_level`.
