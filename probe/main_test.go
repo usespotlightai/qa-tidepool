@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -412,6 +413,9 @@ func TestRetryEnvLogged(t *testing.T) {
 	w.Close()
 	if !strings.Contains(line, "log_level=INFO") || !strings.Contains(line, "retries=5") || !strings.Contains(line, "retry_base=75ms") || !strings.Contains(line, "concurrency=4") || !strings.Contains(line, "max_buffer=7") {
 		t.Fatalf("probe started line %q lacks env retry settings", line)
+	}
+	if want := "go_version=" + runtime.Version(); !strings.Contains(line, want) {
+		t.Fatalf("probe started line %q lacks %q", line, want)
 	}
 }
 
