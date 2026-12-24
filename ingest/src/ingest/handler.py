@@ -115,6 +115,9 @@ def _resolved_note(source: str, fp: str) -> str:
     return prefix + cut + "\u2026"
 
 
+_HEARTBEAT_ALERTS = ("Watchdog", "InfoInhibitor")
+
+
 def _ignore(reason: str, **fields: object) -> bool:
     log("alert.ignored", reason=reason, **fields)
     return False
@@ -129,6 +132,8 @@ def _one(
     default_severity: str = "SEV3",
 ) -> bool:
     labels = _dict(alert.get("labels"))
+    if labels.get("alertname") in _HEARTBEAT_ALERTS:
+        return _ignore("heartbeat")
     fp = _fingerprint(source, alert, labels)
     if fp is None:
         return _ignore("no_fingerprint")
