@@ -87,6 +87,26 @@ Example: "Add logging to endpoints that return item counts"
 | Not knowing which file to read | Waste time guessing | Use `find` or `grep` to search the codebase first |
 | Reading partial files | May miss important context | Always read the entire file (Read will show line counts) |
 
+## Monitor: always pass `description` and `timeout_ms`
+
+`Monitor` is a deferred tool: load its schema with ToolSearch (`select:Monitor`) before the first call. Both `description` and `timeout_ms` are **required**, and exactly one of `command` or `ws` must be given. Leaving out `timeout_ms` fails with `InputValidationError`, even though the docs mention a default.
+
+❌ **Wrong:**
+```
+Monitor({command: "tail -f dev.log | grep --line-buffered ERROR"})
+```
+
+✅ **Correct:**
+```
+Monitor({
+  command: "tail -f dev.log | grep --line-buffered -E 'ERROR|FAILED'",
+  description: "errors in dev.log",
+  timeout_ms: 300000
+})
+```
+
+For a single "tell me when X is done" wait, use `Bash` with `run_in_background` and an `until` loop instead. `sleep` in the foreground is blocked.
+
 ## Running tests and builds
 
 For any validation or debugging:
