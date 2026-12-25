@@ -35,7 +35,7 @@ describe('GET /slo log count', () => {
       String(call[0]).startsWith('slo.list'),
     );
     expect(listCalls).toHaveLength(1);
-    expect(String(listCalls[0][0])).toMatch(/^slo\.list .* count=0 total=0$/);
+    expect(String(listCalls[0][0])).toMatch(/^slo\.list .* count=0 total=0 ms=\d+$/);
   });
 
   it('logs count=2 total=2 for non-empty list', async () => {
@@ -57,7 +57,7 @@ describe('GET /slo log count', () => {
     );
     expect(listCalls).toHaveLength(1);
     const logLine = String(listCalls[0][0]);
-    expect(logLine).toMatch(/^slo\.list .* count=2 total=2$/);
+    expect(logLine).toMatch(/^slo\.list .* count=2 total=2 ms=\d+$/);
   });
 
   it('logs count=1 total=2 with limit=1', async () => {
@@ -79,6 +79,6 @@ describe('GET /slo log count', () => {
     );
     expect(listCalls).toHaveLength(1);
     const logLine = String(listCalls[0][0]);
-    expect(logLine).toMatch(/^slo\.list .* count=1 total=2$/);
+    expect(logLine).toMatch(/^slo\.list .* count=1 total=2 ms=\d+$/);
   });
 });
