@@ -49,7 +49,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	dryRun := fs.Bool("dry-run", false, "run checks and log results, but never report them to the API (default $PROBE_DRY_RUN: true or false)")
 	showVersion := fs.Bool("version", false, "print the probe version and exit")
 	reportTimeout := fs.Duration("report-timeout", report.DefaultFlushTimeout, "time limit for reporting a batch to the API")
-	logLevel := fs.String("log-level", "info", "log level: debug, info, warn or error")
+	logLevel := fs.String("log-level", "info", "log level: debug, info, warn or error (default $PROBE_LOG_LEVEL: debug, info, warn or error)")
 	logFormat := fs.String("log-format", "text", "log format: text or json")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -81,10 +81,21 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 		}
 		cfgOpts = append(cfgOpts, config.WithInterval(*interval))
 	}
-	lvl, err := parseLogLevel(*logLevel)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "probe: -log-level: %v\n", err)
-		return 2
+	var lvl slog.Level
+	if v := strings.TrimSpace(getenv("PROBE_LOG_LEVEL")); !explicit["log-level"] && v != "" {
+		var err error
+		lvl, err = parseLogLevel(v)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "probe: PROBE_LOG_LEVEL: %v\n", err)
+			return 2
+		}
+	} else {
+		var err error
+		lvl, err = parseLogLevel(*logLevel)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "probe: -log-level: %v\n", err)
+			return 2
+		}
 	}
 	var format string
 	if v := strings.TrimSpace(getenv("PROBE_LOG_FORMAT")); !explicit["log-format"] && v != "" {
