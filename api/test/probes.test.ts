@@ -546,3 +546,71 @@ describe('GET /probes?probe=', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
 });
+
+describe('GET /probes?since=', () => {
+  const seed = async () => {
+    const a = await mkService('a');
+    const b = await mkService('b');
+    await post([
+      result(a, { probe: 'A', checked_at: '2026-01-10T08:00:00Z' }),
+      result(a, { probe: 'A', checked_at: '2026-01-10T09:00:00.000Z' }),
+      result(b, { probe: 'B', checked_at: '2026-01-10T07:00:00Z', ok: false }),
+    ]);
+    return { a, b };
+  };
+  const get = (qs: string) => send('GET', `/probes?${qs}`);
+
+  it('returns everything when omitted', async () => {
+    await seed();
+    expect((await (await get('')).json() as unknown[]).length).toBe(2);
+  });
+
+  it('is inclusive and compares instants across formats', async () => {
+    await seed();
+    const eq = await get('since=2026-01-10T09:00:00Z');
+    expect(eq.headers.get('X-Total-Count')).toBe('1');
+    const later = await get('since=2026-01-10T09:00:00.001Z');
+    expect(later.status).toBe(200);
+    expect(await later.json()).toEqual([]);
+    expect(later.headers.get('X-Total-Count')).toBe('0');
+  });
+
+  it('drops stale probes and does not resurrect older rows', async () => {
+    await seed();
+    const res = await get('since=2026-01-10T07:30:00Z');
+    const body = (await res.json()) as { probe: string; checked_at: string }[];
+    expect(body.map((r) => [r.probe, r.checked_at])).toEqual([['A', '2026-01-10T09:00:00.000Z']]);
+    expect(res.headers.get('X-Total-Count')).toBe('1');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+
+  it('treats an offset form as the same instant', async () => {
+    await seed();
+    const res = await get('since=2026-01-10T11:00:00%2B02:00');
+    expect(res.headers.get('X-Total-Count')).toBe('1');
+  });
+
+  it('combines with ok, service_id and probe', async () => {
+    const { a } = await seed();
+    expect((await (await get('since=2026-01-10T00:00:00Z&ok=false')).json() as unknown[]).length).toBe(1);
+    expect((await get(`since=2026-01-10T00:00:00Z&service_id=${a}`)).headers.get('X-Total-Count')).toBe('1');
+    expect((await get('since=2026-01-10T00:00:00Z&probe=B')).headers.get('X-Total-Count')).toBe('1');
+    expect((await get('since=2026-01-10T08:00:00Z&probe=B')).headers.get('X-Total-Count')).toBe('0');
+  });
+
+  it('leaves the public status route unfiltered', async () => {
+    await seed();
+    expect((await send('GET', '/public/status?since=2026-01-11T00:00:00Z')).status).not.toBe(400);
+  });
+
+  it.each(['since=yesterday', 'since=2026-01-10', 'since=', 'since=2026-13-40T00:00:00Z', 'since=2026-01-10T00:00:00Z&since=2026-01-10T01:00:00Z'])(
+    'rejects %s with 400 naming since',
+    async (qs) => {
+      const res = await get(qs);
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(await res.json())).toContain('since');
+      expect(res.headers.get('X-Total-Count')).toBeNull();
+    },
+  );
+});
