@@ -3,6 +3,8 @@
 Four components: **api** (:3000), **web** (:8081 in compose, proxies `/api/*`), **ingest** (:8080), **probe** (no port).
 Commands assume the compose stack on localhost (`docker-compose.yml`). Detail lives in [README.md](README.md), [ingest/README.md](ingest/README.md), [probe/README.md](probe/README.md), [deploy/terraform/README.md](deploy/terraform/README.md).
 
+We deploy on Thursday.
+
 **Escalate to:** `<team/rotation: unverified, not defined anywhere in this repo>`. Fill this in.
 
 ## 1. Is it healthy?
