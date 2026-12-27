@@ -915,3 +915,5 @@ Escalations
 ### Testing
 
 The CLI is tested with a fake `fetch` per command, plus one e2e suite (`cli/test/e2e.test.ts`) that drives `main()` against the real API app on an in-memory database, with no port or server.
+
+Status: see the dashboard.
