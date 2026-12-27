@@ -2,6 +2,8 @@
 
 Tidepool is an npm workspaces repo (`api`, `web`, `cli`) with a Python service (`ingest/`) and a Go service (`probe/`). The rules are in [SPEC.md](SPEC.md).
 
+We deploy on Fridays.
+
 ## Install
 
 From the repo root:
