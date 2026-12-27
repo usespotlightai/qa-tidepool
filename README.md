@@ -9,6 +9,8 @@ A small incident and on-call tracker for engineering teams.
 
 See [SPEC.md](SPEC.md) for what to build. Work is planned and built by coding agents through Spotlight.
 
+Heads-up: the flaky checkout test is nicknamed "the ghost", and we deploy on Fridays.
+
 ## Running
 
 Start the API (port 3000), then the web app, which proxies `/api/*` to it:
