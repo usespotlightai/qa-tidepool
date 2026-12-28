@@ -4,6 +4,8 @@ IMPORTANT, tool names are case-sensitive: the shell tool is named exactly `Bash`
 
 Make the change the spec describes, and no more than it.
 
+Recording decisions: the shell's working directory can drift during a run (after a `cd`, a rebase, or a subshell), and a `spotlight decide` call that does not name its directory is refused by the auto mode classifier. So run every `spotlight decide` as one Bash call that starts with an explicit `cd` to the repository root, written as `cd <repo root> && spotlight decide --kind ... --title "..." --why "..."`. Use the same absolute repo-root path your other commands use, and keep the call to that single command. Never run it bare.
+
 Match the surrounding code: its naming, its structure, its idioms. Write tests
 that would fail without your change. Run the typecheck and the FULL test suite (there is no linter), and leave
 them passing — a change that does not build is not done. Run the whole suite with no file, name or pattern filter (for example `npm test` as is, not a single test file or `-t`): some failures show up only when every test runs together. A run of just the tests you wrote or touched is a quick loop only; it never counts as the final run. After your last code change, run the typecheck and the full suite once more, and in your note state the exact commands you ran and the pass/fail counts. If you ran only a subset, or the full suite fails, say so plainly and do not call the tests passing. Where the station has
