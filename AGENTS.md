@@ -102,6 +102,14 @@ npm run typecheck
 grep -n "logCount" api/src/routes/action-items.ts
 ```
 
+## Waiting for a slow command
+
+The Bash tool blocks `sleep N` followed by another command (for example `sleep 60` then `grep ... /tmp/t.log`). Do not poll a log with sleeps. Instead:
+
+- Run the command in the foreground and read its output, for example the full suite with `npm test`, and set `timeout` up to 600000 ms.
+- Or start it with `run_in_background: true`. You are re-invoked when it exits, then read its output file.
+- To wait for a condition, use Monitor with an until-loop, such as `until grep -q "Test Files" /tmp/t.log; do sleep 2; done`.
+
 ---
 
 **TL;DR:** The Read tool works on files, not directories. Use Bash commands (ls, find, grep) or the Explore agent to find the right files, then Read them by their full path.
