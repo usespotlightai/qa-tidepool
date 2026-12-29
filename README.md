@@ -376,6 +376,7 @@ Escalations can post to a Slack channel owned by the service's team.
 ### Quick start
 
 ```
+npm install                                # once, from the repo root
 npm run dev -w api                          # terminal 1: API on port 3000
 npm run build -w cli                        # terminal 2, from the repo root
 export TIDEPOOL_URL=http://localhost:3000
