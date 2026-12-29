@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { main } from '../src/main.js';
 import { ApiError, UsageError } from '../src/errors.js';
 import type { Command, Context } from '../src/commands.js';
@@ -252,7 +252,7 @@ describe('timeout', () => {
 
   it('0 disables the timeout', async () => {
     const t = timeoutSetup(ok);
-    await t.call(['fake', '--url', 'http://a', '--timeout', '0']);
+    await t.call(['fake', '--url', 'http://a', '--timeout', '0', '--deadline', '0']);
     expect(t.signals[0]).toBeUndefined();
   });
 
@@ -278,5 +278,155 @@ describe('timeout', () => {
     const t = setup();
     await t.call(['--help']);
     expect(t.out()).toContain('--timeout <dur>');
+  });
+});
+
+describe('deadline', () => {
+  type Fetch = typeof fetch;
+  const hang: Fetch = (_i, init) =>
+    new Promise((_res, rej) => {
+      init?.signal?.addEventListener('abort', () => rej(init.signal?.reason));
+    });
+  const MSG = (d: string) => `error: command exceeded the overall deadline of ${d} (raise it with --deadline or TIDEPOOL_DEADLINE)\n`;
+
+  async function run(argv: string[], fakeFetch: Fetch, env: Record<string, string | undefined> = {}, cmd?: Command) {
+    let err = '';
+    let out = '';
+    const started = Date.now();
+    const code = await main(argv, env, {
+      ...(cmd ? { commands: [cmd] } : {}),
+      out: (s) => (out += s),
+      err: (s) => (err += s),
+      fetch: fakeFetch,
+    });
+    return { code, err, out, ms: Date.now() - started };
+  }
+
+  const fetchCmd: Command = {
+    name: 'fake',
+    summary: 's',
+    usage: 'u',
+    run: async (ctx) => {
+      await ctx.fetch('http://x/y');
+      return 0;
+    },
+  };
+
+  it('ends a paged list that stalls on page 2', async () => {
+    let calls = 0;
+    const f: Fetch = (i, init) => {
+      calls++;
+      if (calls === 1) {
+        return Promise.resolve(new Response(JSON.stringify({ items: [], next_cursor: 'c1' }), { headers: { 'content-type': 'application/json' } }));
+      }
+      return hang(i, init);
+    };
+    const r = await run(['incidents', 'list', '--url', 'http://a'], f, { TIDEPOOL_DEADLINE: '50ms' });
+    expect(r.code).toBe(1);
+    expect(r.err).toBe(MSG('50ms'));
+    expect(calls).toBeGreaterThanOrEqual(2);
+    expect(r.ms).toBeLessThan(1000);
+  });
+
+  it('ends a 429 loop at the deadline instead of sleeping', async () => {
+    const f: Fetch = async () => new Response('{}', { status: 429, headers: { 'retry-after': '60' } });
+    const r = await run(['incidents', 'list', '--url', 'http://a'], f, { TIDEPOOL_DEADLINE: '50ms' });
+    expect(r.code).toBe(1);
+    expect(r.err).toBe(MSG('50ms'));
+    expect(r.ms).toBeLessThan(1000);
+  });
+
+  it('defaults to 60s and prints it as 60s', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = run(['fake', '--url', 'http://a', '--timeout', '0'], hang, {}, fetchCmd);
+      await vi.advanceTimersByTimeAsync(59_999);
+      let settled = false;
+      void p.then(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      const r = await p;
+      expect(r.code).toBe(1);
+      expect(r.err).toBe(MSG('60s'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the 429 sleep timer when the deadline aborts it', async () => {
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    try {
+      const f: Fetch = async () => new Response('{}', { status: 429, headers: { 'retry-after': '60' } });
+      const before = clear.mock.calls.length;
+      const r = await run(['incidents', 'list', '--url', 'http://a'], f, { TIDEPOOL_DEADLINE: '50ms' });
+      expect(r.err).toBe(MSG('50ms'));
+      expect(clear.mock.calls.length).toBeGreaterThan(before);
+    } finally {
+      clear.mockRestore();
+    }
+  });
+
+  it('ends a stalled request with --timeout 0', async () => {
+    const r = await run(['fake', '--url', 'http://a', '--timeout', '0', '--deadline', '50ms'], hang, {}, fetchCmd);
+    expect(r.code).toBe(1);
+    expect(r.err).toBe(MSG('50ms'));
+  });
+
+  it('wins over a longer --timeout', async () => {
+    const r = await run(['fake', '--url', 'http://a', '--timeout', '10s', '--deadline', '50ms'], hang, {}, fetchCmd);
+    expect(r.err).toBe(MSG('50ms'));
+  });
+
+  it('flag beats env; empty env is unset', async () => {
+    const a = await run(['fake', '--url', 'http://a', '--timeout', '0', '--deadline', '30ms'], hang, { TIDEPOOL_DEADLINE: '10s' }, fetchCmd);
+    expect(a.err).toBe(MSG('30ms'));
+    const b = await run(['fake', '--url', 'http://a', '--timeout', '0'], hang, { TIDEPOOL_DEADLINE: '0.03' }, fetchCmd);
+    expect(b.err).toBe(MSG('30ms'));
+    const c = await run(['fake', '--url', 'http://a'], async () => new Response('{}'), { TIDEPOOL_DEADLINE: '' }, fetchCmd);
+    expect(c.code).toBe(0);
+  });
+
+  it('0 disables the deadline', async () => {
+    const slow: Fetch = () => new Promise((res) => setTimeout(() => res(new Response('{}')), 80));
+    const r = await run(['fake', '--url', 'http://a', '--deadline', '0'], slow, {}, fetchCmd);
+    expect(r.code).toBe(0);
+    expect(r.err).toBe('');
+  });
+
+  it.each(['abc', '-1', '', '1h'])('rejects %j with exit 2', async (bad) => {
+    const r = await run(['fake', '--deadline', bad], async () => new Response('{}'), {}, fetchCmd);
+    expect(r.code).toBe(2);
+    expect(r.err).toBe(`error: invalid deadline "${bad}"; use e.g. 30s, 500ms, 2m or 0 to disable\n`);
+  });
+
+  it("drops a command's own output after the deadline fires", async () => {
+    const cmd: Command = {
+      name: 'fake',
+      summary: 's',
+      usage: 'u',
+      run: async (ctx) => {
+        try {
+          await ctx.fetch('http://x/y');
+        } catch {
+          ctx.err('note 2 of 3 failed\n');
+          return 1;
+        }
+        return 0;
+      },
+    };
+    const r = await run(['fake', '--url', 'http://a', '--deadline', '30ms'], hang, {}, cmd);
+    expect(r.code).toBe(1);
+    expect(r.err).toBe(MSG('30ms'));
+  });
+
+  it('is listed in --help', async () => {
+    const r = await run(['--help'], hang);
+    expect(r.out).toContain('--deadline <dur>');
+  });
+
+  it('is accepted by commands that parse options strictly', async () => {
+    const r = await run(['completion', 'bash', '--deadline', '5s'], hang);
+    expect(r.code).toBe(0);
   });
 });

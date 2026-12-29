@@ -50,6 +50,7 @@ async function list(ctx: Parameters<Command['run']>[0]): Promise<number> {
         url: { type: 'string' },
         tz: { type: 'string' },
         timeout: { type: 'string' },
+        deadline: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean' },
       },

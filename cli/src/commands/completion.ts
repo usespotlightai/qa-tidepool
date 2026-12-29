@@ -6,7 +6,7 @@ const USAGE = 'tidepool completion <bash|zsh>';
 const SHELLS = ['bash', 'zsh'];
 
 /** Global options that take a value, so the next word is not a command or subcommand. */
-const VALUE_OPTIONS = ['--url', '--tz', '--timeout'];
+const VALUE_OPTIONS = ['--url', '--tz', '--timeout', '--deadline'];
 
 /** Names go into shell code unquoted, so allow only plain words. */
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -120,6 +120,7 @@ export const completionCommand: Command = {
           url: { type: 'string' },
           tz: { type: 'string' },
           timeout: { type: 'string' },
+          deadline: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
           version: { type: 'boolean' },
         },
