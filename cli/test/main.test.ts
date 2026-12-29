@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { main } from '../src/main.js';
 import { ApiError, UsageError } from '../src/errors.js';
 import type { Command, Context } from '../src/commands.js';
@@ -334,6 +334,37 @@ describe('deadline', () => {
     expect(r.code).toBe(1);
     expect(r.err).toBe(MSG('50ms'));
     expect(r.ms).toBeLessThan(1000);
+  });
+
+  it('defaults to 60s and prints it as 60s', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = run(['fake', '--url', 'http://a', '--timeout', '0'], hang, {}, fetchCmd);
+      await vi.advanceTimersByTimeAsync(59_999);
+      let settled = false;
+      void p.then(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      const r = await p;
+      expect(r.code).toBe(1);
+      expect(r.err).toBe(MSG('60s'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the 429 sleep timer when the deadline aborts it', async () => {
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    try {
+      const f: Fetch = async () => new Response('{}', { status: 429, headers: { 'retry-after': '60' } });
+      const before = clear.mock.calls.length;
+      const r = await run(['incidents', 'list', '--url', 'http://a'], f, { TIDEPOOL_DEADLINE: '50ms' });
+      expect(r.err).toBe(MSG('50ms'));
+      expect(clear.mock.calls.length).toBeGreaterThan(before);
+    } finally {
+      clear.mockRestore();
+    }
   });
 
   it('ends a stalled request with --timeout 0', async () => {

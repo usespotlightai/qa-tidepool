@@ -33,7 +33,7 @@ export function helpText(commands: Command[]): string {
     '  --url <base>   API base URL (default: $TIDEPOOL_URL)',
     '  --tz <zone>    Show times in an IANA zone (default: $TIDEPOOL_TZ, else UTC)',
     '  --timeout <dur>  Per-request API timeout (default: $TIDEPOOL_TIMEOUT, else 30s; 0 disables)',
-    '  --deadline <dur>  Overall command deadline (default: $TIDEPOOL_DEADLINE, else 2m; 0 disables)',
+    '  --deadline <dur>  Overall command deadline (default: $TIDEPOOL_DEADLINE, else 1m; 0 disables)',
     '  -h, --help     Show help',
     '  --version      Show version',
     '',
@@ -131,7 +131,7 @@ export async function main(
   }
 
   const rawDeadline = typeof values.deadline === 'string' ? values.deadline : env.TIDEPOOL_DEADLINE?.trim() || undefined;
-  let deadlineMs = 120_000;
+  let deadlineMs = 60_000;
   if (rawDeadline !== undefined) {
     const parsedMs = parseDuration(rawDeadline);
     if (parsedMs === undefined) {
