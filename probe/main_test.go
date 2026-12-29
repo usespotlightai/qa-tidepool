@@ -1059,6 +1059,74 @@ func TestLogLevel(t *testing.T) {
 	}
 }
 
+func TestLogLevelEnv(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer up.Close()
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer down.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(201) }))
+	defer api.Close()
+	cfg := writeCfg(t, `{"api_url":"`+api.URL+`","probes":[{"name":"a","service_id":1,"url":"`+up.URL+`"},{"name":"b","service_id":2,"url":"`+down.URL+`","timeout_seconds":1}]}`)
+	base := []string{"-once", "-retries", "0", "-config", cfg}
+
+	code, _, stderr := runCapturedEnv(t, append([]string{"-config", cfg, "-once", "-retries", "0"}, []string{"-log-level", "bogus"}...), nil)
+	if code != 2 || !strings.Contains(stderr, `probe: -log-level: invalid value "bogus"`) {
+		t.Fatalf("bad flag: exit %d stderr %q", code, stderr)
+	}
+
+	code, _, stderr = runCapturedEnv(t, append(base, nil...), map[string]string{"PROBE_LOG_LEVEL": "bogus"})
+	if code != 2 || !strings.Contains(stderr, `probe: PROBE_LOG_LEVEL: invalid value "bogus"`) {
+		t.Fatalf("bad env: exit %d stderr %q", code, stderr)
+	}
+
+	code, _, stderr = runCapturedEnv(t, append(base, nil...), map[string]string{"PROBE_LOG_LEVEL": "bogus", "PROBE_CONFIG_JSON": `{"api_url":"` + api.URL + `","probes":[{"name":"a","service_id":1,"url":"` + up.URL + `"}]}`})
+	if code != 2 || !strings.Contains(stderr, `probe: PROBE_LOG_LEVEL: invalid value "bogus"`) {
+		t.Fatalf("bad env with other env: exit %d stderr %q", code, stderr)
+	}
+
+	code, _, stderr = runCapturedEnv(t, append([]string{"-log-level", "info"}, base...), map[string]string{"PROBE_LOG_LEVEL": "error"})
+	if code != 0 || strings.Contains(stderr, `probe: PROBE_LOG_LEVEL:`) {
+		t.Fatalf("flag beats env: exit %d stderr %q", code, stderr)
+	}
+
+	code, _, stderr = runCapturedEnv(t, append(base, nil...), map[string]string{"PROBE_LOG_LEVEL": "warn"})
+	if code != 0 {
+		t.Fatalf("env warn: exit %d", code)
+	}
+	if !strings.Contains(stderr, "probe.down") || strings.Contains(stderr, "probe cycle") {
+		t.Fatalf("env warn: stderr %q (should have probe.down but not probe cycle)", stderr)
+	}
+
+	code, _, stderr = runCapturedEnv(t, append(base, nil...), map[string]string{"PROBE_LOG_LEVEL": " "})
+	if code != 0 {
+		t.Fatalf("env blank: exit %d", code)
+	}
+	if !strings.Contains(stderr, "probe.down") || !strings.Contains(stderr, "probe cycle") {
+		t.Fatalf("env blank: should behave as default, stderr %q", stderr)
+	}
+
+	code, _, stderr = runCapturedEnv(t, append(base, nil...), map[string]string{"PROBE_LOG_LEVEL": ""})
+	if code != 0 {
+		t.Fatalf("env empty: exit %d", code)
+	}
+	if !strings.Contains(stderr, "probe.down") || !strings.Contains(stderr, "probe cycle") {
+		t.Fatalf("env empty: should behave as default, stderr %q", stderr)
+	}
+
+	code, _, stderr = runCapturedEnv(t, append(base, nil...), map[string]string{"PROBE_LOG_LEVEL": "WARN"})
+	if code != 0 {
+		t.Fatalf("env WARN uppercase: exit %d", code)
+	}
+	if !strings.Contains(stderr, "probe.down") || strings.Contains(stderr, "probe cycle") {
+		t.Fatalf("env WARN: stderr %q (should have probe.down but not probe cycle)", stderr)
+	}
+
+	code, _, stderr = runCapturedEnv(t, append(base, nil...), map[string]string{"PROBE_LOG_LEVEL": "debug"})
+	if code != 0 {
+		t.Fatalf("env debug: exit %d", code)
+	}
+}
+
 func TestValidateFlag(t *testing.T) {
 	var targetHits, apiHits atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { targetHits.Add(1) }))
