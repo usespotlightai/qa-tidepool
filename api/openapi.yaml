@@ -3442,7 +3442,7 @@ paths:
     get:
       tags:
         - Probes
-      summary: Latest result per probe, optionally filtered by service_id, ok and probe
+      summary: Latest result per probe, optionally filtered by service_id, ok, probe and since
       operationId: listProbes
       parameters:
         - name: service_id
@@ -3465,13 +3465,20 @@ paths:
           schema:
             type: string
             minLength: 1
+        - name: since
+          in: query
+          required: false
+          description: Inclusive lower bound on the latest result's `checked_at`, applied after the latest-per-probe selection, so a probe whose latest result is older drops out. ISO-8601 with offset; encode `+` as %2B. A missing offset, an invalid value, an empty value, or a repeat is a 400.
+          schema:
+            type: string
+            format: date-time
       description: Responses, errors included, carry the header `Cache-Control` set to `no-store` and the header `X-Content-Type-Options` set to `nosniff`. The 200 carries `X-Total-Count`, the number of rows returned (not paged, so every match).
       responses:
         "200":
           description: Results
           headers:
             X-Total-Count:
-              description: Number of latest results returned (one per probe and service, after any `service_id`, `ok` and `probe` filter); the list is unpaged
+              description: Number of latest results returned (one per probe and service, after any `service_id`, `ok`, `probe` and `since` filter); the list is unpaged
               schema:
                 type: integer
           content:
