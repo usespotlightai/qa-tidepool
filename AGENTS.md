@@ -87,6 +87,10 @@ Example: "Add logging to endpoints that return item counts"
 | Not knowing which file to read | Waste time guessing | Use `find` or `grep` to search the codebase first |
 | Reading partial files | May miss important context | Always read the entire file (Read will show line counts) |
 
+## `node_modules` may not exist
+
+On the Lab line the setup does not install dependencies (the stations read and review code and do not build), so `ls node_modules` fails with exit 2 and no output. Do not check for it to decide whether the code is fine; read the source with `Read`, `grep` and `find`. Only if you must run `npm test` or `npm run typecheck`, install first with `npm ci --ignore-scripts` from the repository root.
+
 ## Running tests and builds
 
 For any validation or debugging:
