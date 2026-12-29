@@ -24,6 +24,17 @@ npm run typecheck
 
 Both run in every workspace. To run one workspace, add `-w api`, `-w web` or `-w cli`.
 
+### Running specific test files
+
+To run a specific test file from an agent or script, use the workspace flag and pass the test path to vitest:
+
+```
+npm test -w api -- test/webhook-deliveries-repeated.test.ts
+npm test -w cli -- test/cli-command.test.ts
+```
+
+**Important:** Always use `-w <workspace> -- <test-path>` syntax when running individual test files. Do not use paths like `api/test/...` without the workspace flag, as the cwd context matters for file resolution.
+
 ## ingest (Python 3.11)
 
 ```
