@@ -22,3 +22,11 @@ export class TimeoutError extends ApiError {
     this.name = 'TimeoutError';
   }
 }
+
+/** The overall --deadline passed; carried as the abort reason of the shared signal. */
+export class DeadlineError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DeadlineError';
+  }
+}
