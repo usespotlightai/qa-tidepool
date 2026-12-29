@@ -102,6 +102,14 @@ npm run typecheck
 grep -n "logCount" api/src/routes/action-items.ts
 ```
 
+## Waiting for a command
+
+Do not wait with `sleep N` followed by `tail` or `cat` of a background task's output file (for example `sleep 100` then `tail -15 /tmp/.../tasks/<id>.output`). The harness blocks that call, and chaining shorter sleeps does not get around the block.
+
+- To wait for a command you started (tests, a build, `docker compose up`), run it with `run_in_background: true`. You are told when it exits; then read its output.
+- To wait for a condition (the api answering, a file appearing), use Monitor with an until-loop, for example `until curl -sf localhost:3000/healthz; do sleep 2; done`.
+- Short sleeps inside such a loop are fine.
+
 ---
 
 **TL;DR:** The Read tool works on files, not directories. Use Bash commands (ls, find, grep) or the Explore agent to find the right files, then Read them by their full path.
