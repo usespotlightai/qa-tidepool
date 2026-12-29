@@ -45,8 +45,8 @@ describe('GET /services/:id/alerts Referrer-Policy', () => {
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
   });
 
-  it('is not set on GET /slo', async () => {
-    const res = await get('/slo');
+  it('is not set on GET /services/:id/slo', async () => {
+    const res = await get(`/services/${sid}/slo`);
     expect(res.headers.has('referrer-policy')).toBe(false);
   });
 });
