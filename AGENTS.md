@@ -19,6 +19,20 @@ This will fail with `EISDIR: illegal operation on a directory`.
 Read /workspace/qa-tidepool/api/test/action-items-log-count.test.ts
 ```
 
+### Bash: no leading `cd`, use absolute paths
+
+Do not start a Bash command with `cd <dir> && ...` and then use relative paths (for example `cd /workspace && ls -R .spotlight/memory`). The shell keeps its working directory between calls, so the directory a leading `cd` assumes can differ from the one the call runs in. Auto mode then cannot review the call and returns "no verdict" ("reviewed this call without its leading cd"), and the call fails.
+
+Pass absolute paths instead and run the command as it is:
+
+```bash
+ls -R /workspace/.spotlight/memory
+grep -ril "glossary" /workspace/.spotlight/memory
+ls /workspace/qa-tidepool/docs/glossary
+```
+
+If a tool must run from a directory, use a subshell with the full command in one call, for example `(cd /workspace/qa-tidepool/ingest && pytest -q)`, or the tool's own flag (`npm --prefix`, `git -C`).
+
 ### Exploring directories
 
 If you need to find files or understand a directory structure:
