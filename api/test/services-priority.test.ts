@@ -77,8 +77,8 @@ describe('GET /services?priority=', () => {
     await app.request('/services?priority=3');
     await app.request('/services');
     await app.request('/services?priority=9');
-    expect(log).toHaveBeenCalledWith('services.listed priority=3 count=2 total=2');
-    expect(log).toHaveBeenCalledWith('services.listed priority=- count=4 total=4');
+    expect(log).toHaveBeenCalledWith('services.listed priority=3 count=2 total=2 sort=-');
+    expect(log).toHaveBeenCalledWith('services.listed priority=- count=4 total=4 sort=-');
     expect(warn).toHaveBeenCalledWith('services.invalid_query param=priority value="9"');
     log.mockRestore();
     warn.mockRestore();

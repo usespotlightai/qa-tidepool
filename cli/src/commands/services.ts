@@ -7,7 +7,7 @@ import { resolveService } from '../resolve.js';
 import type { Service, ServiceStats } from '../types.js';
 
 const USAGES = {
-  list: 'tidepool services list [--archived] [--team <name>] [--search <text>] [--json]',
+  list: 'tidepool services list [--archived] [--team <name>] [--search <text>] [--sort name] [--json]',
   create: 'tidepool services create <name> --team <team> [--json]',
   archive: 'tidepool services archive <name|id> [--json]',
   unarchive: 'tidepool services unarchive <name|id> [--json]',
@@ -20,20 +20,21 @@ const USAGE = ['Usage: tidepool services <subcommand> [options]', '', ...Object.
 
 type Handler = (ctx: Context, client: Client, positionals: string[], json: boolean, filters: ListFilters, updates: Updates) => Promise<number>;
 
-type ListFilters = { archived: boolean; team: string | undefined; search: string | undefined };
+type ListFilters = { archived: boolean; team: string | undefined; search: string | undefined; sort: string | undefined };
 
 type Updates = { name?: string; team?: string; priority?: string; slo?: string; escalationTimeout?: string };
 
 const show = (s: Service) => `${s.name} (id ${s.id})`;
 
-const list: Handler = async (ctx, client, positionals, json, { archived, team, search }) => {
+const list: Handler = async (ctx, client, positionals, json, { archived, team, search, sort }) => {
   if (positionals.length !== 0) throw new UsageError(`usage: ${USAGES.list}`);
   const ownerTeam = team?.trim();
   if (ownerTeam === '') throw new UsageError(`--team must not be empty\nusage: ${USAGES.list}`);
   const q = search?.trim();
   if (q === '') throw new UsageError(`--search must not be empty\nusage: ${USAGES.list}`);
+  if (sort !== undefined && sort !== 'name') throw new UsageError(`--sort must be "name"\nusage: ${USAGES.list}`);
   // With archived=true the API returns every service, so keep only the archived ones here.
-  const services = archived ? (await client.listServices({ archived: true, ownerTeam, q })).filter((s) => s.archived_at !== null) : await client.listServices({ ownerTeam, q });
+  const services = archived ? (await client.listServices({ archived: true, ownerTeam, q, sort })).filter((s) => s.archived_at !== null) : await client.listServices({ ownerTeam, q, sort });
   if (json) ctx.out(JSON.stringify(services, null, 2) + '\n');
   else if (services.length === 0) ctx.out(`no ${archived ? 'archived ' : ''}services${ownerTeam === undefined ? '' : ` for team "${ownerTeam}"`}${q === undefined ? '' : ` matching "${q}"`}\n`);
   else
@@ -182,6 +183,7 @@ export const servicesCommand: Command = {
           archived: { type: 'boolean' },
           team: { type: 'string' },
           search: { type: 'string' },
+          sort: { type: 'string' },
           name: { type: 'string' },
           priority: { type: 'string' },
           slo: { type: 'string' },
@@ -196,6 +198,7 @@ export const servicesCommand: Command = {
     if (sub !== 'list' && values.archived !== undefined) throw new UsageError(`unknown option --archived\nusage: ${USAGES[sub]}`);
     if (sub !== 'list' && sub !== 'create' && sub !== 'update' && values.team !== undefined) throw new UsageError(`unknown option --team\nusage: ${USAGES[sub]}`);
     if (sub !== 'list' && values.search !== undefined) throw new UsageError(`unknown option --search\nusage: ${USAGES[sub]}`);
+    if (sub !== 'list' && values.sort !== undefined) throw new UsageError(`unknown option --sort\nusage: ${USAGES[sub]}`);
     if (sub !== 'update') {
       for (const [flag, v] of [['name', values.name], ['priority', values.priority], ['slo', values.slo], ['escalation-timeout', values['escalation-timeout']]])
         if (v !== undefined) throw new UsageError(`unknown option --${flag}\nusage: ${USAGES[sub]}`);
@@ -203,7 +206,7 @@ export const servicesCommand: Command = {
     // positionals[0] is "services", [1] the subcommand.
     const rest = parsed.positionals.slice(2);
     const client = createClient({ baseUrl: ctx.baseUrl, fetch: ctx.fetch });
-    return handlers[sub](ctx, client, rest, values.json === true, { archived: values.archived === true, team: values.team, search: values.search }, {
+    return handlers[sub](ctx, client, rest, values.json === true, { archived: values.archived === true, team: values.team, search: values.search, sort: values.sort }, {
       name: values.name,
       team: values.team,
       priority: values.priority,
