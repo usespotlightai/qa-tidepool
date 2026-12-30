@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { main } from '../src/main.js';
-import { ApiError, UsageError } from '../src/errors.js';
+import { ApiError, TimeoutError, UsageError } from '../src/errors.js';
 import type { Command, Context } from '../src/commands.js';
 
 function setup(run?: (ctx: Context) => Promise<number>) {
@@ -122,7 +122,98 @@ describe('error handling', () => {
       throw new ApiError(0, 'cannot reach http://a: boom');
     });
     expect(await t.call(['fake', '--url', 'http://a'])).toBe(1);
-    expect(t.err()).toBe('error: cannot reach http://a: boom\n');
+    expect(t.err()).toBe(
+      'error: cannot reach http://a: boom\n' +
+        'hint: check TIDEPOOL_URL / --url, and that the API answers: curl http://a/healthz\n',
+    );
+  });
+
+  it('hints at --timeout for a request timeout, not at the URL', async () => {
+    const t = setup(async () => {
+      throw new TimeoutError('request to http://a timed out after 30s (raise it with --timeout or TIDEPOOL_TIMEOUT)');
+    });
+    expect(await t.call(['fake', '--url', 'http://a'])).toBe(1);
+    expect(t.err()).toBe(
+      'error: request to http://a timed out after 30s (raise it with --timeout or TIDEPOOL_TIMEOUT)\n' +
+        'hint: the API is slow or down; retry, or raise --timeout (now 30s); see RUNBOOK "tidepool CLI hangs or fails"\n',
+    );
+    expect(t.err()).not.toContain('TIDEPOOL_URL');
+  });
+
+  it('shows the --timeout value in the timeout hint', async () => {
+    const t = setup(async () => {
+      throw new TimeoutError('request to http://a timed out after 50ms (raise it with --timeout or TIDEPOOL_TIMEOUT)');
+    });
+    await t.call(['fake', '--url', 'http://a', '--timeout', '50ms']);
+    expect(t.err()).toContain('raise --timeout (now 50ms);');
+  });
+
+  it('hints about rate limiting on a 429', async () => {
+    const t = setup(async () => {
+      throw new ApiError(429, 'Too many requests');
+    });
+    expect(await t.call(['fake', '--url', 'http://a'])).toBe(1);
+    expect(t.err()).toBe(
+      'error: Too many requests (HTTP 429)\n' +
+        'hint: rate limited (100 req/min per IP); wait the Retry-After time and retry\n',
+    );
+  });
+
+  it.each([500, 503])('hints at the health check on a %i', async (status) => {
+    const t = setup(async () => {
+      throw new ApiError(status, 'boom');
+    });
+    expect(await t.call(['fake', '--url', 'http://a'])).toBe(1);
+    expect(t.err()).toBe(
+      `error: boom (HTTP ${status})\n` +
+        'hint: the API failed; check its health with curl http://a/healthz and retry; see RUNBOOK\n',
+    );
+  });
+
+  it.each([400, 404, 409])('prints no hint on a %i', async (status) => {
+    const t = setup(async () => {
+      throw new ApiError(status, 'nope');
+    });
+    await t.call(['fake', '--url', 'http://a']);
+    expect(t.err()).toBe(`error: nope (HTTP ${status})\n`);
+  });
+
+  it('prints no hint for usage errors or unknown errors', async () => {
+    const u = setup(async () => {
+      throw new UsageError('bad ref');
+    });
+    await u.call(['fake', '--url', 'http://a']);
+    expect(u.err()).not.toContain('hint:');
+    const o = setup(async () => {
+      throw new Error('invalid JSON in response');
+    });
+    await o.call(['fake', '--url', 'http://a']);
+    expect(o.err()).not.toContain('hint:');
+  });
+
+  it('hints on a 429 that survives the retries (end to end)', async () => {
+    let err = '';
+    const code = await main(['incidents', 'list', '--url', 'http://a'], {}, {
+      out: () => {},
+      err: (s) => (err += s),
+      sleep: async () => {},
+      fetch: async () => new Response('{}', { status: 429, headers: { 'retry-after': '1' } }),
+    });
+    expect(code).toBe(1);
+    expect(err).toContain('hint: rate limited (100 req/min per IP); wait the Retry-After time and retry\n');
+  });
+
+  it('hints on an unreachable API (end to end)', async () => {
+    let err = '';
+    const code = await main(['incidents', 'list', '--url', 'http://a/'], {}, {
+      out: () => {},
+      err: (s) => (err += s),
+      fetch: async () => {
+        throw new TypeError('fetch failed');
+      },
+    });
+    expect(code).toBe(1);
+    expect(err).toContain('hint: check TIDEPOOL_URL / --url, and that the API answers: curl http://a/healthz\n');
   });
 
   it('maps UsageError to exit 2', async () => {
@@ -232,7 +323,10 @@ describe('timeout', () => {
   it('exits 1 with a clear message when a request hangs', async () => {
     const t = timeoutSetup(hang);
     expect(await t.call(['fake', '--url', 'http://a', '--timeout', '20ms'])).toBe(1);
-    expect(t.err()).toBe('error: request to http://a timed out after 20ms (raise it with --timeout or TIDEPOOL_TIMEOUT)\n');
+    expect(t.err()).toBe(
+      'error: request to http://a timed out after 20ms (raise it with --timeout or TIDEPOOL_TIMEOUT)\n' +
+        'hint: the API is slow or down; retry, or raise --timeout (now 20ms); see RUNBOOK "tidepool CLI hangs or fails"\n',
+    );
   });
 
   it('defaults to 30s and applies a signal', async () => {
@@ -287,7 +381,8 @@ describe('deadline', () => {
     new Promise((_res, rej) => {
       init?.signal?.addEventListener('abort', () => rej(init.signal?.reason));
     });
-  const MSG = (d: string) => `error: command exceeded the overall deadline of ${d} (raise it with --deadline or TIDEPOOL_DEADLINE)\n`;
+  const MSG = (d: string) => `error: command exceeded the overall deadline of ${d} (raise it with --deadline or TIDEPOOL_DEADLINE)\n` +
+    `hint: the command took too long overall; raise --deadline (now ${d}) or set TIDEPOOL_DEADLINE, 0 disables it; see RUNBOOK "tidepool CLI hangs or fails"\n`;
 
   async function run(argv: string[], fakeFetch: Fetch, env: Record<string, string | undefined> = {}, cmd?: Command) {
     let err = '';

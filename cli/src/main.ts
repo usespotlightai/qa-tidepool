@@ -33,7 +33,7 @@ export function helpText(commands: Command[]): string {
     '  --url <base>   API base URL (default: $TIDEPOOL_URL)',
     '  --tz <zone>    Show times in an IANA zone (default: $TIDEPOOL_TZ, else UTC)',
     '  --timeout <dur>  Per-request API timeout (default: $TIDEPOOL_TIMEOUT, else 30s; 0 disables)',
-    '  --deadline <dur>  Overall command deadline (default: $TIDEPOOL_DEADLINE, else 1m; 0 disables)',
+    '  --deadline <dur>  Overall command deadline (default: $TIDEPOOL_DEADLINE, else 60s; 0 disables)',
     '  -h, --help     Show help',
     '  --version      Show version',
     '',
@@ -43,7 +43,22 @@ export function helpText(commands: Command[]): string {
   return lines.join('\n');
 }
 
-export function handleError(e: unknown, err: (s: string) => void): number {
+const RUNBOOK_HINT = 'see RUNBOOK "tidepool CLI hangs or fails"';
+
+/** One line saying what to try for a failed API call; undefined where nothing useful can be said. */
+export function hintFor(e: unknown, ctx: { baseUrl: string; timeoutMs: number }): string | undefined {
+  // TimeoutError is an ApiError with status 0, so it must come before the unreachable case.
+  if (e instanceof TimeoutError) {
+    return `hint: the API is slow or down; retry, or raise --timeout (now ${formatDuration(ctx.timeoutMs)}); ${RUNBOOK_HINT}`;
+  }
+  if (!(e instanceof ApiError)) return undefined;
+  if (e.status === 0) return `hint: check TIDEPOOL_URL / --url, and that the API answers: curl ${ctx.baseUrl}/healthz`;
+  if (e.status === 429) return 'hint: rate limited (100 req/min per IP); wait the Retry-After time and retry';
+  if (e.status >= 500) return `hint: the API failed; check its health with curl ${ctx.baseUrl}/healthz and retry; see RUNBOOK`;
+  return undefined;
+}
+
+export function handleError(e: unknown, err: (s: string) => void, ctx: { baseUrl: string; timeoutMs: number }): number {
   if (e instanceof UsageError) {
     err(`error: ${e.message}\n`);
     return EXIT_USAGE;
@@ -51,6 +66,8 @@ export function handleError(e: unknown, err: (s: string) => void): number {
   if (e instanceof ApiError) {
     const suffix = e.status > 0 && !e.message.includes(String(e.status)) ? ` (HTTP ${e.status})` : '';
     err(`error: ${e.message}${suffix}\n`);
+    const hint = hintFor(e, ctx);
+    if (hint !== undefined) err(`${hint}\n`);
     return EXIT_ERROR;
   }
   err(`error: ${e instanceof Error ? e.message : String(e)}\n`);
@@ -153,6 +170,7 @@ export async function main(
   const deadline = new AbortController();
   let deadlineFired = false;
   const deadlineMessage = `error: command exceeded the overall deadline of ${formatDuration(deadlineMs)} (raise it with --deadline or TIDEPOOL_DEADLINE)\n`;
+  const deadlineHint = `hint: the command took too long overall; raise --deadline (now ${formatDuration(deadlineMs)}) or set TIDEPOOL_DEADLINE, 0 disables it; ${RUNBOOK_HINT}\n`;
   const cmdOut = (s: string) => {
     if (!deadlineFired) out(s);
   };
@@ -222,16 +240,16 @@ export async function main(
     run.catch(() => {});
     const result = await Promise.race([run, expired]);
     if (result === 'deadline') {
-      err(deadlineMessage);
+      err(deadlineMessage + deadlineHint);
       return EXIT_ERROR;
     }
     return result;
   } catch (e) {
     if (deadlineFired) {
-      err(deadlineMessage);
+      err(deadlineMessage + deadlineHint);
       return EXIT_ERROR;
     }
-    return handleError(e, err);
+    return handleError(e, err, { baseUrl, timeoutMs });
   } finally {
     clearTimeout(timer);
   }
