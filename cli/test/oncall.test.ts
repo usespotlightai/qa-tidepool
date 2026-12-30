@@ -92,7 +92,7 @@ describe('tidepool oncall', () => {
   it('a 500 exits 1', async () => {
     const r = await setup(() => new Response(JSON.stringify({ error: 'boom' }), { status: 500 })).run('oncall', '1');
     expect(r.code).toBe(1);
-    expect(r.err).toBe('error: boom (HTTP 500)\n');
+    expect(r.err).toBe('error: boom (HTTP 500)\nhint: the API failed; check its health with curl http://api/healthz and retry; see RUNBOOK\n');
   });
 
   describe('--all', () => {
@@ -133,7 +133,7 @@ describe('tidepool oncall', () => {
     it('a 500 exits 1', async () => {
       const r = await setup(undefined, undefined, () => new Response(JSON.stringify({ error: 'boom' }), { status: 500 })).run('oncall', '--all');
       expect(r.code).toBe(1);
-      expect(r.err).toBe('error: boom (HTTP 500)\n');
+      expect(r.err).toBe('error: boom (HTTP 500)\nhint: the API failed; check its health with curl http://api/healthz and retry; see RUNBOOK\n');
     });
   });
 
@@ -312,13 +312,13 @@ describe('tidepool oncall set <team>', () => {
     const r = await setupSet(() => new Response(JSON.stringify({ error: 'boom' }), { status: 500 })).run(
       'oncall', 'set', 'platform', '--people', 'Ada', '--start', '2026-01-05',
     );
-    expect(r).toEqual({ code: 1, out: '', err: 'error: boom (HTTP 500)\n' });
+    expect(r).toEqual({ code: 1, out: '', err: 'error: boom (HTTP 500)\nhint: the API failed; check its health with curl http://api/healthz and retry; see RUNBOOK\n' });
   });
 
   it('a network failure says it cannot reach the API', async () => {
     const r = await setupSet(() => {
       throw new TypeError('fetch failed');
     }).run('oncall', 'set', 'platform', '--people', 'Ada', '--start', '2026-01-05');
-    expect(r).toEqual({ code: 1, out: '', err: 'error: cannot reach http://api: fetch failed\n' });
+    expect(r).toEqual({ code: 1, out: '', err: 'error: cannot reach http://api: fetch failed\nhint: check TIDEPOOL_URL / --url, and that the API answers: curl http://api/healthz\n' });
   });
 });

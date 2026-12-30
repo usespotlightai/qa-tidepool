@@ -403,9 +403,21 @@ npx tidepool --url http://localhost:3000 <command>
 TIDEPOOL_URL=http://localhost:3000 npx tidepool <command>
 ```
 
-Global options (`--url`, `--tz`, `--timeout`, `--help`/`-h`, `--version`) may come before or after the command.
+Global options (`--url`, `--tz`, `--timeout`, `--deadline`, `--help`/`-h`, `--version`) may come before or after the command.
 
 `--timeout <dur>` (or `TIDEPOOL_TIMEOUT`) limits each API request, headers and body, to `<dur>`: `500ms`, `30s`, `2m` or a bare number of seconds; the default is 30s and `0` disables it. The flag beats the env var, and an empty env var counts as unset. A request that runs over exits 1 with `error: request to <url> timed out after <dur> (raise it with --timeout or TIDEPOOL_TIMEOUT)`; an invalid value exits 2. The limit is per request, so paged or multi-request commands (`incidents list`, `import`) can take longer in total.
+
+`--deadline <dur>` (or `TIDEPOOL_DEADLINE`) limits the whole command, however many requests it makes or 429 waits it sits through: same units as `--timeout`; the default is 60s and `0` disables it. The flag beats the env var, and an empty env var counts as unset. A command that runs over exits 1 with `error: command exceeded the overall deadline of <dur> (raise it with --deadline or TIDEPOOL_DEADLINE)`; an invalid value exits 2.
+
+Error hints: after the `error:` line, a failed API call prints one `hint:` line on stderr; exit codes do not change. `<url>` is the API base URL and `<dur>` prints like `30s` or `60s`.
+
+- API unreachable: `hint: check TIDEPOOL_URL / --url, and that the API answers: curl <url>/healthz`
+- Request timeout: `hint: the API is slow or down; retry, or raise --timeout (now <dur>); see RUNBOOK "tidepool CLI hangs or fails"`
+- Overall deadline: `hint: the command took too long overall; raise --deadline (now <dur>) or set TIDEPOOL_DEADLINE, 0 disables it; see RUNBOOK "tidepool CLI hangs or fails"`
+- HTTP 429 (after any retries): `hint: rate limited (100 req/min per IP); wait the Retry-After time and retry`
+- HTTP 5xx: `hint: the API failed; check its health with curl <url>/healthz and retry; see RUNBOOK`
+
+Other errors (4xx, usage errors) print no hint.
 
 Times are printed in UTC (`2026-01-02 03:04:05Z`) unless you pass `--tz <IANA zone>` or set `TIDEPOOL_TZ`, for example `--tz Europe/Berlin` prints `2026-01-02 04:04:05 CET`. The flag beats `TIDEPOOL_TZ`; an empty `TIDEPOOL_TZ` counts as unset; an invalid zone exits 2. Zones with no English abbreviation print a GMT offset such as `GMT+5:30`. `--json` and `export` output, and `--from`/`--to` input, stay UTC. `timeline` keeps its ISO-8601 UTC form unless a zone is chosen.
 
