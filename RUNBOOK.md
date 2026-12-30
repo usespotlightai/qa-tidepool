@@ -111,6 +111,21 @@ Commands assume the compose stack on localhost (`docker-compose.yml`). Detail li
 - **No metric:** there is no metric or alert rule for budget alerts on `/metrics`; the log lines, the webhook and the alerts list are the only signals.
 - **Escalate:** the service's `owner_team` if the burn comes from a real outage; the api owner if the worker is not evaluating.
 
+### 8. tidepool CLI hangs or fails
+- **Symptom:** a `tidepool` command exits 1 after a wait, or fails at once, with an `error:` line and a `hint:` line on stderr:
+  - request timeout: `error: request to <url> timed out after 30s (raise it with --timeout or TIDEPOOL_TIMEOUT)`, then `hint: the API is slow or down; retry, or raise --timeout (now 30s); see RUNBOOK "tidepool CLI hangs or fails"`
+  - overall deadline: `error: command exceeded the overall deadline of 60s (raise it with --deadline or TIDEPOOL_DEADLINE)`, then `hint: the command took too long overall; raise --deadline (now 60s) or set TIDEPOOL_DEADLINE, 0 disables it; see RUNBOOK "tidepool CLI hangs or fails"`
+  - API unreachable: `error: cannot reach <url>: <cause>`, then `hint: check TIDEPOOL_URL / --url, and that the API answers: curl <url>/healthz`
+  - rate limited (429): `hint: rate limited (100 req/min per IP); wait the Retry-After time and retry`
+  - API failure (5xx): `hint: the API failed; check its health with curl <url>/healthz and retry; see RUNBOOK`
+- **Confirm:** `curl -s localhost:3000/healthz` (healthy: `{"status":"ok","db":"ok",...}`; 503 means SQLite is unusable). The CLI talks to `--url` / `TIDEPOOL_URL`; check the `<url>` in the error is the API you mean.
+- **Do:**
+  - `--timeout` / `TIDEPOOL_TIMEOUT` limits each request (default 30s). `--deadline` / `TIDEPOOL_DEADLINE` limits the whole command, including 429 waits (default 60s, shown as `60s`). Both take `500ms`, `30s`, `2m` or a bare number of seconds; `0` disables the limit. The flag beats the env var, an empty env var counts as unset, and an invalid value exits 2.
+  - A paged or multi-request command (`incidents list`, `import`) can pass the deadline even when no single request is slow: raise `--deadline`, not `--timeout`.
+  - 429: the api rate limit (100 req/min per IP, `Retry-After` header) was hit. `incidents list` and the note requests of `import` wait `Retry-After` (1 to 60 seconds, 1 if absent) and retry up to 3 more times; the waits count against the deadline. Other commands, and the create step of `import` (re-running is safe if nothing was created), show the hint at once. Wait it out and find the noisy client (see mode 1).
+  - Timeout, 5xx or unreachable with a failing `/healthz`: fix the api (modes 1 and 3, and the table in section 1), then retry.
+- **Escalate:** the api still fails `/healthz` after one restart (as in mode 1), or the command still fails against a healthy `/healthz` after raising `--timeout` / `--deadline`.
+
 ## 3. Logs
 
 | Service | Format | Compose |
